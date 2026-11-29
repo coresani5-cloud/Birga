@@ -329,7 +329,7 @@ function renderPop() {
   if (list.length < 4) list = list.concat(D.sites.filter(s => s.city !== c.id).sort((a, b) => dist(c.c, a.c) - dist(c.c, b.c)).slice(0, 8 - list.length));
   $('#pRow').innerHTML = list.map(s => siteCard(s)).join(''); hookCards($('#pRow'));
 }
-const QUICK = ['food', 'hotel', 'bank', 'hospital', 'pharmacy', 'taxi', 'metro', 'fuel', 'mahalla', 'bus'];
+const QUICK = ['history', 'museum', 'attract', 'park', 'food', 'hotel', 'bank', 'hospital', 'pharmacy', 'taxi', 'metro', 'fuel', 'mahalla', 'bus'];
 function renderQuick() {
   $('#qRow').innerHTML = QUICK.filter(k => k !== 'metro' || city().metro).map(k => `<button class="qb" data-q="${k}"><span style="background:${CATS[k].col}1f;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(t(k))}</button>`).join('') +
     `<button class="qb" data-x="inter"><span style="background:#3d6fb61f">🚆</span>${esc(t('intercity'))}</button><button class="qb" data-go="tr"><span style="background:#8e44ad1f">🗣️</span>${esc(t('trNav'))}</button>`;
@@ -518,7 +518,10 @@ const CATS = {
   bank: { ic: '🏦', col: '#2c7be5', z: 15, q: ['nwr["amenity"~"^(bank|atm|bureau_de_change)$"]'], m: t => /^(bank|atm|bureau_de_change)$/.test(t.amenity) },
   hospital: { ic: '🏥', col: '#d64545', z: 13, q: ['nwr["amenity"~"^(hospital|clinic|doctors)$"]', 'nwr["healthcare"~"^(hospital|clinic|centre)$"]'], m: t => /^(hospital|clinic|doctors)$/.test(t.amenity) || /^(hospital|clinic|centre)$/.test(t.healthcare) },
   pharmacy: { ic: '💊', col: '#16a085', z: 15, q: ['nwr["amenity"="pharmacy"]'], m: t => t.amenity === 'pharmacy' },
-  history: { ic: '🏛️', col: '#b8860b', z: 13, q: ['nwr["historic"]["name"]', 'nwr["tourism"~"^(museum|attraction|viewpoint)$"]["name"]'], m: t => (t.historic || /^(museum|attraction|viewpoint)$/.test(t.tourism)) && t.name },
+  history: { ic: '🕌', col: '#b8860b', z: 13, q: ['nwr["historic"]["name"]["historic"!~"^(memorial|wayside_cross|boundary_stone|milestone)$"]', 'nwr["heritage"]["name"]'], m: t => !!((t.historic && !/^(memorial|wayside_cross|boundary_stone|milestone)$/.test(t.historic)) || t.heritage) && !!t.name && !/^(museum|gallery)$/.test(t.tourism) },
+  museum: { ic: '🖼️', col: '#7d4e9e', z: 12, q: ['nwr["tourism"~"^(museum|gallery)$"]["name"]', 'nwr["amenity"~"^(arts_centre|theatre|planetarium)$"]["name"]'], m: t => !!t.name && (/^(museum|gallery)$/.test(t.tourism) || /^(arts_centre|theatre|planetarium)$/.test(t.amenity)) },
+  attract: { ic: '🎡', col: '#d4537e', z: 12, q: ['nwr["tourism"~"^(attraction|viewpoint|theme_park|zoo|aquarium)$"]["name"]["historic"!~"."]', 'nwr["leisure"~"^(water_park|amusement_arcade|stadium|marina)$"]["name"]', 'nwr["man_made"="tower"]["tourism"]["name"]'], m: t => !!t.name && !t.historic && (/^(attraction|viewpoint|theme_park|zoo|aquarium)$/.test(t.tourism) || /^(water_park|amusement_arcade|stadium|marina)$/.test(t.leisure)) },
+  park: { ic: '🌳', col: '#3b8b3b', z: 13, q: ['nwr["leisure"~"^(park|garden|nature_reserve)$"]["name"]', 'nwr["landuse"="recreation_ground"]["name"]'], m: t => !!t.name && (/^(park|garden|nature_reserve)$/.test(t.leisure) || t.landuse === 'recreation_ground') },
   taxi: { ic: '🚕', col: '#e8b10e', z: 13, q: ['nwr["amenity"="taxi"]', 'nwr["office"="taxi"]'], m: t => t.amenity === 'taxi' || t.office === 'taxi' },
   bus: { ic: '🚏', col: '#1a9ad6', z: 16, q: ['node["highway"="bus_stop"]', 'node["public_transport"="platform"]["bus"="yes"]'], m: t => t.highway === 'bus_stop' },
   metro: { ic: 'Ⓜ️', col: '#c0392b', z: 12, q: ['nwr["station"="subway"]', 'nwr["railway"="station"]["subway"="yes"]'], m: t => t.station === 'subway' || t.subway === 'yes' },
@@ -564,7 +567,7 @@ async function loadPois() {
   } catch { if (id === poiReq && !fromOffline()) $('#pane-places').innerHTML = `<p class="empty">${esc(t('error'))}</p>`; }
 }
 const nm = tg => tg['name:' + S.lang] || tg.name || tg['name:en'] || tg['name:uz'] || tg['name:ru'] || tg.ref || '';
-const KIND = tg => tg.amenity || tg.tourism || tg.historic || tg.healthcare || tg.place || tg.office || tg.railway || tg.highway || tg.boundary || tg.aeroway || '';
+const KIND = tg => tg.amenity || tg.tourism || tg.historic || tg.leisure || tg.healthcare || tg.place || tg.office || tg.railway || tg.highway || tg.boundary || tg.aeroway || '';
 const addr = tg => [tg['addr:street'], tg['addr:housenumber']].filter(Boolean).join(', ') || tg['addr:full'] || tg['addr:place'] || '';
 const phones = tg => [tg.phone, tg['contact:phone'], tg['contact:mobile'], tg.mobile].filter(Boolean).join(';').split(/[;,]/).map(s => s.trim()).filter(Boolean);
 function poiTitle(p) { return nm(p.tags) || (t(p.cat) + (p.tags.operator ? ' · ' + p.tags.operator : '')); }

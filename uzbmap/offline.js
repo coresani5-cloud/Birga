@@ -25,7 +25,7 @@ window.OfflineMod = function (ctx) {
   const CODE = []; for (const k in CLS) CODE[CLS[k][0]] = k;
   const HW = Object.keys(CLS).join('|');
 
-  const POI_KEYS = /^(name(:.*)?|amenity|tourism|historic|healthcare|office|highway|railway|place|landuse|shop|phone|contact:phone|contact:mobile|opening_hours|addr:street|addr:housenumber|website|cuisine|stars|operator|ref|boundary|admin_level|public_transport|station|subway|bus|aeroway|iata|train)$/;
+  const POI_KEYS = /^(name(:.*)?|amenity|tourism|historic|heritage|leisure|man_made|healthcare|office|highway|railway|place|landuse|shop|phone|contact:phone|contact:mobile|opening_hours|addr:street|addr:housenumber|website|cuisine|stars|operator|ref|boundary|admin_level|public_transport|station|subway|bus|aeroway|iata|train)$/;
 
   let packs = new Map();     // id -> yuklangan paket (xotirada)
   const graphs = new Map();  // id:mode -> graf
@@ -39,7 +39,7 @@ window.OfflineMod = function (ctx) {
 .r >;
 out skel qt;
 (nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|bank|atm|bureau_de_change|hospital|clinic|doctors|pharmacy|taxi|fuel|place_of_worship|marketplace|police|toilets|bus_station)$"](${bb});
- nwr["tourism"](${bb}); nwr["historic"]["name"](${bb}); nwr["healthcare"](${bb}); nwr["office"="taxi"](${bb});
+ nwr["tourism"](${bb}); nwr["historic"]["name"](${bb}); nwr["heritage"]["name"](${bb}); nwr["leisure"~"^(park|garden|nature_reserve|water_park|amusement_arcade|stadium|marina)$"]["name"](${bb}); nwr["landuse"="recreation_ground"]["name"](${bb}); nwr["amenity"~"^(arts_centre|theatre|planetarium)$"]["name"](${bb}); nwr["healthcare"](${bb}); nwr["office"="taxi"](${bb});
  node["highway"="bus_stop"](${bb}); nwr["railway"~"^(station|halt)$"](${bb}); nwr["station"="subway"](${bb});
  nwr["place"~"^(neighbourhood|quarter|suburb|village|hamlet|town)$"](${bb});
  way["landuse"="residential"]["name"](${bb});
@@ -74,7 +74,7 @@ out center tags qt;`;
       const la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon; if (la == null) continue;
       if (e.type === 'node' && e.tags.highway && e.tags.highway !== 'bus_stop') continue;
       const tg = {}; for (const k in e.tags) if (POI_KEYS.test(k)) tg[k] = e.tags[k];
-      const isPoi = /^(amenity|tourism|historic|healthcare|office|railway|place|landuse|shop|boundary|aeroway|public_transport|station|highway)$/.test(Object.keys(tg).find(k => /^(amenity|tourism|historic|healthcare|office|railway|place|landuse|shop|boundary|aeroway|public_transport|station|highway)$/.test(k)) || '');
+      const isPoi = /^(amenity|tourism|historic|heritage|leisure|healthcare|office|railway|place|landuse|shop|boundary|aeroway|public_transport|station|highway)$/.test(Object.keys(tg).find(k => /^(amenity|tourism|historic|heritage|leisure|healthcare|office|railway|place|landuse|shop|boundary|aeroway|public_transport|station|highway)$/.test(k)) || '');
       // Uy raqamlari va kirishlar (mahalla navigatori) — alohida ixcham ro'yxat
       if (e.tags['addr:housenumber'] || e.tags.entrance) houses.push([+la.toFixed(6), +lo.toFixed(6), e.tags['addr:housenumber'] || '', e.tags['addr:street'] || '', e.tags.entrance ? 1 : 0, e.tags.ref || '']);
       if (!isPoi && !e.tags.entrance) continue;
@@ -221,7 +221,7 @@ out center tags qt;`;
     for (const p of packs.values()) {
       for (const o of p.pois) {
         let hit = 0; for (const k in o.tags) if (k.startsWith('name')) { const v = norm(o.tags[k]); if (v.startsWith(nq)) { hit = 2; break; } if (v.includes(nq)) hit = 1; }
-        if (hit) res.push({ s: hit + (o.tags.place ? .5 : 0), id: o.id, lat: o.lat, lon: o.lon, tags: o.tags, name: o.tags['name:' + LANG()] || o.tags.name, sub: '📦 ' + (o.tags.amenity || o.tags.tourism || o.tags.place || o.tags.shop || o.tags.historic || '').replace(/_/g, ' ') });
+        if (hit) res.push({ s: hit + (o.tags.place ? .5 : 0), id: o.id, lat: o.lat, lon: o.lon, tags: o.tags, name: o.tags['name:' + LANG()] || o.tags.name, sub: '📦 ' + (o.tags.amenity || o.tags.tourism || o.tags.leisure || o.tags.place || o.tags.shop || o.tags.historic || '').replace(/_/g, ' ') });
       }
       const seen = new Set();
       for (const w of p.ways) {

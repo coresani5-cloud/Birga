@@ -212,3 +212,19 @@ tr: ["Destek","Gezi planı","Biletler","Profil","Yaklaşan gezi","Hoş geldiniz!
 ja: ["サポート","旅程","予約","プロフィール","次の旅行","ようこそ！","人","最適な順序","旅程に追加","旅程は空です。名所カードで「旅程に追加」をタップ。","設定","このアプリについて","言語","旅程に追加済み"],
 };
 for (const l in T5) K5.forEach((k, i) => window.I18N[l][k] = T5[l][i]);
+// v4: obidagohlar, muzeylar, zamonaviy sayilgohlar, istirohat bog'lari
+const K6 = ['history','museum','attract','park'];
+const T6 = {
+uz: ["Obidagohlar","Muzeylar","Zamonaviy sayilgohlar","Istirohat bog'lari"],
+en: ["Historic sites","Museums","Modern attractions","Parks"],
+ru: ["Памятники истории","Музеи","Современные достопримечательности","Парки отдыха"],
+zh: ["历史古迹","博物馆","现代景点","公园"],
+es: ["Lugares históricos","Museos","Atracciones modernas","Parques"],
+ar: ["المعالم التاريخية","المتاحف","معالم حديثة","الحدائق"],
+hi: ["ऐतिहासिक स्थल","संग्रहालय","आधुनिक आकर्षण","पार्क"],
+fr: ["Sites historiques","Musées","Attractions modernes","Parcs"],
+de: ["Historische Stätten","Museen","Moderne Sehenswürdigkeiten","Parks"],
+tr: ["Tarihi yerler","Müzeler","Modern gezi yerleri","Parklar"],
+ja: ["史跡","博物館","現代の見どころ","公園"],
+};
+for (const l in T6) K6.forEach((k, i) => window.I18N[l][k] = T6[l][i]);

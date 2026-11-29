@@ -20,35 +20,27 @@ window.UZ = {
   ],
 
   cities: [
-    { id: 'tashkent', hero: 'Tashkent', tag: ['Zamonaviy poytaxt', 'The modern capital'], uz: 'Toshkent', en: 'Tashkent', ru: 'Ташкент', c: [41.2995, 69.2401], z: 12, metro: true,
-      taxi: [
-        { name: 'Poytaxt taksi', phone: '1052', src: 'https://meros.uz/en/muhim-telefon-raqamlar' },
-        { name: 'Prima Lux taksi', phone: '1053', src: 'https://meros.uz/en/muhim-telefon-raqamlar' },
-        { name: '062 taksi', phone: '1062', src: 'https://meros.uz/en/muhim-telefon-raqamlar' },
-        { name: 'Pioneer', phone: '+998712004004', src: 'https://stantours.uz/uzbekistan/taxi-services-in-uzbekistan', v: false },
-        { name: 'Allo Taxi', phone: '+998711201010', src: 'https://stantours.uz/uzbekistan/taxi-services-in-uzbekistan', v: false },
-        { name: 'Maxim', phone: null, url: 'https://taximaxim.com/uz/en/2744-tashkent/contacts/', src: 'https://taximaxim.com/uz/en/2744-tashkent/contacts/' },
-      ] },
-    { id: 'samarkand', hero: 'Registan', tag: ['Sharq durdonasi', 'Pearl of the East'], uz: 'Samarqand', en: 'Samarkand', ru: 'Самарканд', c: [39.6542, 66.9597], z: 13,
-      taxi: [{ name: 'Maxim (Samarqand)', phone: '+998781401444', src: 'https://www.fastbase.com/countryindex/Uzbekistan/T/Taxi-service', v: false }] },
-    { id: 'bukhara', hero: 'Po-i-Kalyan', tag: ['Muqaddas Buxoro', 'Bukhara the Noble'], uz: 'Buxoro', en: 'Bukhara', ru: 'Бухара', c: [39.7747, 64.4286], z: 14,
-      taxi: [{ name: 'Prima Lux (Buxoro)', phone: '+998652375053', src: 'https://globalconnect.uz/uzbekistan/taxi-services', v: false }] },
-    { id: 'khiva', hero: 'Itchan Kala', tag: ['Ochiq osmon ostidagi muzey', 'An open-air museum city'], uz: 'Xiva', en: 'Khiva', ru: 'Хива', c: [41.3780, 60.3600], z: 15, taxi: [] },
-    { id: 'urgench', uz: 'Urganch', en: 'Urgench', ru: 'Ургенч', c: [41.5500, 60.6333], z: 13, taxi: [] },
-    { id: 'nukus', hero: 'Nukus Museum of Art', tag: ["Qoraqalpog'iston poytaxti", 'Capital of Karakalpakstan'], uz: 'Nukus', en: 'Nukus', ru: 'Нукус', c: [42.4619, 59.6003], z: 13, taxi: [] },
-    { id: 'andijan', tag: ['Bobur vatani', 'Homeland of Babur'], uz: 'Andijon', en: 'Andijan', ru: 'Андижан', c: [40.7821, 72.3442], z: 13, taxi: [] },
-    { id: 'namangan', tag: ['Gullar shahri', 'The city of flowers'], uz: 'Namangan', en: 'Namangan', ru: 'Наманган', c: [40.9983, 71.6726], z: 13, taxi: [] },
-    { id: 'fergana', tag: ["Farg'ona vodiysi markazi", 'Heart of the Fergana Valley'], uz: "Farg'ona", en: 'Fergana', ru: 'Фергана', c: [40.3864, 71.7864], z: 13, taxi: [] },
-    { id: 'kokand', hero: 'Palace of Khudayar Khan', tag: ['Xonlik poytaxti', 'Capital of the Khanate'], uz: "Qo'qon", en: 'Kokand', ru: 'Коканд', c: [40.5286, 70.9425], z: 13, taxi: [] },
-    { id: 'margilan', tag: ['Ipak shahri', 'The city of silk'], uz: "Marg'ilon", en: 'Margilan', ru: 'Маргилан', c: [40.4711, 71.7246], z: 14, taxi: [] },
-    { id: 'karshi', uz: 'Qarshi', en: 'Karshi', ru: 'Карши', c: [38.8606, 65.7891], z: 13, taxi: [] },
-    { id: 'shahrisabz', hero: 'Ak-Saray Palace', tag: ['Amir Temur vatani', 'Birthplace of Amir Timur'], uz: 'Shahrisabz', en: 'Shahrisabz', ru: 'Шахрисабз', c: [39.0578, 66.8342], z: 14, taxi: [] },
-    { id: 'termez', tag: ['Buddaviylik va islom merosi', 'Buddhist and Islamic heritage'], uz: 'Termiz', en: 'Termez', ru: 'Термез', c: [37.2242, 67.2783], z: 13, taxi: [] },
-    { id: 'jizzakh', uz: 'Jizzax', en: 'Jizzakh', ru: 'Джизак', c: [40.1158, 67.8422], z: 13, taxi: [] },
-    { id: 'navoi', uz: 'Navoiy', en: 'Navoi', ru: 'Навои', c: [40.0844, 65.3792], z: 13, taxi: [] },
-    { id: 'gulistan', uz: 'Guliston', en: 'Gulistan', ru: 'Гулистан', c: [40.4897, 68.7842], z: 13, taxi: [] },
-    { id: 'nurafshon', uz: 'Nurafshon', en: 'Nurafshon', ru: 'Нурафшан', c: [41.0410, 69.3577], z: 13, taxi: [] },
-    { id: 'chirchiq', uz: 'Chirchiq', en: 'Chirchiq', ru: 'Чирчик', c: [41.4689, 69.5822], z: 13, taxi: [] },
+    { id: 'tashkent', r: 'tashkent_c', hero: 'Tashkent', tag: ['Zamonaviy poytaxt', 'The modern capital'], uz: 'Toshkent', en: 'Tashkent', ru: 'Ташкент', c: [41.2995, 69.2401], z: 12, metro: true },
+    { id: 'samarkand', r: 'samarkand', hero: 'Registan', tag: ['Sharq durdonasi', 'Pearl of the East'], uz: 'Samarqand', en: 'Samarkand', ru: 'Самарканд', c: [39.6542, 66.9597], z: 13 },
+    { id: 'bukhara', r: 'bukhara', hero: 'Po-i-Kalyan', tag: ['Muqaddas Buxoro', 'Bukhara the Noble'], uz: 'Buxoro', en: 'Bukhara', ru: 'Бухара', c: [39.7747, 64.4286], z: 14 },
+    { id: 'khiva', r: 'khorezm', hero: 'Itchan Kala', tag: ['Ochiq osmon ostidagi muzey', 'An open-air museum city'], uz: 'Xiva', en: 'Khiva', ru: 'Хива', c: [41.3780, 60.3600], z: 15 },
+    { id: 'urgench', r: 'khorezm', uz: 'Urganch', en: 'Urgench', ru: 'Ургенч', c: [41.5500, 60.6333], z: 13 },
+    { id: 'nukus', r: 'karakalpak', hero: 'Nukus Museum of Art', tag: ["Qoraqalpog'iston poytaxti", 'Capital of Karakalpakstan'], uz: 'Nukus', en: 'Nukus', ru: 'Нукус', c: [42.4619, 59.6003], z: 13 },
+    { id: 'andijan', r: 'andijan', tag: ['Bobur vatani', 'Homeland of Babur'], uz: 'Andijon', en: 'Andijan', ru: 'Андижан', c: [40.7821, 72.3442], z: 13 },
+    { id: 'namangan', r: 'namangan', tag: ['Gullar shahri', 'The city of flowers'], uz: 'Namangan', en: 'Namangan', ru: 'Наманган', c: [40.9983, 71.6726], z: 13 },
+    { id: 'fergana', r: 'fergana', tag: ["Farg'ona vodiysi markazi", 'Heart of the Fergana Valley'], uz: "Farg'ona", en: 'Fergana', ru: 'Фергана', c: [40.3864, 71.7864], z: 13 },
+    { id: 'kokand', r: 'fergana', hero: 'Palace of Khudayar Khan', tag: ['Xonlik poytaxti', 'Capital of the Khanate'], uz: "Qo'qon", en: 'Kokand', ru: 'Коканд', c: [40.5286, 70.9425], z: 13 },
+    { id: 'margilan', r: 'fergana', tag: ['Ipak shahri', 'The city of silk'], uz: "Marg'ilon", en: 'Margilan', ru: 'Маргилан', c: [40.4711, 71.7246], z: 14 },
+    { id: 'karshi', r: 'kashkadarya', uz: 'Qarshi', en: 'Karshi', ru: 'Карши', c: [38.8606, 65.7891], z: 13 },
+    { id: 'shahrisabz', r: 'kashkadarya', hero: 'Ak-Saray Palace', tag: ['Amir Temur vatani', 'Birthplace of Amir Timur'], uz: 'Shahrisabz', en: 'Shahrisabz', ru: 'Шахрисабз', c: [39.0578, 66.8342], z: 14 },
+    { id: 'termez', r: 'surkhandarya', tag: ['Buddaviylik va islom merosi', 'Buddhist and Islamic heritage'], uz: 'Termiz', en: 'Termez', ru: 'Термез', c: [37.2242, 67.2783], z: 13 },
+    { id: 'jizzakh', r: 'jizzakh', uz: 'Jizzax', en: 'Jizzakh', ru: 'Джизак', c: [40.1158, 67.8422], z: 13 },
+    { id: 'navoi', r: 'navoi', uz: 'Navoiy', en: 'Navoi', ru: 'Навои', c: [40.0844, 65.3792], z: 13 },
+    { id: 'gulistan', r: 'syrdarya', uz: 'Guliston', en: 'Gulistan', ru: 'Гулистан', c: [40.4897, 68.7842], z: 13 },
+    { id: 'nurafshon', r: 'tashkent_r', uz: 'Nurafshon', en: 'Nurafshon', ru: 'Нурафшан', c: [41.0410, 69.3577], z: 13 },
+    { id: 'chirchiq', r: 'tashkent_r', uz: 'Chirchiq', en: 'Chirchiq', ru: 'Чирчик', c: [41.4689, 69.5822], z: 13 },
+    { id: 'asaka', r: 'andijan', uz: 'Asaka', en: 'Asaka', ru: 'Асака', c: [40.6415, 72.2387], z: 14 },
+    { id: 'uchquduk', r: 'navoi', uz: 'Uchquduq', en: 'Uchkuduk', ru: 'Учкудук', c: [42.1567, 63.5556], z: 14 },
   ],
 
   // Tarixiy obidalar (koordinatalar taxminiy: ~50–150 m aniqlikda). d = qisqa ma'lumot (uz / en)
@@ -92,6 +84,83 @@ window.UZ = {
     { city: 'karshi', uz: 'Odina masjidi', en: 'Odina Mosque', c: [38.8628, 65.7955], y: 'XVI', d: ['Qarshidagi qadimiy masjid.', 'Historic mosque of Karshi.'] },
     { city: 'navoi', uz: 'Rabati Malik karvonsaroyi', en: 'Rabat-i Malik Caravanserai', c: [40.1370, 65.1160], y: 'XI', d: ["Buyuk Ipak yo'lidagi karvonsaroy.", 'Silk Road caravanserai.'] },
   ],
+
+  // 14 ta hudud (12 viloyat + Qoraqalpog'iston + Toshkent shahri). hero — fon rasmlari uchun Vikipediya (Wikimedia, erkin litsenziya) qidiruvlari
+  regions: [
+    { id: 'tashkent_c', uz: 'Toshkent shahri', en: 'Tashkent City', ru: 'город Ташкент', hero: ['Tashkent', 'Minor Mosque', 'Tashkent Tower', 'Amir Timur Square'] },
+    { id: 'tashkent_r', uz: 'Toshkent viloyati', en: 'Tashkent Region', ru: 'Ташкентская область', hero: ['Chimgan', 'Charvak Reservoir', 'Chirchiq'] },
+    { id: 'samarkand', uz: 'Samarqand viloyati', en: 'Samarkand Region', ru: 'Самаркандская область', hero: ['Registan', 'Shah-i-Zinda', 'Gur-e-Amir', 'Bibi-Khanym Mosque'] },
+    { id: 'bukhara', uz: 'Buxoro viloyati', en: 'Bukhara Region', ru: 'Бухарская область', hero: ['Po-i-Kalyan', 'Lyab-i Hauz', 'Ark of Bukhara', 'Chor Minor'] },
+    { id: 'khorezm', uz: 'Xorazm viloyati', en: 'Khorezm Region', ru: 'Хорезмская область', hero: ['Itchan Kala', 'Kalta Minor', 'Islam Khoja Minaret'] },
+    { id: 'karakalpak', uz: "Qoraqalpog'iston Respublikasi", en: 'Republic of Karakalpakstan', ru: 'Республика Каракалпакстан', hero: ['Ayaz Kala', 'Mizdakhan', 'Nukus Museum of Art', 'Moynaq'] },
+    { id: 'andijan', uz: 'Andijon viloyati', en: 'Andijan Region', ru: 'Андижанская область', hero: ['Andijan', 'Andijan Region'] },
+    { id: 'namangan', uz: 'Namangan viloyati', en: 'Namangan Region', ru: 'Наманганская область', hero: ['Namangan', 'Namangan Region'] },
+    { id: 'fergana', uz: "Farg'ona viloyati", en: 'Fergana Region', ru: 'Ферганская область', hero: ['Fergana Valley', 'Palace of Khudayar Khan', 'Rishton', 'Margilan'] },
+    { id: 'kashkadarya', uz: 'Qashqadaryo viloyati', en: 'Kashkadarya Region', ru: 'Кашкадарьинская область', hero: ['Ak-Saray Palace', 'Shahrisabz', 'Karshi'] },
+    { id: 'surkhandarya', uz: 'Surxondaryo viloyati', en: 'Surkhandarya Region', ru: 'Сурхандарьинская область', hero: ['Fayaz Tepa', 'Termez', 'Kara Tepe'] },
+    { id: 'jizzakh', uz: 'Jizzax viloyati', en: 'Jizzakh Region', ru: 'Джизакская область', hero: ['Aydar Lake', 'Jizzakh', 'Zaamin National Park'] },
+    { id: 'navoi', uz: 'Navoiy viloyati', en: 'Navoiy Region', ru: 'Навоийская область', hero: ['Rabati Malik', 'Navoiy', 'Sarmishsay'] },
+    { id: 'syrdarya', uz: 'Sirdaryo viloyati', en: 'Syrdarya Region', ru: 'Сырдарьинская область', hero: ['Syr Darya', 'Gulistan, Uzbekistan'] },
+  ],
+
+  // Qisqa raqamli va mahalliy taksi xizmatlari (shahar / viloyat bo'yicha).
+  // v:false — manba eski yoki faqat bitta ma'lumotnomada; qo'ng'iroqdan oldin tekshirish tavsiya qilinadi.
+  taxi: {
+    tashkent: [
+      { name: 'Poytaxt taksi', phone: '1052', src: 'https://meros.uz/en/muhim-telefon-raqamlar' },
+      { name: 'Prima Lux taksi', phone: '1053', src: 'https://meros.uz/en/muhim-telefon-raqamlar' },
+      { name: '062 taksi', phone: '1062', src: 'https://meros.uz/en/muhim-telefon-raqamlar' },
+      { name: 'Miraj taksi', phone: '1063', src: 'https://uzbekistan85.blogspot.com/2016/09/ekstrennie-nomera-telefona-tashkent.html', v: false },
+      { name: 'Pioneer', phone: '+998712004004', src: 'https://stantours.uz/uzbekistan/taxi-services-in-uzbekistan', v: false },
+      { name: 'Allo Taxi', phone: '+998711201010', src: 'https://stantours.uz/uzbekistan/taxi-services-in-uzbekistan', v: false },
+    ],
+    samarkand: [
+      { name: 'Taxi OK', phone: '1222', alt: '+998782101111', src: 'https://taxiok.uz/en/kontakty' },
+      { name: 'Taxi Grand', phone: '1053', alt: '+998662311414', src: 'https://www.goldenpages.uz/en/rubrics/?Id=3639', v: false },
+      { name: 'TaxiOnline.uz', phone: null, url: 'https://play.google.com/store/apps/details?id=ru.taximaster.tmtaxicaller.id2598', src: 'https://play.google.com/store/apps/details?id=ru.taximaster.tmtaxicaller.id2598' },
+      { name: 'Maroqand Taxi', phone: '+998955002828', src: 'https://www.gobytaxi.com/drivers/20137', v: false },
+    ],
+    bukhara: [
+      { name: 'Yoko Taxi', phone: '1054', alt: '+998787701010', src: 'https://t.me/s/yokotaxi', note: 'Golden Pages: 1225' },
+      { name: 'Eco Taxi (24/7)', phone: '+998999942888', src: 'https://www.goldenpages.uz/company/?Id=110176', v: false },
+      { name: 'Prima Lux (Buxoro)', phone: '+998652375053', src: 'https://globalconnect.uz/uzbekistan/taxi-services', v: false },
+    ],
+    fergana: [
+      { name: 'Taxi Real', phone: '1063', alt: '+998782298888', src: 'https://realtaxi.tvoe.taxi/' },
+      { name: 'iTaxi', phone: '1303', src: 'https://www.sayohatqil.uz/transports', v: false },
+    ],
+    andijan: [
+      { name: 'BizningTaxi', phone: '1177', src: 'https://play.google.com/store/apps/details?id=uz.royal.bizning.client' },
+      { name: 'Biznes Taxi', phone: '1064', src: 'https://t.me/s/biznestaxi1064', v: false },
+      { name: 'Online Taxi (Andijon)', phone: '+998902580058', src: 'https://www.estaxi.ru/taxi/57750', v: false },
+    ],
+    asaka: [{ name: 'Biznes Taxi (Asaka)', phone: '1061', src: 'https://t.me/s/biznestaxi1064', v: false }],
+    namangan: [
+      { name: 'Orient Taxi', phone: '1177', src: 'https://www.sayohatqil.uz/transports', v: false },
+      { name: 'Namangan Taxi', phone: '1189', src: 'https://www.sayohatqil.uz/transports', v: false },
+    ],
+    urgench: [
+      { name: 'Taxi 1062', phone: '1062', alt: '+998977920787', src: 'https://play.google.com/store/apps/details?id=uz.xm10624.client' },
+      { name: 'Taxi 1083', phone: '1083', src: 'https://play.google.com/store/apps/details?id=uz.xm1083.client' },
+      { name: 'Taxi 1066', phone: '1066', src: 'https://travelask.ru/questions/4596783_uz_vopros-a-v-urgenche-rabotaet-yandeks-taksi-ili-tolko-mestnoe', v: false },
+    ],
+    khiva: [{ name: 'Taxi 1062 (Xiva)', phone: '1062', src: 'https://play.google.com/store/apps/details?id=uz.xm10624.client', v: false }],
+    uchquduk: [{ name: 'Taxi 1067', phone: '1067', src: 'https://play.google.com/store/apps/details?id=uz.ny1067.client' }],
+  },
+
+  // Shaharlararo qatnov: rasmiy chipta sotish joylari
+  intercity: [
+    { k: 'trains', ic: '🚆', name: 'eticket.railway.uz', url: 'https://eticket.railway.uz/' },
+    { k: 'buses', ic: '🚌', name: 'avtoticket.uz', url: 'https://avtoticket.uz/' },
+    { k: 'flights', ic: '✈️', name: 'uzairways.com', url: 'https://www.uzairways.com/' },
+  ],
+  // Aeroportlar (IATA kodlari)
+  airports: { tashkent: 'TAS', samarkand: 'SKD', bukhara: 'BHK', urgench: 'UGC', khiva: 'UGC', nukus: 'NCU', andijan: 'AZN', namangan: 'NMA', fergana: 'FEG', margilan: 'FEG', karshi: 'KSQ', shahrisabz: 'KSQ', termez: 'TMJ', navoi: 'NVI' },
+
+  // Jamoat transporti yo'l haqi (so'm). Toshkent: 2026-yil 1-oktyabrdan
+  transitFare: {
+    tashkent: { card: 2500, cash: 3000, transfer: 1500, src: 'https://zamin.uz/en/society/222794-bus-and-metro-fares-in-tashkent-to-change-drastically-starting-october-1.html' },
+  },
 
   // Taksi narxi — TAXMINIY (ilovadagi aniq narxni tekshiring). so'm
   fare: { base: 6000, perKm: 1800, perMin: 250, min: 9000 },

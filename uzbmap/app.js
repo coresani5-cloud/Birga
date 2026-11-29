@@ -650,7 +650,8 @@ function initMap() {
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   map.attributionControl.setPosition('topright');
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
-  layers.voyager = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap © CARTO' });
+  // CARTO endi API kalit talab qiladi (2026-11) — asosiy qatlam: Esri World Street Map (kalitsiz)
+  layers.voyager = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri, HERE, Garmin, © OpenStreetMap' });
   layers.osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
   layers.sat = L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' }),
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 })]);
@@ -1037,7 +1038,7 @@ async function renderTr() {
   setTimeout(() => {
     if (trMini) { trMini.remove(); trMini = null; }
     trMini = L.map('trMap', { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false }).setView([p.lat, p.lon], 16);
-    (online() ? L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { subdomains: 'abcd' }) : Off.makeLayer()).addTo(trMini);
+    (online() ? L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }) : Off.makeLayer()).addTo(trMini);
     L.marker([p.lat, p.lon], { icon: pinIcon('🏁', '#d64545') }).addTo(trMini);
   }, 30);
   $('#trSpeak').onclick = () => { if (!speak(`Iltimos, meni shu manzilga olib boring: ${n.uzName}. ${n.uzAddr}`, 'uz')) speak(`Пожалуйста, отвезите меня сюда: ${n.ruName || n.uzName}. ${n.ruAddr}`, 'ru') || toast(t('noVoice')); };

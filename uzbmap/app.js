@@ -187,7 +187,6 @@ function go(v) {
   if (v === 'profile') renderProfile();
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { e.preventDefault(); go(b.dataset.go); } });
-$('#sosTop').onclick = () => { go('map'); tab('sos'); };
 $('#fOpen').onclick = () => go('map');
 
 /* ---------- Bosh sahifa ---------- */
@@ -646,9 +645,9 @@ function initMap() {
   // Popup sarlavha va pastki panel ostida qolmasin
   L.Popup.prototype.options.autoPanPaddingTopLeft = L.point(16, 130);
   L.Popup.prototype.options.autoPanPaddingBottomRight = L.point(70, innerWidth < 900 ? Math.round(innerHeight * .42) + 90 : 30);
-  map = L.map('map', { zoomControl: false, attributionControl: true, preferCanvas: true }).setView(city().c, city().z);
+  map = L.map('map', { zoomControl: false, attributionControl: false,  // manbalar pastki paneldagi «credits» qatorida ko'rsatiladi
+  preferCanvas: true }).setView(city().c, city().z);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
-  map.attributionControl.setPosition('topright');
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
   // CARTO endi API kalit talab qiladi (2026-11) — asosiy qatlam: Esri World Street Map (kalitsiz)
   layers.voyager = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri, HERE, Garmin, © OpenStreetMap' });

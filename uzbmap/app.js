@@ -260,7 +260,7 @@ function renderHome() {
   $('#fTaxiL').textContent = 'uz · ru';
   $('#signCity').textContent = cname(c).toUpperCase(); $('#signTag').textContent = ctag(c);
   setImg($('#fImg'), sites[0] ? siteQ(sites[0]) : (c.hero || r.hero[0]), true);
-  startHero(); renderWeather(); renderCountry(); renderNear(); renderTrip(); renderPop(); renderQuick(); renderOffCard();
+  startHero(); renderWeather(); renderCountry(); renderNear(); renderTrip(); renderPop(); renderLeisure(); renderQuick(); renderOffCard();
 }
 const WMO = (c, night) => svg(c <= 1 ? (night ? 'moon' : 'sun') : c === 2 ? (night ? 'partlyN' : 'partly') : c === 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 57 ? 'drizzle' : c <= 67 ? 'rain' : c <= 77 ? 'snow' : c <= 82 ? 'rain' : c <= 86 ? 'sleet' : 'storm');
 async function renderWeather() {
@@ -354,6 +354,18 @@ function renderPop() {
   if (list.length < 4) list = list.concat(D.sites.filter(s => s.city !== c.id).sort((a, b) => dist(c.c, a.c) - dist(c.c, b.c)).slice(0, 8 - list.length));
   $('#pRow').innerHTML = list.map(s => siteCard(s)).join(''); hookCards($('#pRow'));
 }
+// Dam olish joylari (bog'lar, sayilgohlar, muzeylar) — tanlangan shahar yoki eng yaqinlari
+function renderLeisure() {
+  const c = city(), ref = S.me && dist([S.me.lat, S.me.lon], c.c) < 40000 ? [S.me.lat, S.me.lon] : c.c;
+  let l = (D.leisure || []).filter(o => o.city === c.id);
+  if (l.length < 3) l = l.concat((D.leisure || []).filter(o => o.city !== c.id && dist(c.c, o.c) < 120000));
+  l = l.map(o => [o, dist(ref, o.c)]).sort((a, b) => a[1] - b[1]).slice(0, 8);
+  $('#leiCard').hidden = !l.length;
+  $('#lRow').innerHTML = l.map(([o, d], i) => `<button data-li="${i}"><span class="li" style="background:${CATS[o.k].col}1f;color:${CATS[o.k].col}">${CATS[o.k].ic}</span><span><b>${esc(o[S.lang] || (S.lang === 'uz' ? o.uz : o.en))}</b><small>${esc(t(o.k))} · ${fmtD(d)}</small></span></button>`).join('');
+  $('#lRow').onclick = e => { const b = e.target.closest('[data-li]'); if (!b) return; const o = l[+b.dataset.li][0];
+    go('map'); map.setView(o.c, 16); setCat(o.k); setTimeout(() => { const p = lastPois.find(x => x.id === 'cur:' + o.c.join(',')); if (p) L.popup({ maxWidth: 290 }).setLatLng(o.c).setContent(poiHtml(p)).openOn(map); }, 400); };
+  $('#leiCard [data-lei]').onclick = () => { go('map'); map.setView(c.c, 13); setCat('park'); };
+}
 const QUICK = ['history', 'museum', 'attract', 'park', 'food', 'hotel', 'bank', 'hospital', 'pharmacy', 'taxi', 'metro', 'fuel', 'mahalla', 'bus'];
 function renderQuick() {
   $('#qRow').innerHTML = QUICK.filter(k => k !== 'metro' || city().metro).map(k => `<button class="qb" data-q="${k}"><span style="background:${CATS[k].col}1f;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(t(k))}</button>`).join('') +
@@ -395,25 +407,66 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal()
 
 // Nutq sintezi (qurilmaning o'zida — internetsiz ham ishlaydi)
 const BCP = { uz: 'uz-UZ', en: 'en-US', ru: 'ru-RU', zh: 'zh-CN', es: 'es-ES', ar: 'ar-SA', hi: 'hi-IN', fr: 'fr-FR', de: 'de-DE', tr: 'tr-TR', ja: 'ja-JP' };
-const voiceFor = l => { const vs = (speechSynthesis.getVoices && speechSynthesis.getVoices()) || []; return vs.find(v => v.lang && v.lang.toLowerCase().startsWith(l)) || null; };
+// Eng sifatli ovozni tanlash: neyron/onlayn ovozlar birinchi
+const VOICES = () => (window.speechSynthesis && speechSynthesis.getVoices && speechSynthesis.getVoices()) || [];
+const voicesReady = () => new Promise(r => { if (VOICES().length) return r(); const tm = setTimeout(r, 1500); if (window.speechSynthesis) speechSynthesis.addEventListener('voiceschanged', () => { clearTimeout(tm); r(); }, { once: true }); });
+const vScore = (v, l) => { const n = v.name.toLowerCase(), lg = (v.lang || '').toLowerCase().replace('_', '-');
+  if (!lg.startsWith(l)) return -1;
+  return (lg === (BCP[l] || '').toLowerCase() ? 3 : 0) + (/natural|neural/.test(n) ? 10 : 0) + (/online/.test(n) ? 4 : 0) + (/google/.test(n) ? 6 : 0) + (/premium|enhanced|siri/.test(n) ? 5 : 0) + (/madina|sardor|svetlana|dariya|dmitry|milena/.test(n) ? 2 : 0) - (/compact|espeak/.test(n) ? 8 : 0); };
+const voiceFor = l => VOICES().map(v => [v, vScore(v, l)]).filter(x => x[1] >= 0).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => {};
+// O'zbekcha raqamlar so'z bilan
+const UZ1 = ['', 'bir', 'ikki', 'uch', "to'rt", 'besh', 'olti', 'yetti', 'sakkiz', "to'qqiz"], UZ10 = ['', "o'n", 'yigirma', "o'ttiz", 'qirq', 'ellik', 'oltmish', 'yetmish', 'sakson', "to'qson"];
+function uzNum(n) {
+  n = Math.floor(+n); if (!n) return 'nol';
+  const part = x => { let w = []; if (x >= 100) { w.push((x >= 200 ? UZ1[Math.floor(x / 100)] + ' ' : '') + 'yuz'); x %= 100; } if (x >= 10) { w.push(UZ10[Math.floor(x / 10)]); x %= 10; } if (x) w.push(UZ1[x]); return w.join(' '); };
+  const w = []; if (n >= 1e6) { w.push(part(Math.floor(n / 1e6)) + ' million'); n %= 1e6; } if (n >= 1000) { w.push((n >= 2000 ? part(Math.floor(n / 1000)) + ' ' : 'bir ') + 'ming'); n %= 1000; } if (n) w.push(part(n));
+  return w.join(' ');
+}
+const uzOrd = n => { const w = uzNum(n); return /[aeiou]$/.test(w) ? w + 'nchi' : w + 'inchi'; };
+const ROM = s => { const v = { I: 1, V: 5, X: 10, L: 50, C: 100 }; let r = 0; for (let i = 0; i < s.length; i++) { const a = v[s[i]], b = v[s[i + 1]] || 0; r += a < b ? -a : a; } return r; };
+function speechText(text, l) {
+  let x = String(text).replace(/\[[^\]]*\]/g, '').replace(/\([^)]*\)/g, '').replace(/\s*[—–]\s*/g, ', ').replace(/[«»"“”„]/g, '').replace(/\s+/g, ' ');
+  if (l === 'uz') {
+    x = x.replace(/\bh\.\s?k\./g, 'hokazo').replace(/\bva b\./g, 'va boshqalar').replace(/(\d+)\s?km\b/g, '$1 kilometr').replace(/(\d+)\s?m\b/g, '$1 metr').replace(/(\d+)\s?ga\b/g, '$1 gektar')
+      .replace(/\b([IVXLC]+)\s?[-–]\s?([IVXLC]+)\s+(asr)/g, (m, a, b, c) => uzOrd(ROM(a)) + ' va ' + uzOrd(ROM(b)) + ' ' + c)
+      .replace(/\b([IVXLC]+)\s+(asr)/g, (m, a, c) => uzOrd(ROM(a)) + ' ' + c)
+      .replace(/(\d+)\s?[-–]\s?(\d+)-yillar/g, (m, a, b) => uzOrd(a) + ', ' + uzOrd(b) + ' yillar')
+      .replace(/(\d+)-(yil|asr|son|qavat|uy)/g, (m, a, c) => uzOrd(a) + ' ' + c)
+      .replace(/\d[\d\s]*\d|\d/g, m => uzNum(m.replace(/\s/g, '')));
+  } else if (l === 'ru') x = x.replace(/\b([IVXLC]+)(?=\s?(век|в\.|вв))/g, m => ROM(m));
+  else x = x.replace(/\b([IVXLC]{2,})(?=\s?(century|centuries|siècle|Jh|yüzyıl|siglo))/g, m => ROM(m));
+  return x.replace(/\s+([.,;:!?])/g, '$1').replace(/([.,])\1+/g, '$1').trim();
+}
+// O'zbekcha (lotin) → rus o'qiy oladigan kirill (o'zbekcha ovoz bo'lmaganda)
+function uzToRuCyr(x) {
+  const R = [[/o['ʻʼ‘’]/gi, 'о'], [/g['ʻʼ‘’]/gi, 'г'], [/sh/gi, 'ш'], [/ch/gi, 'ч'], [/ng\b/gi, 'нг'], [/yo/gi, 'ё'], [/yu/gi, 'ю'], [/ya/gi, 'я'], [/(^|[\s,.;:!?-])ye/gi, '$1е'], [/(^|[\s,.;:!?-])e/gi, '$1э'], [/['ʻʼ‘’]/g, ''],
+    [/a/gi, 'а'], [/b/gi, 'б'], [/d/gi, 'д'], [/e/gi, 'е'], [/f/gi, 'ф'], [/g/gi, 'г'], [/h/gi, 'х'], [/i/gi, 'и'], [/j/gi, 'ж'], [/k/gi, 'к'], [/l/gi, 'л'], [/m/gi, 'м'], [/n/gi, 'н'], [/o/gi, 'о'], [/p/gi, 'п'], [/q/gi, 'к'], [/r/gi, 'р'], [/s/gi, 'с'], [/t/gi, 'т'], [/u/gi, 'у'], [/v/gi, 'в'], [/x/gi, 'х'], [/y/gi, 'й'], [/z/gi, 'з'], [/c/gi, 'к'], [/w/gi, 'в']];
+  return R.reduce((s, [a, b]) => s.replace(a, b), x);
+}
 function speak(text, l, onend) {
   if (!window.speechSynthesis) { toast(t('error')); return false; }
   speechSynthesis.cancel();
-  const v = voiceFor(l); if (!v && l !== 'en') return false;
-  // Uzun matnni gaplarga bo'lib o'qiymiz (ba'zi brauzerlar uzun matnni kesib qo'yadi)
-  const parts = String(text).match(/[^.!?。！？]+[.!?。！？]?/g) || [text];
-  parts.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p.trim()); u.lang = BCP[l] || l; if (v) u.voice = v; u.rate = .97; if (i === parts.length - 1 && onend) u.onend = onend; speechSynthesis.speak(u); });
+  let v = voiceFor(l), say = speechText(text, l), lang = BCP[l] || l;
+  if (!v && l === 'uz') { const ru = voiceFor('ru'); if (ru) { v = ru; say = uzToRuCyr(say); lang = 'ru-RU'; } }
+  if (!v && l !== 'en') return false;
+  // Gaplarga bo'lib o'qiymiz (Chrome uzun matnni ~15 s da kesadi)
+  const parts = (say.match(/[^.!?。！？]+[.!?。！？]?/g) || [say]).map(p => p.trim()).filter(Boolean);
+  parts.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p); u.lang = v ? v.lang : lang; if (v) u.voice = v; u.rate = l === 'uz' && v && !/^uz/i.test(v.lang) ? .9 : .95; u.pitch = 1;
+    if (i === parts.length - 1 && onend) u.onend = onend; speechSynthesis.speak(u); });
+  S.voiceName = v ? v.name : '';
   return true;
 }
 const stopSpeak = () => { window.speechSynthesis && speechSynthesis.cancel(); $('#player').hidden = true; };
 $('#pStop').onclick = stopSpeak;
 async function playGuide(s, auto) {
+  await voicesReady();
   const o = await wiki(siteQ(s), S.lang, true);
   let lang = S.lang, text = `${sname(s)}. ${sdesc(s)} ${o && o.lang === S.lang ? o.text : (S.lang === 'en' && o ? o.text : '')}`;
-  if (!voiceFor(lang)) { lang = 'en'; text = `${s.en}. ${s.d[1]} ${o ? (o.en || '') : ''}`; toast(t('noVoice')); }
-  $('#player').hidden = false; $('#pName').textContent = sname(s); $('#pSub').textContent = (auto ? t('nearSite') + ' · ' : '') + t('audioGuide');
-  if (!speak(text, lang, () => $('#player').hidden = true)) { $('#player').hidden = true; toast(t('noVoice')); }
+  if (!voiceFor(lang) && !(lang === 'uz' && voiceFor('ru'))) { lang = 'en'; text = `${s.en}. ${s.d[1]} ${o ? (o.en || '') : ''}`; toast(t('noVoice')); }
+  $('#player').hidden = false; $('#pName').textContent = sname(s);
+  if (!speak(text, lang, () => $('#player').hidden = true)) { $('#player').hidden = true; toast(t('noVoice')); return; }
+  $('#pSub').textContent = (auto ? t('nearSite') + ' · ' : '') + t('audioGuide') + (S.voiceName ? ' · ' + S.voiceName.replace(/^(Microsoft|Google)\s*/, '').replace(/\s*\(.*$/, '').replace(/ - .*$/, '') : '');
 }
 // Obida yonida avtomatik audio gid (geofence)
 let geoWatch = null; const played = LS.get('played', {});
@@ -489,7 +542,7 @@ function renderProfile() {
       <label class="fld wide"><span>🏙️ ${esc(t('city'))}</span><select id="profCity" class="citysel">${$('#citySel').innerHTML}</select></label>
       <label class="sw"><input type="checkbox" id="profAudio" ${S.audioAuto ? 'checked' : ''}><span></span>🎧 ${esc(t('audioAuto'))}</label>
       <div class="acts"><button class="btn call" data-go="tickets">🎫 ${esc(t('tickets'))}</button><button class="btn" id="profOff">📦 ${esc(t('offTitle'))} (${m.length})</button><button class="btn" data-go="saved">♡ ${esc(t('savedNav'))} (${S.saved.length})</button><button class="btn red" data-go="sos">🆘 SOS</button></div></section>
-    <section class="card"><div class="chead"><h3>ℹ️ ${esc(t('about'))}</h3></div><p class="note">UZB Map · OpenStreetMap, Nominatim, OSRM, Overpass, Wikipedia / Wikimedia Commons, Open-Meteo, CARTO, Esri, MyMemory, Natural Earth.</p></section>`;
+    <section class="card"><div class="chead"><h3>ℹ️ ${esc(t('about'))}</h3></div><p class="note">UZB Map · OpenStreetMap, Nominatim, OSRM, Overpass, Wikipedia / Wikimedia Commons, Open-Meteo, Photon, Esri, MyMemory, Natural Earth.</p></section>`;
   $('#profCity').value = S.city; $('#profCity').onchange = e => setCity(e.target.value, false);
   $('#profAudio').onchange = e => setAudioAuto(e.target.checked);
   $('#profOff').onclick = () => { go('map'); tab('off'); };
@@ -538,19 +591,19 @@ function renderSaved() {
 
 /* ---------- Kategoriyalar (OpenStreetMap) ---------- */
 const CATS = {
-  food: { ic: svg('food'), col: '#e67e22', z: 15, q: ['nwr["amenity"~"^(restaurant|cafe|fast_food|food_court)$"]'], m: t => /^(restaurant|cafe|fast_food|food_court)$/.test(t.amenity) },
-  hotel: { ic: svg('hotel'), col: '#8e44ad', z: 13, q: ['nwr["tourism"~"^(hotel|hostel|guest_house|motel|apartment)$"]'], m: t => /^(hotel|hostel|guest_house|motel|apartment)$/.test(t.tourism) },
-  bank: { ic: svg('bank'), col: '#2c7be5', z: 15, q: ['nwr["amenity"~"^(bank|atm|bureau_de_change)$"]'], m: t => /^(bank|atm|bureau_de_change)$/.test(t.amenity) },
-  hospital: { ic: svg('hospital'), col: '#d64545', z: 13, q: ['nwr["amenity"~"^(hospital|clinic|doctors)$"]', 'nwr["healthcare"~"^(hospital|clinic|centre)$"]'], m: t => /^(hospital|clinic|doctors)$/.test(t.amenity) || /^(hospital|clinic|centre)$/.test(t.healthcare) },
-  pharmacy: { ic: svg('pharmacy'), col: '#16a085', z: 15, q: ['nwr["amenity"="pharmacy"]'], m: t => t.amenity === 'pharmacy' },
-  history: { ic: svg('history'), col: '#b8860b', z: 13, q: ['nwr["historic"]["name"]["historic"!~"^(memorial|wayside_cross|boundary_stone|milestone)$"]', 'nwr["heritage"]["name"]'], m: t => !!((t.historic && !/^(memorial|wayside_cross|boundary_stone|milestone)$/.test(t.historic)) || t.heritage) && !!t.name && !/^(museum|gallery)$/.test(t.tourism) },
-  museum: { ic: svg('museum'), col: '#7d4e9e', z: 12, q: ['nwr["tourism"~"^(museum|gallery)$"]["name"]', 'nwr["amenity"~"^(arts_centre|theatre|planetarium)$"]["name"]'], m: t => !!t.name && (/^(museum|gallery)$/.test(t.tourism) || /^(arts_centre|theatre|planetarium)$/.test(t.amenity)) },
-  attract: { ic: svg('attract'), col: '#d4537e', z: 12, q: ['nwr["tourism"~"^(attraction|viewpoint|theme_park|zoo|aquarium)$"]["name"]["historic"!~"."]', 'nwr["leisure"~"^(water_park|amusement_arcade|stadium|marina)$"]["name"]', 'nwr["man_made"="tower"]["tourism"]["name"]'], m: t => !!t.name && !t.historic && (/^(attraction|viewpoint|theme_park|zoo|aquarium)$/.test(t.tourism) || /^(water_park|amusement_arcade|stadium|marina)$/.test(t.leisure)) },
-  park: { ic: svg('park'), col: '#3b8b3b', z: 13, q: ['nwr["leisure"~"^(park|garden|nature_reserve)$"]["name"]', 'nwr["landuse"="recreation_ground"]["name"]'], m: t => !!t.name && (/^(park|garden|nature_reserve)$/.test(t.leisure) || t.landuse === 'recreation_ground') },
+  food: { ph: [['restaurant','ресторан','restoran','cafe','кафе','kafe','oshxona','choyxona','чайхана','pizza','burger','lavash'], ['amenity:restaurant','amenity:cafe','amenity:fast_food']], ic: svg('food'), col: '#e67e22', z: 15, q: ['nwr["amenity"~"^(restaurant|cafe|fast_food|food_court)$"]'], m: t => /^(restaurant|cafe|fast_food|food_court)$/.test(t.amenity) },
+  hotel: { ph: [['hotel','отель','гостиница','mehmonxona','hostel','guest house','inn'], ['tourism:hotel','tourism:hostel','tourism:guest_house']], ic: svg('hotel'), col: '#8e44ad', z: 13, q: ['nwr["tourism"~"^(hotel|hostel|guest_house|motel|apartment)$"]'], m: t => /^(hotel|hostel|guest_house|motel|apartment)$/.test(t.tourism) },
+  bank: { ph: [['bank','банк','atm','банкомат','bankomat'], ['amenity:bank','amenity:atm']], ic: svg('bank'), col: '#2c7be5', z: 15, q: ['nwr["amenity"~"^(bank|atm|bureau_de_change)$"]'], m: t => /^(bank|atm|bureau_de_change)$/.test(t.amenity) },
+  hospital: { ph: [['hospital','больница','клиника','shifoxona','klinika','poliklinika','медицинский'], ['amenity:hospital','amenity:clinic','healthcare:hospital','healthcare:clinic']], ic: svg('hospital'), col: '#d64545', z: 13, q: ['nwr["amenity"~"^(hospital|clinic|doctors)$"]', 'nwr["healthcare"~"^(hospital|clinic|centre)$"]'], m: t => /^(hospital|clinic|doctors)$/.test(t.amenity) || /^(hospital|clinic|centre)$/.test(t.healthcare) },
+  pharmacy: { ph: [['apteka','аптека','dorixona','pharmacy'], ['amenity:pharmacy']], ic: svg('pharmacy'), col: '#16a085', z: 15, q: ['nwr["amenity"="pharmacy"]'], m: t => t.amenity === 'pharmacy' },
+  history: { ph: [['madrasa','медресе','masjid','мечеть','mosque','maqbara','мавзолей','mausoleum','minor','минарет'], ['historic']], ic: svg('history'), col: '#b8860b', z: 13, q: ['nwr["historic"]["name"]["historic"!~"^(memorial|wayside_cross|boundary_stone|milestone)$"]', 'nwr["heritage"]["name"]'], m: t => !!((t.historic && !/^(memorial|wayside_cross|boundary_stone|milestone)$/.test(t.historic)) || t.heritage) && !!t.name && !/^(museum|gallery)$/.test(t.tourism) },
+  museum: { ph: [['museum','музей','muzey','teatr','театр','gallery','галерея'], ['tourism:museum','tourism:gallery','amenity:theatre']], ic: svg('museum'), col: '#7d4e9e', z: 12, q: ['nwr["tourism"~"^(museum|gallery)$"]["name"]', 'nwr["amenity"~"^(arts_centre|theatre|planetarium)$"]["name"]'], m: t => !!t.name && (/^(museum|gallery)$/.test(t.tourism) || /^(arts_centre|theatre|planetarium)$/.test(t.amenity)) },
+  attract: { ph: [['park','парк','land','city','tower','башня','zoo','зоопарк','aqua'], ['tourism:attraction','tourism:theme_park','tourism:zoo','tourism:viewpoint','leisure:water_park']], ic: svg('attract'), col: '#d4537e', z: 12, q: ['nwr["tourism"~"^(attraction|viewpoint|theme_park|zoo|aquarium)$"]["name"]["historic"!~"."]', 'nwr["leisure"~"^(water_park|amusement_arcade|stadium|marina)$"]["name"]', 'nwr["man_made"="tower"]["tourism"]["name"]'], m: t => !!t.name && !t.historic && (/^(attraction|viewpoint|theme_park|zoo|aquarium)$/.test(t.tourism) || /^(water_park|amusement_arcade|stadium|marina)$/.test(t.leisure)) },
+  park: { ph: [['park','парк','bog','сад','garden','istirohat','сквер','skver'], ['leisure:park','leisure:garden']], ic: svg('park'), col: '#3b8b3b', z: 13, q: ['nwr["leisure"~"^(park|garden|nature_reserve)$"]["name"]', 'nwr["landuse"="recreation_ground"]["name"]'], m: t => !!t.name && (/^(park|garden|nature_reserve)$/.test(t.leisure) || t.landuse === 'recreation_ground') },
   taxi: { ic: svg('taxi'), col: '#e8b10e', z: 13, q: ['nwr["amenity"="taxi"]', 'nwr["office"="taxi"]'], m: t => t.amenity === 'taxi' || t.office === 'taxi' },
   bus: { ic: svg('bus'), col: '#1a9ad6', z: 16, q: ['node["highway"="bus_stop"]', 'node["public_transport"="platform"]["bus"="yes"]'], m: t => t.highway === 'bus_stop' },
   metro: { ic: svg('metro'), col: '#c0392b', z: 12, q: ['nwr["station"="subway"]', 'nwr["railway"="station"]["subway"="yes"]'], m: t => t.station === 'subway' || t.subway === 'yes' },
-  fuel: { ic: svg('fuel'), col: '#34495e', z: 14, q: ['nwr["amenity"="fuel"]'], m: t => t.amenity === 'fuel' },
+  fuel: { ph: [['азс','fuel','zapravka','metan','propan','benzin'], ['amenity:fuel']], ic: svg('fuel'), col: '#34495e', z: 14, q: ['nwr["amenity"="fuel"]'], m: t => t.amenity === 'fuel' },
   mahalla: { ic: svg('mahalla'), col: '#27ae60', z: 14, q: ['nwr["place"~"^(neighbourhood|quarter|suburb)$"]', 'rel["boundary"="administrative"]["admin_level"~"^(9|10)$"]', 'nwr["name"~"[Mm]ahalla|[Мм]ахалл"]', 'way["landuse"="residential"]["name"]'], m: t => /^(neighbourhood|quarter|suburb)$/.test(t.place) || (t.landuse === 'residential' && t.name) || (t.boundary && t.name) },
 };
 function renderCats() {
@@ -562,17 +615,51 @@ function setCat(k) {
   if (!k) { poiLayer && poiLayer.clearLayers(); renderPlaces([]); return; }
   loadPois();
 }
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-async function overpass(q) {
-  let err;
-  for (const u of OVERPASS) {
-    try { const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }); if (r.ok) return await r.json(); err = r.status; } catch (e) { err = e; }
-  }
-  throw err;
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const OVC = new Map();  // so'rov keshi (10 daqiqa)
+// Serverlar band bo'lsa ham tez: bir vaqtda (1,2 s oraliq bilan) so'raladi, birinchi to'g'ri javob olinadi, qolganlari bekor qilinadi
+function overpass(q) {
+  const hit = OVC.get(q); if (hit && Date.now() - hit.t < 6e5) return Promise.resolve(hit.r);
+  const ctls = [];
+  return new Promise((res, rej) => {
+    let left = OVERPASS.length, done = false;
+    OVERPASS.forEach((u, i) => setTimeout(async () => {
+      if (done) { left--; return; }
+      const c = new AbortController(); ctls.push(c); const to = setTimeout(() => c.abort(), 22000);
+      try {
+        const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: c.signal });
+        if (!r.ok) throw r.status;
+        const j = await r.json(); if (done) return;
+        done = true; OVC.set(q, { t: Date.now(), r: j }); ctls.forEach(x => x !== c && x.abort()); res(j);
+      } catch (e) { if (--left === 0 && !done) rej(e); } finally { clearTimeout(to); }
+    }, i * 1200));
+  });
+}
+// Photon (komoot) — tez nom bo'yicha qidiruv (≈0,5–1 s)
+const PH_T = { N: 'node', W: 'way', R: 'relation' };
+const withTimeout = (ms, outer) => { const c = new AbortController(); const tm = setTimeout(() => c.abort(), ms); outer && outer.addEventListener('abort', () => c.abort()); c.signal.addEventListener('abort', () => clearTimeout(tm)); return c.signal; };
+async function photon(params, signal) {
+  const r = await fetchJ('https://photon.komoot.io/api/?' + new URLSearchParams(params), { signal: withTimeout(4000, signal) });
+  return (r.features || []).map(f => { const p = f.properties || {}; return { id: (PH_T[p.osm_type] || 'node') + '/' + p.osm_id, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0],
+    tags: { name: p.name, [p.osm_key]: p.osm_value, 'addr:street': p.street, 'addr:housenumber': p.housenumber, 'addr:city': p.city }, p }; }).filter(o => o.tags.name);
 }
 // Internetsiz modul
 const Off = OfflineMod({ t, overpass, dist, lang: () => S.lang });
 let poiReq = 0, poiT, lastPois = [];
+async function quickPois(C, k, bb) {
+  const [s0, w0, n0, e0] = bb.split(',').map(Number), words = C.ph[0].slice(0, 2);  // Photon cheklovi: kamroq so'rov
+  const qs = words.map(w => { const p = new URLSearchParams({ q: w, bbox: [w0, s0, e0, n0].join(','), limit: '40' }); C.ph[1].forEach(tg => p.append('osm_tag', tg)); return p; });
+  const all = await Promise.all(qs.map(p => fetchJ('https://photon.komoot.io/api/?' + p, { signal: withTimeout(5000) }).catch(() => ({ features: [] }))));
+  const seen = new Set(), out = [];
+  all.forEach(r => (r.features || []).forEach(f => { const p = f.properties || {}; const id = (PH_T[p.osm_type] || 'node') + '/' + p.osm_id; if (!p.name || seen.has(id)) return; seen.add(id);
+    out.push({ id, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], tags: { name: p.name, [p.osm_key]: p.osm_value, 'addr:street': p.street, 'addr:housenumber': p.housenumber }, cat: k }); }));
+  return out;
+}
+// Qo'lda tekshirilgan dam olish joylari (data.js → leisure) — xaritada darhol, internetsiz ham
+function curatedIn(k, b) {
+  return (D.leisure || []).filter(o => o.k === k && b.contains(o.c)).map(o => ({ id: 'cur:' + o.c.join(','), lat: o.c[0], lon: o.c[1], cat: k, cur: true,
+    tags: { name: o[S.lang] || (S.lang === 'uz' ? o.uz : o.en) || o.uz, 'name:uz': o.uz, 'name:en': o.en, 'name:ru': o.ru, description: S.lang === 'uz' ? o.d && o.d[0] : o.d && o.d[1], website: o.w } }));
+}
 async function loadPois() {
   const k = S.cat; if (!k || !map) return;
   const C = CATS[k];
@@ -585,11 +672,23 @@ async function loadPois() {
   };
   if (!online()) { if (!fromOffline()) $('#pane-places').innerHTML = `<p class="empty">${esc(t('offNoPack'))}</p>`; return; }
   const q = `[out:json][timeout:25];(${C.q.map(x => x + '(' + bb + ');').join('')});out center tags 300;`;
+  // 1) tezkor natija: Photon (≈1 s), 2) to'liq ro'yxat: Overpass — kelganda almashtiradi
+  let full = false, quick = [];
+  const cur = curatedIn(k, b);
+  if (cur.length) { quick = cur; lastPois = cur; drawPois(cur); renderPlaces(cur); }
+  if (C.ph) quickPois(C, k, bb).then(items => {
+    if (full || id !== poiReq || !items.length) return;
+    const seen = new Set(quick.map(o => (o.tags.name || '').toLowerCase()));
+    quick = quick.concat(items.filter(o => !seen.has((o.tags.name || '').toLowerCase())));
+    lastPois = quick; drawPois(quick); renderPlaces(quick);
+  }).catch(() => {});
   try {
-    const r = await overpass(q); if (id !== poiReq) return;
-    const items = r.elements.map(e => ({ id: e.type + '/' + e.id, lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon, tags: e.tags || {}, cat: k })).filter(x => x.lat != null && (x.tags.name || /^(bus|bank|fuel|pharmacy|taxi)$/.test(k)));
+    const r = await overpass(q); if (id !== poiReq) return; full = true;
+    let items = r.elements.map(e => ({ id: e.type + '/' + e.id, lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon, tags: e.tags || {}, cat: k })).filter(x => x.lat != null && (x.tags.name || /^(bus|bank|fuel|pharmacy|taxi)$/.test(k)));
+    const seen = new Set(items.map(o => (o.tags.name || '').toLowerCase()));
+    items = cur.filter(o => !seen.has((o.tags.name || '').toLowerCase())).concat(items);
     lastPois = items; drawPois(items); renderPlaces(items);
-  } catch { if (id === poiReq && !fromOffline()) $('#pane-places').innerHTML = `<p class="empty">${esc(t('error'))}</p>`; }
+  } catch { if (id === poiReq && !quick.length && !fromOffline()) $('#pane-places').innerHTML = `<p class="empty">${esc(t('error'))}</p>`; }
 }
 const nm = tg => tg['name:' + S.lang] || tg.name || tg['name:en'] || tg['name:uz'] || tg['name:ru'] || tg.ref || '';
 const KIND = tg => tg.amenity || tg.tourism || tg.historic || tg.leisure || tg.healthcare || tg.place || tg.office || tg.railway || tg.highway || tg.boundary || tg.aeroway || '';
@@ -620,7 +719,7 @@ function renderPlaces(items, off) {
   if (!items.length) { el.innerHTML = `<p class="empty">${esc(t('nothing'))}</p>`; return; }
   const ref = S.me && map.getBounds().contains([S.me.lat, S.me.lon]) ? [S.me.lat, S.me.lon] : [map.getCenter().lat, map.getCenter().lng];
   const list = items.map(p => [p, dist(ref, [p.lat, p.lon])]).sort((a, b) => a[1] - b[1]).slice(0, 80);
-  el.innerHTML = `<p class="note">${items.length} · ${off ? '📦 ' + esc(t('offUsing')) : 'OpenStreetMap'}</p>` + list.map(([p, d]) => {
+  el.innerHTML = `<p class="note">${items.length} · ${off ? '📦 ' + esc(t('offUsing')) : esc(t('places'))}</p>` + list.map(([p, d]) => {
     const ph = phones(p.tags);
     return `<div class="item"><div class="ic" style="background:${CATS[p.cat].col}22;color:${CATS[p.cat].col}">${CATS[p.cat].ic}</div><div class="bd"><b>${esc(poiTitle(p))}</b>
       <small>${fmtD(d)}${addr(p.tags) ? ' · ' + esc(addr(p.tags)) : ''}</small>${p.tags.opening_hours ? `<small>🕒 ${esc(p.tags.opening_hours)}</small>` : ''}
@@ -645,10 +744,16 @@ function initMap() {
   // Popup sarlavha va pastki panel ostida qolmasin
   L.Popup.prototype.options.autoPanPaddingTopLeft = L.point(16, 130);
   L.Popup.prototype.options.autoPanPaddingBottomRight = L.point(70, innerWidth < 900 ? Math.round(innerHeight * .42) + 90 : 30);
-  map = L.map('map', { zoomControl: false, attributionControl: false,  // manbalar pastki paneldagi «credits» qatorida ko'rsatiladi
+  map = L.map('map', { zoomControl: false, attributionControl: false,  // manbalar ⓘ tugmasi ortida
   preferCanvas: true }).setView(city().c, city().z);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+  // Manbalar — faqat ⓘ bosilganda ko'rinadi (OSM/Esri litsenziyasi talabi)
+  const Info = L.Control.extend({ options: { position: 'bottomleft' }, onAdd() {
+    const d = L.DomUtil.create('div', 'mapinfo-wrap'); L.DomEvent.disableClickPropagation(d);
+    d.innerHTML = '<button class="mapinfo" aria-label="info">i</button><span class="creditspop" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Esri · OSRM · Photon · Wikimedia · Open-Meteo</span>';
+    d.firstChild.onclick = () => { d.lastChild.hidden = !d.lastChild.hidden; }; return d; } });
+  new Info().addTo(map);
   // CARTO endi API kalit talab qiladi (2026-11) — asosiy qatlam: Esri World Street Map (kalitsiz)
   layers.voyager = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri, HERE, Garmin, © OpenStreetMap' });
   layers.osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
@@ -738,31 +843,59 @@ async function whereIs(p, me) {
 }
 
 /* ---------- Qidiruv ---------- */
-let sT, searchHits = [];
-$('#q').addEventListener('input', () => { clearTimeout(sT); const v = $('#q').value.trim(); if (v.length < 2) { $('#sugg').hidden = true; return; } sT = setTimeout(() => search(v), 550); });
+let sT, searchHits = [], sCtl, sSeq = 0;
+const SCACHE = new Map();
+$('#q').addEventListener('input', () => { clearTimeout(sT); const v = $('#q').value.trim(); if (v.length < 2) { $('#sugg').hidden = true; return; } sT = setTimeout(() => search(v), 280); });
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(sT); search($('#q').value.trim()); } });
-async function searchAll(v) {
-  const low = v.toLowerCase();
-  const local = D.sites.filter(s => (s.uz + ' ' + s.en).toLowerCase().includes(low)).slice(0, 4).map(s => ({ id: siteId(s), lat: s.c[0], lon: s.c[1], name: sname(s), sub: '🏛️ ' + cname(cityById(s.city)), site: s }));
-  const cities = D.cities.filter(c => [c.uz, c.en, c.ru].some(x => x.toLowerCase().includes(low))).slice(0, 3).map(c => ({ id: 'city:' + c.id, lat: c.c[0], lon: c.c[1], name: cname(c), sub: '🏙️ ' + nameL(regionOf(c)), cityId: c.id }));
-  const offl = Off.search(v);
-  let osm = [];
-  if (online()) try {
-    const c = map ? map.getCenter() : { lat: city().c[0], lng: city().c[1] };
-    const vb = [c.lng - .6, c.lat + .4, c.lng + .6, c.lat - .4].join(',');
-    const r = await fetchJ('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ format: 'jsonv2', q: v, countrycodes: 'uz', 'accept-language': S.lang, limit: '8', addressdetails: '1', viewbox: vb, namedetails: '1' }));
-    osm = r.map(x => ({ id: x.osm_type + '/' + x.osm_id, lat: +x.lat, lon: +x.lon, name: x.name || x.display_name.split(',')[0], sub: x.display_name.split(',').slice(1, 4).join(','), tags: { name: x.name, 'name:uz': x.namedetails?.['name:uz'], 'name:ru': x.namedetails?.['name:ru'] } }));
-  } catch {}
-  return [...cities, ...local, ...osm, ...offl.filter(o => !osm.length || o.s >= 2)];
+const norm = x => String(x || '').toLowerCase().replace(/[ʻʼ‘’`']/g, '').replace(/ё/g, 'е');
+// "restoran", "mehmonxona", "park"... — kategoriya taklifi (darhol, internetsiz)
+function catIntent(v) {
+  const low = norm(v); if (low.length < 3) return [];
+  return Object.keys(CATS).filter(k => { const C = CATS[k]; const words = [...(C.ph ? C.ph[0] : []), t(k)]; return words.some(w => { w = norm(w); return w.startsWith(low) || low.startsWith(w.slice(0, Math.max(4, w.length - 2))) || w.split(' ').some(x => x.length > 3 && x.startsWith(low)); }); })
+    .slice(0, 2).map(k => ({ id: 'cat:' + k, cat: k, name: t(k), sub: '📍 ' + t('nearby') + ' · ' + cname(city()), ic: CATS[k].ic }));
+}
+function localHits(v) {
+  const low = norm(v);
+  const cities = D.cities.filter(c => [c.uz, c.en, c.ru].some(x => norm(x).includes(low))).slice(0, 3).map(c => ({ id: 'city:' + c.id, lat: c.c[0], lon: c.c[1], name: cname(c), sub: '🏙️ ' + nameL(regionOf(c)), cityId: c.id }));
+  const sites = D.sites.filter(s => norm(s.uz + ' ' + s.en).includes(low)).slice(0, 4).map(s => ({ id: siteId(s), lat: s.c[0], lon: s.c[1], name: sname(s), sub: '🕌 ' + cname(cityById(s.city)), site: s }));
+  const lei = (D.leisure || []).filter(o => norm([o.uz, o.en, o.ru].join(' ')).includes(low)).slice(0, 4).map(o => ({ id: 'cur:' + o.c.join(','), lat: o.c[0], lon: o.c[1], name: o[S.lang] || (S.lang === 'uz' ? o.uz : o.en), sub: t(o.k) + ' · ' + cname(cityById(o.city) || city()) }));
+  return [...catIntent(v), ...cities, ...sites, ...lei, ...Off.search(v).slice(0, 5)];
+}
+function drawSugg(hits, loading) {
+  const box = $('#sugg'); box.hidden = false; searchHits = hits;
+  box.innerHTML = (hits.length ? hits.map((h, i) => `<div data-h="${i}"${h.cat ? ' class="scat"' : ''}>${h.ic ? `<span class="sic" style="color:${CATS[h.cat].col}">${h.ic}</span>` : ''}<b>${esc(h.name)}</b><small>${esc(h.sub || '')}</small></div>`).join('') : '')
+    + (loading ? `<div><small>${esc(t('loading'))}</small></div>` : (hits.length ? '' : `<div><small>${esc(online() ? t('nothing') : t('offNoPack'))}</small></div>`));
 }
 async function search(v) {
   if (!v) return;
-  const box = $('#sugg'); box.hidden = false; box.innerHTML = `<div><small>${esc(t('loading'))}</small></div>`;
-  searchHits = await searchAll(v);
-  box.innerHTML = searchHits.length ? searchHits.map((h, i) => `<div data-h="${i}"><b>${esc(h.name)}</b><small>${esc(h.sub || '')}</small></div>`).join('') : `<div><small>${esc(online() ? t('nothing') : t('offNoPack'))}</small></div>`;
+  const seq = ++sSeq; sCtl && sCtl.abort();
+  const loc = localHits(v);
+  const key = v.toLowerCase() + '|' + S.city;
+  if (SCACHE.has(key)) { drawSugg([...loc, ...SCACHE.get(key)]); return; }
+  drawSugg(loc, online());
+  if (!online()) return;
+  sCtl = new AbortController();
+  const c = map ? map.getCenter() : { lat: city().c[0], lng: city().c[1] };
+  let net = [];
+  try {
+    net = (await photon({ q: v, lat: c.lat, lon: c.lng, limit: '8', bbox: '55.9,37.1,73.2,45.6' }, sCtl.signal))
+      .map(o => ({ id: o.id, lat: o.lat, lon: o.lon, name: o.p.name, sub: [o.p.street && (o.p.street + (o.p.housenumber ? ' ' + o.p.housenumber : '')), o.p.district, o.p.city || o.p.county, o.p.osm_value && o.p.osm_value.replace(/_/g, ' ')].filter(Boolean).join(', '), tags: o.tags }));
+  } catch (e) {
+    if (sCtl.signal.aborted) return;
+    try {  // zaxira: Nominatim
+      const vb = [c.lng - .6, c.lat + .4, c.lng + .6, c.lat - .4].join(',');
+      const r = await fetchJ('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ format: 'jsonv2', q: v, countrycodes: 'uz', 'accept-language': S.lang, limit: '8', viewbox: vb, namedetails: '1' }), { signal: sCtl.signal });
+      net = r.map(x => ({ id: x.osm_type + '/' + x.osm_id, lat: +x.lat, lon: +x.lon, name: x.name || x.display_name.split(',')[0], sub: x.display_name.split(',').slice(1, 4).join(','), tags: { name: x.name } }));
+    } catch {}
+  }
+  if (seq !== sSeq) return;
+  const seen = new Set(loc.map(h => norm(h.name)));
+  net = net.filter(h => !seen.has(norm(h.name)));
+  SCACHE.set(key, net); drawSugg([...loc, ...net]);
 }
 $('#sugg').onclick = e => {
   const el = e.target.closest('[data-h]'); if (!el) return; const h = searchHits[+el.dataset.h]; $('#sugg').hidden = true; $('#q').blur();
+  if (h.cat) { go('map'); map.setView(S.me && dist([S.me.lat, S.me.lon], city().c) < 30000 ? [S.me.lat, S.me.lon] : city().c, Math.max(CATS[h.cat].z + 1, 14)); setCat(h.cat); return; }
   if (h.cityId) { setCity(h.cityId, false); go('map'); map.setView(cityById(h.cityId).c, cityById(h.cityId).z); return; }
   if (h.site) { openSite(h.site); return; }
   go('map'); map.setView([h.lat, h.lon], 17);

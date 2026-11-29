@@ -449,7 +449,7 @@ table.adr td:nth-child(2){color:#6c7d78}
 @media (max-width:520px){.pim{width:40px;height:34px;border-width:2px}.ppin.on .pim{width:46px;height:40px}.plb{font-size:10px}}
 /* Keyingi sayohat */
 @media (min-width:900px){
-  .hgrid{grid-template-areas:"feat wx" "gap mmap" "gap trip" "gap near" "pop pop" "quick quick" "off off"}
+  .hgrid{grid-template-areas:"feat wx" "gap mmap" "gap trip" "gap near" "pop pop" "lei lei" "quick quick" "off off"}
   .trip{grid-area:trip}.offc{grid-area:off}
 }
 .trip .ninfo small{margin-top:3px}
@@ -473,3 +473,16 @@ table.adr td:nth-child(2){color:#6c7d78}
 .lgrid button.on{background:var(--teal);color:#fff}
 .lgrid span{font-size:20px}
 @media (min-width:900px){.sign{top:min(30vh,320px);bottom:auto}.orn-l{bottom:110px}}
+
+/* Qidiruv: kategoriya taklifi */
+.sugg .scat{display:grid;grid-template-columns:28px 1fr;column-gap:8px;align-items:center}.sugg .scat .sic{grid-row:span 2;font-size:22px}.sugg .scat .sic .mdi{width:22px;height:22px}
+/* Manbalar: faqat ⓘ bosilganda (OSM/Esri litsenziyasi talabi) */
+.mapinfo-wrap{display:flex;align-items:center;gap:6px;margin-bottom:4px!important}
+.mapinfo{width:20px;height:20px;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.8);color:#555;font:italic 700 12px Georgia,serif;cursor:pointer;opacity:.75;flex:none}
+.creditspop{background:var(--paper);color:var(--fg);font-size:11px;border-radius:8px;padding:3px 8px;box-shadow:var(--sh2);white-space:nowrap}
+.creditspop a{color:inherit}
+.lei{grid-area:lei}
+.lrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.lrow button{display:flex;align-items:center;gap:10px;text-align:start;border:0;background:var(--paper);border-radius:14px;padding:10px 12px;box-shadow:var(--sh2);color:var(--fg);cursor:pointer;font:inherit}
+.lrow .li{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none;font-size:20px}
+.lrow b{display:block;font-size:14px;line-height:1.25}.lrow small{color:var(--mut);font-size:12px}

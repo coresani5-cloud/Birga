@@ -165,6 +165,51 @@ window.UZ = {
   // Taksi narxi — TAXMINIY (ilovadagi aniq narxni tekshiring). so'm
   fare: { base: 6000, perKm: 1800, perMin: 250, min: 9000 },
 
+  // Dam olish joylari: bog'lar, zamonaviy sayilgohlar, muzeylar. Manbalar: afisha.uz, yellowpages.uz, uza.uz, president.uz, stat.uz;
+  // koordinatalar OpenStreetMap (Nominatim/Photon) orqali 2026-11-29 da tekshirildi. k: park | attract | museum
+  leisure: [
+    { city: 'tashkent', k: 'park', c: [41.31645, 69.2484], uz: "Tashkent City Park", en: "Tashkent City Park", ru: "Ташкент Сити Парк" },
+    { city: 'tashkent', k: 'park', c: [41.33955, 69.28202], uz: "Yapon bog'i", en: "Japanese Garden", ru: "Японский сад" },
+    { city: 'tashkent', k: 'park', c: [41.34452, 69.3153], uz: "Botanika bog'i", en: "Botanical Garden", ru: "Ботанический сад" },
+    { city: 'tashkent', k: 'park', c: [41.32865, 69.43814], uz: "«Yangi O'zbekiston» bog'i", en: "New Uzbekistan Park", ru: "Парк «Новый Узбекистан»" },
+    { city: 'tashkent', k: 'park', c: [41.32601, 69.26611], uz: "Navro'z bog'i", en: "Navruz Park", ru: "Парк Навруз" },
+    { city: 'tashkent', k: 'park', c: [41.3279, 69.26747], uz: "Anhor Lokomotiv bog'i", en: "Anhor Lokomotiv Park", ru: "Парк Анхор Локомотив" },
+    { city: 'tashkent', k: 'park', c: [41.28996, 69.25463], uz: "Bobur (Do'stlik) bog'i", en: "Babur Park", ru: "Парк Бабура" },
+    { city: 'tashkent', k: 'attract', c: [41.30356, 69.24502], uz: "Magic City", en: "Magic City", ru: "Мэджик Сити" },
+    { city: 'tashkent', k: 'attract', c: [41.34002, 69.31121], uz: "Toshkent hayvonot bog'i", en: "Tashkent Zoo", ru: "Ташкентский зоопарк" },
+    { city: 'tashkent', k: 'attract', c: [41.34559, 69.28475], uz: "Toshkent teleminorasi", en: "Tashkent TV Tower", ru: "Ташкентская телебашня" },
+    { city: 'tashkent', k: 'attract', c: [41.34213, 69.28387], uz: "Akvapark", en: "Aquapark", ru: "Аквапарк" },
+    { city: 'tashkent', k: 'museum', c: [41.31372, 69.27899], uz: "Temuriylar tarixi davlat muzeyi", en: "State Museum of Timurid History", ru: "Музей истории Темуридов" },
+    { city: 'tashkent', k: 'museum', c: [41.31152, 69.26933], uz: "O'zbekiston tarixi davlat muzeyi", en: "State Museum of History of Uzbekistan", ru: "Государственный музей истории Узбекистана" },
+    { city: 'tashkent', k: 'museum', c: [41.30102, 69.25959], uz: "Amaliy san'at muzeyi", en: "Museum of Applied Arts", ru: "Музей прикладного искусства" },
+    { city: 'tashkent', k: 'museum', c: [41.30282, 69.27797], uz: "Davlat san'at muzeyi", en: "State Art Museum", ru: "Государственный музей искусств" },
+    { city: 'tashkent', k: 'museum', c: [41.31552, 69.27126], uz: "Tasviriy san'at galereyasi", en: "Fine Arts Gallery of Uzbekistan", ru: "Галерея изобразительного искусства" },
+    { city: 'tashkent', k: 'museum', c: [41.34707, 69.28822], uz: "Qatag'on qurbonlari xotirasi muzeyi", en: "Museum of Victims of Political Repression", ru: "Музей памяти жертв репрессий" },
+    { city: 'samarkand', k: 'attract', c: [39.65384, 67.06128], uz: "Boqiy shahar", en: "The Eternal City", ru: "Вечный город" },
+    { city: 'samarkand', k: 'attract', c: [39.6596, 67.05576], uz: "Silk Road Samarkand", en: "Silk Road Samarkand", ru: "Шёлковый путь Самарканд" },
+    { city: 'samarkand', k: 'attract', c: [39.66302, 66.90803], uz: "Family Park", en: "Family Park", ru: "Фэмили Парк" },
+    { city: 'samarkand', k: 'park', c: [39.64978, 66.95734], uz: "Alisher Navoiy markaziy bog'i", en: "Alisher Navoi Central Park", ru: "Центральный парк им. Навои" },
+    { city: 'samarkand', k: 'museum', c: [39.66941, 66.99334], uz: "Afrosiyob muzeyi", en: "Afrasiab Museum", ru: "Музей Афрасиаб" },
+    { city: 'bukhara', k: 'park', c: [39.77654, 64.4004], uz: "Somoniylar bog'i", en: "Samanid Park", ru: "Парк Саманидов" },
+    { city: 'bukhara', k: 'museum', c: [39.81263, 64.44041], uz: "Sitorai Mohi Xosa saroyi", en: "Sitorai Mohi-Khosa Palace", ru: "Дворец Ситораи Мохи-Хоса" },
+    { city: 'namangan', k: 'attract', c: [41.0034, 71.61686], uz: "Afsonalar vodiysi", en: "Valley of Legends Park", ru: "Парк «Долина легенд»" },
+    { city: 'namangan', k: 'park', c: [40.99679, 71.67174], uz: "Bobur bog'i", en: "Babur Park", ru: "Парк Бабура" },
+    { city: 'namangan', k: 'museum', c: [40.99866, 71.66895], uz: "Namangan viloyat tarixi va madaniyati muzeyi", en: "Namangan Regional History Museum", ru: "Музей истории Наманганской области" },
+    { city: 'andijan', k: 'museum', c: [40.72137, 72.43794], uz: "Bobur va jahon madaniyati muzeyi (Bog'i Bobur)", en: "Museum of Babur and World Culture", ru: "Музей Бабура и мировой культуры" },
+    { city: 'andijan', k: 'museum', c: [40.78683, 72.34238], uz: "Bobur uy-muzeyi", en: "Babur House Museum", ru: "Дом-музей Бабура" },
+    { city: 'fergana', k: 'museum', c: [40.39107, 71.7832], uz: "Farg'ona viloyat muzeyi", en: "Fergana Regional Museum", ru: "Ферганский областной музей" },
+    { city: 'margilan', k: 'museum', c: [40.47636, 71.71783], uz: "Yodgorlik ipak fabrikasi", en: "Yodgorlik Silk Factory", ru: "Шёлковая фабрика «Ёдгорлик»" },
+    { city: 'nukus', k: 'museum', c: [42.46545, 59.61308], uz: "Savitskiy nomidagi san'at muzeyi", en: "Savitsky Art Museum", ru: "Музей искусств им. Савицкого" },
+    { city: 'termez', k: 'museum', c: [37.24427, 67.28265], uz: "Termiz arxeologiya muzeyi", en: "Termez Archaeological Museum", ru: "Термезский археологический музей" },
+    { city: 'chirchiq', k: 'attract', c: [41.63471, 70.02687], uz: "Chorvoq suv ombori", en: "Charvak Reservoir", ru: "Чарвакское водохранилище" },
+    { city: 'chirchiq', k: 'attract', c: [41.55947, 70.0154], uz: "Chimyon", en: "Chimgan", ru: "Чимган" },
+    { city: 'navoi', k: 'park', c: [40.10472, 65.37142], uz: "Navoiy shahar bog'i", en: "Navoi City Park", ru: "Городской парк Навои" },
+    { city: 'karshi', k: 'park', c: [38.88651, 65.81087], uz: "Qashqadaryo sohil parki", en: "Kashkadarya Riverside Park", ru: "Прибрежный парк Кашкадарьи" },
+    { city: 'karshi', k: 'park', c: [38.86865, 65.80339], uz: "Odina bog'i", en: "Odina Park", ru: "Парк Одина" },
+    { city: 'jizzakh', k: 'park', c: [40.15197, 67.81729], uz: "Urda parki", en: "Urda Park", ru: "Парк Урда" },
+    { city: 'urgench', k: 'park', c: [41.57952, 60.63191], uz: "Al-Xorazmiy bog'i", en: "Al-Khwarizmi Park", ru: "Парк Аль-Хорезми" },
+  ],
+
   // Ilova orqa foni: har bir shahar uchun Wikimedia Commons fotolari (erkin litsenziya, muallif ko'rsatiladi).
   // f — qo'lda ko'rib tanlangan fayllar (2026-11 da mavjudligi va o'lchami tekshirilgan), c — qo'shimcha xilma-xillik uchun Commons kategoriyalari.
   // same — boshqa shaharning ro'yxatidan foydalanish. Ilova har bir faylni (≥1400 px) tekshiradi; hech biri topilmasa Vikipediya rasmlariga o'tadi.

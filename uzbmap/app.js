@@ -60,6 +60,12 @@ const IC = {
   head: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   vol: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>',
+  mapf: '<path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
+  headset: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 1.5-2 2.5-5 2.5"/>',
+  cal: '<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M4 10h16M9 3v4M15 3v4M9 14h2v2H9z"/>',
+  ticket: '<path d="M4 7a2 2 0 0 0 2-2h12a2 2 0 0 0 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 0-2 2H6a2 2 0 0 0-2-2v-3a2 2 0 0 0 0-4z" transform="rotate(-20 12 12)"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
 };
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k] || ''}</svg>`;
 const ic = k => `<i data-ic="${k}">${svg(k)}</i>`;
@@ -141,12 +147,16 @@ const nearestCity = p => D.cities.map(c => [c, dist(p, c.c)]).sort((a, b) => a[1
 /* ---------- Ko'rinishlar ---------- */
 function go(v) {
   if (v === 'route') { go('map'); tab('route'); if (!S.from && S.me) setFrom(S.me, t('myLocation')); return; }
+  if (v === 'sos') { go('map'); tab('sos'); $$('.nv').forEach(b => b.classList.remove('on')); return; }
+  if (v === 'tickets') { go('map'); tab('inter'); $$('.nv').forEach(b => b.classList.toggle('on', b.dataset.go === 'tickets')); return; }
   S.view = v; document.body.dataset.view = v; $('#top').classList.toggle('solid', v !== 'home' && v !== 'map' ? ($('#' + v)?.scrollTop > 30) : false);
   $$('.nv').forEach(b => b.classList.toggle('on', b.dataset.go === v));
   if (v === 'map') { initMap(); setTimeout(() => map.invalidateSize(), 50); }
   if (v === 'sites') renderSites();
   if (v === 'saved') renderSaved();
   if (v === 'tr') renderTr();
+  if (v === 'plan') renderPlan();
+  if (v === 'profile') renderProfile();
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { e.preventDefault(); go(b.dataset.go); } });
 $('#sosTop').onclick = () => { go('map'); tab('sos'); };
@@ -176,9 +186,10 @@ function renderHome() {
   $('#fCity').textContent = cname(c); $('#fTag').textContent = ctag(c);
   $('#fReg').textContent = nameL(r);
   $('#fSites').textContent = sites.length; $('#fLoc').textContent = cname(c) + ', ' + t('country');
-  $('#fTaxi').textContent = taxiFor(c).length + D.taxiApps.length;
+  $('#fTaxiL').textContent = 'uz · ru';
+  $('#signCity').textContent = cname(c).toUpperCase(); $('#signTag').textContent = ctag(c);
   setImg($('#fImg'), sites[0] ? siteQ(sites[0]) : (c.hero || r.hero[0]), true);
-  startHero(); renderWeather(); renderCountry(); renderNear(); renderPop(); renderQuick(); renderOffCard();
+  startHero(); renderWeather(); renderCountry(); renderNear(); renderTrip(); renderPop(); renderQuick(); renderOffCard();
 }
 const WMO = c => c === 0 ? '☀️' : c <= 2 ? '🌤️' : c === 3 ? '☁️' : c <= 48 ? '🌫️' : c <= 57 ? '🌦️' : c <= 67 ? '🌧️' : c <= 77 ? '🌨️' : c <= 82 ? '🌧️' : c <= 86 ? '🌨️' : '⛈️';
 async function renderWeather() {
@@ -228,10 +239,13 @@ async function renderCountry() {
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('countryMap'))}"><defs><linearGradient id="uzg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfe6df"/><stop offset="1" stop-color="#a9d2c7"/></linearGradient><filter id="sh" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#1f6f66" flood-opacity=".25"/></filter></defs>
     <g class="land" filter="url(#sh)">${shape || '<rect x="40" y="40" width="520" height="260" rx="40"/>'}</g>
     <polyline class="silk" points="${silk}"/>${pins}</svg>`;
+  // Rasmli belgilar (rasmdagi "Island map" kabi): joriy shahar + mashhur shaharlar
+  const photo = [S.city, ...['samarkand', 'bukhara', 'khiva', 'tashkent'].filter(x => x !== S.city)].slice(0, 4);
+  box.insertAdjacentHTML('beforeend', photo.map(id => { const c = cityById(id), [x, y] = P(c.c[1], c.c[0]), s0 = D.sites.find(z => z.city === id);
+    return `<button class="ppin${id === S.city ? ' on' : ''}" data-city="${id}" style="left:${(x / W * 100).toFixed(1)}%;top:${(y / H * 100).toFixed(1)}%"><span class="pim"><img alt="" ${s0 ? `data-q="${esc(siteQ(s0))}"` : `data-q="${esc(c.hero || c.en + ' Uzbekistan')}"`}></span><span class="plb">${svg('pin')}${esc(cname(c))}</span></button>`; }).join(''));
+  box.querySelectorAll('img[data-q]').forEach(im => setImg(im, im.dataset.q));
   box.querySelectorAll('[data-city]').forEach(g => g.onclick = e => { e.stopPropagation(); setCity(g.dataset.city, false); });
-  // Joriy shahar obidasining rasmi xarita burchagida
-  const s0 = D.sites.find(x => x.city === S.city);
-  $('#uzThumb').hidden = !s0; if (s0) { $('#uzThumbT').textContent = sname(s0); setImg($('#uzThumb img'), siteQ(s0)); $('#uzThumb').onclick = () => openSite(s0); }
+  $('#mapLoc').onclick = () => locate(me => { const [c, d] = nearestCity([me.lat, me.lon]); if (d < 60000) setCity(c.id, false); toast('📍 ' + t('youAreIn') + ' ' + cname(c)); });
 }
 function renderNear() {
   const c = city(), ref = S.me ? [S.me.lat, S.me.lon] : c.c;
@@ -295,12 +309,13 @@ function openSite(s) {
     <p>${esc(sdesc(s))}</p><div class="wk" id="wk"><small>${esc(t('fromWiki'))}</small>${esc(t('loading'))}</div>
     <div class="rmodes">${[['foot', '🚶', 'walk'], ['car', '🚗', 'car'], ['bus', '🚌', 'busMode'], ['taxi', '🚕', 'taxiMode']].map(([m, e, k]) => `<button data-rm="${m}"><span>${e}</span>${esc(t(k))}</button>`).join('')}</div>
     <div class="acts" style="margin-top:12px"><button class="btn ${on ? 'call' : ''}" data-save="${esc(siteId(s))}">♡ ${esc(t('save'))}</button>
-    <button class="btn" id="mShow">🗺️ ${esc(t('openMap'))}</button><button class="btn" id="mDrv">🚕 ${esc(t('showDriver'))}</button></div>`;
+    <button class="btn call" id="mPlan">📅 ${esc(t('addPlan'))}</button><button class="btn" id="mShow">🗺️ ${esc(t('openMap'))}</button><button class="btn" id="mDrv">🚕 ${esc(t('showDriver'))}</button></div>`;
   wiki(siteQ(s), S.lang, true).then(o => { const el = $('#wk'); if (!el) return; el.innerHTML = o && o.text ? `<small>${esc(t('fromWiki'))}</small>${esc(o.text.length > 900 ? o.text.slice(0, 900) + '…' : o.text)} <a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(t('details'))} ›</a>` : `<small>${esc(t('fromWiki'))}</small>—`; });
   $('#mBody').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { closeModal(); routeTo({ lat: s.c[0], lon: s.c[1], label: sname(s) }, b.dataset.rm); });
   $('#mShow').onclick = () => { closeModal(); go('map'); map.setView(s.c, 17); L.popup().setLatLng(s.c).setContent(`<b>${esc(sname(s))}</b>`).openOn(map); };
   $('#mDrv').onclick = () => { closeModal(); S.to = { lat: s.c[0], lon: s.c[1], label: sname(s), uzName: s.uz }; go('tr'); };
   $('#mAudio').onclick = () => playGuide(s);
+  $('#mPlan').onclick = () => addPlan(s);
 }
 const closeModal = () => $('#modal').hidden = true;
 $('#mClose').onclick = closeModal;
@@ -347,6 +362,67 @@ function setAudioAuto(on) {
       playGuide(s, true);
     }, () => {}, { enableHighAccuracy: true, maximumAge: 15000 });
   }
+}
+
+/* ---------- Sayohat rejasi (rasmdagi "Upcoming trip / Itinerary") ---------- */
+S.plan = LS.get('plan', []);
+const savePlan = () => LS.set('plan', S.plan);
+const planDate = () => LS.get('planDate', new Date().toISOString().slice(0, 10));
+function addPlan(s) {
+  if (S.plan.some(x => x.id === siteId(s))) { toast('✓ ' + t('inPlan')); return; }
+  S.plan.push({ id: siteId(s), lat: s.c[0], lon: s.c[1] }); savePlan(); toast('📅 ' + t('addPlan')); renderTrip();
+}
+const planSite = x => D.sites.find(s => siteId(s) === x.id);
+function renderTrip() {
+  const el = $('#tripBody'), first = S.plan.map(planSite).find(Boolean) || D.sites.find(s => s.city === S.city) || D.sites[0];
+  const dt = new Date(planDate()), people = LS.get('planPeople', 2);
+  const dts = S.lang === 'uz' ? dt.getDate() + '-' + ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'][dt.getMonth()] + ' ' + dt.getFullYear() : new Intl.DateTimeFormat(S.lang, { day: 'numeric', month: 'short', year: 'numeric' }).format(dt);
+  el.innerHTML = `<div class="nb"><img alt=""></div><div class="ninfo"><b>${esc(S.plan.length > 1 ? sname(first) + ' +' + (S.plan.length - 1) : sname(first))}</b>
+    <small>${ic('cal')}${esc(dts)}</small><small>${ic('users')}${people} ${esc(t('people'))}</small><small>${ic('pin')}${esc(cname(cityById(first.city)))}, ${esc(t('country'))}</small></div><span class="chev">${svg('chev')}</span>`;
+  setImg(el.querySelector('img'), siteQ(first)); el.onclick = () => go('plan');
+}
+function renderPlan() {
+  $('#planDate').value = planDate(); $('#planPeople').value = LS.get('planPeople', 2);
+  const el = $('#planList');
+  if (!S.plan.length) { el.innerHTML = `<p class="empty">📅 ${esc(t('planEmpty'))}</p><div class="sgrid">${D.sites.filter(s => s.city === S.city).slice(0, 6).map(s => siteCard(s, 'sc')).join('')}</div>`; hookCards(el); paintIcons(el); return; }
+  let prev = S.me ? [S.me.lat, S.me.lon] : null;
+  el.innerHTML = '<ol class="tl">' + S.plan.map((x, i) => { const s = planSite(x); if (!s) return ''; const d = prev ? dist(prev, s.c) : 0; prev = s.c;
+    return `<li><span class="tn">${i + 1}</span><div class="item"><div class="nb sm"><img alt="" data-q="${esc(siteQ(s))}"></div><div class="bd"><b>${esc(sname(s))}</b><small>${esc(cname(cityById(s.city)))}${d ? ' · ' + fmtD(d) : ''}${s.y ? ' · ' + esc(s.y) : ''}</small>
+      <div class="acts"><button class="btn call" data-pr="${i}">🧭</button><button class="btn" data-pa="${i}">🎧</button><button class="btn" data-pu="${i}">↑</button><button class="btn" data-pd="${i}">↓</button><button class="btn" data-px="${i}">✕</button></div></div></div></li>`; }).join('') + '</ol>';
+  el.querySelectorAll('img[data-q]').forEach(im => setImg(im, im.dataset.q));
+  el.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return; const i = +(b.dataset.pr ?? b.dataset.pa ?? b.dataset.pu ?? b.dataset.pd ?? b.dataset.px); const s = planSite(S.plan[i]);
+    if (b.dataset.pr != null) routeTo({ lat: s.c[0], lon: s.c[1], label: sname(s) }, 'foot');
+    if (b.dataset.pa != null) playGuide(s);
+    if (b.dataset.pu != null && i > 0) [S.plan[i - 1], S.plan[i]] = [S.plan[i], S.plan[i - 1]];
+    if (b.dataset.pd != null && i < S.plan.length - 1) [S.plan[i + 1], S.plan[i]] = [S.plan[i], S.plan[i + 1]];
+    if (b.dataset.px != null) S.plan.splice(i, 1);
+    if (b.dataset.pr == null && b.dataset.pa == null) { savePlan(); renderPlan(); renderTrip(); }
+  };
+}
+$('#planDate').onchange = e => { LS.set('planDate', e.target.value); renderTrip(); };
+$('#planPeople').onchange = e => { LS.set('planPeople', Math.max(1, +e.target.value || 1)); renderTrip(); };
+// Eng yaqin qo'shni usuli bilan qulay tartib
+$('#planOpt').onclick = () => {
+  if (S.plan.length < 2) return; const rest = [...S.plan], out = []; let cur = S.me ? [S.me.lat, S.me.lon] : [rest[0].lat, rest[0].lon];
+  while (rest.length) { rest.sort((a, b) => dist(cur, [a.lat, a.lon]) - dist(cur, [b.lat, b.lon])); const n = rest.shift(); out.push(n); cur = [n.lat, n.lon]; }
+  S.plan = out; savePlan(); renderPlan(); renderTrip(); toast('✨ ' + t('optimize'));
+};
+$('#planRoute').onclick = () => { const s = S.plan.map(planSite).find(Boolean); if (s) routeTo({ lat: s.c[0], lon: s.c[1], label: sname(s) }); };
+
+/* ---------- Profil va sozlamalar ---------- */
+function renderProfile() {
+  const m = Off.list();
+  $('#profBody').innerHTML = `<section class="card"><div class="chead"><h3>🌐 ${esc(t('language'))}</h3></div><div class="lgrid">${LANGS.map(l => `<button data-l="${l[0]}" class="${l[0] === S.lang ? 'on' : ''}"><span>${l[2]}</span>${l[1]}</button>`).join('')}</div></section>
+    <section class="card"><div class="chead"><h3>⚙️ ${esc(t('settings'))}</h3></div>
+      <label class="fld wide"><span>🏙️ ${esc(t('city'))}</span><select id="profCity" class="citysel">${$('#citySel').innerHTML}</select></label>
+      <label class="sw"><input type="checkbox" id="profAudio" ${S.audioAuto ? 'checked' : ''}><span></span>🎧 ${esc(t('audioAuto'))}</label>
+      <div class="acts"><button class="btn call" data-go="tickets">🎫 ${esc(t('tickets'))}</button><button class="btn" id="profOff">📦 ${esc(t('offTitle'))} (${m.length})</button><button class="btn" data-go="saved">♡ ${esc(t('savedNav'))} (${S.saved.length})</button><button class="btn red" data-go="sos">🆘 SOS</button></div></section>
+    <section class="card"><div class="chead"><h3>ℹ️ ${esc(t('about'))}</h3></div><p class="note">UZB Map · OpenStreetMap, Nominatim, OSRM, Overpass, Wikipedia / Wikimedia Commons, Open-Meteo, CARTO, Esri, MyMemory, Natural Earth.</p></section>`;
+  $('#profCity').value = S.city; $('#profCity').onchange = e => setCity(e.target.value, false);
+  $('#profAudio').onchange = e => setAudioAuto(e.target.checked);
+  $('#profOff').onclick = () => { go('map'); tab('off'); };
+  $('#profBody .lgrid').onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; S.lang = b.dataset.l; LS.set('lang', S.lang); applyLang(); renderProfile(); };
 }
 
 /* ---------- Obidalar sahifasi ---------- */
@@ -931,13 +1007,13 @@ $('#trMic').onclick = () => {
 
 function renderAll() {
   renderHome(); renderTaxi(); renderSos(); renderPlaces(S.cat ? lastPois : []);
-  if (S.view === 'sites') renderSites(); if (S.view === 'saved') renderSaved(); if (S.view === 'tr') renderTr();
+  if (S.view === 'sites') renderSites(); if (S.view === 'saved') renderSaved(); if (S.view === 'tr') renderTr(); if (S.view === 'plan') renderPlan(); if (S.view === 'profile') renderProfile();
   if ($('#pane-inter').classList.contains('on')) renderInter(); if ($('#pane-off').classList.contains('on')) renderOff();
   paintIcons();
 }
 
 // Sahifa aylantirilganda yuqori panel shishasimon fon oladi
-['home', 'sites', 'tr', 'saved'].forEach(id => $('#' + id).addEventListener('scroll', e => $('#top').classList.toggle('solid', e.target.scrollTop > 30), { passive: true }));
+['home', 'sites', 'tr', 'saved', 'plan', 'profile'].forEach(id => $('#' + id).addEventListener('scroll', e => $('#top').classList.toggle('solid', e.target.scrollTop > 30), { passive: true }));
 
 /* ---------- Ishga tushirish ---------- */
 S.siteFilter = S.city;

@@ -15,13 +15,24 @@
 </head>
 <body data-view="home">
 
-<nav id="nav" class="nav">
+<!-- Chap panel (kompyuter) -->
+<nav id="rail" class="rail">
   <button data-go="home" class="nv"><i data-ic="home"></i><span data-t="home"></span></button>
   <button data-go="map" class="nv"><i data-ic="compass"></i><span data-t="mapNav"></span></button>
-  <button data-go="sites" class="nv"><i data-ic="landmark"></i><span data-t="sites"></span></button>
-  <button data-go="route" class="nv center" aria-label="route"><i data-ic="nav"></i><span data-t="route"></span></button>
+  <button data-go="sites" class="nv"><i data-ic="mapf"></i><span data-t="sites"></span></button>
   <button data-go="tr" class="nv"><i data-ic="tr"></i><span data-t="trNav"></span></button>
   <button data-go="saved" class="nv"><i data-ic="heart"></i><span data-t="savedNav"></span></button>
+</nav>
+<!-- Pastki panel: Yordam + asosiy tugmalar -->
+<button class="support" data-go="sos"><i data-ic="headset"></i><span data-t="support"></span></button>
+<nav id="nav" class="nav">
+  <button data-go="home" class="nv m"><i data-ic="home"></i><span data-t="home"></span></button>
+  <button data-go="map" class="nv"><i data-ic="compass"></i><span data-t="mapNav"></span></button>
+  <button data-go="plan" class="nv d"><i data-ic="cal"></i><span data-t="plan"></span></button>
+  <button data-go="route" class="nv center" aria-label="route"><i data-ic="nav"></i><span data-t="route"></span></button>
+  <button data-go="tickets" class="nv d"><i data-ic="ticket"></i><span data-t="tickets"></span></button>
+  <button data-go="tr" class="nv m"><i data-ic="tr"></i><span data-t="trNav"></span></button>
+  <button data-go="profile" class="nv"><i data-ic="user"></i><span data-t="profile"></span></button>
 </nav>
 
 <header id="top">
@@ -40,6 +51,7 @@
 <!-- ===== BOSH SAHIFA ===== -->
 <main id="home" class="view">
   <div id="heroBg" class="herobg"><div class="hb a"></div><div class="hb b"></div></div>
+  <div class="orn orn-l"></div><div class="orn orn-r"></div>
   <div class="hwrap">
     <p class="ready" data-t="readyQ"></p>
     <div class="hgrid">
@@ -50,8 +62,8 @@
           <h2 id="fTag"></h2>
           <div class="stats">
             <span><i data-ic="landmark"></i><b id="fSites"></b><em data-t="sitesN"></em></span>
-            <span><i data-ic="car"></i><b id="fTaxi"></b><em data-t="taxi"></em></span>
-            <span><i data-ic="lang"></i><b>11</b><em>🌐</em></span>
+            <span><i data-ic="head"></i><b data-t="audioGuide"></b><em>11 🌐</em></span>
+            <span><i data-ic="tr"></i><b data-t="trNav"></b><em id="fTaxiL"></em></span>
           </div>
           <div class="frow">
             <button class="pill" id="fOpen"><span data-t="openMap"></span><i data-ic="arrow"></i></button>
@@ -66,18 +78,26 @@
         <div class="whours" id="wH"></div>
       </article>
 
-      <div class="gap"><span id="heroCap" class="herocap"></span></div>
+      <div class="gap"><span id="heroCap" class="herocap"></span>
+        <div class="sign"><small data-t="welcomeSign"></small><b id="signCity"></b><em id="signTag"></em><span class="sign-orn"></span></div>
+      </div>
 
       <article class="card mmap">
         <div class="chead"><h3 data-t="countryMap"></h3><button class="link" data-go="map"><span data-t="viewAll"></span> ›</button></div>
         <div id="uzmap" class="uzmap"></div>
-        <button class="uzthumb" id="uzThumb" hidden><img alt=""><span id="uzThumbT"></span></button>
+        <button class="maploc" id="mapLoc" aria-label="locate"><i data-ic="nav"></i></button>
+        
         <button class="pill ghost onmap" data-go="map"><i data-ic="nav"></i><span data-t="openMap"></span></button>
       </article>
 
       <article class="card near" id="near">
         <div class="chead"><h3 data-t="nearest"></h3><button class="link" data-go="sites"><span data-t="viewAll"></span> ›</button></div>
         <div class="nbody" id="nBody"></div>
+      </article>
+
+      <article class="card trip" id="trip">
+        <div class="chead"><h3 data-t="upcoming"></h3><button class="link" data-go="plan"><span data-t="viewAll"></span> ›</button></div>
+        <div class="nbody" id="tripBody"></div>
       </article>
 
       <section class="card pop">
@@ -178,6 +198,21 @@
     </section>
     <section class="card"><div class="chead"><h3>📖 <span data-t="phrases"></span></h3></div><div class="phrs" id="phr"></div></section>
   </div>
+</main>
+
+<!-- ===== SAYOHAT REJASI ===== -->
+<main id="plan" class="view page">
+  <div class="pwrap">
+    <h2 class="ptitle" data-t="plan"></h2>
+    <section class="card planhead"><div class="row"><label class="fld"><span>📅</span><input type="date" id="planDate"></label><label class="fld"><span>👥</span><input type="number" id="planPeople" min="1" max="50" value="2"><em data-t="people"></em></label></div>
+      <div class="acts"><button class="btn call" id="planOpt">✨ <span data-t="optimize"></span></button><button class="btn" id="planRoute">🧭 <span data-t="dir"></span></button></div></section>
+    <div id="planList"></div>
+  </div>
+</main>
+
+<!-- ===== PROFIL ===== -->
+<main id="profile" class="view page">
+  <div class="pwrap"><h2 class="ptitle" data-t="profile"></h2><div id="profBody"></div></div>
 </main>
 
 <!-- ===== SAQLANGAN ===== -->

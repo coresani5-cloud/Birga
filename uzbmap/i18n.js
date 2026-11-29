@@ -196,3 +196,19 @@ ja: ["都市間","どの都市へ？","鉄道駅・バスターミナル・空�
 };
 for (const l in T4) K4.forEach((k, i) => window.I18N[l][k] = T4[l][i]);
 for (const l in T4) window.I18N[l].city = T4[l][14];
+// v3: dizayn (rasmdagi tuzilma) — reja, profil, chiptalar, yordam
+const K5 = ['support','plan','tickets','profile','upcoming','welcomeSign','people','optimize','addPlan','planEmpty','settings','about','language','inPlan'];
+const T5 = {
+uz: ["Yordam","Reja","Chiptalar","Profil","Keyingi sayohat","Xush kelibsiz!","kishi","Qulay tartib","Rejaga qo'shish","Reja bo'sh. Obida oynasida «Rejaga qo'shish» ni bosing.","Sozlamalar","Ilova haqida","Til","Rejada"],
+en: ["Support","Itinerary","Bookings","Profile","Upcoming trip","Welcome!","people","Best order","Add to itinerary","Your itinerary is empty. Tap “Add to itinerary” on a sight.","Settings","About","Language","In itinerary"],
+ru: ["Помощь","План","Билеты","Профиль","Ближайшая поездка","Добро пожаловать!","чел.","Удобный порядок","В план","План пуст. Нажмите «В план» в карточке памятника.","Настройки","О приложении","Язык","В плане"],
+zh: ["帮助","行程","票务","我的","即将出行","欢迎！","人","最佳顺序","加入行程","行程为空。在景点卡片中点击“加入行程”。","设置","关于","语言","已在行程中"],
+es: ["Ayuda","Itinerario","Reservas","Perfil","Próximo viaje","¡Bienvenido!","personas","Mejor orden","Añadir al itinerario","El itinerario está vacío. Toque «Añadir al itinerario» en un monumento.","Ajustes","Acerca de","Idioma","En el itinerario"],
+ar: ["مساعدة","خطة الرحلة","الحجوزات","الملف","الرحلة القادمة","أهلاً وسهلاً!","أشخاص","أفضل ترتيب","أضف إلى الخطة","الخطة فارغة. اضغط «أضف إلى الخطة» في بطاقة المعلم.","الإعدادات","حول التطبيق","اللغة","في الخطة"],
+hi: ["सहायता","यात्रा योजना","बुकिंग","प्रोफ़ाइल","अगली यात्रा","स्वागत है!","लोग","सर्वोत्तम क्रम","योजना में जोड़ें","योजना खाली है। स्थल कार्ड में «योजना में जोड़ें» दबाएँ।","सेटिंग्स","ऐप के बारे में","भाषा","योजना में"],
+fr: ["Aide","Itinéraire","Réservations","Profil","Prochain voyage","Bienvenue !","personnes","Meilleur ordre","Ajouter à l'itinéraire","Itinéraire vide. Touchez « Ajouter à l'itinéraire » sur un monument.","Paramètres","À propos","Langue","Dans l'itinéraire"],
+de: ["Hilfe","Reiseplan","Buchungen","Profil","Nächste Reise","Willkommen!","Personen","Beste Reihenfolge","Zum Reiseplan","Der Reiseplan ist leer. Tippen Sie bei einer Sehenswürdigkeit auf „Zum Reiseplan“.","Einstellungen","Über","Sprache","Im Reiseplan"],
+tr: ["Destek","Gezi planı","Biletler","Profil","Yaklaşan gezi","Hoş geldiniz!","kişi","En iyi sıra","Plana ekle","Plan boş. Bir tarihi yerde «Plana ekle»ye dokunun.","Ayarlar","Hakkında","Dil","Planda"],
+ja: ["サポート","旅程","予約","プロフィール","次の旅行","ようこそ！","人","最適な順序","旅程に追加","旅程は空です。名所カードで「旅程に追加」をタップ。","設定","このアプリについて","言語","旅程に追加済み"],
+};
+for (const l in T5) K5.forEach((k, i) => window.I18N[l][k] = T5[l][i]);

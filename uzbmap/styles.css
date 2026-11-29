@@ -55,7 +55,7 @@ i[data-ic] svg{width:100%;height:100%}
 
 /* ---------- Ko'rinishlar ---------- */
 .view{display:none}
-body[data-view=home] #home,body[data-view=map] #mapview,body[data-view=sites] #sites,body[data-view=saved] #saved,body[data-view=tr] #tr{display:block}
+body[data-view=home] #home,body[data-view=map] #mapview,body[data-view=sites] #sites,body[data-view=saved] #saved,body[data-view=tr] #tr,body[data-view=plan] #plan,body[data-view=profile] #profile{display:block}
 
 /* ---------- Bosh sahifa ---------- */
 #home{position:fixed;inset:0;left:var(--navW);overflow:auto}
@@ -381,3 +381,85 @@ table.adr td:nth-child(2){color:#6c7d78}
 #top{transition:background .2s,box-shadow .2s}
 #top.solid{background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 1px 0 var(--line)}
 .leaflet-top.leaflet-right .leaflet-control-attribution{font-size:9.5px;background:var(--glass);border-radius:0 0 0 8px;margin:0}
+
+/* ===== v3: referens dizayn (o'zbekona) ===== */
+:root{--orn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cg fill='none' stroke='%23c9a15c' stroke-width='3'%3E%3Ccircle cx='100' cy='100' r='92'/%3E%3Ccircle cx='100' cy='100' r='80' stroke-dasharray='4 6'/%3E%3Crect x='52' y='52' width='96' height='96' rx='4'/%3E%3Crect x='52' y='52' width='96' height='96' rx='4' transform='rotate(45 100 100)'/%3E%3C/g%3E%3Cg fill='%231f6f66'%3E%3Cpath d='M100 30c10 14 10 28 0 40c-10-12-10-26 0-40z' transform='rotate(0 100 100)'/%3E%3Cpath d='M100 30c10 14 10 28 0 40c-10-12-10-26 0-40z' transform='rotate(45 100 100)'/%3E%3Cpath d='M100 30c10 14 10 28 0 40c-10-12-10-26 0-40z' transform='rotate(90 100 100)'/%3E%3Cpath d='M100 30c10 14 10 28 0 40c-10-12-10-26 0-40z' transform='rotate(135 100 100)'/%3E%3Cpath d='M100 30c10 14 10 28 0 40c-10-12-10-26 0-40z' transform='rotate(180 100 100)'/%3E%3Cpath d='M100 30c10 14 10 28 0 40c-10-12-10-26 0-40z' transform='rotate(225 100 100)'/%3E%3Cpath d='M100 30c10 14 10 28 0 40c-10-12-10-26 0-40z' transform='rotate(270 100 100)'/%3E%3Cpath d='M100 30c10 14 10 28 0 40c-10-12-10-26 0-40z' transform='rotate(315 100 100)'/%3E%3C/g%3E%3Cg fill='%232c8a7f' opacity='.7'%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(0.0 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(22.5 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(45.0 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(67.5 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(90.0 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(112.5 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(135.0 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(157.5 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(180.0 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(202.5 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(225.0 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(247.5 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(270.0 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(292.5 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(315.0 100 100)'/%3E%3Ccircle cx='100' cy='16' r='5' transform='rotate(337.5 100 100)'/%3E%3C/g%3E%3Ccircle cx='100' cy='100' r='18' fill='%23e8b10e'/%3E%3Ccircle cx='100' cy='100' r='8' fill='%23fbf9f4'/%3E%3C/svg%3E")}
+.rail{display:none}
+.nav .nv.d{display:none}
+.support{display:none}
+@media (min-width:900px){
+  :root{--navW:96px;--botH:92px}
+  .rail{display:flex;position:fixed;z-index:1200;left:14px;top:14px;flex-direction:column;gap:12px}
+  .rail .nv{width:66px;height:72px;justify-content:center;background:var(--glass);box-shadow:var(--sh2);border-radius:18px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:0;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--mut)}
+  .rail .nv i{width:24px;height:24px}
+  .rail .nv.on{background:var(--teal);color:#fff}
+  .nav{left:50%;right:auto;top:auto;bottom:14px;transform:translateX(-50%);width:auto;height:70px;flex-direction:row;justify-content:center;gap:6px;padding:0 14px;border-radius:30px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--sh)}
+  .nav .nv{width:auto;height:auto;min-width:84px;background:none;box-shadow:none;border-radius:16px;padding:6px 10px}
+  .nav .nv.on{background:none;color:var(--teal)}
+  .nav .nv.on i{background:var(--tealS)!important;border-radius:50%;padding:5px;width:32px!important;height:32px!important}
+  .nav .nv.m{display:none}
+  .nav .nv.d{display:flex}
+  .nav .nv.center{width:66px;height:66px;min-width:0;border-radius:50%;margin:-26px 10px 0;background:var(--teal);color:#fff;box-shadow:0 10px 24px rgba(31,111,102,.45)}
+  .support{display:flex;position:fixed;z-index:1200;left:14px;bottom:14px;width:74px;height:70px;border:0;border-radius:22px;background:var(--teal);color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;box-shadow:0 8px 20px rgba(31,111,102,.4)}
+  .support i{width:24px;height:24px}
+  .sheet{bottom:calc(var(--botH) + 6px)}
+  .fabs{bottom:calc(var(--botH) + 20px)}
+  .leaflet-bottom.leaflet-right{bottom:calc(var(--botH) + 120px)}
+  .leaflet-bottom.leaflet-left{bottom:calc(var(--botH) + 4px)}
+  .player{bottom:calc(var(--botH) + 20px)}
+}
+/* Naqshli bezaklar (palma o'rniga o'zbek rozetkasi) */
+.orn{position:fixed;z-index:0;width:260px;height:260px;background:var(--orn) center/contain no-repeat;opacity:.55;pointer-events:none}
+.orn-l{left:calc(var(--navW) - 90px);bottom:-90px}
+.orn-r{right:-80px;bottom:120px;width:220px;height:220px;opacity:.4}
+@media (max-width:899px){.orn{display:none}}
+/* Yog'och taxtacha: "Xush kelibsiz" */
+.gap{position:relative}
+.sign{position:absolute;left:4%;bottom:6%;width:190px;padding:16px 14px 18px;text-align:center;color:#f6ecd8;border-radius:10px;
+  background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(0,0,0,.12)),repeating-linear-gradient(90deg,#6b4a2b 0 7px,#5e4024 7px 9px,#71502f 9px 15px);
+  box-shadow:0 14px 26px rgba(0,0,0,.4),inset 0 0 0 4px #4a321c,inset 0 0 0 6px #8a6a44;font-family:var(--serif)}
+.sign::before,.sign::after{content:"";position:absolute;bottom:-60px;width:12px;height:62px;background:linear-gradient(90deg,#4a321c,#6b4a2b);border-radius:2px;z-index:-1}
+.sign::before{left:28px}.sign::after{right:28px}
+.sign small{display:block;font:700 11px var(--sans);letter-spacing:.2em;text-transform:uppercase;opacity:.9}
+.sign b{display:block;font-size:26px;letter-spacing:.06em;margin:4px 0}
+.sign em{display:block;font-style:normal;font-size:14px;line-height:1.25}
+.sign-orn{display:block;width:34px;height:34px;margin:8px auto 0;background:var(--orn) center/contain no-repeat;filter:sepia(1) saturate(2) brightness(1.4)}
+@media (max-width:899px){.sign{left:50%;transform:translateX(-50%);bottom:18%;width:170px}}
+/* Rasmli xarita belgilari */
+.uzmap{position:relative}
+.ppin{position:absolute;transform:translate(-50%,-100%);border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+.pim{width:54px;height:46px;border-radius:12px;border:3px solid #fff;box-shadow:0 6px 14px rgba(0,0,0,.25);overflow:hidden;background:var(--tealS)}
+.pim img{width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s}
+.pim img.ld{opacity:1}
+.plb{display:flex;align-items:center;gap:3px;background:var(--paper);border-radius:10px;padding:2px 8px 2px 4px;font-size:11px;font-weight:600;box-shadow:var(--sh2);white-space:nowrap}
+.plb svg{width:12px;height:12px;color:var(--teal)}
+.ppin.on .pim{border-color:var(--gold);width:62px;height:52px}
+.ppin.on .plb{background:var(--teal);color:#fff}.ppin.on .plb svg{color:#fff}
+.maploc{position:absolute;right:26px;top:64px;width:40px;height:40px;border-radius:50%;border:0;background:var(--paper);color:var(--teal);box-shadow:var(--sh2);display:grid;place-items:center;padding:9px}
+@media (max-width:520px){.pim{width:40px;height:34px;border-width:2px}.ppin.on .pim{width:46px;height:40px}.plb{font-size:10px}}
+/* Keyingi sayohat */
+@media (min-width:900px){
+  .hgrid{grid-template-areas:"feat wx" "gap mmap" "gap trip" "gap near" "pop pop" "quick quick" "off off"}
+  .trip{grid-area:trip}.offc{grid-area:off}
+}
+.trip .ninfo small{margin-top:3px}
+/* Reja (timeline) */
+.planhead .row{flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.fld{display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:14px;padding:6px 12px}
+.fld input,.fld select{border:0;background:none;min-width:0}
+.fld input[type=number]{width:50px}
+.fld em{font-style:normal;color:var(--mut)}
+.fld.wide{margin-bottom:8px}
+.fld.wide select{flex:1}
+.tl{list-style:none;margin:14px 0 0;padding:0;position:relative}
+.tl::before{content:"";position:absolute;left:15px;top:10px;bottom:10px;border-left:3px dashed var(--line)}
+[dir=rtl] .tl::before{left:auto;right:15px}
+.tl li{display:flex;gap:10px;align-items:flex-start;position:relative}
+.tn{flex:none;width:32px;height:32px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:700;margin-top:14px;z-index:1;box-shadow:0 0 0 4px var(--bg)}
+.tl .item{flex:1;background:var(--paper);box-shadow:var(--sh2)}
+.nb.sm{width:64px;height:64px;border-radius:12px}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.lgrid button{border:0;background:var(--bg);border-radius:14px;padding:10px;display:flex;gap:8px;align-items:center;font-weight:600}
+.lgrid button.on{background:var(--teal);color:#fff}
+.lgrid span{font-size:20px}
+@media (min-width:900px){.sign{top:min(30vh,320px);bottom:auto}.orn-l{bottom:110px}}

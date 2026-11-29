@@ -26,6 +26,11 @@ O'zbekiston uchun xarita ilovasi — mahalliy aholi va turistlar uchun. Telefon 
 - **Taksi qisqa raqamlari** viloyatlar bo'yicha: Toshkent 1052/1053/1062/1063, Samarqand 1222/1053, Buxoro 1054, Farg'ona 1063/1303, Andijon 1177/1064, Asaka 1061, Namangan 1177/1189, Urganch 1062/1083/1066, Xiva 1062, Uchquduq 1067 + butun respublika Online Taxi 1189. Har biri manbasi bilan; eski yoki bitta manbadagi raqamlar "tasdiqlanmagan" belgisida.
 - **Professional xarita**: CARTO Voyager / batafsil OSM / sun'iy yo'ldosh / oflayn qatlamlar, rasmli obida belgilari, stilizatsiyalangan O'zbekiston xaritasi.
 
+## v3: dizayn (referens asosida, o'zbekona)
+- Chap panel (Bosh sahifa, Xarita, Obidalar, Tarjimon, Saqlangan) + pastki «pill» panel (Xarita, Reja, yo'nalish tugmasi, Chiptalar, Profil) va «Yordam» (SOS) tugmasi.
+- Bosh sahifa: tanlangan shahar kartasi, ob-havo, rasmli belgili O'zbekiston xaritasi, «Keyingi sayohat», mashhur obidalar; palma o'rniga o'zbek rozetka naqshlari, «Xush kelibsiz» yog'och taxtacha.
+- Yangi sahifalar: **Reja** (sana, kishilar soni, obidalar ketma-ketligi, «Qulay tartib») va **Profil** (til, shahar, audio gid, oflayn paketlar).
+
 ## Ma'lumot manbalari
 | Nima | Manba |
 |---|---|

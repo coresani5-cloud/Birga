@@ -7,14 +7,14 @@ Har bir personaj `tools/gen_chars.py <nom>` bilan yaratiladi (qahramon to'nlari 
 | `hero` | Asosiy qahramon | tayyor |
 | `oqsoqol` | Choyxonada o'tiradi, mahalla oqsoqoli | tayyor |
 | `ayol` | Bozorda xarid | tayyor |
-| `savdogar` | Rasta egasi | rasm bor |
+| `savdogar` | Rasta egasi | tayyor |
 | `ishchi` | Hammol, supuruvchi, karvonchi | rasm bor |
 | `posbon` | Tungi qorovul, qidiruv | kutilmoqda |
 | `chavandoz` | Otda yuradi | kutilmoqda |
 | `qishki` | Qishki kiyimda o'tkinchi | kutilmoqda |
 | `ayol2` | O'tkinchi | kutilmoqda |
 | `darvesh` | O'tkinchi darvesh | kutilmoqda |
-| `olim` | Bog'da kitob o'qiydi | kutilmoqda |
+| `olim` | Bog'da kitob o'qiydi | rasm bor |
 | `munajjim` | Rasadxonada | kutilmoqda |
 | `kotib` | Madrasada yozadi | kutilmoqda |
 | `savdogar2` | Rasta egasi | kutilmoqda |
@@ -24,20 +24,20 @@ Har bir personaj `tools/gen_chars.py <nom>` bilan yaratiladi (qahramon to'nlari 
 | `ayol5` | Kelin, to'yda | kutilmoqda |
 | `ayol6` | O'tkinchi | kutilmoqda |
 | `ayol7` | O'tkinchi | kutilmoqda |
-| `boyoqchi` | Ko'chada ishlaydi | kutilmoqda |
-| `arab` | Ipak yo'li savdogari | kutilmoqda |
+| `boyoqchi` | Ko'chada ishlaydi | rasm bor |
+| `arab` | Ipak yo'li savdogari | rasm bor |
 | `yigit_beqasam` | O'tkinchi | kutilmoqda |
-| `qiz_atlas` | Raqqosa, to'yda | kutilmoqda |
+| `qiz_atlas` | Raqqosa, to'yda | rasm bor |
 | `hero_v2` | Qahramon kiyimi | tayyor |
 | `bola_oq` | O'ynaydi | kutilmoqda |
 | `bola_kok` | O'ynaydi | kutilmoqda |
-| `bola_beqasam` | O'ynaydi | kutilmoqda |
+| `bola_beqasam` | O'ynaydi | rasm bor |
 | `bola_dutor` | Maydonda dutor chaladi | kutilmoqda |
 | `xitoy_qiz` | Xitoycha raqs | kutilmoqda |
 | `xitoy_bola` | Xitoycha raqs | kutilmoqda |
 | `bola` | Ko'chada o'ynaydi | kutilmoqda |
-| `navkar` | Sarboz patruli | kutilmoqda |
-| `sarboz` | Sarboz patruli, otliq qo'riqchi | kutilmoqda |
+| `navkar` | Sarboz patruli | tayyor |
+| `sarboz` | Sarboz patruli, otliq qo'riqchi | tayyor |
 | `ot` | Minish, otliqlar | kutilmoqda |
 | `ot_yuk` | Karvon | kutilmoqda |
 | `tuya_yuk` | Karvon | kutilmoqda |

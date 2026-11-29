@@ -639,7 +639,7 @@ function overpass(q) {
 const PH_T = { N: 'node', W: 'way', R: 'relation' };
 const withTimeout = (ms, outer) => { const c = new AbortController(); const tm = setTimeout(() => c.abort(), ms); outer && outer.addEventListener('abort', () => c.abort()); c.signal.addEventListener('abort', () => clearTimeout(tm)); return c.signal; };
 async function photon(params, signal) {
-  const r = await fetchJ('https://photon.komoot.io/api/?' + new URLSearchParams(params), { signal: withTimeout(4000, signal) });
+  const r = await fetchJ('https://photon.komoot.io/api/?' + new URLSearchParams(params), { signal: withTimeout(2500, signal) });
   return (r.features || []).map(f => { const p = f.properties || {}; return { id: (PH_T[p.osm_type] || 'node') + '/' + p.osm_id, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0],
     tags: { name: p.name, [p.osm_key]: p.osm_value, 'addr:street': p.street, 'addr:housenumber': p.housenumber, 'addr:city': p.city }, p }; }).filter(o => o.tags.name);
 }
@@ -663,7 +663,9 @@ function curatedIn(k, b) {
 async function loadPois() {
   const k = S.cat; if (!k || !map) return;
   const C = CATS[k];
-  if (map.getZoom() < C.z) { poiLayer.clearLayers(); $('#pane-places').innerHTML = `<p class="empty">🔍 ${esc(t('zoomIn'))}</p>`; toast(t('zoomIn')); return; }
+  if (map.getZoom() < C.z) {  // avtomatik yaqinlashtirish (moveend → qayta yuklanadi)
+    const me = S.me && map.getBounds().contains([S.me.lat, S.me.lon]) ? [S.me.lat, S.me.lon] : map.getCenter();
+    $('#pane-places').innerHTML = `<p class="empty">${esc(t('loading'))}</p>`; map.setView(me, C.z); return; }
   const b = map.getBounds(), bb = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(x => x.toFixed(5)).join(',');
   const id = ++poiReq; $('#pane-places').innerHTML = `<p class="empty">${esc(t('loading'))}</p>`;
   const fromOffline = () => {
@@ -768,7 +770,7 @@ function initMap() {
     L.marker(s.c, { icon: L.divIcon({ html: el, className: '', iconSize: [44, 52], iconAnchor: [22, 50] }), title: s.en, zIndexOffset: 200 }).on('click', () => openSite(s)).addTo(siteLayer);
     wiki(siteQ(s)).then(o => { if (o && o.img) { const im = el.querySelector('img'); im.onload = () => el.classList.add('ph'); im.src = o.img; } });
   });
-  map.on('moveend', () => { clearTimeout(poiT); if (S.cat) poiT = setTimeout(loadPois, 700);
+  map.on('moveend', () => { clearTimeout(poiT); if (S.cat) poiT = setTimeout(loadPois, 350);
     const nc = nearestCity([map.getCenter().lat, map.getCenter().lng]); if (nc[1] < 25000 && nc[0].id !== S.city && map.getZoom() >= 11) { setCity(nc[0].id, false); } });
   map.on('click', e => {
     const p = { lat: e.latlng.lat, lon: e.latlng.lng };

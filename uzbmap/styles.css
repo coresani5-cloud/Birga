@@ -13,6 +13,9 @@ button{cursor:pointer}
 a{color:var(--teal2)}
 i[data-ic]{display:inline-flex;width:20px;height:20px;flex:none}
 i[data-ic] svg{width:100%;height:100%}
+.mdi{width:1em;height:1em;display:block;fill:currentColor;flex:none}
+.wic .mdi{color:#fbe9b4}.whours .mdi{color:#fff;opacity:.95}
+.pin span{color:#fff}.pin span .mdi{margin:5px auto 0;width:16px;height:16px}
 
 /* ---------- Navigatsiya ---------- */
 .nav{position:fixed;z-index:1200;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));height:64px;display:flex;align-items:center;justify-content:space-around;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:28px;box-shadow:var(--sh);padding:0 6px}

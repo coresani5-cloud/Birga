@@ -163,23 +163,67 @@ $('#sosTop').onclick = () => { go('map'); tab('sos'); };
 $('#fOpen').onclick = () => go('map');
 
 /* ---------- Bosh sahifa ---------- */
-let heroIdx = 0, heroT, heroList = [], heroFlip = false;
-function heroQueries() { const c = city(), r = regionOf(c); return [...new Set([c.hero || (c.en + ' Uzbekistan'), ...r.hero, ...D.sites.filter(s => s.city === c.id).map(siteQ)])]; }
-function startHero() {
-  clearInterval(heroT); heroList = heroQueries(); heroIdx = 0; showHero();
-  heroT = setInterval(() => { heroIdx = (heroIdx + 1) % heroList.length; showHero(); }, 9000);  // viloyat rasmlari avtomatik almashadi
+/* Ilova orqa foni: shaharning sifatli fotolari (Wikimedia Commons), joylashuvga qarab almashadi */
+const BGW = (Math.max(screen.width, screen.height) * (devicePixelRatio || 1)) > 1500 ? 1920 : 1280;
+const BGC = LS.get('bg3', {});
+const stripTags = s => String(s || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+async function commons(params) {
+  const p = new URLSearchParams({ action: 'query', format: 'json', origin: '*', prop: 'imageinfo', iiprop: 'url|size|extmetadata',
+    iiextmetadatafilter: 'Artist|LicenseShortName', iiurlwidth: String(BGW), ...params });
+  const r = await fetchJ('https://commons.wikimedia.org/w/api.php?' + p);
+  return Object.values((r.query && r.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).map(pg => {
+    const ii = pg.imageinfo && pg.imageinfo[0]; if (!ii) return null;
+    const m = ii.extmetadata || {};
+    return { file: pg.title.replace(/^File:/, ''), src: ii.thumburl || ii.url, w: ii.width, h: ii.height, page: ii.descriptionurl, title: pg.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, '').replace(/_/g, ' '),
+      by: stripTags(m.Artist && m.Artist.value).slice(0, 40), lic: stripTags(m.LicenseShortName && m.LicenseShortName.value) };
+  }).filter(o => o && o.src && o.w >= 1400 && o.w / o.h >= 0.6 && o.w / o.h <= 3.4);
+}
+async function cityPhotos(c) {
+  const hit = BGC[c.id]; if (hit && Date.now() - hit.t < 7 * 864e5 && hit.l.length) return hit.l;
+  if (!online()) return hit ? hit.l : [];
+  let cfg = (D.bg && D.bg[c.id]) || {}; if (cfg.same) cfg = D.bg[cfg.same] || {};
+  const seen = new Set(), out = [];
+  const add = l => l.forEach(o => { if (!seen.has(o.page)) { seen.add(o.page); out.push(o); } });
+  // 1) qo'lda tanlangan fotolar (tartibi saqlanadi)
+  try { if (cfg.f && cfg.f.length) { const l = await commons({ titles: cfg.f.map(f => 'File:' + f).join('|') }), ix = o => { const i = cfg.f.indexOf(o.file); return i < 0 ? 99 : i; }; add(l.sort((a, b) => ix(a) - ix(b))); } } catch {}
+  // 2) kam bo'lsa — obida kategoriyasidan landshaft fotolar
+  for (const cat of (cfg.c || [])) {
+    if (out.length >= 6) break;
+    try { add((await commons({ generator: 'categorymembers', gcmtype: 'file', gcmtitle: 'Category:' + cat, gcmlimit: '40' })).filter(o => o.w / o.h >= 1.25 && o.w / o.h <= 2.6).slice(0, 6 - out.length)); } catch {}
+  }
+  const l = out.slice(0, 12);
+  if (l.length) { BGC[c.id] = { t: Date.now(), l }; LS.set('bg3', BGC); }
+  return l;
+}
+let heroIdx = 0, heroT, heroList = [], heroFlip = false, heroCity = null;
+async function startHero() {
+  const c = city(); if (heroCity === c.id && heroList.length) return;
+  heroCity = c.id; clearInterval(heroT); heroList = []; heroIdx = 0;
+  let l = await cityPhotos(c).catch(() => []);
+  if (c.id !== S.city) return;
+  if (!l.length) {  // zaxira: Vikipediya maqolalari rasmlari
+    const r = regionOf(c), qs = [...new Set([c.hero || (c.en + ' Uzbekistan'), ...r.hero, ...D.sites.filter(s => s.city === c.id).map(siteQ)])];
+    l = (await Promise.all(qs.slice(0, 6).map(q => wiki(q).catch(() => null)))).filter(o => o && (o.big || o.img))
+      .map(o => ({ src: o.big || o.img, title: o.title, page: o.url, by: '', lic: '' }));
+  }
+  heroList = l;
+  if (window.innerWidth < 700) heroList = [...l.filter(o => o.h > o.w), ...l.filter(o => !(o.h > o.w))];  // telefonda tik fotolar oldinda
+  showHero();
+  heroT = setInterval(() => { if (document.hidden || !heroList.length) return; heroIdx = (heroIdx + 1) % heroList.length; showHero(); }, 10000);
 }
 function showHero(tries = 0) {
-  const q = heroList[heroIdx]; if (!q) return;
-  wiki(q).then(o => {
-    const src = o && (o.big || o.img);
-    if (!src) { if (tries < heroList.length) { heroIdx = (heroIdx + 1) % heroList.length; showHero(tries + 1); } return; }
-    const im = new Image(); im.onload = () => {
-      heroFlip = !heroFlip; const on = $(heroFlip ? '.hb.a' : '.hb.b'), off = $(heroFlip ? '.hb.b' : '.hb.a');
-      on.style.backgroundImage = `url("${src}")`; on.classList.add('on'); off.classList.remove('on');
-      $('#heroCap').textContent = '📷 ' + (o.title || '') + ' · Wikimedia';
-    }; im.src = src;
-  });
+  const o = heroList[heroIdx]; if (!o) return;
+  const im = new Image();
+  im.onerror = () => { if (tries < heroList.length) { heroIdx = (heroIdx + 1) % heroList.length; showHero(tries + 1); } };
+  im.onload = () => {
+    heroFlip = !heroFlip; const on = $(heroFlip ? '.hb.a' : '.hb.b'), off = $(heroFlip ? '.hb.b' : '.hb.a');
+    on.style.backgroundImage = `url("${o.src}")`; on.classList.add('on'); off.classList.remove('on');
+    const cap = $('#heroCap');
+    cap.innerHTML = `📷 ${esc(o.title)}${o.by ? ' · ' + esc(o.by) : ''}${o.lic ? ' · ' + esc(o.lic) : ''} · <a href="${esc(o.page || 'https://commons.wikimedia.org')}" target="_blank" rel="noopener">Wikimedia</a>`;
+    // keyingi rasmni oldindan yuklab qo'yish
+    const nx = heroList[(heroIdx + 1) % heroList.length]; if (nx && nx !== o) { const p = new Image(); p.src = nx.src; }
+  };
+  im.src = o.src;
 }
 function renderHome() {
   const c = city(), sites = D.sites.filter(s => s.city === c.id), r = regionOf(c);

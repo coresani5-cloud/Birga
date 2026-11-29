@@ -29,6 +29,14 @@ OpenStreetMap (Overpass, Nominatim), OSRM, Wikipedia/Wikimedia (rasm + matn), Op
 - Poyezd/avtobus jadvali o'ylab topilmaydi — rasmiy saytlarga havola (eticket.railway.uz, avtoticket.uz, uzairways.com).
 - Real vaqt avtobus kuzatuvi uchun ochiq API topilmadi → Yandex Xaritalar havolasi.
 
+## Orqa fon (v4, 2026-11-29)
+- Butun ilova foni (`#heroBg`, body darajasida) — tanlangan shahar fotolari; joylashuv yoki shahar almashganda o'zgaradi, har 10 soniyada aylanadi. Xaritada yashirin, boshqa sahifalarda xira shisha (`.herobg::before`) ostida.
+- Manba: Wikimedia Commons API (`app.js` → `commons()`, `cityPhotos()`), 1920/1280 px thumb, muallif + litsenziya `#heroCap`da.
+- `data.js` → `bg`: har shahar uchun qo'lda ko'rib tanlangan fayllar (`f`), qo'shimcha kategoriyalar (`c`), `same` — boshqa shahar ro'yxati. Barcha 21 shahar jonli API'da tekshirilgan (2026-11-29).
+- Oddiy matnli Commons qidiruvi ishlatilmaydi — keraksiz rasmlar (yuk mashinasi, qo'ziqorin, boshqa davlatlar) qaytarardi.
+- Kesh: `localStorage` `uzm_bg3` (7 kun), SW `uzbmap-img` (thumb/upload.wikimedia.org, oxirgi 60 ta).
+- AI fon: Higgsfield'da 0,78 kredit; Canva AI ishladi, lekin bu muhitga faqat 150 px nusxa keladi (tarmoq cheklovi) — foydalanuvchi haqiqiy fotolarni tanladi.
+
 ## Holat
 - Hamma funksiya ishlaydi, lekin faqat soxta (mock) API javoblari bilan sinalgan (Playwright). Jonli internetda hali tekshirilmagan.
 - Higgsfield (AI rasm): hisobda kredit yetmagan (≈0,78) — viloyat fonlarini AI bilan chizish kutilmoqda.

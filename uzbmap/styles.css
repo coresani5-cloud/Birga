@@ -62,8 +62,15 @@ body[data-view=home] #home,body[data-view=map] #mapview,body[data-view=sites] #s
 .herobg{position:fixed;inset:0;z-index:0;background:linear-gradient(160deg,#2c8a7f,#17302c)}
 .hb{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity 1.6s ease,transform 9s ease;transform:scale(1.06)}
 .hb.on{opacity:1;transform:scale(1)}
-.herobg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(243,239,230,.0) 30%,rgba(243,239,230,.25) 60%,var(--bg) 100%)}
+.herobg::after{content:"";position:absolute;inset:0;transition:opacity .5s;background:linear-gradient(180deg,rgba(243,239,230,.0) 30%,rgba(243,239,230,.25) 60%,var(--bg) 100%)}
 @media (prefers-color-scheme:dark){.herobg::after{background:linear-gradient(180deg,rgba(15,23,22,0) 30%,rgba(15,23,22,.4) 60%,var(--bg) 100%)}}
+/* Fon butun ilovada: boshqa sahifalarda yengil xira shisha ostida, xaritada yashirin */
+body[data-view=map] .herobg{display:none}
+.herobg::before{content:"";position:absolute;inset:0;z-index:1;opacity:0;transition:opacity .5s;background:rgba(243,239,230,.72);backdrop-filter:blur(14px) saturate(1.1);-webkit-backdrop-filter:blur(14px) saturate(1.1)}
+body:not([data-view=home]) .herobg::before{opacity:1}
+body:not([data-view=home]) .herobg::after{opacity:0}
+@media (prefers-color-scheme:dark){.herobg::before{background:rgba(15,23,22,.74)}}
+.herocap a{color:#fff;text-decoration:underline}
 .hwrap{position:relative;z-index:1;padding:calc(var(--topH) + env(safe-area-inset-top) + 4px) 14px calc(var(--botH) + 30px);max-width:1180px;margin:0 auto}
 .ready{margin:2px 4px 10px;color:#fff;font-weight:600;text-shadow:0 1px 8px rgba(0,0,0,.5)}
 .hgrid{display:grid;gap:14px;grid-template-columns:1fr}
@@ -309,7 +316,7 @@ h4{margin:14px 0 8px;font-size:12px;color:var(--mut);text-transform:uppercase;le
 .sw span::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.2s}
 .sw input:checked+span{background:var(--teal)}
 .sw input:checked+span::after{left:21px}
-.sw.aud{background:var(--paper);border-radius:16px;padding:10px 14px;box-shadow:var(--sh2);margin:0 0 12px}
+.sw.audsw{display:flex;align-items:center;gap:8px;width:max-content;max-width:100%;background:var(--paper);border-radius:16px;padding:10px 14px;box-shadow:var(--sh2);margin:0 0 12px}
 table.adr{border-collapse:collapse;margin:6px 0;width:100%}
 table.adr td{padding:3px 6px 3px 0;font-size:13px;vertical-align:top}
 table.adr td:nth-child(2){color:#6c7d78}

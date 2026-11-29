@@ -164,4 +164,31 @@ window.UZ = {
 
   // Taksi narxi — TAXMINIY (ilovadagi aniq narxni tekshiring). so'm
   fare: { base: 6000, perKm: 1800, perMin: 250, min: 9000 },
+
+  // Ilova orqa foni: har bir shahar uchun Wikimedia Commons fotolari (erkin litsenziya, muallif ko'rsatiladi).
+  // f — qo'lda ko'rib tanlangan fayllar (2026-11 da mavjudligi va o'lchami tekshirilgan), c — qo'shimcha xilma-xillik uchun Commons kategoriyalari.
+  // same — boshqa shaharning ro'yxatidan foydalanish. Ilova har bir faylni (≥1400 px) tekshiradi; hech biri topilmasa Vikipediya rasmlariga o'tadi.
+  bg: {
+    tashkent: { f: ["Minor masjidi 10.jpg", "Ташкентская телебашня вид на тень.JPG", "Tashkent Uzbekistan 2024.jpg", "Temuriylar tarixiy muzeyi binosi 05.jpg", "Temurids History 124.jpg", "20261015 172237 Музей Амира Темура.jpg"], c: ["Minor Mosque"] },
+    samarkand: { f: ["Registan square 2014.JPG", "Bibi-Khanym Mosque, Samarkand.jpg", "Ulugh Beg Observatory 02.jpg", "Registan three madrasahs Samarkand.jpg", "Decorated walls of Registan Square in Samarkand, Uzbekistan - 18.jpg", "Registon majmuasi 12.jpg", "Shohi Zinda majmuasi 26.jpg", "Restoration works at Guri Amir 14.jpg", "Усыпальница Амира Темура 2.jpg"], c: ["Registan", "Gur-e Amir"] },
+    bukhara: { f: ["View of Po-i-Kalyan.jpg", "Inner courtyard of Kalyan Mosque.jpg", "Kalon-Ensemble Buchara.jpg", "Poi Kalon Ensemble, Bukhara (4933989373).jpg", "Bukhara, uzbekistan, Sept 2002 (3571355648).jpg", "Buchara Uzbekistan (6133687879).jpg", "Chor Minor Madrasah 3.jpg", "Chor minor 4.jpg"], c: ["Po-i-Kalyan", "Chor Minor"] },
+    khiva: { f: ["Early Morning Khiva (225686009).jpeg", "Jiva, Itchan Kala 17.jpg", "Khiva skyline.jpg", "Kalta minor 002.jpg", "Kalta Minor Khiva 2012.jpg", "KhivaWestGate.jpg", "Medrese Muhammad Amin Khan.jpg"], c: ["Kalta Minor", "Itchan Kala"] },
+    urgench: { f: ["Shavat kanal.jpg", "New houses in Urgench near Shavat canal.jpg", "Statue of Muhammad ibn Musa al-Khwarizmi in Urgench.jpg", "Statue of Muhammad ibn Musa al-Khwarizmi in Urgench (2).jpg"], c: ["Urgench"] },
+    nukus: { f: ["20230607 khiva035.jpg", "20230607 khiva066.jpg", "20230607 khiva075.jpg", "20230607 khiva080.jpg", "Ayaz Khala, yurt camp and Ayaz Kul lake, Khorezm (4933877117).jpg"], c: ["Nukus"] },
+    andijan: { f: ["Eco Park in Andijan.jpg", "Bogʻishamoldagi charxfalak.jpg", "Bogʻishamol manzarasi (cropped).jpg"], c: ["Andijan"] },
+    namangan: { f: ["Mulla Qirgʻiz madrasasi 02.jpg", "Mulla Qirgʻiz madrasasi 04.jpg", "Mulla Qirgʻiz madrasasi 27.jpg", "Mulla Qirgʻiz madrasasi 30.jpg"], c: ["Mullah Kyrgyz Madrasa"] },
+    fergana: { same: 'kokand' },
+    kokand: { f: ["Palace Entrance Khudayar Khan.jpg", "Khudayar Khan Palace 47.jpg", "Khudayar Khan Palace in Kokand 001.jpg", "Xudoyorxon arkasi.jpg", "Коканд, дворец Худаяр хана, парадный фасад (2).jpg", "Узбекистан, Коканд, дворец Худояр-хана (3).jpg"], c: ["Khudayar Khan Palace"] },
+    margilan: { f: ["Margilan .jpg", "Ijodkorlar bog‘i.jpg"], c: ["Khudayar Khan Palace"] },
+    karshi: { f: ["Adina mosque.jpg", "Adina mosque view from back.jpg", "Odina mosque, Karshi, Uzbekistan.jpg", "The dome of the Odina mosque 2.jpg"], c: ["Odina Mosque"] },
+    shahrisabz: { f: ["Ak Sarai palace.JPG", "Oqsaroy qal’asi 3.jpg", "Oq Saroy (yodgorlik).jpg", "Oqsaroy image9.jpg", "Shakhrisabz(kuz).jpg"], c: ["Ak Sarai (Shahrisabz)"] },
+    termez: { f: ["Fayoztepa majmuasi2.jpg", "Fayoztepa majmuasi 9.jpg", "Fayoztepa majmuasi 14.jpg"], c: ["Fayaz Tepe"] },
+    jizzakh: { f: ["Aydar Lake.jpg", "Бухта - panoramio (39).jpg", "Все виды рельефа на Арнасайских озерах.jpg", "На берегу Айдаркуля.jpg", "Камышовые заросли.jpg"], c: ["Aydar Lake"] },
+    navoi: { f: ["Malik sardoba 12-57.JPG", "Navoi Alisher Navoiy haykali.jpg", "Мавзолей Касым-шейха2.jpg"], c: ["Navoiy"] },
+    gulistan: { f: ["Syr Darya.jpg"], c: [] },
+    nurafshon: { same: 'chirchiq' },
+    chirchiq: { f: ["Chorvoq Staumauer.JPG", "Chorvoq ko'li.jpg", "57 в Бостанлыкском районе Ташкентской области Узбекистана, расположен на берегу Чарвакского водохранилища.jpg", "Вид на Чарвак с горы Капырташ зимой.jpg", "Ugom-Chotkal state nature park bridge Tashkent.jpg", "Чарвакское водохранилище.jpg", "Чарвак,Узбекистан.jpg", "Chimgan 10.jpg"], c: ["Charvak Reservoir", "Chimgan"] },
+    asaka: { same: 'andijan' },
+    uchquduk: { f: ["Uchkuduk, Uzbekistan - panoramio (1).jpg", "Kyzylkum Desert in Uzbekistan.jpg", "Пески Кызылкума.jpg"], c: ["Uchkuduk"] },
+  },
 };

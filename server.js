@@ -167,6 +167,8 @@ function sendIndex(req, res) {
   res.set('Cache-Control', 'no-cache').set('Vary', 'User-Agent').type('html').send(andr ? INDEX_CACHE.replace(/<link rel="manifest"[^>]*>/, '') : INDEX_CACHE);
 }
 app.get(['/', '/index.html'], sendIndex);
+// UZB Map: O'zbekiston xaritasi (alohida mustaqil ilova) -> /uzbmap/
+app.use('/uzbmap', express.static(path.join(__dirname, 'uzbmap'), { setHeaders: (res, p) => { if (/(sw\.js|index\.html)$/.test(p)) res.set('Cache-Control', 'no-cache'); } }));
 app.get('/manifest.webmanifest', (req, res, next) => (/Android/i.test(req.get('user-agent') || '') && process.env.ANDROID_PWA !== '1' ? res.status(404).set('Vary', 'User-Agent').end() : next()));
 if (PUBLIC_DIR) app.use(express.static(PUBLIC_DIR, { setHeaders: (res, p) => { if (p.endsWith('sw.js')) res.set('Cache-Control', 'no-cache'); } }));
 else {

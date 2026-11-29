@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>UZB Map</title>
+<meta name="description" content="UZB Map — O'zbekiston bo'ylab joylar, yo'nalishlar, taksi va tarixiy obidalar">
+<meta name="theme-color" content="#1f6f66">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-view="home">
+
+<!-- Navigatsiya: kompyuterda chap tomonda, telefonda pastda -->
+<nav id="nav" class="nav">
+  <button data-go="home" class="nv"><i data-ic="home"></i><span data-t="home"></span></button>
+  <button data-go="map" class="nv"><i data-ic="compass"></i><span data-t="mapNav"></span></button>
+  <button data-go="route" class="nv center" aria-label="route"><i data-ic="nav"></i><span data-t="route"></span></button>
+  <button data-go="sites" class="nv"><i data-ic="landmark"></i><span data-t="sites"></span></button>
+  <button data-go="saved" class="nv"><i data-ic="heart"></i><span data-t="savedNav"></span></button>
+</nav>
+
+<header id="top">
+  <div class="brand"><img src="icon.svg" alt=""><b>UZB Map</b></div>
+  <div class="search">
+    <input id="q" type="search" autocomplete="off" data-ph="searchPh">
+    <div id="sugg" class="sugg" hidden></div>
+  </div>
+  <button id="sosTop" class="sos" title="SOS"><i data-ic="phone"></i><span>SOS</span></button>
+  <div class="langwrap">
+    <button id="langBtn" class="langbtn" aria-haspopup="listbox"></button>
+    <div id="langMenu" class="menu" hidden></div>
+  </div>
+</header>
+
+<!-- ===== BOSH SAHIFA ===== -->
+<main id="home" class="view">
+  <div id="heroBg" class="herobg"><div class="hb a"></div><div class="hb b"></div></div>
+  <div class="hwrap">
+    <p class="ready" data-t="readyQ"></p>
+    <div class="hgrid">
+      <article class="card feat">
+        <div class="ftxt">
+          <small class="kick" data-t="featured"></small>
+          <h1 id="fCity"></h1>
+          <h2 id="fTag"></h2>
+          <div class="stats">
+            <span><i data-ic="landmark"></i><b id="fSites"></b><em data-t="sitesN"></em></span>
+            <span><i data-ic="car"></i><b>4</b><em data-t="route"></em></span>
+            <span><i data-ic="lang"></i><b>11</b><em>🌐</em></span>
+          </div>
+          <div class="frow">
+            <button class="pill" id="fOpen"><span data-t="openMap"></span><i data-ic="arrow"></i></button>
+            <select id="citySel2" class="citysel" aria-label="city"></select>
+          </div>
+        </div>
+        <div class="fimg"><img id="fImg" alt=""><span class="ploc"><i data-ic="pin"></i><b id="fLoc"></b></span></div>
+      </article>
+
+      <article class="card weather" id="wx">
+        <div class="wtop"><span class="wic" id="wIc">☀️</span><div><b id="wT">--°</b><small id="wD"></small></div><div class="wcity"><b id="wCity"></b><small id="wDate"></small></div></div>
+        <div class="whours" id="wH"></div>
+      </article>
+
+      <div class="gap"></div>
+
+      <article class="card mmap">
+        <div class="chead"><h3 data-t="cityMap"></h3><button class="link" data-go="map"><span data-t="viewAll"></span> ›</button></div>
+        <div id="mini" class="mini"></div>
+        <button class="pill ghost onmap" data-go="map"><i data-ic="nav"></i><span data-t="openMap"></span></button>
+      </article>
+
+      <article class="card near" id="near">
+        <div class="chead"><h3 data-t="nearest"></h3><button class="link" data-go="sites"><span data-t="viewAll"></span> ›</button></div>
+        <div class="nbody" id="nBody"></div>
+      </article>
+
+      <section class="card pop">
+        <div class="chead"><h3 data-t="popular"></h3><button class="link" data-go="sites"><span data-t="viewAll"></span> ›</button></div>
+        <div class="prow" id="pRow"></div>
+      </section>
+
+      <section class="card quick">
+        <div class="chead"><h3 data-t="quick"></h3></div>
+        <div class="qrow" id="qRow"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<!-- ===== XARITA ===== -->
+<div id="mapview" class="view">
+  <div id="cats" class="cats"></div>
+  <div id="map"></div>
+  <div class="fabs">
+    <button id="layerBtn" class="fab">🛰️</button>
+    <button id="locBtn" class="fab"><i data-ic="locate"></i></button>
+  </div>
+  <section id="sheet" class="sheet">
+    <div class="grip" id="grip"></div>
+    <div class="sheethead">
+      <select id="citySel" class="citysel" aria-label="city"></select>
+      <div class="tabs" id="tabs">
+        <button data-tab="places" data-t="places"></button>
+        <button data-tab="route" data-t="route"></button>
+        <button data-tab="taxi" data-t="taxi"></button>
+        <button data-tab="sos" data-t="sos" class="sosbtn"></button>
+      </div>
+    </div>
+    <div class="panes">
+      <div class="pane" id="pane-places"></div>
+      <div class="pane" id="pane-route">
+        <div class="rt">
+          <label><span data-t="from"></span><div class="pt"><input id="rFrom" readonly><button id="rFromMe" class="mini-b">📍</button><button id="rFromPick" class="mini-b">🗺️</button></div></label>
+          <label><span data-t="to"></span><div class="pt"><input id="rTo" readonly><button id="rToPick" class="mini-b">🗺️</button></div></label>
+          <div class="modes" id="modes">
+            <button data-m="foot">🚶<span data-t="walk"></span></button>
+            <button data-m="car">🚗<span data-t="car"></span></button>
+            <button data-m="bus">🚌<span data-t="busMode"></span></button>
+            <button data-m="taxi">🚕<span data-t="taxiMode"></span></button>
+          </div>
+          <div class="row"><button id="rGo" class="primary" data-t="go"></button><button id="rClear" class="sec" data-t="clear"></button></div>
+        </div>
+        <div id="rOut"></div>
+        <p class="tip" data-t="tip"></p>
+      </div>
+      <div class="pane" id="pane-taxi"></div>
+      <div class="pane" id="pane-sos"></div>
+    </div>
+    <footer class="credits">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · OSRM · Wikipedia · Open-Meteo</footer>
+  </section>
+</div>
+
+<!-- ===== OBIDALAR ===== -->
+<main id="sites" class="view page">
+  <div class="pwrap">
+    <h2 class="ptitle" data-t="history"></h2>
+    <div class="chips" id="siteChips"></div>
+    <div class="sgrid" id="sGrid"></div>
+  </div>
+</main>
+
+<!-- ===== SAQLANGAN ===== -->
+<main id="saved" class="view page">
+  <div class="pwrap">
+    <h2 class="ptitle" data-t="savedNav"></h2>
+    <div id="savedList"></div>
+  </div>
+</main>
+
+<!-- Obida haqida oyna -->
+<div id="modal" class="modal" hidden>
+  <div class="mcard">
+    <button class="mclose" id="mClose">✕</button>
+    <div class="mimg"><img id="mImg" alt=""></div>
+    <div class="mbody" id="mBody"></div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="i18n.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+// UZB Map — tekshirilgan qo'lda yig'ilgan ma'lumotlar.
+// Joylar (oshxona, mehmonxona, bank, shifoxona...) ilova ichida OpenStreetMap'dan jonli olinadi.
+// Bu yerda: shaharlar, taksi xizmatlari, tarixiy obidalar, favqulodda raqamlar.
+// "src" — ma'lumot manbasi. "v:false" — mustaqil tasdiqlanmagan (foydalanuvchiga belgi bilan ko'rsatiladi).
+window.UZ = {
+  emergency: [
+    { n: '112', k: 'em112' }, { n: '101', k: 'emFire' }, { n: '102', k: 'emPolice' },
+    { n: '103', k: 'emAmb' }, { n: '104', k: 'emGas' }, { n: '1050', k: 'emRescue' },
+    { n: '1173', k: 'emTourist' },
+  ],
+  emergencySrc: ['https://www.gov.uk/foreign-travel-advice/uzbekistan/getting-help', 'https://gov.uz/en/advice/75/document/1812'],
+
+  // Butun O'zbekiston bo'ylab ishlaydigan taksi ilovalari
+  taxiApps: [
+    { name: 'Yandex Go', note: 'taxiYandex', url: 'https://go.yandex/en_uz/', android: 'com.yandex.taxi', ios: 'id472650686' },
+    { name: 'MyTaxi', note: 'taxiTashkentMain', url: 'https://mytaxi.uz/' },
+    { name: 'Uklon', note: 'taxiUklon', url: 'https://uklon.uz/' },
+    { name: 'Maxim', note: 'taxiMaxim', url: 'https://taximaxim.com/uz/' },
+    { name: 'Online Taxi', note: 'taxiShort', phone: '1189', url: 'https://onlinetaxi.uz/' },
+  ],
+
+  cities: [
+    { id: 'tashkent', hero: 'Tashkent', tag: ['Zamonaviy poytaxt', 'The modern capital'], uz: 'Toshkent', en: 'Tashkent', ru: 'Ташкент', c: [41.2995, 69.2401], z: 12, metro: true,
+      taxi: [
+        { name: 'Poytaxt taksi', phone: '1052', src: 'https://meros.uz/en/muhim-telefon-raqamlar' },
+        { name: 'Prima Lux taksi', phone: '1053', src: 'https://meros.uz/en/muhim-telefon-raqamlar' },
+        { name: '062 taksi', phone: '1062', src: 'https://meros.uz/en/muhim-telefon-raqamlar' },
+        { name: 'Pioneer', phone: '+998712004004', src: 'https://stantours.uz/uzbekistan/taxi-services-in-uzbekistan', v: false },
+        { name: 'Allo Taxi', phone: '+998711201010', src: 'https://stantours.uz/uzbekistan/taxi-services-in-uzbekistan', v: false },
+        { name: 'Maxim', phone: null, url: 'https://taximaxim.com/uz/en/2744-tashkent/contacts/', src: 'https://taximaxim.com/uz/en/2744-tashkent/contacts/' },
+      ] },
+    { id: 'samarkand', hero: 'Registan', tag: ['Sharq durdonasi', 'Pearl of the East'], uz: 'Samarqand', en: 'Samarkand', ru: 'Самарканд', c: [39.6542, 66.9597], z: 13,
+      taxi: [{ name: 'Maxim (Samarqand)', phone: '+998781401444', src: 'https://www.fastbase.com/countryindex/Uzbekistan/T/Taxi-service', v: false }] },
+    { id: 'bukhara', hero: 'Po-i-Kalyan', tag: ['Muqaddas Buxoro', 'Bukhara the Noble'], uz: 'Buxoro', en: 'Bukhara', ru: 'Бухара', c: [39.7747, 64.4286], z: 14,
+      taxi: [{ name: 'Prima Lux (Buxoro)', phone: '+998652375053', src: 'https://globalconnect.uz/uzbekistan/taxi-services', v: false }] },
+    { id: 'khiva', hero: 'Itchan Kala', tag: ['Ochiq osmon ostidagi muzey', 'An open-air museum city'], uz: 'Xiva', en: 'Khiva', ru: 'Хива', c: [41.3780, 60.3600], z: 15, taxi: [] },
+    { id: 'urgench', uz: 'Urganch', en: 'Urgench', ru: 'Ургенч', c: [41.5500, 60.6333], z: 13, taxi: [] },
+    { id: 'nukus', hero: 'Nukus Museum of Art', tag: ["Qoraqalpog'iston poytaxti", 'Capital of Karakalpakstan'], uz: 'Nukus', en: 'Nukus', ru: 'Нукус', c: [42.4619, 59.6003], z: 13, taxi: [] },
+    { id: 'andijan', tag: ['Bobur vatani', 'Homeland of Babur'], uz: 'Andijon', en: 'Andijan', ru: 'Андижан', c: [40.7821, 72.3442], z: 13, taxi: [] },
+    { id: 'namangan', tag: ['Gullar shahri', 'The city of flowers'], uz: 'Namangan', en: 'Namangan', ru: 'Наманган', c: [40.9983, 71.6726], z: 13, taxi: [] },
+    { id: 'fergana', tag: ["Farg'ona vodiysi markazi", 'Heart of the Fergana Valley'], uz: "Farg'ona", en: 'Fergana', ru: 'Фергана', c: [40.3864, 71.7864], z: 13, taxi: [] },
+    { id: 'kokand', hero: 'Palace of Khudayar Khan', tag: ['Xonlik poytaxti', 'Capital of the Khanate'], uz: "Qo'qon", en: 'Kokand', ru: 'Коканд', c: [40.5286, 70.9425], z: 13, taxi: [] },
+    { id: 'margilan', tag: ['Ipak shahri', 'The city of silk'], uz: "Marg'ilon", en: 'Margilan', ru: 'Маргилан', c: [40.4711, 71.7246], z: 14, taxi: [] },
+    { id: 'karshi', uz: 'Qarshi', en: 'Karshi', ru: 'Карши', c: [38.8606, 65.7891], z: 13, taxi: [] },
+    { id: 'shahrisabz', hero: 'Ak-Saray Palace', tag: ['Amir Temur vatani', 'Birthplace of Amir Timur'], uz: 'Shahrisabz', en: 'Shahrisabz', ru: 'Шахрисабз', c: [39.0578, 66.8342], z: 14, taxi: [] },
+    { id: 'termez', tag: ['Buddaviylik va islom merosi', 'Buddhist and Islamic heritage'], uz: 'Termiz', en: 'Termez', ru: 'Термез', c: [37.2242, 67.2783], z: 13, taxi: [] },
+    { id: 'jizzakh', uz: 'Jizzax', en: 'Jizzakh', ru: 'Джизак', c: [40.1158, 67.8422], z: 13, taxi: [] },
+    { id: 'navoi', uz: 'Navoiy', en: 'Navoi', ru: 'Навои', c: [40.0844, 65.3792], z: 13, taxi: [] },
+    { id: 'gulistan', uz: 'Guliston', en: 'Gulistan', ru: 'Гулистан', c: [40.4897, 68.7842], z: 13, taxi: [] },
+    { id: 'nurafshon', uz: 'Nurafshon', en: 'Nurafshon', ru: 'Нурафшан', c: [41.0410, 69.3577], z: 13, taxi: [] },
+    { id: 'chirchiq', uz: 'Chirchiq', en: 'Chirchiq', ru: 'Чирчик', c: [41.4689, 69.5822], z: 13, taxi: [] },
+  ],
+
+  // Tarixiy obidalar (koordinatalar taxminiy: ~50–150 m aniqlikda). d = qisqa ma'lumot (uz / en)
+  sites: [
+    { city: 'tashkent', uz: 'Hazrati Imom majmuasi', en: 'Hazrati Imam Complex', c: [41.3378, 69.2405], y: 'XVI', d: ["Toshkentning diniy markazi; Usmon Mus'hafi saqlanadi.", 'Religious centre of Tashkent; houses the Uthman Quran.'] },
+    { city: 'tashkent', uz: "Ko'kaldosh madrasasi", en: 'Kukeldash Madrasa', c: [41.3245, 69.2365], y: 'XVI', d: ['Chorsu yonidagi eng katta madrasalardan biri.', 'One of the largest madrasas, next to Chorsu bazaar.'] },
+    { city: 'tashkent', uz: 'Chorsu bozori', en: 'Chorsu Bazaar', c: [41.3268, 69.2345], y: '', d: ["Ko'k gumbazli qadimiy bozor.", 'Historic bazaar under a blue dome.'] },
+    { city: 'tashkent', uz: 'Amir Temur xiyoboni va muzeyi', en: 'Amir Timur Square & Museum', c: [41.3114, 69.2796], y: '', d: ['Shahar markazi; Temuriylar tarixi davlat muzeyi.', 'City centre; State Museum of Timurid History.'] },
+    { city: 'tashkent', uz: "Minor masjidi", en: 'Minor Mosque', c: [41.3342, 69.2862], y: '2014', d: ["Bo'zsuv bo'yidagi oq marmar masjid.", 'White-marble mosque on the Bozsu canal.'] },
+    { city: 'tashkent', uz: "O'zbekiston tarixi davlat muzeyi", en: 'State Museum of History of Uzbekistan', c: [41.3150, 69.2700], y: '', d: ["O'lka tarixiga oid eng boy kolleksiya.", 'The richest collection on the history of the region.'] },
+    { city: 'samarkand', uz: 'Registon maydoni', en: 'Registan Square', c: [39.6547, 66.9758], y: 'XV–XVII', d: ["Ulug'bek, Sherdor va Tillakori madrasalari. UNESCO.", 'Ulugh Beg, Sher-Dor and Tilya-Kori madrasas. UNESCO.'] },
+    { city: 'samarkand', uz: 'Go\'ri Amir maqbarasi', en: 'Gur-e-Amir Mausoleum', c: [39.6484, 66.9690], y: 'XV', d: ['Amir Temur va temuriylar maqbarasi.', 'Mausoleum of Amir Timur and his dynasty.'] },
+    { city: 'samarkand', uz: 'Bibixonim masjidi', en: 'Bibi-Khanym Mosque', c: [39.6609, 66.9796], y: 'XV', d: ['Temur davrining eng ulkan masjidi.', 'The grandest mosque of the Timurid era.'] },
+    { city: 'samarkand', uz: 'Shohi Zinda majmuasi', en: 'Shah-i-Zinda Necropolis', c: [39.6630, 66.9877], y: 'XI–XIX', d: ['Koshinlar bilan bezatilgan maqbaralar ko\'chasi.', 'An avenue of tiled mausoleums.'] },
+    { city: 'samarkand', uz: "Ulug'bek rasadxonasi", en: 'Ulugh Beg Observatory', c: [39.6748, 67.0058], y: 'XV', d: ["Ulug'bekning mashhur astronomik rasadxonasi.", "Ulugh Beg's famous astronomical observatory."] },
+    { city: 'samarkand', uz: 'Siyob bozori', en: 'Siyob Bazaar', c: [39.6627, 66.9813], y: '', d: ['Samarqandning asosiy dehqon bozori.', "Samarkand's main market."] },
+    { city: 'samarkand', uz: 'Afrosiyob muzeyi', en: 'Afrasiyab Museum', c: [39.6695, 66.9935], y: 'VII', d: ['Qadimiy Samarqand xarobalari va devoriy rasmlar.', 'Ruins of ancient Samarkand and wall paintings.'] },
+    { city: 'bukhara', uz: 'Ark qal\'asi', en: 'Ark Fortress', c: [39.7778, 64.4106], y: 'V–XX', d: ['Buxoro amirlarining qal\'asi.', 'Citadel of the Emirs of Bukhara.'] },
+    { city: 'bukhara', uz: 'Poi Kalon (Minorai Kalon)', en: 'Po-i-Kalyan (Kalyan Minaret)', c: [39.7758, 64.4146], y: '1127', d: ['Buxoroning ramzi — 46 m minora, masjid va Mir Arab madrasasi.', 'Symbol of Bukhara — 46 m minaret, mosque and Mir-i-Arab madrasa.'] },
+    { city: 'bukhara', uz: 'Labi Hovuz', en: 'Lyab-i Hauz', c: [39.7739, 64.4196], y: 'XVI–XVII', d: ["Hovuz atrofidagi madrasa va xonaqoh.", 'Pool ensemble with madrasa and khanaka.'] },
+    { city: 'bukhara', uz: 'Somoniylar maqbarasi', en: 'Samanid Mausoleum', c: [39.7770, 64.4019], y: 'X', d: ["O'rta Osiyodagi eng qadimiy saqlangan maqbaralardan.", 'One of the oldest surviving mausoleums in Central Asia.'] },
+    { city: 'bukhara', uz: 'Chor Minor', en: 'Chor Minor', c: [39.7766, 64.4232], y: '1807', d: ["To'rt minorali darvozaxona.", 'Gatehouse with four minarets.'] },
+    { city: 'bukhara', uz: 'Sitorai Mohi Xosa', en: 'Sitorai Mokhi-Khosa Palace', c: [39.8094, 64.4369], y: 'XIX–XX', d: ['Oxirgi Buxoro amirining yozgi saroyi.', 'Summer palace of the last Emir.'] },
+    { city: 'bukhara', uz: 'Bahouddin Naqshband majmuasi', en: 'Bahauddin Naqshband Complex', c: [39.8030, 64.5390], y: 'XVI', d: ['Naqshbandiya tariqati asoschisi ziyoratgohi.', 'Shrine of the founder of the Naqshbandi order.'] },
+    { city: 'khiva', uz: 'Ichan Qal\'a', en: 'Itchan Kala', c: [41.3786, 60.3600], y: 'XVII–XIX', d: ["Devor bilan o'ralgan ichki shahar. UNESCO.", 'Walled inner city. UNESCO.'] },
+    { city: 'khiva', uz: 'Kalta Minor', en: 'Kalta Minor', c: [41.3786, 60.3585], y: '1855', d: ['Tugallanmagan ko\'k koshinli minora.', 'Unfinished blue-tiled minaret.'] },
+    { city: 'khiva', uz: 'Islom Xo\'ja minorasi', en: 'Islam Khoja Minaret', c: [41.3770, 60.3615], y: '1910', d: ['Xivaning eng baland minorasi.', 'The tallest minaret of Khiva.'] },
+    { city: 'khiva', uz: 'Juma masjidi', en: 'Juma Mosque', c: [41.3786, 60.3611], y: 'X–XVIII', d: ["213 ta yog'och ustunli masjid.", 'Mosque with 213 carved wooden columns.'] },
+    { city: 'khiva', uz: 'Pahlavon Mahmud maqbarasi', en: 'Pahlavon Mahmud Mausoleum', c: [41.3774, 60.3608], y: 'XIV–XIX', d: ['Xiva homiysi maqbarasi.', 'Mausoleum of the patron saint of Khiva.'] },
+    { city: 'khiva', uz: "Ko'hna Ark", en: 'Kunya-Ark', c: [41.3788, 60.3580], y: 'XVII', d: ['Xiva xonlarining qal\'asi.', 'Fortress of the Khans of Khiva.'] },
+    { city: 'shahrisabz', uz: "Oqsaroy", en: 'Ak-Saray Palace', c: [39.0614, 66.8303], y: 'XIV–XV', d: ['Amir Temur saroyi qoldiqlari. UNESCO.', "Remains of Timur's palace. UNESCO."] },
+    { city: 'shahrisabz', uz: 'Dorut Tilovat majmuasi', en: 'Dorut Tilovat Complex', c: [39.0507, 66.8337], y: 'XIV–XV', d: ["Ko'k gumbaz masjidi va maqbaralar.", 'Kok-Gumbaz mosque and mausoleums.'] },
+    { city: 'termez', uz: 'Al-Hakim at-Termiziy majmuasi', en: 'Al-Hakim at-Termizi Complex', c: [37.2683, 67.1636], y: 'IX–XV', d: ['Mutasavvif olim maqbarasi.', 'Mausoleum of the Sufi scholar.'] },
+    { city: 'termez', uz: "Fayoztepa", en: 'Fayaz Tepa', c: [37.2580, 67.1760], y: 'I–III', d: ['Buddaviy monastir xarobalari.', 'Ruins of a Buddhist monastery.'] },
+    { city: 'termez', uz: 'Sulton Saodat majmuasi', en: 'Sultan Saodat Ensemble', c: [37.2640, 67.2000], y: 'X–XVII', d: ['Termiz sayyidlari maqbaralari.', 'Mausoleums of the Termez sayyids.'] },
+    { city: 'kokand', uz: "Xudoyorxon saroyi", en: 'Khudayar Khan Palace', c: [40.5408, 70.9417], y: '1871', d: ["Qo'qon xonining saroyi, muzey.", 'Palace of the Kokand Khan, now a museum.'] },
+    { city: 'margilan', uz: "Yodgorlik ipak fabrikasi", en: 'Yodgorlik Silk Factory', c: [40.4646, 71.7257], y: '', d: ["Qo'lda atlas to'qish ko'rsatiladi.", 'Hand-woven ikat silk demonstrations.'] },
+    { city: 'nukus', uz: 'Savitskiy muzeyi', en: 'Savitsky Museum', c: [42.4651, 59.6125], y: '1966', d: ['Rus avangard san\'atining dunyodagi ikkinchi kolleksiyasi.', 'World-class collection of Russian avant-garde art.'] },
+    { city: 'andijan', uz: 'Bobur adabiy muzeyi', en: 'Babur Literary Museum', c: [40.7840, 72.3490], y: '', d: ["Zahiriddin Muhammad Boburga bag'ishlangan.", 'Dedicated to Zahiriddin Muhammad Babur.'] },
+    { city: 'namangan', uz: "Mullo Qirg'iz madrasasi", en: 'Mullah Kyrgyz Madrasa', c: [40.9990, 71.6680], y: '1910', d: ['Namanganning mashhur madrasasi.', 'Famous madrasa of Namangan.'] },
+    { city: 'karshi', uz: 'Odina masjidi', en: 'Odina Mosque', c: [38.8628, 65.7955], y: 'XVI', d: ['Qarshidagi qadimiy masjid.', 'Historic mosque of Karshi.'] },
+    { city: 'navoi', uz: 'Rabati Malik karvonsaroyi', en: 'Rabat-i Malik Caravanserai', c: [40.1370, 65.1160], y: 'XI', d: ["Buyuk Ipak yo'lidagi karvonsaroy.", 'Silk Road caravanserai.'] },
+  ],
+
+  // Taksi narxi — TAXMINIY (ilovadagi aniq narxni tekshiring). so'm
+  fare: { base: 6000, perKm: 1800, perMin: 250, min: 9000 },
+};

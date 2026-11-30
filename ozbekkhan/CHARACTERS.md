@@ -31,22 +31,22 @@ Har bir personaj `tools/gen_chars.py <nom>` bilan yaratiladi (qahramon to'nlari 
 | `hero_v2` | Qahramon kiyimi | tayyor |
 | `bola_oq` | O'ynaydi | kutilmoqda |
 | `bola_kok` | O'ynaydi | kutilmoqda |
-| `bola_beqasam` | O'ynaydi | rasm bor |
+| `bola_beqasam` | O'ynaydi | tayyor |
 | `bola_dutor` | Maydonda dutor chaladi | kutilmoqda |
 | `xitoy_qiz` | Xitoycha raqs | kutilmoqda |
 | `xitoy_bola` | Xitoycha raqs | kutilmoqda |
 | `bola` | Ko'chada o'ynaydi | kutilmoqda |
 | `navkar` | Sarboz patruli | tayyor |
 | `sarboz` | Sarboz patruli, otliq qo'riqchi | tayyor |
-| `ot` | Minish, otliqlar | kutilmoqda |
+| `ot` | Minish, otliqlar | rasm bor |
 | `ot_yuk` | Karvon | kutilmoqda |
 | `tuya_yuk` | Karvon | kutilmoqda |
 | `eshak_yuk` | Karvon, arava | kutilmoqda |
-| `eshak` | Qahramon kiyimi | kutilmoqda |
-| `tuya_gilam` | Qahramon kiyimi | kutilmoqda |
+| `eshak` | Qahramon kiyimi | rasm bor |
+| `tuya_gilam` | Qahramon kiyimi | rasm bor |
 | `echki` | Qahramon kiyimi | rasm bor |
-| `qoy2` | Qahramon kiyimi | rasm bor |
-| `tovuq` | Qahramon kiyimi | rasm bor |
+| `qoy2` | Qahramon kiyimi | tayyor |
+| `tovuq` | Qahramon kiyimi | tayyor |
 | `qoy` | Qahramon kiyimi | rasm bor |
 | `tuya` | Minish | kutilmoqda |
 | `hero_beqasam_yashil` | Qahramon kiyimi | kutilmoqda |

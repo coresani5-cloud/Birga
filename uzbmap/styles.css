@@ -530,3 +530,4 @@ body.navon .cats{display:none}
 .mb-foot{background:#3fb6e8}.mb-car{background:#ef5b5b}.mb-bus{background:#3ccf8e}.mb-taxi{background:#f5c033}
 .modes button.on .mb{box-shadow:0 0 0 2px #fff6}
 .lymenu{top:auto;bottom:0}
+.lyimg{width:30px;height:30px;filter:drop-shadow(0 1px 2px #0008)}

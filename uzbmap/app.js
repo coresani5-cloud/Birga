@@ -177,6 +177,7 @@ function setCity(id, fly = true) {
   $('#citySel').value = id; $('#citySel2').value = id;
   if (map && fly) map.setView(city().c, city().z);
   if (changed || fly) renderAll();
+  setTimeout(prefetchCity, 2500);
 }
 $('#citySel').onchange = e => setCity(e.target.value);
 $('#citySel2').onchange = e => setCity(e.target.value);
@@ -370,7 +371,7 @@ function renderLeisure() {
   const c = city(), ref = S.me && dist([S.me.lat, S.me.lon], c.c) < 40000 ? [S.me.lat, S.me.lon] : c.c;
   const notSite = o => !D.sites.some(x => dist(x.c, o.c) < 250);  // "Turistik joylar"da bor bo'lsa takrorlamaymiz
   let l = (D.leisure || []).filter(o => o.city === c.id && notSite(o));
-  if (l.length < 3) l = l.concat((D.leisure || []).filter(o => o.city !== c.id && notSite(o) && dist(c.c, o.c) < 120000));
+  if (l.length < 3) l = l.concat((D.leisure || []).filter(o => o.city !== c.id && notSite(o) && (cityById(o.city) || {}).r === c.r));
   l = l.map(o => [o, dist(ref, o.c)]).sort((a, b) => a[1] - b[1]).slice(0, 8);
   $('#leiCard').hidden = !l.length;
   $('#lRow').innerHTML = l.map(([o, d], i) => `<button data-li="${i}"><span class="li" style="background:${CATS[o.k].col}1f;color:${CATS[o.k].col}">${CATS[o.k].ic}</span><span><b>${esc(o[S.lang] || (S.lang === 'uz' ? o.uz : o.en))}</b><small>${esc(t(o.k))} · ${fmtD(d)}</small></span></button>`).join('');
@@ -387,13 +388,7 @@ function renderQuick() {
     const b = e.target.closest('[data-q]'); if (!b) return; go('map'); map.setView(S.me && dist([S.me.lat, S.me.lon], city().c) < 30000 ? [S.me.lat, S.me.lon] : city().c, 15); setCat(b.dataset.q);
   };
 }
-function renderOffCard() {
-  const m = Off.list(), c = city(), has = Off.covering(c.c[0], c.c[1]).length;
-  $('#offCard').innerHTML = `<div class="chead"><h3>${ic('dl')} ${esc(t('offTitle'))}</h3>${has ? `<span class="okb">✓ ${esc(t('downloaded'))}</span>` : ''}</div>
-    <p class="note">${esc(t('offDesc'))}</p>
-    <div class="frow"><button class="pill" id="offGo">${ic('dl')}<span>${esc(t('dlCity'))}: ${esc(cname(c))}</span></button>${m.length ? `<span class="note">${m.length} · ${m.reduce((a, x) => a + (+x.mb || 0), 0).toFixed(1)} MB</span>` : ''}</div>`;
-  $('#offGo').onclick = () => { go('map'); tab('off'); };
-}
+function renderOffCard() { /* yuklab olish bo'limi olib tashlandi: ilova o'zi internetsiz ishlaydi */ }
 
 /* ---------- Obida oynasi + audio gid ---------- */
 function openSite(s) {
@@ -553,11 +548,10 @@ function renderProfile() {
     <section class="card"><div class="chead"><h3>⚙️ ${esc(t('settings'))}</h3></div>
       <label class="fld wide"><span>🏙️ ${esc(t('city'))}</span><select id="profCity" class="citysel">${$('#citySel').innerHTML}</select></label>
       <label class="sw"><input type="checkbox" id="profAudio" ${S.audioAuto ? 'checked' : ''}><span></span>🎧 ${esc(t('audioAuto'))}</label>
-      <div class="acts"><button class="btn call" data-go="tickets">🎫 ${esc(t('tickets'))}</button><button class="btn" id="profOff">📦 ${esc(t('offTitle'))} (${m.length})</button><button class="btn" data-go="saved">♡ ${esc(t('savedNav'))} (${S.saved.length})</button><button class="btn red" data-go="sos">🆘 SOS</button></div></section>
+      <div class="acts"><button class="btn call" data-go="tickets">🎫 ${esc(t('tickets'))}</button><button class="btn" data-go="saved">♡ ${esc(t('savedNav'))} (${S.saved.length})</button><button class="btn red" data-go="sos">🆘 SOS</button></div></section>
     <section class="card"><div class="chead"><h3>ℹ️ ${esc(t('about'))}</h3></div><p class="note">UZB Map · OpenStreetMap, Nominatim, OSRM, Overpass, Wikipedia / Wikimedia Commons, Open-Meteo, Photon, Esri, MyMemory, Natural Earth.${S.heroCredit ? `<br>📷 ${esc(S.heroCredit.title)}${S.heroCredit.by ? ' · ' + esc(S.heroCredit.by) : ''}${S.heroCredit.lic ? ' · ' + esc(S.heroCredit.lic) : ''} · <a href="${esc(S.heroCredit.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>` : ''}</p></section>`;
   $('#profCity').value = S.city; $('#profCity').onchange = e => setCity(e.target.value, false);
   $('#profAudio').onchange = e => setAudioAuto(e.target.checked);
-  $('#profOff').onclick = () => { go('map'); tab('off'); };
   $('#profBody .lgrid').onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; S.lang = b.dataset.l; LS.set('lang', S.lang); applyLang(); renderProfile(); };
 }
 
@@ -672,6 +666,41 @@ function curatedIn(k, b) {
   return (D.leisure || []).filter(o => o.k === k && b.contains(o.c)).map(o => ({ id: 'cur:' + o.c.join(','), lat: o.c[0], lon: o.c[1], cat: k, cur: true,
     tags: { name: o[S.lang] || (S.lang === 'uz' ? o.uz : o.en) || o.uz, 'name:uz': o.uz, 'name:en': o.en, 'name:ru': o.ru, description: S.lang === 'uz' ? o.d && o.d[0] : o.d && o.d[1], website: o.w } }));
 }
+// Joylar keshi (qurilmada, 3 kun): qayta ochilganda darhol, internetsiz ham ko'rinadi
+const PC_KEY = 'poiC', PC_TTL = 3 * 864e5;
+let PCm = null;
+const pcAll = () => PCm || (PCm = LS.get(PC_KEY, {}));
+function pcGet(key, b) { const e = pcAll()[key]; if (!e || Date.now() - e.t > PC_TTL * 3) return []; return e.l.filter(o => !b || b.contains([o.lat, o.lon])); }
+function pcPut(key, items) {
+  const all = pcAll(), old = (all[key] && all[key].l) || [], m = new Map(old.map(o => [o.id, o]));
+  items.forEach(o => { if (o.lat == null || String(o.id).startsWith('cur:')) return; const tg = {}; ['name', 'name:uz', 'name:ru', 'name:en', 'amenity', 'tourism', 'leisure', 'historic', 'healthcare', 'shop', 'phone', 'contact:phone', 'opening_hours', 'website', 'stars', 'cuisine', 'addr:street', 'addr:housenumber', 'operator', 'brand', 'fuel:cng', 'fuel:lpg'].forEach(k => { if (o.tags[k]) tg[k] = o.tags[k]; }); m.set(o.id, { id: o.id, lat: o.lat, lon: o.lon, cat: o.cat, tags: tg }); });
+  all[key] = { t: Date.now(), l: [...m.values()].slice(-700) };
+  const keys = Object.keys(all).sort((a, b) => all[b].t - all[a].t); keys.slice(30).forEach(k => delete all[k]);
+  try { LS.set(PC_KEY, all); } catch { delete all[keys[keys.length - 1]]; try { LS.set(PC_KEY, all); } catch {} }
+}
+// Shahar xaritasini fonda saqlash (11–14 daraja, ≈150 plitka) — internetsiz ham xarita ochiladi
+const tileXY = (lat, lon, z) => { const n = 2 ** z, x = Math.floor((lon + 180) / 360 * n), r = lat * Math.PI / 180; return [x, Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)]; };
+function prefetchTiles() {
+  const c = city(), done = LS.get('tilesDone', {}); if (!online() || done[c.id] || !('serviceWorker' in navigator)) return;
+  const urls = []; [[11, 1], [12, 1], [13, 2], [14, 4]].forEach(([z, R]) => { const [x0, y0] = tileXY(c.c[0], c.c[1], z);
+    for (let x = x0 - R; x <= x0 + R; x++) for (let y = y0 - R; y <= y0 + R; y++) urls.push(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`); });
+  (async () => { for (let i = 0; i < urls.length; i += 6) { if (!online()) return; await Promise.all(urls.slice(i, i + 6).map(u => fetch(u, { mode: 'no-cors' }).catch(() => {}))); await new Promise(r => setTimeout(r, 250)); }
+    done[c.id] = Date.now(); LS.set('tilesDone', done); })();
+}
+// Shahar uchun asosiy joylarni fonda oldindan yuklash (mehmonxona, shifoxona, dorixona, bank, ovqat)
+let prefDone = {};
+function prefetchCity() {
+  const c = city(); if (!online() || prefDone[c.id]) return; prefDone[c.id] = 1;
+  setTimeout(prefetchTiles, 8000);
+  const d = c.id === 'tashkent' ? .07 : .05, bb = [c.c[0] - d, c.c[1] - d * 1.3, c.c[0] + d, c.c[1] + d * 1.3].map(x => x.toFixed(4)).join(',');
+  const cats = ['hotel', 'hospital', 'pharmacy', 'bank', 'food', 'fuel'];
+  (async () => { for (const k of cats) {
+    const key = c.id + '|' + k, e = pcAll()[key]; if (e && Date.now() - e.t < PC_TTL) continue;
+    try { const r = await overpass(`[out:json][timeout:30];(${CATS[k].q.map(x => x + '(' + bb + ');').join('')});out center tags 500;`);
+      pcPut(key, r.elements.map(e => ({ id: e.type + '/' + e.id, lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon, tags: e.tags || {}, cat: k })).filter(x => x.lat != null && x.tags.name)); } catch {}
+    await new Promise(r => setTimeout(r, 1500));
+  } })();
+}
 async function loadPois() {
   const k = S.cat; if (!k || !map) return;
   const C = CATS[k];
@@ -684,12 +713,17 @@ async function loadPois() {
     const items = Off.poisIn(b, C.m).map(o => ({ ...o, cat: k, off: true }));
     lastPois = items; drawPois(items); renderPlaces(items, true); return items.length;
   };
-  if (!online()) { if (!fromOffline()) $('#pane-places').innerHTML = `<p class="empty">${esc(t('offNoPack'))}</p>`; return; }
+  const pkey = S.city + '|' + k, cached = pcGet(pkey, b).map(o => ({ ...o, cat: k }));
+  if (!online()) {
+    const cur0 = curatedIn(k, b), items = cur0.concat(cached);
+    if (items.length) { lastPois = items; drawPois(items); renderPlaces(items); return; }
+    if (!fromOffline()) $('#pane-places').innerHTML = `<p class="empty">${esc(t('offNoData'))}</p>`; return; }
   const q = `[out:json][timeout:25];(${C.q.map(x => x + '(' + bb + ');').join('')});out center tags 300;`;
   // 1) tezkor natija: Photon (≈1 s), 2) to'liq ro'yxat: Overpass — kelganda almashtiradi
   let full = false, quick = [];
   const cur = curatedIn(k, b);
-  if (cur.length) { quick = cur; lastPois = cur; drawPois(cur); renderPlaces(cur); }
+  { const seen0 = new Set(cur.map(o => (o.tags.name || '').toLowerCase())); quick = cur.concat(cached.filter(o => !seen0.has((o.tags.name || '').toLowerCase()))); }
+  if (quick.length) { lastPois = quick; drawPois(quick); renderPlaces(quick); }
   if (C.ph) quickPois(C, k, bb).then(items => {
     if (full || id !== poiReq || !items.length) return;
     const seen = new Set(quick.map(o => (o.tags.name || '').toLowerCase()));
@@ -701,6 +735,7 @@ async function loadPois() {
     let items = r.elements.map(e => ({ id: e.type + '/' + e.id, lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon, tags: e.tags || {}, cat: k })).filter(x => x.lat != null && (x.tags.name || /^(bus|bank|fuel|pharmacy|taxi)$/.test(k)));
     const seen = new Set(items.map(o => (o.tags.name || '').toLowerCase()));
     items = cur.filter(o => !seen.has((o.tags.name || '').toLowerCase())).concat(items);
+    pcPut(pkey, items);
     lastPois = items; drawPois(items); renderPlaces(items);
   } catch { if (id === poiReq && !quick.length && !fromOffline()) $('#pane-places').innerHTML = `<p class="empty">${esc(t('error'))}</p>`; }
 }
@@ -774,7 +809,7 @@ function initMap() {
   layers.sat = L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' }),
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 })]);
   layers.off = offLayer = Off.makeLayer();
-  setLayer(online() ? S.layer : 'off');
+  setLayer(S.layer === 'off' ? 'voyager' : S.layer);
   poiLayer = L.layerGroup().addTo(map); routeLayer = L.layerGroup().addTo(map);
   siteLayer = L.layerGroup().addTo(map);
   D.sites.forEach(s => {
@@ -807,7 +842,7 @@ function setLayer(k) {
 }
 $('#lyBtn').onclick = e => { e.stopPropagation(); $('#lyMenu').hidden = !$('#lyMenu').hidden; };
 $('#lyMenu').onclick = e => { const b = e.target.closest('[data-ly]'); if (b) { setLayer(b.dataset.ly); $('#lyMenu').hidden = true; } };
-addEventListener('offline', () => { toast('📦 ' + t('offMode')); if (map) setLayer('off'); });
+addEventListener('offline', () => { toast('📦 ' + t('offMode')); });  // saqlangan plitkalar bilan xarita ishlashda davom etadi
 addEventListener('online', () => { if (map) setLayer(S.layer); renderWeather(); });
 function drawMe() {
   if (!map || !S.me) return;
@@ -921,7 +956,27 @@ $('#sugg').onclick = e => {
 function setFrom(p, l) { S.from = { ...p, label: l || p.label }; $('#rFrom').value = S.from.label || ''; }
 function setTo(p) { S.to = p; $('#rTo').value = p.label || ''; }
 function setMode(m) { S.mode = m; $$('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); }
-$('#modes').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { setMode(b.dataset.m); if (S.from && S.to) runRoute(); } };
+$('#modes').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { setMode(b.dataset.m); if (S.from && S.to) runRoute(); else if (b.dataset.m === 'bus') showCityBuses($('#rOut')); } };
+// Shahar avtobus yo'nalishlari ro'yxati: tasdiqlangan (data.js) + OSM (bor bo'lsa), 7 kun kesh
+async function cityBusRoutes(c) {
+  const cur = (D.buses && D.buses[c.id]) || [], key = 'busR_' + c.id, hit = LS.get(key, null);
+  let osm = hit && Date.now() - hit.t < 7 * 864e5 ? hit.l : null;
+  if (!osm && online()) { try { const d = .15; const r = await overpass(`[out:json][timeout:25];rel["type"="route"]["route"~"^(bus|trolleybus|minibus)$"](${c.c[0] - d},${c.c[1] - d},${c.c[0] + d},${c.c[1] + d});out tags;`);
+    osm = r.elements.map(e => ({ n: e.tags.ref || '', a: e.tags.from || '', b: e.tags.to || '', nm: e.tags.name || '' })).filter(x => x.n || x.nm); LS.set(key, { t: Date.now(), l: osm }); } catch { osm = []; } }
+  const seen = new Set(cur.map(x => x.n)), out = cur.slice();
+  (osm || []).forEach(x => { if (x.n && seen.has(x.n)) return; seen.add(x.n); out.push(x); });
+  return out.sort((a, b) => (parseInt(a.n) || 9999) - (parseInt(b.n) || 9999) || String(a.n).localeCompare(b.n));
+}
+function busListHtml(list, c) {
+  if (!list.length) return `<p class="note">🚌 ${esc(t('busNoData'))}</p>`;
+  return `<h4 class="bh">🚌 ${esc(t('cityBuses'))} · ${esc(cname(c))} <small>(${list.length})</small></h4><div class="blist">` + list.map(x => `<div class="bl"><b>${esc(x.n || '—')}</b><span>${esc(x.a && x.b ? x.a + ' → ' + x.b : (x.nm || x.a || x.b))}</span>${x.h ? `<small>🕒 ${esc(x.h)}</small>` : ''}</div>`).join('') + '</div>';
+}
+async function showCityBuses(out, prefix = '') {
+  const c = city(), cur = (D.buses && D.buses[c.id]) || [];
+  out.innerHTML = prefix + (cur.length ? busListHtml(cur, c) : '') + (online() ? `<p class="note">${esc(t('loading'))}</p>` : (cur.length ? '' : busListHtml([], c)));
+  const l = await cityBusRoutes(c); if (S.mode !== 'bus' || S.from && S.to && !prefix) return;
+  out.innerHTML = prefix + busListHtml(l, c);
+}
 $('#rFromMe').onclick = () => locate(m => { setFrom(m, t('myLocation')); if (S.to) runRoute(); });
 $('#rFromPick').onclick = () => { S.pick = 'from'; toast(t('pickOnMap')); };
 $('#rToPick').onclick = () => { S.pick = 'to'; toast(t('pickOnMap')); };
@@ -974,13 +1029,82 @@ async function runRoute() {
     html += `<div class="item"><div class="ic" style="background:#e8b10e33">💵</div><div class="bd"><b>${esc(t('estFare'))}: ${fmtN(lo)} – ${fmtN(hi)} so'm</b><small>${esc(t('fareNote'))}</small>
       <div class="acts"><a class="btn call" href="${yGoUrl(S.from, S.to)}" target="_blank" rel="noopener">🚕 ${esc(t('openYGo'))}</a><button class="btn" data-go="tr">🗣️ ${esc(t('showDriver'))}</button></div></div></div>` + taxiHtml(true);
   }
-  out.innerHTML = html + stepsHtml(r);
+  S.lastRoute = r;
+  out.innerHTML = html + `<button class="btn primary navgo" id="navGo">${svg('nav')} ${esc(nw().go)}</button>` + stepsHtml(r);
+  $('#navGo').onclick = () => navStart();
+}
+
+/* ---------- Jonli navigator: GPS bo'yicha ergashish, ovozli ko'rsatmalar, yo'ldan chiqsa qayta hisoblash ---------- */
+const NAVW = {
+  uz: { left: 'chapga buriling', right: "o'ngga buriling", 'slight left': 'biroz chapga oling', 'slight right': "biroz o'ngga oling", 'sharp left': 'keskin chapga buriling', 'sharp right': "keskin o'ngga buriling", straight: "to'g'riga yuring", uturn: 'orqaga qayriling', round: "aylanma yo'lga kiring", arrive: 'Manzilga yetib keldingiz', in: d => `${d} metrdan keyin`, now: 'Hozir', onto: n => `, ${n} bo'ylab`, start: "Yo'lga chiqdik", reroute: "Yo'l qayta hisoblanmoqda", stop: "To'xtatish", go: 'Boshlash', left2: 'qoldi', gps: 'GPS kutilmoqda…' },
+  ru: { left: 'поверните налево', right: 'поверните направо', 'slight left': 'держитесь левее', 'slight right': 'держитесь правее', 'sharp left': 'резко налево', 'sharp right': 'резко направо', straight: 'двигайтесь прямо', uturn: 'развернитесь', round: 'въезжайте на круговое движение', arrive: 'Вы прибыли', in: d => `Через ${d} метров`, now: 'Сейчас', onto: n => `, на ${n}`, start: 'Поехали', reroute: 'Перестраиваю маршрут', stop: 'Стоп', go: 'Начать', left2: 'осталось', gps: 'Ожидание GPS…' },
+  en: { left: 'turn left', right: 'turn right', 'slight left': 'keep left', 'slight right': 'keep right', 'sharp left': 'turn sharp left', 'sharp right': 'turn sharp right', straight: 'continue straight', uturn: 'make a U-turn', round: 'enter the roundabout', arrive: 'You have arrived', in: d => `In ${d} meters`, now: 'Now', onto: n => ` onto ${n}`, start: "Let's go", reroute: 'Rerouting', stop: 'Stop', go: 'Start', left2: 'left', gps: 'Waiting for GPS…' },
+};
+const nw = () => NAVW[S.lang] || NAVW.en;
+let NAV = null;
+const navSteps = r => r.legs[0].steps.filter(x => x.distance > 0 || x.maneuver.type === 'arrive');
+function navPhrase(st, d) {
+  const w = nw(), m = st.maneuver; if (m.type === 'arrive') return w.arrive;
+  const a = /roundabout|rotary/.test(m.type) ? w.round : (w[m.modifier] || w.straight);
+  const lead = d > 35 ? w.in(Math.round(d / 50) * 50 || 50) + ' ' + a : w.now + ', ' + a;
+  return lead.charAt(0).toUpperCase() + lead.slice(1) + (st.name ? w.onto(st.name) : '');
+}
+function navUi() {
+  let bar = $('#navBar'); if (!bar) { bar = document.createElement('div'); bar.id = 'navBar'; bar.className = 'navbar'; $('#map').parentElement.appendChild(bar); }
+  return bar;
+}
+function navStart() {
+  const r = S.lastRoute; if (!r || !navigator.geolocation) { toast(t('error')); return; }
+  navStop(true);
+  NAV = { r, steps: navSteps(r), i: 1, said: {}, off: 0, lastRe: 0, mode: S.mode === 'foot' ? 'foot' : 'car' };
+  document.body.classList.add('navon'); document.documentElement.style.setProperty('--sheetH', '0px'); setTimeout(() => map.invalidateSize(), 250);
+  navUi().innerHTML = `<div class="nvi">${svg('nav')}</div><div class="nvt"><b>${esc(nw().gps)}</b><small></small></div><button class="nvx" id="navX">${esc(nw().stop)}</button>`;
+  $('#navX').onclick = () => navStop();
+  try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => NAV && (NAV.lock = l)).catch(() => {}); } catch {}
+  speak(nw().start, S.lang);
+  NAV.watch = navigator.geolocation.watchPosition(navTick, () => toast(t('error')), { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 });
+}
+function navStop(silent) {
+  if (!NAV) return; navigator.geolocation.clearWatch(NAV.watch); try { NAV.lock && NAV.lock.release(); } catch {}
+  NAV = null; document.body.classList.remove('navon'); const bar = $('#navBar'); if (bar) bar.remove();
+  document.documentElement.style.removeProperty('--sheetH'); setTimeout(() => map && map.invalidateSize(), 250);
+  if (!silent && window.speechSynthesis) speechSynthesis.cancel();
+}
+async function navTick(pos) {
+  if (!NAV) return;
+  const p = [pos.coords.latitude, pos.coords.longitude], N = NAV;
+  S.me = { lat: p[0], lon: p[1], label: t('myLocation') }; drawMe();
+  map.setView(p, Math.max(map.getZoom(), N.mode === 'foot' ? 17 : 16), { animate: true });
+  // manzilga yetdikmi
+  if (appr(p, [S.to.lat, S.to.lon]) < (N.mode === 'foot' ? 20 : 35)) { speak(nw().arrive, S.lang); toast('🏁 ' + nw().arrive); navStop(true); return; }
+  // yo'ldan chiqish
+  const g = N.r.geometry.coordinates; let md = 1e9; for (let k = 0; k < g.length; k += 1) { const d = appr(p, [g[k][1], g[k][0]]); if (d < md) md = d; }
+  if (md > (N.mode === 'foot' ? 40 : 70)) N.off++; else N.off = 0;
+  if (N.off >= 2 && Date.now() - N.lastRe > 15000 && online()) {
+    N.lastRe = Date.now(); N.off = 0; speak(nw().reroute, S.lang);
+    const r = await osrm(N.mode, { lat: p[0], lon: p[1] }, S.to);
+    if (r && NAV === N) { N.r = r; N.steps = navSteps(r); N.i = 1; N.said = {}; S.lastRoute = r; routeLayer.clearLayers(); endMarkers();
+      L.geoJSON(r.geometry, { style: { color: N.mode === 'foot' ? '#1a9ad6' : '#1f6f66', weight: 7, opacity: .92 } }).addTo(routeLayer); }
+    return;
+  }
+  // keyingi manyovr
+  let st = N.steps[N.i]; if (!st) return;
+  let dm = appr(p, [st.maneuver.location[1], st.maneuver.location[0]]);
+  if (dm < (N.mode === 'foot' ? 12 : 22) && N.i < N.steps.length - 1) { N.i++; st = N.steps[N.i]; dm = appr(p, [st.maneuver.location[1], st.maneuver.location[0]]); }
+  const far = N.mode === 'foot' ? 120 : 450, near = N.mode === 'foot' ? 35 : 110, key = N.i;
+  if (!N.said[key + 'a'] && dm < far && dm > near * 1.6) { N.said[key + 'a'] = 1; speak(navPhrase(st, dm), S.lang); }
+  if (!N.said[key + 'b'] && dm <= near) { N.said[key + 'b'] = 1; speak(navPhrase(st, 0), S.lang); }
+  const rest = N.steps.slice(N.i + 1).reduce((a, x) => a + x.distance, 0) + dm;
+  const spd = N.mode === 'foot' ? 1.35 : (N.r.distance / Math.max(N.r.duration, 1));
+  const ty = st.maneuver.type, e = ty === 'arrive' ? '🏁' : /roundabout|rotary/.test(ty) ? '🔃' : ARW(st.maneuver.modifier);
+  navUi().querySelector('.nvi').textContent = e;
+  navUi().querySelector('.nvt').innerHTML = `<b>${fmtD(dm)} · ${esc(navPhrase(st, 0).replace(/^[^,]+,\s*/, ''))}</b><small>${fmtD(rest)} · ${fmtT(rest / spd)} ${esc(nw().left2)}</small>`;
 }
 
 /* ---------- Aqlli avtobus navigatsiyasi: to'g'ri + bitta o'tishli, yo'l haqi, real vaqt ---------- */
 const appr = (a, b) => { const k = Math.cos(a[0] * Math.PI / 180); return Math.hypot((b[0] - a[0]) * 111320, (b[1] - a[1]) * 111320 * k); };
 async function busRoute(out) {
-  if (!online()) { out.innerHTML = `<p class="empty">${esc(t('error'))}</p>`; return; }
+  if (!online()) { showCityBuses(out); return; }
   const R = 600, A = `${S.from.lat},${S.from.lon}`, B = `${S.to.lat},${S.to.lon}`;
   const stops = p => `node(around:${R},${p})["highway"="bus_stop"];node(around:${R},${p})["public_transport"~"^(platform|stop_position)$"];node(around:${R},${p})["railway"~"^(station|stop|halt|tram_stop)$"];`;
   const typ = '["type"="route"]["route"~"^(bus|trolleybus|minibus|share_taxi|subway|tram|light_rail)$"]';
@@ -1022,7 +1146,7 @@ async function busRoute(out) {
   const uniq = new Map(); plans.sort((a, b) => a.time - b.time).forEach(p => { if (!uniq.has(key(p))) uniq.set(key(p), p); });
   const list = [...uniq.values()].sort((a, b) => (a.legs.length - b.legs.length) * 600 + a.time - b.time).slice(0, 6);
   const realtime = `<a class="btn" href="${yandexUrl(S.from, S.to, 'mt')}" target="_blank" rel="noopener">📡 ${esc(t('realtime'))}</a>`;
-  if (!list.length) { out.innerHTML = `<p class="empty">🚌 ${esc(t('busNone'))}</p><p class="note">${esc(t('busHint'))}</p><div class="acts">${realtime}</div>`; return; }
+  if (!list.length) { showCityBuses(out, `<p class="empty">🚌 ${esc(t('busNone'))}</p><div class="acts">${realtime}</div>`); return; }
   // O'tish bekatlari nomlari (qo'shimcha so'rov)
   const need = new Set(); list.forEach(p => p.legs.forEach(l => { [l.x.mem[l.i].ref, l.x.mem[l.j].ref].forEach(id => { if (!nodes[id]?.tags) need.add(id); }); }));
   if (need.size) try { const r2 = await overpass(`[out:json][timeout:20];node(id:${[...need].slice(0, 60).join(',')});out tags;`); r2.elements.forEach(n => nodes[n.id] = { ...(nodes[n.id] || {}), ...n }); } catch {}
@@ -1249,5 +1373,6 @@ locate(me => {
   if (d < 60000 && c.id !== S.city) { setCity(c.id, true); toast('📍 ' + t('youAreIn') + ' ' + cname(c) + ' · ' + nameL(regionOf(c))); }
   else renderNear();
 }, true);
+setTimeout(prefetchCity, 5000);  // fon: asosiy joylarni oldindan yuklash
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

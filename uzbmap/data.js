@@ -175,6 +175,29 @@ window.UZ = {
   // Taksi narxi — TAXMINIY (ilovadagi aniq narxni tekshiring). so'm
   fare: { base: 6000, perKm: 1800, perMin: 250, min: 9000 },
 
+  // Shahar avtobus yo'nalishlari (rasmiy xabarlardan tasdiqlanganlari). OSM'da yo'nalishlar faqat Toshkent uchun bor — boshqa shaharlarda shu ro'yxat ko'rsatiladi.
+  // Manbalar: mintrans.uz (2024-10), weekly.uz (2024-08), uza.uz (2025), gov.uz/toshvil (2025-10), afisha.uz (2025-11, 2026-03)
+  buses: {
+    namangan: [
+      { n: '1', a: "Otchopar bosh bekati", b: "Taxtako'prik", src: 'mintrans.uz' },
+      { n: '2', a: "Otchopar bosh bekati", b: 'Chorsu', src: 'mintrans.uz' },
+      { n: '3', a: 'Yuksalish', b: 'Chorsu', src: 'mintrans.uz' },
+      { n: '12', a: 'Xonobod', b: 'Sherbuloq', src: 'uza.uz' },
+    ],
+    nurafshon: [
+      { n: '1', a: 'Qorasuv', b: 'Burgalik', h: '06:00–22:00', src: 'gov.uz/toshvil' },
+      { n: '2', a: '«Makro»', b: "Bobur ko'chasi · Degantepa · Nurafshon city (aylanma)", h: '06:00–22:00', src: 'gov.uz/toshvil' },
+    ],
+    chirchiq: [
+      { n: '324', a: 'Chinorkent temir yo\'l bekati', b: 'Chimyon · Amirsoy · Beldersoy', h: "06:00 dan, har 15 daqiqada", src: 'afisha.uz' },
+      { n: '325', a: 'Chinorkent temir yo\'l bekati', b: 'Chimyon · Beldersoy · Qoranqul (qaytish)', h: "06:00 dan, har 15 daqiqada", src: 'afisha.uz' },
+    ],
+    tashkent: [
+      { n: '10', a: "Xo'jaqo'rg'on mahallasi", b: 'Yunusobod 12-dahasi', h: '05:30–21:55', src: 'afisha.uz' },
+      { n: '194A', a: 'Janubiy vokzal', b: 'Niyozboshi mahallasi', src: 'afisha.uz' },
+    ],
+  },
+
   // Dam olish joylari: bog'lar, zamonaviy sayilgohlar, muzeylar. Manbalar: afisha.uz, yellowpages.uz, uza.uz, president.uz, stat.uz;
   // koordinatalar OpenStreetMap (Nominatim/Photon) orqali 2026-11-29 da tekshirildi. k: park | attract | museum
   leisure: [

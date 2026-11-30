@@ -1,5 +1,5 @@
-const C = 'uzbmap-v13';
-const SHELL = ['./', 'index.html', 'styles.css', 'flags.css', 'app.js', 'i18n.js', 'data.js', 'icon.svg', 'logo.png', 'logo-pin.png', 'manifest.webmanifest', 'offline.js',
+const C = 'uzbmap-v14';
+const SHELL = ['./', 'index.html', 'styles.css', 'flags.css', 'app.js', 'i18n.js', 'data.js', 'icon.svg', 'logo.png', 'logo-pin.png', 'manifest.webmanifest', 'offline.js', 'map3d.js',
   'https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
@@ -8,7 +8,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   // Xarita plitkalari: avval kesh (ko'rilgan joylar internetsiz ham ochiladi)
-  if (/tile\.openstreetmap\.org|arcgisonline\.com|basemaps\.cartocdn\.com/.test(u.host + u.pathname)) {
+  if (/tile\.openstreetmap\.org|arcgisonline\.com|basemaps\.cartocdn\.com|elevation-tiles-prod|tiles\.openfreemap\.org/.test(u.host + u.pathname)) {
     e.respondWith(caches.open('uzbmap-tiles').then(async c => {
       const hit = await c.match(e.request); if (hit) return hit;
       const r = await fetch(e.request);

@@ -852,6 +852,7 @@ function setLayer(k) {
   $$('#lyMenu [data-ly]').forEach(b => b.classList.toggle('on', b.dataset.ly === k));
   $('#offBadge').hidden = k !== 'off';
 }
+$('#b3d').onclick = () => Map3D.active() ? Map3D.exit() : Map3D.enter();
 $('#lyBtn').onclick = e => { e.stopPropagation(); $('#lyMenu').hidden = !$('#lyMenu').hidden; };
 $('#lyMenu').onclick = e => { const b = e.target.closest('[data-ly]'); if (b) { setLayer(b.dataset.ly); $('#lyMenu').hidden = true; } };
 addEventListener('offline', () => { toast('📦 ' + t('offMode')); });  // saqlangan plitkalar bilan xarita ishlashda davom etadi

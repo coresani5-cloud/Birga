@@ -621,10 +621,22 @@ function setCat(k) {
   if (!k) { poiLayer && poiLayer.clearLayers(); renderPlaces([]); return; }
   loadPois();
 }
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const OVC = new Map();  // so'rov keshi (10 daqiqa)
 // Serverlar band bo'lsa ham tez: bir vaqtda (1,2 s oraliq bilan) so'raladi, birinchi to'g'ri javob olinadi, qolganlari bekor qilinadi
-function overpass(q) {
+// Navbat: serverlar bir vaqtda ko'p so'rovga 429 beradi — bittadan yuboramiz, foydalanuvchi so'rovi fondagidan oldin
+const OVQ = { hi: [], lo: [], busy: false };
+function overpass(q, low, stale) {
+  const hit = OVC.get(q); if (hit && Date.now() - hit.t < 6e5) return Promise.resolve(hit.r);
+  return new Promise((res, rej) => { (low ? OVQ.lo : OVQ.hi).push({ q, res, rej, stale }); ovPump(); });
+}
+async function ovPump() {
+  if (OVQ.busy) return; const job = OVQ.hi.shift() || OVQ.lo.shift(); if (!job) return;
+  if (job.stale && job.stale()) { job.rej('stale'); return ovPump(); }
+  OVQ.busy = true;
+  try { job.res(await overpassRaw(job.q)); } catch (e) { job.rej(e); } finally { OVQ.busy = false; ovPump(); }
+}
+function overpassRaw(q) {
   const hit = OVC.get(q); if (hit && Date.now() - hit.t < 6e5) return Promise.resolve(hit.r);
   const ctls = [];
   return new Promise((res, rej) => {
@@ -696,7 +708,7 @@ function prefetchCity() {
   const cats = ['hotel', 'hospital', 'pharmacy', 'bank', 'food', 'fuel'];
   (async () => { for (const k of cats) {
     const key = c.id + '|' + k, e = pcAll()[key]; if (e && Date.now() - e.t < PC_TTL) continue;
-    try { const r = await overpass(`[out:json][timeout:30];(${CATS[k].q.map(x => x + '(' + bb + ');').join('')});out center tags 500;`);
+    try { const r = await overpass(`[out:json][timeout:30];(${CATS[k].q.map(x => x + '(' + bb + ');').join('')});out center tags 500;`, true);
       pcPut(key, r.elements.map(e => ({ id: e.type + '/' + e.id, lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon, tags: e.tags || {}, cat: k })).filter(x => x.lat != null && x.tags.name)); } catch {}
     await new Promise(r => setTimeout(r, 1500));
   } })();
@@ -731,7 +743,7 @@ async function loadPois() {
     lastPois = quick; drawPois(quick); renderPlaces(quick);
   }).catch(() => {});
   try {
-    const r = await overpass(q); if (id !== poiReq) return; full = true;
+    const r = await overpass(q, false, () => id !== poiReq); if (id !== poiReq) return; full = true;
     let items = r.elements.map(e => ({ id: e.type + '/' + e.id, lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon, tags: e.tags || {}, cat: k })).filter(x => x.lat != null && (x.tags.name || /^(bus|bank|fuel|pharmacy|taxi)$/.test(k)));
     const seen = new Set(items.map(o => (o.tags.name || '').toLowerCase()));
     items = cur.filter(o => !seen.has((o.tags.name || '').toLowerCase())).concat(items);
@@ -961,7 +973,7 @@ $('#modes').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { se
 async function cityBusRoutes(c) {
   const cur = (D.buses && D.buses[c.id]) || [], key = 'busR_' + c.id, hit = LS.get(key, null);
   let osm = hit && Date.now() - hit.t < 7 * 864e5 ? hit.l : null;
-  if (!osm && online()) { try { const d = .15; const r = await overpass(`[out:json][timeout:25];rel["type"="route"]["route"~"^(bus|trolleybus|minibus)$"](${c.c[0] - d},${c.c[1] - d},${c.c[0] + d},${c.c[1] + d});out tags;`);
+  if (!osm && online()) { try { const d = .15; const r = await overpass(`[out:json][timeout:25];rel["type"="route"]["route"~"^(bus|trolleybus|minibus)$"](${c.c[0] - d},${c.c[1] - d},${c.c[0] + d},${c.c[1] + d});out tags;`, true);
     osm = r.elements.map(e => ({ n: e.tags.ref || '', a: e.tags.from || '', b: e.tags.to || '', nm: e.tags.name || '' })).filter(x => x.n || x.nm); LS.set(key, { t: Date.now(), l: osm }); } catch { osm = []; } }
   const seen = new Set(cur.map(x => x.n)), out = cur.slice();
   (osm || []).forEach(x => { if (x.n && seen.has(x.n)) return; seen.add(x.n); out.push(x); });

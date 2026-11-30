@@ -1,5 +1,6 @@
 /* ---------- 3D xarita: MapLibre GL — relyef (tog'lar), 3D binolar, sun'iy yo'ldosh rasmlari. Kalitsiz manbalar. ---------- */
 (function () {
+  const U = window.UZ, $ = U.$, LS = U.LS, toast = U.toast, svg = U.svg, FILEPATH = U.FILEPATH, openSite = U.openSite;
   const ML_JS = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
   const ML_CSS = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
   const ESRI_SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -12,7 +13,7 @@
     ru: ['Спутник', 'Карта', '2D', 'Вращать', 'Загрузка 3D…', '3D не открылся — проверьте интернет'],
     en: ['Satellite', 'Map', '2D', 'Rotate', 'Loading 3D…', '3D failed — check your connection'],
   };
-  const w = i => (W[S.lang] || W.en)[i];
+  const w = i => (W[U.S.lang] || W.en)[i];
   let m3, mode = LS.get('m3mode', 'sat'), spin = 0, loading;
 
   function load() {
@@ -64,21 +65,21 @@
   }
 
   function addSites() {
-    D.sites.forEach(s => {
+    U.D.sites.forEach(s => {
       const el = document.createElement('div'); el.className = 'sitepin';
       el.innerHTML = '<img alt=""><span>' + svg('landmark') + '</span>';
       if (s.img) { const im = el.querySelector('img'); im.onload = () => el.classList.add('ph'); im.src = FILEPATH(s.img, 120); }
       el.onclick = e => { e.stopPropagation(); exit(); openSite(s); };
       new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([s.c[1], s.c[0]]).addTo(m3);
     });
-    if (S.me) {
+    if (U.S.me) {
       const me = document.createElement('div'); me.className = 'me3d';
-      new maplibregl.Marker({ element: me }).setLngLat([S.me.lon, S.me.lat]).addTo(m3);
+      new maplibregl.Marker({ element: me }).setLngLat([U.S.me.lon, U.S.me.lat]).addTo(m3);
     }
   }
 
   function addRoute() {
-    const r = S.lastRoute; if (!r || !r.geometry) return;
+    const r = U.S.lastRoute; if (!r || !r.geometry) return;
     m3.addSource('route', { type: 'geojson', data: { type: 'Feature', geometry: r.geometry } });
     m3.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1f6f66', 'line-width': 7 } });
   }
@@ -92,7 +93,7 @@
     toast('🏔️ ' + w(4));
     try { await load(); } catch { toast(w(5)); return; }
     document.body.classList.add('is3d');
-    const c = map.getCenter(), z = Math.max(map.getZoom() - 1, 14.5);
+    const c = U.map.getCenter(), z = Math.max(U.map.getZoom() - 1, 14.5);
     if (!m3) {
       m3 = new maplibregl.Map({ container: 'map3d', style: style(), center: [c.lng, c.lat], zoom: z, pitch: 62, bearing: -20, maxPitch: 85, attributionControl: false });
       m3.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
@@ -117,9 +118,9 @@
 
   function exit() {
     spin = false;
-    if (m3) { const c = m3.getCenter(); map.setView([c.lat, c.lng], Math.round(m3.getZoom() + 1)); }
+    if (m3) { const c = m3.getCenter(); U.map.setView([c.lat, c.lng], Math.round(m3.getZoom() + 1)); }
     document.body.classList.remove('is3d');
-    setTimeout(() => map.invalidateSize(), 50);
+    setTimeout(() => U.map.invalidateSize(), 50);
   }
 
   window.Map3D = { enter, exit, active: () => document.body.classList.contains('is3d') };

@@ -621,7 +621,7 @@ function setCat(k) {
   if (!k) { poiLayer && poiLayer.clearLayers(); renderPlaces([]); return; }
   loadPois();
 }
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 const OVC = new Map();  // so'rov keshi (10 daqiqa)
 // Serverlar band bo'lsa ham tez: bir vaqtda (1,2 s oraliq bilan) so'raladi, birinchi to'g'ri javob olinadi, qolganlari bekor qilinadi
 // Navbat: serverlar bir vaqtda ko'p so'rovga 429 beradi — bittadan yuboramiz, foydalanuvchi so'rovi fondagidan oldin
@@ -1388,4 +1388,6 @@ locate(me => {
 }, true);
 setTimeout(prefetchCity, 5000);  // fon: asosiy joylarni oldindan yuklash
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// 3D moduli (map3d.js) uchun ko'prik
+window.UZ = { get map() { return map; }, get S() { return S; }, get D() { return D; }, LS, toast, svg, FILEPATH, openSite, $ };
 })();

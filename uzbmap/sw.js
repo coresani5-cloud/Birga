@@ -1,4 +1,4 @@
-const C = 'uzbmap-v14';
+const C = 'uzbmap-v15';
 const SHELL = ['./', 'index.html', 'styles.css', 'flags.css', 'app.js', 'i18n.js', 'data.js', 'icon.svg', 'logo.png', 'logo-pin.png', 'manifest.webmanifest', 'offline.js', 'map3d.js',
   'https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];

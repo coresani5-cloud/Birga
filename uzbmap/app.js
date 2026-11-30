@@ -137,9 +137,12 @@ function wiki(q, lang = S.lang, long = false) {
     WC[key] = o; wSave(); return o;
   })().catch(() => null).finally(() => delete wInflight[key]);
 }
+const FILEPATH = (f, w) => 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(f) + '?width=' + w;
+const imgQ = s => s.img ? 'File:' + s.img : siteQ(s);  // obidaga aniq biriktirilgan foto bo'lsa — o'sha
 function setImg(img, q, big) {
   if (!img) return;
   img.classList.remove('ld');
+  if (q && q.startsWith('File:')) { img.onload = () => img.classList.add('ld'); img.onerror = null; img.src = FILEPATH(q.slice(5), big ? 1280 : 480); return; }
   wiki(q).then(o => { const src = o && (big ? (o.img || o.big) : o.img); if (!src) return; img.onload = () => img.classList.add('ld'); img.src = src; if (img.complete) img.classList.add('ld'); });
 }
 
@@ -252,8 +255,7 @@ function showHero(tries = 0) {
   im.onload = () => {
     heroFlip = !heroFlip; const on = $(heroFlip ? '.hb.a' : '.hb.b'), off = $(heroFlip ? '.hb.b' : '.hb.a');
     on.style.backgroundImage = `url("${o.src}")`; on.classList.add('on'); off.classList.remove('on');
-    const cap = $('#heroCap');
-    cap.innerHTML = `📷 ${esc(o.title)}${o.by ? ' · ' + esc(o.by) : ''}${o.lic ? ' · ' + esc(o.lic) : ''} · <a href="${esc(o.page || 'https://commons.wikimedia.org')}" target="_blank" rel="noopener">Wikimedia</a>`;
+    S.heroCredit = { title: o.title, by: o.by, lic: o.lic, page: o.page || 'https://commons.wikimedia.org' };  // litsenziya: Profil → Ilova haqida
     // keyingi rasmni oldindan yuklab qo'yish
     const nx = heroList[(heroIdx + 1) % heroList.length]; if (nx && nx !== o) { const p = new Image(); p.src = nx.src; }
   };
@@ -332,12 +334,12 @@ function renderNear() {
   $('#nBody').innerHTML = `<div class="nb"><img alt=""></div><div class="ninfo"><b>${esc(sname(s))}</b>
     <small>${ic('pin')}${esc(cname(cityById(s.city)))}</small><small>${ic('nav')}${fmtD(d)}${s.y ? ' · ' + esc(s.y) : ''}</small>
     <small>${ic('head')}${esc(t('audioGuide'))}</small></div><span class="chev">${svg('chev')}</span>`;
-  setImg($('#nBody img'), siteQ(s)); $('#nBody').onclick = () => openSite(s);
+  setImg($('#nBody img'), imgQ(s)); $('#nBody').onclick = () => openSite(s);
 }
 function siteCard(s, cls = 'pc') {
   const on = S.saved.some(x => x.id === siteId(s));
   const sub = (cls === 'pc' ? '' : ic('pin')) + `${esc(cname(cityById(s.city)))}${s.y ? ' · ' + esc(s.y) : ''}`;
-  return `<div class="${cls}" data-site="${esc(siteId(s))}"><div class="im"><img alt="" data-q="${esc(siteQ(s))}"></div>
+  return `<div class="${cls}" data-site="${esc(siteId(s))}"><div class="im"><img alt="" data-q="${esc(imgQ(s))}"></div>
     <button class="heart ${on ? 'on' : ''}" data-save="${esc(siteId(s))}" aria-label="save">${svg('heart')}</button>
     <span class="aud">${svg('head')}</span>
     <div class="tx"><b>${esc(sname(s))}</b><small>${sub}</small>${cls === 'sc' ? `<p>${esc(sdesc(s))}</p>` : ''}</div></div>`;
@@ -356,15 +358,19 @@ document.addEventListener('click', e => {
   $$(`[data-save="${CSS.escape(b.dataset.save)}"]`).forEach(x => x.classList.toggle('on', S.saved.some(y => y.id === b.dataset.save)));
 });
 function renderPop() {
-  const c = city(); let list = D.sites.filter(s => s.city === c.id);
-  if (list.length < 4) list = list.concat(D.sites.filter(s => s.city !== c.id).sort((a, b) => dist(c.c, a.c) - dist(c.c, b.c)).slice(0, 8 - list.length));
-  $('#pRow').innerHTML = list.map(s => siteCard(s)).join(''); hookCards($('#pRow'));
+  const c = city(), r = regionOf(c), ref = S.me && dist([S.me.lat, S.me.lon], c.c) < 40000 ? [S.me.lat, S.me.lon] : c.c;
+  const inReg = s => (cityById(s.city) || {}).r === r.id;
+  let list = D.sites.filter(inReg).sort((a, b) => (b.city === c.id) - (a.city === c.id) || dist(ref, a.c) - dist(ref, b.c));
+  if (list.length < 4) list = list.concat(D.sites.filter(s => !inReg(s)).sort((a, b) => dist(c.c, a.c) - dist(c.c, b.c)).slice(0, 8 - list.length));
+  $('#popH').textContent = t('popular') + ' · ' + nameL(r);
+  $('#pRow').innerHTML = list.slice(0, 16).map(s => siteCard(s)).join(''); hookCards($('#pRow'));
 }
 // Dam olish joylari (bog'lar, sayilgohlar, muzeylar) — tanlangan shahar yoki eng yaqinlari
 function renderLeisure() {
   const c = city(), ref = S.me && dist([S.me.lat, S.me.lon], c.c) < 40000 ? [S.me.lat, S.me.lon] : c.c;
-  let l = (D.leisure || []).filter(o => o.city === c.id);
-  if (l.length < 3) l = l.concat((D.leisure || []).filter(o => o.city !== c.id && dist(c.c, o.c) < 120000));
+  const notSite = o => !D.sites.some(x => dist(x.c, o.c) < 250);  // "Turistik joylar"da bor bo'lsa takrorlamaymiz
+  let l = (D.leisure || []).filter(o => o.city === c.id && notSite(o));
+  if (l.length < 3) l = l.concat((D.leisure || []).filter(o => o.city !== c.id && notSite(o) && dist(c.c, o.c) < 120000));
   l = l.map(o => [o, dist(ref, o.c)]).sort((a, b) => a[1] - b[1]).slice(0, 8);
   $('#leiCard').hidden = !l.length;
   $('#lRow').innerHTML = l.map(([o, d], i) => `<button data-li="${i}"><span class="li" style="background:${CATS[o.k].col}1f;color:${CATS[o.k].col}">${CATS[o.k].ic}</span><span><b>${esc(o[S.lang] || (S.lang === 'uz' ? o.uz : o.en))}</b><small>${esc(t(o.k))} · ${fmtD(d)}</small></span></button>`).join('');
@@ -392,7 +398,7 @@ function renderOffCard() {
 /* ---------- Obida oynasi + audio gid ---------- */
 function openSite(s) {
   const c = cityById(s.city), on = S.saved.some(x => x.id === siteId(s));
-  $('#modal').hidden = false; setImg($('#mImg'), siteQ(s), true);
+  $('#modal').hidden = false; setImg($('#mImg'), imgQ(s), true);
   $('#mBody').innerHTML = `<h2>${esc(sname(s))}</h2><div class="sub">${esc(cname(c))}${s.y ? ' · ' + esc(s.y) : ''}${S.me ? ' · ' + fmtD(dist([S.me.lat, S.me.lon], s.c)) : ''}</div>
     <button class="audiob" id="mAudio">${ic('head')}<span><b>${esc(t('audioGuide'))}</b><small>${esc((LANGS.find(l => l[0] === S.lang) || [])[1] || '')}</small></span><em>▶</em></button>
     <p>${esc(sdesc(s))}</p><div class="wk" id="wk"><small>${esc(t('fromWiki'))}</small>${esc(t('loading'))}</div>
@@ -517,7 +523,7 @@ function renderPlan() {
   if (!S.plan.length) { el.innerHTML = `<p class="empty">📅 ${esc(t('planEmpty'))}</p><div class="sgrid">${D.sites.filter(s => s.city === S.city).slice(0, 6).map(s => siteCard(s, 'sc')).join('')}</div>`; hookCards(el); paintIcons(el); return; }
   let prev = S.me ? [S.me.lat, S.me.lon] : null;
   el.innerHTML = '<ol class="tl">' + S.plan.map((x, i) => { const s = planSite(x); if (!s) return ''; const d = prev ? dist(prev, s.c) : 0; prev = s.c;
-    return `<li><span class="tn">${i + 1}</span><div class="item"><div class="nb sm"><img alt="" data-q="${esc(siteQ(s))}"></div><div class="bd"><b>${esc(sname(s))}</b><small>${esc(cname(cityById(s.city)))}${d ? ' · ' + fmtD(d) : ''}${s.y ? ' · ' + esc(s.y) : ''}</small>
+    return `<li><span class="tn">${i + 1}</span><div class="item"><div class="nb sm"><img alt="" data-q="${esc(imgQ(s))}"></div><div class="bd"><b>${esc(sname(s))}</b><small>${esc(cname(cityById(s.city)))}${d ? ' · ' + fmtD(d) : ''}${s.y ? ' · ' + esc(s.y) : ''}</small>
       <div class="acts"><button class="btn call" data-pr="${i}">🧭</button><button class="btn" data-pa="${i}">🎧</button><button class="btn" data-pu="${i}">↑</button><button class="btn" data-pd="${i}">↓</button><button class="btn" data-px="${i}">✕</button></div></div></div></li>`; }).join('') + '</ol>';
   el.querySelectorAll('img[data-q]').forEach(im => setImg(im, im.dataset.q));
   el.onclick = e => {
@@ -548,7 +554,7 @@ function renderProfile() {
       <label class="fld wide"><span>🏙️ ${esc(t('city'))}</span><select id="profCity" class="citysel">${$('#citySel').innerHTML}</select></label>
       <label class="sw"><input type="checkbox" id="profAudio" ${S.audioAuto ? 'checked' : ''}><span></span>🎧 ${esc(t('audioAuto'))}</label>
       <div class="acts"><button class="btn call" data-go="tickets">🎫 ${esc(t('tickets'))}</button><button class="btn" id="profOff">📦 ${esc(t('offTitle'))} (${m.length})</button><button class="btn" data-go="saved">♡ ${esc(t('savedNav'))} (${S.saved.length})</button><button class="btn red" data-go="sos">🆘 SOS</button></div></section>
-    <section class="card"><div class="chead"><h3>ℹ️ ${esc(t('about'))}</h3></div><p class="note">UZB Map · OpenStreetMap, Nominatim, OSRM, Overpass, Wikipedia / Wikimedia Commons, Open-Meteo, Photon, Esri, MyMemory, Natural Earth.</p></section>`;
+    <section class="card"><div class="chead"><h3>ℹ️ ${esc(t('about'))}</h3></div><p class="note">UZB Map · OpenStreetMap, Nominatim, OSRM, Overpass, Wikipedia / Wikimedia Commons, Open-Meteo, Photon, Esri, MyMemory, Natural Earth.${S.heroCredit ? `<br>📷 ${esc(S.heroCredit.title)}${S.heroCredit.by ? ' · ' + esc(S.heroCredit.by) : ''}${S.heroCredit.lic ? ' · ' + esc(S.heroCredit.lic) : ''} · <a href="${esc(S.heroCredit.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>` : ''}</p></section>`;
   $('#profCity').value = S.city; $('#profCity').onchange = e => setCity(e.target.value, false);
   $('#profAudio').onchange = e => setAudioAuto(e.target.checked);
   $('#profOff').onclick = () => { go('map'); tab('off'); };
@@ -774,7 +780,8 @@ function initMap() {
   D.sites.forEach(s => {
     const el = document.createElement('div'); el.className = 'sitepin'; el.innerHTML = '<img alt=""><span>' + svg('landmark') + '</span>';
     L.marker(s.c, { icon: L.divIcon({ html: el, className: '', iconSize: [44, 52], iconAnchor: [22, 50] }), title: s.en, zIndexOffset: 200 }).on('click', () => openSite(s)).addTo(siteLayer);
-    wiki(siteQ(s)).then(o => { if (o && o.img) { const im = el.querySelector('img'); im.onload = () => el.classList.add('ph'); im.src = o.img; } });
+    if (s.img) { const im = el.querySelector('img'); im.onload = () => el.classList.add('ph'); im.src = FILEPATH(s.img, 120); }
+    else wiki(siteQ(s)).then(o => { if (o && o.img) { const im = el.querySelector('img'); im.onload = () => el.classList.add('ph'); im.src = o.img; } });
   });
   map.on('moveend', () => { clearTimeout(poiT); if (S.cat) poiT = setTimeout(loadPois, 350);
     const nc = nearestCity([map.getCenter().lat, map.getCenter().lng]); if (nc[1] < 25000 && nc[0].id !== S.city && map.getZoom() >= 11) { setCity(nc[0].id, false); } });

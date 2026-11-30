@@ -426,3 +426,6 @@ const TS = {
 for (const l in TS) KS.forEach((k, i) => window.I18N[l]['s_' + k] = TS[l][i]);
 const TRS = {"ru": "Перевод", "uz": "Tarjimon", "de": "Übersetzen", "fr": "Traduire", "es": "Traducir", "tr": "Çeviri", "en": "Translate"};
 for (const l in TRS) window.I18N[l].trNav = TRS[l];
+// v6: bosh sahifa sarlavhalari
+const T9 = {"uz": ["Yaqindagi turistik joy", "Turistik joylar"], "en": ["Nearest attraction", "Places to visit"], "ru": ["Ближайшее место", "Туристические места"], "zh": ["最近的景点", "旅游景点"], "es": ["Lugar más cercano", "Lugares turísticos"], "ar": ["أقرب معلم سياحي", "أماكن سياحية"], "hi": ["निकटतम पर्यटन स्थल", "पर्यटन स्थल"], "fr": ["Site le plus proche", "Lieux à visiter"], "de": ["Nächste Sehenswürdigkeit", "Sehenswürdigkeiten"], "tr": ["En yakın turistik yer", "Gezilecek yerler"], "ja": ["近くの観光スポット", "観光スポット"]};
+for (const l in T9) { window.I18N[l].nearest = T9[l][0]; window.I18N[l].popular = T9[l][1]; }

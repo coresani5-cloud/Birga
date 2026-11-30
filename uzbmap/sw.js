@@ -1,5 +1,5 @@
-const C = 'uzbmap-v9';
-const SHELL = ['./', 'index.html', 'styles.css', 'flags.css', 'app.js', 'i18n.js', 'data.js', 'icon.svg', 'manifest.webmanifest', 'offline.js',
+const C = 'uzbmap-v10';
+const SHELL = ['./', 'index.html', 'styles.css', 'flags.css', 'app.js', 'i18n.js', 'data.js', 'icon.svg', 'logo.png', 'logo-pin.png', 'manifest.webmanifest', 'offline.js',
   'https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));

@@ -7,7 +7,8 @@
 <meta name="description" content="UZB Map — O'zbekiston bo'ylab mahalla, ko'cha, uy, joylar, yo'nalishlar, taksi, tarjimon, audio gid va tarixiy obidalar">
 <meta name="theme-color" content="#1f6f66">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="logo-pin.png" type="image/png">
+<link rel="apple-touch-icon" href="logo-pin.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Lato:wght@400;700&family=Prata&family=PT+Sans:wght@400;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
@@ -37,7 +38,7 @@
 </nav>
 
 <header id="top">
-  <div class="brand"><img src="icon.svg" alt=""><b>UZB Map</b></div>
+  <div class="brand"><img class="wm" src="logo.png" alt="UZB Map" width="181" height="34"><img class="pinlogo" src="logo-pin.png" alt="UZB Map" width="30" height="30"></div>
   <div class="search">
     <input id="q" type="search" autocomplete="off" data-ph="searchPh">
     <div id="sugg" class="sugg" hidden></div>
@@ -80,8 +81,6 @@
         <div class="whours" id="wH"></div>
       </article>
 
-      <div class="gap"><span id="heroCap" class="herocap"></span>
-      </div>
 
       <article class="card mmap">
         <div class="chead"><h3 data-t="countryMap"></h3><button class="link" data-go="map"><span data-t="viewAll"></span> ›</button></div>
@@ -102,7 +101,7 @@
       </article>
 
       <section class="card pop">
-        <div class="chead"><h3 data-t="popular"></h3><button class="link" data-go="sites"><span data-t="viewAll"></span> ›</button></div>
+        <div class="chead"><h3 id="popH" data-t="popular"></h3><button class="link" data-go="sites"><span data-t="viewAll"></span> ›</button></div>
         <div class="prow" id="pRow"></div>
       </section>
 

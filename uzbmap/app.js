@@ -800,13 +800,36 @@ document.addEventListener('click', e => {
 
 /* ---------- Xarita ---------- */
 let map, routeLayer, meMarker, layers = {}, offLayer, siteLayer;
+// Sun'iy yo'ldosh: har bir joy uchun eng aniq mavjud rasm. Esri ba'zi hududlarda 19-darajada "rasm yo'q" plitkasini beradi —
+// shunda 18/17-darajadagi haqiqiy rasm tiniq kattalashtiriladi (bo'sh kulrang ekran o'rniga).
+const SAT_URL = (z, y, x) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+const SatLayer = L.GridLayer.extend({
+  createTile(c, done) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const ctx = cv.getContext('2d');
+    (async () => {
+      for (let z = Math.min(c.z, 19); z >= Math.max(0, c.z - 6); z--) {
+        const f = 2 ** (c.z - z), x = Math.floor(c.x / f), y = Math.floor(c.y / f);
+        try {
+          const r = await fetch(SAT_URL(z, y, x)); if (!r.ok) continue;
+          const b = await r.blob(); if (b.size < 3000 && z >= 17) continue;  // "Map data not yet available"
+          const im = await createImageBitmap(b), s = 256 / f;
+          ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(im, (c.x % f) * s, (c.y % f) * s, s, s, 0, 0, 256, 256);
+          return done(null, cv);
+        } catch {}
+      }
+      done(null, cv);
+    })();
+    return cv;
+  },
+});
 function initMap() {
   if (map) return;
   // Popup sarlavha va pastki panel ostida qolmasin
   L.Popup.prototype.options.autoPanPaddingTopLeft = L.point(16, 130);
   L.Popup.prototype.options.autoPanPaddingBottomRight = L.point(70, innerWidth < 900 ? Math.round(innerHeight * .42) + 90 : 30);
   map = L.map('map', { zoomControl: false, attributionControl: false,  // manbalar ⓘ tugmasi ortida
-  preferCanvas: true }).setView(city().c, city().z);
+  preferCanvas: true, maxZoom: 21 }).setView(city().c, city().z);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
   // Manbalar — faqat ⓘ bosilganda ko'rinadi (OSM/Esri litsenziyasi talabi)
@@ -816,10 +839,10 @@ function initMap() {
     d.firstChild.onclick = () => { d.lastChild.hidden = !d.lastChild.hidden; }; return d; } });
   new Info().addTo(map);
   // CARTO endi API kalit talab qiladi (2026-11) — asosiy qatlam: Esri World Street Map (kalitsiz)
-  layers.voyager = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri, HERE, Garmin, © OpenStreetMap' });
-  layers.osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
-  layers.sat = L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' }),
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 })]);
+  layers.voyager = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 21, maxNativeZoom: 19, attribution: '© Esri, HERE, Garmin, © OpenStreetMap' });
+  layers.osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 21, maxNativeZoom: 19, attribution: '© OpenStreetMap' });
+  layers.sat = L.layerGroup([new SatLayer({ maxZoom: 21, attribution: '© Esri, Maxar, Earthstar Geographics' }),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 21, maxNativeZoom: 19 })]);
   layers.off = offLayer = Off.makeLayer();
   setLayer(S.layer === 'off' ? 'voyager' : S.layer);
   poiLayer = L.layerGroup().addTo(map); routeLayer = L.layerGroup().addTo(map);
@@ -850,8 +873,10 @@ function setLayer(k) {
   layers[k].addTo(map); if (layers[k].bringToBack) layers[k].bringToBack();
   if (k !== 'off') { S.layer = k; LS.set('layer', k); }
   $$('#lyMenu [data-ly]').forEach(b => b.classList.toggle('on', b.dataset.ly === k));
+  $('#bSat').classList.toggle('on', k === 'sat');
   $('#offBadge').hidden = k !== 'off';
 }
+$('#bSat').onclick = () => { setLayer(S.layer === 'sat' ? (LS.get('layer2', 'voyager')) : (LS.set('layer2', S.layer), 'sat')); };
 $('#b3d').onclick = () => Map3D.active() ? Map3D.exit() : Map3D.enter();
 $('#lyBtn').onclick = e => { e.stopPropagation(); $('#lyMenu').hidden = !$('#lyMenu').hidden; };
 $('#lyMenu').onclick = e => { const b = e.target.closest('[data-ly]'); if (b) { setLayer(b.dataset.ly); $('#lyMenu').hidden = true; } };

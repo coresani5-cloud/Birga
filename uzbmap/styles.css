@@ -508,8 +508,12 @@ body.navon .cats{display:none}
 .is3d .f3d{background:var(--teal);color:#fff}
 .m3ui{display:none;position:absolute;z-index:960;top:calc(var(--topH,64px) + 10px);left:50%;transform:translateX(-50%);gap:8px}
 .is3d .m3ui{display:flex}
-.m3ui button{border:0;background:var(--glass);backdrop-filter:blur(10px);box-shadow:var(--sh);border-radius:14px;padding:9px 13px;font:600 13px Lato,sans-serif;color:var(--ink,#1b2b2a);white-space:nowrap}
+.m3ui button{border:0;background:rgba(16,28,27,.82);backdrop-filter:blur(10px);box-shadow:var(--sh);border-radius:14px;padding:9px 13px;font:600 13px Lato,sans-serif;color:#fff;white-space:nowrap}
 .m3ui button.on{background:var(--teal);color:#fff}
 .me3d{width:18px;height:18px;border-radius:50%;background:#1a9ad6;border:3px solid #fff;box-shadow:0 0 0 6px #1a9ad633}
 .is3d .maplibregl-ctrl-bottom-right{margin-bottom:calc(var(--sheetH,40vh) + var(--botH) + 10px)}
 @media(min-width:900px){.is3d .maplibregl-ctrl-bottom-right{margin-bottom:10px}}
+
+.fsat span{font-size:20px;line-height:1}
+.fsat.on{background:var(--teal)}
+@media(max-width:899px){.leaflet-control-zoom{display:none}}

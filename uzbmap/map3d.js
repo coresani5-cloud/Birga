@@ -28,7 +28,7 @@
       version: 8,
       glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
       sources: {
-        sat: { type: 'raster', tiles: [ESRI_SAT], tileSize: 256, maxzoom: 19 },
+        sat: { type: 'raster', tiles: [ESRI_SAT], tileSize: 256, maxzoom: 18 },
         ref: { type: 'raster', tiles: [ESRI_REF], tileSize: 256, maxzoom: 19 },
         street: { type: 'raster', tiles: [ESRI_STREET], tileSize: 256, maxzoom: 19 },
         dem: { type: 'raster-dem', tiles: [DEM], tileSize: 256, encoding: 'terrarium', maxzoom: 15 },

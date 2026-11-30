@@ -845,7 +845,7 @@ function initMap() {
   layers.sat = L.layerGroup([new SatLayer({ maxZoom: 21, attribution: '© Esri, Maxar, Earthstar Geographics' }),
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 21, maxNativeZoom: 19 })]);
   layers.off = offLayer = Off.makeLayer();
-  setLayer(S.layer === 'off' ? 'voyager' : S.layer);
+  setLayer('osm');  // xarita doim batafsil holatda ochiladi
   poiLayer = L.layerGroup().addTo(map); routeLayer = L.layerGroup().addTo(map);
   siteLayer = L.layerGroup().addTo(map);
   D.sites.forEach(s => {
@@ -869,9 +869,11 @@ function initMap() {
   grip.addEventListener('pointerup', () => { y0 = null; map.invalidateSize(); });
 }
 function setLayer(k) {
-  if (!layers[k]) k = 'voyager';
+  if (!layers[k]) k = 'osm';
+  // Internetsiz: batafsil xarita o'rniga oldindan saqlangan Esri plitkalari ko'rsatiladi
+  const use = k === 'osm' && !online() ? 'voyager' : k;
   for (const x in layers) if (map.hasLayer(layers[x])) map.removeLayer(layers[x]);
-  layers[k].addTo(map); if (layers[k].bringToBack) layers[k].bringToBack();
+  layers[use].addTo(map); if (layers[use].bringToBack) layers[use].bringToBack();
   if (k !== 'off') { S.layer = k; LS.set('layer', k); }
   $$('#lyMenu [data-ly]').forEach(b => b.classList.toggle('on', b.dataset.ly === k));
   $('#offBadge').hidden = k !== 'off';
@@ -879,8 +881,8 @@ function setLayer(k) {
 $('#lyBtn').onclick = e => { e.stopPropagation(); $('#lyMenu').hidden = !$('#lyMenu').hidden; };
 $('#lyMenu').onclick = e => { const b = e.target.closest('[data-ly]'); if (!b) return; $('#lyMenu').hidden = true;
   if (b.dataset.ly === '3d') { Map3D.active() ? Map3D.exit() : Map3D.enter(); return; }
-  if (Map3D.active()) Map3D.exit(); setLayer(b.dataset.ly); };
-addEventListener('offline', () => { toast('📦 ' + t('offMode')); });  // saqlangan plitkalar bilan xarita ishlashda davom etadi
+  if (Map3D.active()) Map3D.exit(); setLayer(b.dataset.ly === 'sat' && S.layer === 'sat' ? 'osm' : b.dataset.ly); };  // qayta bosilsa — batafsil xaritaga qaytadi
+addEventListener('offline', () => { toast('📦 ' + t('offMode')); if (map && S.layer === 'osm') setLayer('osm'); });  // saqlangan plitkalar bilan xarita ishlashda davom etadi
 addEventListener('online', () => { if (map) setLayer(S.layer); renderWeather(); });
 function drawMe() {
   if (!map || !S.me) return;

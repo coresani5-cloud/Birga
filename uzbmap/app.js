@@ -95,6 +95,13 @@ const IC = {  // Material Design Icons (Pictogrammers, Apache 2.0) — bir rangl
   mahalla: 'M17,16H15V22H12V17H8V22H5V16H3L10,10L17,16M6,2L10,6H9V9H7V6H5V9H3V6H2L6,2M18,3L23,8H22V12H19V9H17V12H15.34L14,10.87V8H13L18,3Z',
   inter: 'M12,2C8,2 4,2.5 4,6V15.5A3.5,3.5 0 0,0 7.5,19L6,20.5V21H8.23L10.23,19H14L16,21H18V20.5L16.5,19A3.5,3.5 0 0,0 20,15.5V6C20,2.5 16.42,2 12,2M7.5,17A1.5,1.5 0 0,1 6,15.5A1.5,1.5 0 0,1 7.5,14A1.5,1.5 0 0,1 9,15.5A1.5,1.5 0 0,1 7.5,17M11,10H6V6H11V10M13,10V6H18V10H13M16.5,17A1.5,1.5 0 0,1 15,15.5A1.5,1.5 0 0,1 16.5,14A1.5,1.5 0 0,1 18,15.5A1.5,1.5 0 0,1 16.5,17Z',
 };
+// Matn konteynerga sig'masa — harf o'lchamini kichraytirish
+function fitText(el, min = 11) {
+  if (!el) return; el.style.fontSize = ''; el.style.whiteSpace = 'nowrap';
+  requestAnimationFrame(() => { let f = parseFloat(getComputedStyle(el).fontSize); const w = el.clientWidth || el.parentElement.clientWidth;
+    while (el.scrollWidth > w + 1 && f > min) { f -= 1; el.style.fontSize = f + 'px'; } });
+}
+const tS = k => (window.I18N[S.lang] && window.I18N[S.lang]['s_' + k]) || t(k);  // qisqa nom (tugmalar uchun)
 const svg = k => `<svg class="mdi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${IC[k] || ''}"/></svg>`;
 const ic = k => `<i data-ic="${k}">${svg(k)}</i>`;
 function paintIcons(root = document) { root.querySelectorAll('i[data-ic]').forEach(el => { if (!el.firstChild) el.innerHTML = svg(el.dataset.ic); }); }
@@ -141,10 +148,10 @@ function applyLang() {
   const L = LANGS.find(l => l[0] === S.lang) || LANGS[0];
   document.documentElement.lang = S.lang;
   document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
-  $('#langBtn').innerHTML = `<span>${L[2]}</span> ${L[0].toUpperCase()}`;
+  $('#langBtn').innerHTML = `<i class="fl fl-${L[0]}"></i> ${L[0].toUpperCase()}`;
   $$('[data-t]').forEach(el => el.textContent = t(el.dataset.t));
   $$('[data-ph]').forEach(el => el.placeholder = t(el.dataset.ph));
-  $('#langMenu').innerHTML = LANGS.map(l => `<button data-l="${l[0]}" class="${l[0] === S.lang ? 'on' : ''}">${l[2]} ${l[1]}</button>`).join('');
+  $('#langMenu').innerHTML = LANGS.map(l => `<button data-l="${l[0]}" class="${l[0] === S.lang ? 'on' : ''}"><i class="fl fl-${l[0]}"></i> ${l[1]}</button>`).join('');
   fillCitySel(); renderCats(); renderAll();
 }
 $('#langBtn').onclick = e => { e.stopPropagation(); $('#langMenu').hidden = !$('#langMenu').hidden; };
@@ -258,7 +265,6 @@ function renderHome() {
   $('#fReg').textContent = nameL(r);
   $('#fSites').textContent = sites.length; $('#fLoc').textContent = cname(c) + ', ' + t('country');
   $('#fTaxiL').textContent = 'uz · ru';
-  $('#signCity').textContent = cname(c).toUpperCase(); $('#signTag').textContent = ctag(c);
   setImg($('#fImg'), sites[0] ? siteQ(sites[0]) : (c.hero || r.hero[0]), true);
   startHero(); renderWeather(); renderCountry(); renderNear(); renderTrip(); renderPop(); renderLeisure(); renderQuick(); renderOffCard();
 }
@@ -368,8 +374,8 @@ function renderLeisure() {
 }
 const QUICK = ['history', 'museum', 'attract', 'park', 'food', 'hotel', 'bank', 'hospital', 'pharmacy', 'taxi', 'metro', 'fuel', 'mahalla', 'bus'];
 function renderQuick() {
-  $('#qRow').innerHTML = QUICK.filter(k => k !== 'metro' || city().metro).map(k => `<button class="qb" data-q="${k}"><span style="background:${CATS[k].col}1f;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(t(k))}</button>`).join('') +
-    `<button class="qb" data-x="inter"><span style="background:#3d6fb61f;color:#3d6fb6">${svg('inter')}</span>${esc(t('intercity'))}</button><button class="qb" data-go="tr"><span style="background:#8e44ad1f;color:#8e44ad">${svg('tr')}</span>${esc(t('trNav'))}</button>`;
+  $('#qRow').innerHTML = QUICK.filter(k => k !== 'metro' || city().metro).map(k => `<button class="qb" data-q="${k}"><span style="background:${CATS[k].col}1f;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(tS(k))}</button>`).join('') +
+    `<button class="qb" data-x="inter"><span style="background:#3d6fb61f;color:#3d6fb6">${svg('inter')}</span>${esc(tS('intercity'))}</button><button class="qb" data-go="tr"><span style="background:#8e44ad1f;color:#8e44ad">${svg('tr')}</span>${esc(t('trNav'))}</button>`;
   $('#qRow').onclick = e => {
     const x = e.target.closest('[data-x]'); if (x) { go('map'); tab('inter'); return; }
     const b = e.target.closest('[data-q]'); if (!b) return; go('map'); map.setView(S.me && dist([S.me.lat, S.me.lon], city().c) < 30000 ? [S.me.lat, S.me.lon] : city().c, 15); setCat(b.dataset.q);
@@ -537,7 +543,7 @@ $('#planRoute').onclick = () => { const s = S.plan.map(planSite).find(Boolean); 
 /* ---------- Profil va sozlamalar ---------- */
 function renderProfile() {
   const m = Off.list();
-  $('#profBody').innerHTML = `<section class="card"><div class="chead"><h3>🌐 ${esc(t('language'))}</h3></div><div class="lgrid">${LANGS.map(l => `<button data-l="${l[0]}" class="${l[0] === S.lang ? 'on' : ''}"><span>${l[2]}</span>${l[1]}</button>`).join('')}</div></section>
+  $('#profBody').innerHTML = `<section class="card"><div class="chead"><h3>🌐 ${esc(t('language'))}</h3></div><div class="lgrid">${LANGS.map(l => `<button data-l="${l[0]}" class="${l[0] === S.lang ? 'on' : ''}"><span><i class="fl fl-${l[0]}"></i></span>${l[1]}</button>`).join('')}</div></section>
     <section class="card"><div class="chead"><h3>⚙️ ${esc(t('settings'))}</h3></div>
       <label class="fld wide"><span>🏙️ ${esc(t('city'))}</span><select id="profCity" class="citysel">${$('#citySel').innerHTML}</select></label>
       <label class="sw"><input type="checkbox" id="profAudio" ${S.audioAuto ? 'checked' : ''}><span></span>🎧 ${esc(t('audioAuto'))}</label>
@@ -607,7 +613,7 @@ const CATS = {
   mahalla: { ic: svg('mahalla'), col: '#27ae60', z: 14, q: ['nwr["place"~"^(neighbourhood|quarter|suburb)$"]', 'rel["boundary"="administrative"]["admin_level"~"^(9|10)$"]', 'nwr["name"~"[Mm]ahalla|[Мм]ахалл"]', 'way["landuse"="residential"]["name"]'], m: t => /^(neighbourhood|quarter|suburb)$/.test(t.place) || (t.landuse === 'residential' && t.name) || (t.boundary && t.name) },
 };
 function renderCats() {
-  $('#cats').innerHTML = Object.keys(CATS).filter(k => k !== 'metro' || city().metro).map(k => `<button data-c="${k}" class="${S.cat === k ? 'on' : ''}"><span class="ce" style="background:${CATS[k].col}22;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(t(k))}</button>`).join('');
+  $('#cats').innerHTML = Object.keys(CATS).filter(k => k !== 'metro' || city().metro).map(k => `<button data-c="${k}" class="${S.cat === k ? 'on' : ''}"><span class="ce" style="background:${CATS[k].col}22;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(tS(k))}</button>`).join('');
 }
 $('#cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) setCat(S.cat === b.dataset.c ? null : b.dataset.c); };
 function setCat(k) {
@@ -715,7 +721,7 @@ function drawPois(items) {
 }
 function renderPlaces(items, off) {
   const el = $('#pane-places');
-  if (!S.cat) { el.innerHTML = `<div class="hint">${Object.keys(CATS).map(k => `<button data-c2="${k}"><span style="background:${CATS[k].col}22;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(t(k))}</button>`).join('')}</div>`;
+  if (!S.cat) { el.innerHTML = `<div class="hint">${Object.keys(CATS).map(k => `<button data-c2="${k}"><span style="background:${CATS[k].col}22;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(tS(k))}</button>`).join('')}</div>`;
     el.onclick = e => { const b = e.target.closest('[data-c2]'); if (b) setCat(b.dataset.c2); }; return; }
   el.onclick = null;
   if (!items.length) { el.innerHTML = `<p class="empty">${esc(t('nothing'))}</p>`; return; }
@@ -1159,7 +1165,7 @@ async function renderTr() {
   const n = await destNames(p);
   const d = S.me ? dist([S.me.lat, S.me.lon], [p.lat, p.lon]) : null;
   card.innerHTML = `<div class="drv" id="drvBig">
-      <small class="kick">🇺🇿 Haydovchi uchun · Для водителя</small>
+      <small class="kick"><i class="fl fl-uz"></i> Haydovchi uchun · Для водителя</small>
       <p class="ask">Iltimos, meni shu manzilga olib boring:</p>
       <h2>${esc(n.uzName || '—')}</h2>${n.uzAddr && n.uzAddr !== n.uzName ? `<p class="adr2">${esc(n.uzAddr)}</p>` : ''}
       <p class="ask ru">Пожалуйста, отвезите меня сюда:</p><h3>${esc(n.ruName || n.uzName)}</h3>${n.ruAddr ? `<p class="adr2">${esc(n.ruAddr)}</p>` : ''}

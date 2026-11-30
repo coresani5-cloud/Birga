@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Lato:wght@400;700&family=Prata&family=PT+Sans:wght@400;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="flags.css">
 </head>
 <body data-view="home">
 
@@ -80,7 +81,6 @@
       </article>
 
       <div class="gap"><span id="heroCap" class="herocap"></span>
-        <div class="sign"><small data-t="welcomeSign"></small><b id="signCity"></b><em id="signTag"></em><span class="sign-orn"></span></div>
       </div>
 
       <article class="card mmap">
@@ -196,7 +196,7 @@
     <section class="card"><div class="chead"><h3>🚕 <span data-t="showDriver"></span></h3></div><div id="drvCard"></div></section>
     <section class="card">
       <div class="chead"><h3>💬 <span data-t="translate"></span></h3></div>
-      <div class="seg" id="trDir"><button data-d="to" class="on">🙋 → 🇺🇿</button><button data-d="from">🇺🇿 → 🙋</button></div>
+      <div class="seg" id="trDir"><button data-d="to" class="on">🙋 → <i class="fl fl-uz"></i></button><button data-d="from"><i class="fl fl-uz"></i> → 🙋</button></div>
       <div class="trin"><textarea id="trIn" rows="2" data-ph="typeHere"></textarea><button id="trMic" class="fab" aria-label="mic"><i data-ic="mic"></i></button></div>
       <button class="primary" id="trGo" data-t="translate" style="width:100%"></button>
       <div id="trOut"></div>

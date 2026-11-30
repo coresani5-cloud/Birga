@@ -431,7 +431,7 @@ table.adr td:nth-child(2){color:#6c7d78}
 .sign::before,.sign::after{content:"";position:absolute;bottom:-60px;width:12px;height:62px;background:linear-gradient(90deg,#4a321c,#6b4a2b);border-radius:2px;z-index:-1}
 .sign::before{left:28px}.sign::after{right:28px}
 .sign small{display:block;font:700 11px var(--sans);letter-spacing:.2em;text-transform:uppercase;opacity:.9}
-.sign b{display:block;font-size:26px;letter-spacing:.06em;margin:4px 0}
+.sign b{display:block;font-size:26px;letter-spacing:.06em;margin:4px 0;overflow:hidden}
 .sign em{display:block;font-style:normal;font-size:14px;line-height:1.25}
 .sign-orn{display:block;width:34px;height:34px;margin:8px auto 0;background:var(--orn) center/contain no-repeat;filter:sepia(1) saturate(2) brightness(1.4)}
 @media (max-width:899px){.sign{left:50%;transform:translateX(-50%);bottom:18%;width:170px}}
@@ -450,7 +450,7 @@ table.adr td:nth-child(2){color:#6c7d78}
 /* Keyingi sayohat */
 @media (min-width:900px){
   .hgrid{grid-template-areas:"feat wx" "gap mmap" "gap trip" "gap near" "pop pop" "lei lei" "quick quick" "off off"}
-  .trip{grid-area:trip}.offc{grid-area:off}
+  .trip{grid-area:trip}.offc{grid-area:off}.lei{grid-area:lei}
 }
 .trip .ninfo small{margin-top:3px}
 /* Reja (timeline) */
@@ -481,7 +481,6 @@ table.adr td:nth-child(2){color:#6c7d78}
 .mapinfo{width:20px;height:20px;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.8);color:#555;font:italic 700 12px Georgia,serif;cursor:pointer;opacity:.75;flex:none}
 .creditspop{background:var(--paper);color:var(--fg);font-size:11px;border-radius:8px;padding:3px 8px;box-shadow:var(--sh2);white-space:nowrap}
 .creditspop a{color:inherit}
-.lei{grid-area:lei}
 .lrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
 .lrow button{display:flex;align-items:center;gap:10px;text-align:start;border:0;background:var(--paper);border-radius:14px;padding:10px 12px;box-shadow:var(--sh2);color:var(--fg);cursor:pointer;font:inherit}
 .lrow .li{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none;font-size:20px}

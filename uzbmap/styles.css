@@ -517,3 +517,10 @@ body.navon .cats{display:none}
 .fsat span{font-size:20px;line-height:1}
 .fsat.on{background:var(--teal)}
 @media(max-width:899px){.leaflet-control-zoom{display:none}}
+
+/* Yo'nalish turlari: MDI ikonkalar rangli doirada */
+.modes button{gap:5px;padding:10px 4px}
+.modes .mb{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.modes .mb svg{width:20px;height:20px}
+.mb-foot{background:#3fb6e8}.mb-car{background:#ef5b5b}.mb-bus{background:#3ccf8e}.mb-taxi{background:#f5c033}
+.modes button.on .mb{box-shadow:0 0 0 2px #fff6}

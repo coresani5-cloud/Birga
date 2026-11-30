@@ -281,6 +281,11 @@ h4{margin:14px 0 8px;font-size:12px;color:var(--mut);text-transform:uppercase;le
 .lyp.v{background:linear-gradient(135deg,#f2efe9 40%,#fbd88a 41% 47%,#f2efe9 48%),#f2efe9}
 .lyp.o{background:linear-gradient(45deg,#f2dfc7 30%,#fff 31% 36%,#aad3df 37% 60%,#cde6b5 61%)}
 .lyp.s{background:linear-gradient(135deg,#3b4d2c,#6f7f4a 45%,#2f4f6b)}
+.lyp.d{background:linear-gradient(160deg,#9cc9e6 0 30%,#c9b48a 31% 55%,#7d8f5a 56%)}
+.lyp{display:grid;place-items:center}
+.lyi{font-style:normal;font-size:20px;line-height:1;filter:drop-shadow(0 1px 2px #0008)}
+.lyp.d .lyi{font:800 17px/1 Lato,sans-serif;color:#fff;letter-spacing:.5px}
+.is3d #lyMenu [data-ly="3d"]{color:var(--teal);background:var(--tealS)}
 .lyp.f{background:repeating-linear-gradient(45deg,#f4efe6 0 6px,#fff 6px 8px),#f4efe6;position:relative}
 .offbadge{position:absolute;z-index:950;left:50%;transform:translateX(-50%);top:calc(var(--topH) + 52px + env(safe-area-inset-top));background:#17302c;color:#fff;border-radius:16px;padding:5px 12px;font-size:12px;font-weight:600;box-shadow:var(--sh)}
 .cats .ce{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;margin-inline-end:6px;font-size:13px}

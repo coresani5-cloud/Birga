@@ -874,13 +874,12 @@ function setLayer(k) {
   layers[k].addTo(map); if (layers[k].bringToBack) layers[k].bringToBack();
   if (k !== 'off') { S.layer = k; LS.set('layer', k); }
   $$('#lyMenu [data-ly]').forEach(b => b.classList.toggle('on', b.dataset.ly === k));
-  $('#bSat').classList.toggle('on', k === 'sat');
   $('#offBadge').hidden = k !== 'off';
 }
-$('#bSat').onclick = () => { setLayer(S.layer === 'sat' ? (LS.get('layer2', 'voyager')) : (LS.set('layer2', S.layer), 'sat')); };
-$('#b3d').onclick = () => Map3D.active() ? Map3D.exit() : Map3D.enter();
 $('#lyBtn').onclick = e => { e.stopPropagation(); $('#lyMenu').hidden = !$('#lyMenu').hidden; };
-$('#lyMenu').onclick = e => { const b = e.target.closest('[data-ly]'); if (b) { setLayer(b.dataset.ly); $('#lyMenu').hidden = true; } };
+$('#lyMenu').onclick = e => { const b = e.target.closest('[data-ly]'); if (!b) return; $('#lyMenu').hidden = true;
+  if (b.dataset.ly === '3d') { Map3D.active() ? Map3D.exit() : Map3D.enter(); return; }
+  if (Map3D.active()) Map3D.exit(); setLayer(b.dataset.ly); };
 addEventListener('offline', () => { toast('📦 ' + t('offMode')); });  // saqlangan plitkalar bilan xarita ishlashda davom etadi
 addEventListener('online', () => { if (map) setLayer(S.layer); renderWeather(); });
 function drawMe() {

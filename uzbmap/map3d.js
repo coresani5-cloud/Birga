@@ -93,9 +93,9 @@
     toast('🏔️ ' + w(4));
     try { await load(); } catch { toast(w(5)); return; }
     document.body.classList.add('is3d');
-    const c = U.map.getCenter(), z = Math.max(U.map.getZoom() - 1, 14.5);
+    const c = U.map.getCenter(), z = Math.min(17, Math.max(U.map.getZoom() - 1, 14.5));
     if (!m3) {
-      m3 = new maplibregl.Map({ container: 'map3d', style: style(), center: [c.lng, c.lat], zoom: z, pitch: 62, bearing: -20, maxPitch: 85, attributionControl: false });
+      m3 = new maplibregl.Map({ container: 'map3d', style: style(), center: [c.lng, c.lat], zoom: z, pitch: 62, bearing: -20, maxPitch: 80, maxZoom: 18.5, attributionControl: false });
       m3.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
       m3.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© Esri · © OpenStreetMap · OpenFreeMap · Mapzen terrain' }), 'bottom-left');
       m3.on('load', () => { addSites(); addRoute(); });

@@ -380,7 +380,7 @@ function renderLeisure() {
     go('map'); map.setView(o.c, 16); setCat(o.k); setTimeout(() => { const p = lastPois.find(x => x.id === 'cur:' + o.c.join(',')); if (p) L.popup({ maxWidth: 290 }).setLatLng(o.c).setContent(poiHtml(p)).openOn(map); }, 400); };
   $('#leiCard [data-lei]').onclick = () => { go('map'); map.setView(c.c, 13); setCat('park'); };
 }
-const QUICK = ['history', 'museum', 'attract', 'park', 'food', 'hotel', 'bank', 'hospital', 'pharmacy', 'taxi', 'metro', 'fuel', 'mahalla', 'bus'];
+const QUICK = ['history', 'museum', 'attract', 'park', 'food', 'hotel', 'bank', 'hospital', 'pharmacy', 'taxi', 'metro', 'fuel', 'bus'];
 function renderQuick() {
   $('#qRow').innerHTML = QUICK.filter(k => k !== 'metro' || city().metro).map(k => `<button class="qb" data-q="${k}"><span style="background:${CATS[k].col}1f;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(tS(k))}</button>`).join('') +
     `<button class="qb" data-x="inter"><span style="background:#3d6fb61f;color:#3d6fb6">${svg('inter')}</span>${esc(tS('intercity'))}</button><button class="qb" data-go="tr"><span style="background:#8e44ad1f;color:#8e44ad">${svg('tr')}</span>${esc(t('trNav'))}</button>`;
@@ -614,7 +614,7 @@ const CATS = {
   mahalla: { ic: svg('mahalla'), col: '#27ae60', z: 14, q: ['nwr["place"~"^(neighbourhood|quarter|suburb)$"]', 'rel["boundary"="administrative"]["admin_level"~"^(9|10)$"]', 'nwr["name"~"[Mm]ahalla|[Мм]ахалл"]', 'way["landuse"="residential"]["name"]'], m: t => /^(neighbourhood|quarter|suburb)$/.test(t.place) || (t.landuse === 'residential' && t.name) || (t.boundary && t.name) },
 };
 function renderCats() {
-  $('#cats').innerHTML = Object.keys(CATS).filter(k => k !== 'metro' || city().metro).map(k => `<button data-c="${k}" class="${S.cat === k ? 'on' : ''}"><span class="ce" style="background:${CATS[k].col}22;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(tS(k))}</button>`).join('');
+  $('#cats').innerHTML = Object.keys(CATS).filter(k => k !== 'mahalla' && (k !== 'metro' || city().metro)).map(k => `<button data-c="${k}" class="${S.cat === k ? 'on' : ''}"><span class="ce" style="background:${CATS[k].col}22;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(tS(k))}</button>`).join('');
 }
 $('#cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) setCat(S.cat === b.dataset.c ? null : b.dataset.c); };
 function setCat(k) {
@@ -775,7 +775,7 @@ function drawPois(items) {
 }
 function renderPlaces(items, off) {
   const el = $('#pane-places');
-  if (!S.cat) { el.innerHTML = `<div class="hint">${Object.keys(CATS).map(k => `<button data-c2="${k}"><span style="background:${CATS[k].col}22;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(tS(k))}</button>`).join('')}</div>`;
+  if (!S.cat) { el.innerHTML = `<div class="hint">${Object.keys(CATS).filter(k => k !== 'mahalla').map(k => `<button data-c2="${k}"><span style="background:${CATS[k].col}22;color:${CATS[k].col}">${CATS[k].ic}</span>${esc(tS(k))}</button>`).join('')}</div>`;
     el.onclick = e => { const b = e.target.closest('[data-c2]'); if (b) setCat(b.dataset.c2); }; return; }
   el.onclick = null;
   if (!items.length) { el.innerHTML = `<p class="empty">${esc(t('nothing'))}</p>`; return; }
@@ -800,11 +800,45 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- Xarita ---------- */
-let map, routeLayer, meMarker, layers = {}, offLayer, siteLayer;
+let map, routeLayer, meMarker, layers = {}, offLayer, siteLayer, mhlLayer;
+// Mahallalar nomi to'g'ridan-to'g'ri xaritada (alohida bo'lim o'rniga). 13-darajali plitka bo'yicha, 7 kun saqlanadi.
+const MHL = LS.get('mhl', {}), MHL_DONE = new Set();
+function mhlDraw() {
+  if (!mhlLayer) return; mhlLayer.clearLayers(); if (map.getZoom() < 14) return;
+  const b = map.getBounds().pad(.2), seen = new Set();
+  for (const k in MHL) for (const o of MHL[k].l) {
+    if (!b.contains([o[0], o[1]]) || seen.has(o[2])) continue; seen.add(o[2]);
+    L.marker([o[0], o[1]], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'mhl', html: '<span>' + esc(o[2]) + '</span>', iconSize: null }) }).addTo(mhlLayer);
+  }
+}
+async function mhlUpdate() {
+  if (!map || !mhlLayer) return; mhlDraw();
+  if (map.getZoom() < 14 || !online()) return;
+  const n = 2 ** 13, c = map.getCenter(), x = Math.floor((c.lng + 180) / 360 * n), r = c.lat * Math.PI / 180, y = Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n), key = x + '/' + y;
+  if (MHL_DONE.has(key) || (MHL[key] && Date.now() - MHL[key].t < 7 * 864e5)) return; MHL_DONE.add(key);
+  const lon = i => i / n * 360 - 180, lat = j => Math.atan(Math.sinh(Math.PI * (1 - 2 * j / n))) * 180 / Math.PI;
+  const bb = [lat(y + 1), lon(x), lat(y), lon(x + 1)].map(v => v.toFixed(4)).join(',');
+  try {
+    const r2 = await overpass(`[out:json][timeout:25];(nwr["place"~"^(neighbourhood|quarter)$"]["name"](${bb});rel["boundary"="administrative"]["admin_level"~"^(9|10)$"]["name"](${bb}););out center tags 300;`, true);
+    const nm = tg => tg['name:' + S.lang] || (S.lang === 'uz' ? tg['name:uz'] : '') || tg.name;
+    MHL[key] = { t: Date.now(), l: r2.elements.map(e => [e.lat ?? e.center?.lat, e.lon ?? e.center?.lon, nm(e.tags || {})]).filter(o => o[0] != null && o[2]) };
+    const ks = Object.keys(MHL); if (ks.length > 60) ks.sort((p, q) => MHL[p].t - MHL[q].t).slice(0, ks.length - 60).forEach(k => delete MHL[k]);
+    LS.set('mhl', MHL); mhlDraw();
+  } catch { MHL_DONE.delete(key); }
+}
 // Sun'iy yo'ldosh: har bir joy uchun eng aniq mavjud rasm. Esri ba'zi hududlarda 19-darajada "rasm yo'q" plitkasini beradi —
 // shunda 18/17-darajadagi haqiqiy rasm tiniq kattalashtiriladi (bo'sh kulrang ekran o'rniga).
 const SAT_URL = (z, y, x) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 const SatLayer = L.GridLayer.extend({
+  // Rasm xiralashmasin: bu hududdagi eng aniq daraja aniqlansa, undan ortiq yaqinlashtirilmaydi
+  onAdd(m) {
+    L.GridLayer.prototype.onAdd.call(this, m);
+    this.on('loading', () => { this._nat = null; });
+    this.on('load', () => { const z = m.getZoom(); if (this._nat != null && this._nat >= 17 && this._nat < z) { m.setMaxZoom(this._nat); m.setZoom(this._nat); toast('🛰️ ' + t('satMax')); } });
+    this._unlock = () => { if (m.getMaxZoom() < 21) m.setMaxZoom(21); };
+    m.on('dragend', this._unlock);
+  },
+  onRemove(m) { m.off('dragend', this._unlock); m.setMaxZoom(21); L.GridLayer.prototype.onRemove.call(this, m); },
   createTile(c, done) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 256; const ctx = cv.getContext('2d');
     (async () => {
@@ -816,6 +850,7 @@ const SatLayer = L.GridLayer.extend({
           const im = await createImageBitmap(b), s = 256 / f;
           ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(im, (c.x % f) * s, (c.y % f) * s, s, s, 0, 0, 256, 256);
+          if (this._map && c.z === this._map.getZoom()) this._nat = Math.max(this._nat == null ? -1 : this._nat, z);
           return done(null, cv);
         } catch {}
       }
@@ -847,14 +882,14 @@ function initMap() {
   layers.off = offLayer = Off.makeLayer();
   setLayer('osm');  // xarita doim batafsil holatda ochiladi
   poiLayer = L.layerGroup().addTo(map); routeLayer = L.layerGroup().addTo(map);
-  siteLayer = L.layerGroup().addTo(map);
+  siteLayer = L.layerGroup().addTo(map); mhlLayer = L.layerGroup().addTo(map); setTimeout(mhlUpdate, 1500);
   D.sites.forEach(s => {
     const el = document.createElement('div'); el.className = 'sitepin'; el.innerHTML = '<img alt=""><span>' + svg('landmark') + '</span>';
     L.marker(s.c, { icon: L.divIcon({ html: el, className: '', iconSize: [44, 52], iconAnchor: [22, 50] }), title: s.en, zIndexOffset: 200 }).on('click', () => openSite(s)).addTo(siteLayer);
     if (s.img) { const im = el.querySelector('img'); im.onload = () => el.classList.add('ph'); im.src = FILEPATH(s.img, 120); }
     else wiki(siteQ(s)).then(o => { if (o && o.img) { const im = el.querySelector('img'); im.onload = () => el.classList.add('ph'); im.src = o.img; } });
   });
-  map.on('moveend', () => { clearTimeout(poiT); if (S.cat) poiT = setTimeout(loadPois, 350);
+  map.on('moveend', () => { clearTimeout(poiT); if (S.cat) poiT = setTimeout(loadPois, 350); mhlUpdate();
     const nc = nearestCity([map.getCenter().lat, map.getCenter().lng]); if (nc[1] < 25000 && nc[0].id !== S.city && map.getZoom() >= 11) { setCity(nc[0].id, false); } });
   map.on('click', e => {
     const p = { lat: e.latlng.lat, lon: e.latlng.lng };
@@ -941,7 +976,7 @@ const norm = x => String(x || '').toLowerCase().replace(/[ʻʼ‘’`']/g, '').r
 // "restoran", "mehmonxona", "park"... — kategoriya taklifi (darhol, internetsiz)
 function catIntent(v) {
   const low = norm(v); if (low.length < 3) return [];
-  return Object.keys(CATS).filter(k => { const C = CATS[k]; const words = [...(C.ph ? C.ph[0] : []), t(k)]; return words.some(w => { w = norm(w); return w.startsWith(low) || low.startsWith(w.slice(0, Math.max(4, w.length - 2))) || w.split(' ').some(x => x.length > 3 && x.startsWith(low)); }); })
+  return Object.keys(CATS).filter(k => { if (k === 'mahalla') return false; const C = CATS[k]; const words = [...(C.ph ? C.ph[0] : []), t(k)]; return words.some(w => { w = norm(w); return w.startsWith(low) || low.startsWith(w.slice(0, Math.max(4, w.length - 2))) || w.split(' ').some(x => x.length > 3 && x.startsWith(low)); }); })
     .slice(0, 2).map(k => ({ id: 'cat:' + k, cat: k, name: t(k), sub: '📍 ' + t('nearby') + ' · ' + cname(city()), ic: CATS[k].ic }));
 }
 function localHits(v) {

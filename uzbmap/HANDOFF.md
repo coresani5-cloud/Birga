@@ -46,3 +46,16 @@ OpenStreetMap (Overpass, Nominatim), OSRM, Wikipedia/Wikimedia (rasm + matn), Op
 2. Kredit bo'lsa — 14 viloyat uchun AI fon rasmlari (`data.js` → `regions[].hero` o'rniga yoki qo'shimcha).
 3. Yetishmayotgan taksi raqamlari: Nukus, Qarshi, Termiz, Jizzax, Navoiy, Guliston.
 4. `main`ga Pull Request va joylash (Render / GitHub Pages).
+
+## Holat — 2026-12-02 (vaqtincha to'xtatildi)
+Oxirgi commit: 4183b5a (shoxcha `claude/adoring-lamport-1gwpe9`). Shu sessiyada qilinganlar:
+- 3D xarita (`map3d.js`, MapLibre 4.7.1): relyef (AWS Terrarium), 3D binolar (OpenFreeMap), Esri sun'iy yo'ldosh. Ilova ichki narsalariga `window.UZ` ko'prigi orqali ulanadi (app.js IIFE ichida).
+- Sun'iy yo'ldosh: `SatLayer` — Esri "rasm yo'q" plitkalari o'rniga eng aniq mavjud darajani oladi va undan ortiq yaqinlashtirmaydi (`satMax` xabari).
+- Qatlamlar menyusi: faqat Sun'iy yo'ldosh (globe3d.png) va 3D (compass3d.png) — Fluent Emoji, MIT. Asosiy xarita doim `osm` (Batafsil); internetsiz Esri (voyager) ko'rsatiladi.
+- Yo'nalish turlari: MDI ikonkalar rangli doirada.
+- Mahalla bo'limi olib tashlandi; mahalla nomlari xaritada (`mhlUpdate`, LS `mhl`, 7 kun).
+- Overpass: navbat (`OVQ`, ustuvorlik bilan), faqat overpass-api.de va maps.mail.ru (qolganlari CORS bermaydi).
+
+## Keyingi ish (foydalanuvchi tanlagan)
+- Poyezd (chipta.railway.uz) va Uzbekistan Airways: "jonli qidiruv + rasmiy to'lov". Saytlar CORS bilan bloklaydi → kichik proksi server kerak (masalan, Cloudflare Worker). Ilovada reys/vaqt/narx/bo'sh joy, oxirgi "Sotib olish" qadami rasmiy saytda.
+- 3D yaqinlashish tuzatishini (maxZoom 18.5) telefonda tekshirish.

@@ -323,6 +323,9 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .composer .attach svg{width:20px;height:20px}
 .msg.me img.mimg{display:block;max-width:180px;max-height:160px;border-radius:10px;margin-bottom:6px}
 .avhero.compact .av-ctrl2,.avhero.compact #avAttPrev{display:none}
+.av-ctrl .av-mic.live:not(.rec){box-shadow:0 0 0 4px rgba(56,189,248,.25),0 0 26px rgba(56,189,248,.7);animation:avPulse 1.6s ease-in-out infinite}
+.mic.live:not(.rec),#tabMic.live:not(.rec){box-shadow:0 0 0 4px rgba(56,189,248,.25),0 0 22px rgba(56,189,248,.6)}
+@keyframes avPulse{50%{box-shadow:0 0 0 9px rgba(56,189,248,.08),0 0 30px rgba(56,189,248,.8)}}
 /* chat sahifasida ixcham */
 .avhero.compact{flex-direction:row;gap:14px;max-width:none;margin:0 0 10px;justify-content:center}
 .avhero.compact .av-stage{width:120px;height:120px;overflow:hidden;border-radius:50%;border:1px solid var(--line2);
@@ -812,7 +815,7 @@ async function ask(text, speakIt, images) {
     addMsg('ai', r.text || '…', extra); histPush({ who: 'ai', text: r.text || '…', extra });
     avBubble(r.text || '…');
     if (voiceOn) speak(r.text, r.audio_b64); else avSet('idle');
-  } catch (e) { t.remove(); addMsg('ai', '⚠️ ' + e.message); avBubble('⚠️ ' + e.message); avSet('idle'); }
+  } catch (e) { t.remove(); addMsg('ai', '⚠️ ' + e.message); avBubble('⚠️ ' + e.message); avSet('idle'); AV.loop = false; avLoopUi(); }
   finally { busy = false; }
 }
 const ATT = [];   // biriktirilgan rasmlar: {id, url}
@@ -853,7 +856,18 @@ async function sendMsg(text, speakIt) {
 /* Ovoz: server ovoz xizmati bo'lsa MediaRecorder -> /api/voice; bo'lmasa brauzerning nutqni tanishi (Chrome) */
 const R = { rec: null, stream: null, chunks: [], ctx: null, an: null, raf: 0, t0: 0, cancel: false, sr: null };
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-async function toggleRec() { if (R.rec || R.sr) return stopRec(false); startRec(); }
+async function toggleRec() {
+  avUnlock();
+  if (AV.loop || R.rec || R.sr) {                 // suhbatni to'xtatish
+    AV.loop = false; avLoopUi();
+    if (R.rec || R.sr) stopRec(!R.heard && !R.sr);
+    return;
+  }
+  AV.loop = true; avLoopUi();                      // suhbatni boshlash: javobdan keyin o'zi yana tinglaydi
+  if (!store.get('loopHint')) { store.set('loopHint', '1'); toast("Gapiravering — jim bo'lsangiz o'zi yuboradi va javob beradi. To'xtatish uchun yana bosing.", 6000); }
+  try { curAudio?.pause(); } catch (e) {}
+  startRec();
+}
 function recUi(on) {
   $('#wave').classList.toggle('hidden', !on);
   $('#micBtn').classList.toggle('rec', on); $('#tabMic')?.classList.toggle('rec', on);
@@ -867,7 +881,9 @@ async function startRec() {
     r.onresult = e => { final = [...e.results].map(x => x[0].transcript).join(' '); $('#chatIn').value = final; };
     r.onerror = e => { toast('Ovoz tanilmadi: ' + (e.error === 'not-allowed' ? 'mikrofonga ruxsat berilmadi' : e.error)); };
     r.onend = () => { const was = R.sr; R.sr = null; recUi(false); cancelAnimationFrame(R.raf); stopStream();
-      if (was && !R.cancel && final.trim()) sendMsg(final, true); };
+      if (was && !R.cancel && final.trim()) { R.srEmpty = 0; sendMsg(final, true); }
+      else if (AV.loop && !R.cancel && (R.srEmpty = (R.srEmpty || 0) + 1) < 4) setTimeout(() => AV.loop && !busy && startRec(), 300);
+      else if (AV.loop) { AV.loop = false; avLoopUi(); R.srEmpty = 0; } };
     R.cancel = false;
     try { R.stream = await navigator.mediaDevices?.getUserMedia({ audio: true }); } catch (e) { R.stream = null; }
     setupAnalyser(); r.start(); R.t0 = Date.now(); recUi(true); drawWave();
@@ -904,7 +920,10 @@ function drawWave() {
       const now = Date.now();
       if (m > 38) { R.heard = true; R.loud = now; }
       if (R.heard && now - R.loud > 1500) { R.heard = false; return stopRec(false); }
-      if (!R.heard && AV.loop && now - R.t0 > 9000) return stopRec(true);
+      if (!R.heard && now - R.t0 > 15000) {
+        if (AV.loop) { AV.loop = false; avLoopUi(); toast("Jimlik — suhbat to'xtatildi. Davom etish uchun mikrofonni bosing."); }
+        return stopRec(true);
+      }
     }
     g.clearRect(0, 0, cv.width, cv.height);
     const n = 48, w = cv.width / n, grd = g.createLinearGradient(0, 0, cv.width, 0);
@@ -958,7 +977,7 @@ function speak(text, b64) {
   /* Server ovozi bo'lmasa — faqat brauzerdagi o'zbek ovozi (boshqa til ovozi bilan o'qilmaydi) */
   const vs = ('speechSynthesis' in window) ? speechSynthesis.getVoices() : [];
   const v = vs.find(v => /^uz/i.test(v.lang));
-  if (!v || !text) { avSet('idle'); if (!AV.warned) { AV.warned = 1; toast("O'zbek ovozi ulanmagan — javob matn ko'rinishida"); } return; }
+  if (!v || !text) { avSet('idle'); if (!AV.warned) { AV.warned = 1; toast("O'zbek ovozi ulanmagan — javob matn ko'rinishida"); } avContinue(); return; }
   const u = new SpeechSynthesisUtterance(avClean(text).slice(0, 600));
   u.voice = v; u.lang = v.lang; u.rate = 1.02;
   u.onstart = () => { AV.sim = true; avSet('talking'); };
@@ -1106,7 +1125,10 @@ function avContinue() {
   if (!AV.loop || busy || R.rec || R.sr) return;
   setTimeout(() => { if (AV.loop && !busy && !R.rec && !R.sr && !(curAudio && !curAudio.paused)) startRec(); }, 450);
 }
-function avLoopUi() { const b = $('#avLoop'); b.classList.toggle('on', AV.loop); b.textContent = 'Uzluksiz suhbat: ' + (AV.loop ? 'yoqiq' : "o'chiq"); }
+function avLoopUi() {
+  const b = $('#avLoop'); b.classList.toggle('on', AV.loop); b.textContent = AV.loop ? "Suhbat davom etmoqda — to'xtatish" : 'Uzluksiz suhbat: bir bosishda';
+  ['#avMic', '#micBtn', '#tabMic'].forEach(id => $(id)?.classList.toggle('live', AV.loop));
+}
 function avSoundUi() { const b = $('#avSound'); b.innerHTML = ic(AV.sound ? 'volume' : 'mute'); b.classList.toggle('off', !AV.sound); }
 async function avGreet() {
   const txt = "Assalomu alaykum! Men AQLon. Savdo, ombor, qarzlar yoki xodimlar haqida so'rang — men javob beraman.";
@@ -1129,13 +1151,9 @@ function avInit() {
   const send = () => { avUnlock(); const v = $('#avIn').value.trim(); if (!v || busy) return; $('#avIn').value = ''; avBubble('…'); sendMsg(v, true); };
   $('#avSend').onclick = send;
   $('#avIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
-  $('#avMic').onclick = () => { avUnlock(); toggleRec(); };
-  AV.loop = store.get('avLoop', '0') === '1'; avLoopUi();
-  $('#avLoop').onclick = () => {
-    avUnlock(); AV.loop = !AV.loop; store.set('avLoop', AV.loop ? '1' : '0'); avLoopUi();
-    if (AV.loop) { toast("Uzluksiz suhbat: gapiring — jim bo'lsangiz o'zi yuboradi, javobdan keyin yana tinglaydi"); if (!R.rec && !R.sr && !busy) startRec(); }
-    else if (R.rec || R.sr) stopRec(true);
-  };
+  $('#avMic').onclick = toggleRec;
+  AV.loop = false; avLoopUi();
+  $('#avLoop').onclick = toggleRec;
   /* eslatmalar: vaqti kelganda avatar ovoz bilan aytadi (ilova ochiq bo'lsa) */
   const seen = new Set(JSON.parse(store.get('remSeen', '[]')));
   let first = true;

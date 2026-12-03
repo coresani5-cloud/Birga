@@ -125,9 +125,26 @@ async def dashboard():
     return d
 
 
+def ai_error_text(e: Exception) -> str:
+    m = str(e).lower()
+    if "credit balance" in m:
+        return ("AI hisobida mablag' tugagan. console.anthropic.com → Plans & Billing bo'limida "
+                "kredit to'ldiring, keyin qayta so'rang.")
+    if "authentication" in m or "api key" in m or "x-api-key" in m or "401" in m:
+        return "ANTHROPIC_API_KEY noto'g'ri yoki o'chirilgan. Render sozlamalarida kalitni tekshiring."
+    if "rate" in m and "limit" in m or "overloaded" in m or "529" in m:
+        return "AI hozir band. Bir daqiqadan keyin qayta urinib ko'ring."
+    if "anthropic_api_key" in m or "not configured" in m:
+        return "AI kaliti ulanmagan (ANTHROPIC_API_KEY)."
+    return "AI javob bera olmadi: " + str(e)[:200]
+
+
 @app.post("/api/chat", dependencies=[Depends(auth)])
 async def chat(body: ChatIn):
-    res = await core.ask(body.text, session=body.session, images=body.images or None)
+    try:
+        res = await core.ask(body.text, session=body.session, images=body.images or None)
+    except Exception as e:  # Anthropic xatolarini tushunarli o'zbekcha xabarga aylantirish
+        raise HTTPException(503, ai_error_text(e))
     if body.speak:
         audio = await voice.tts(res["text"])
         res["audio_b64"] = base64.b64encode(audio).decode() if audio else None

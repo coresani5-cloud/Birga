@@ -77,3 +77,9 @@ def test_valyuta_keshdan(monkeypatch):
                                      "rows": [{"kod": "USD", "kurs": 12650.5}, {"kod": "EUR", "kurs": 13900.0}]}))
     out = asyncio.run(tools.run_tool("valyuta_kurslari", {"valyutalar": "usd"}))
     assert out["ok"] and out["kurslar"] == [{"kod": "USD", "kurs": 12650.5}]
+
+
+def test_ai_error_text():
+    from aqlon.api import ai_error_text
+    assert "kredit" in ai_error_text(Exception("Your credit balance is too low to access the Anthropic API"))
+    assert "kalit" in ai_error_text(Exception("authentication_error: invalid x-api-key"))

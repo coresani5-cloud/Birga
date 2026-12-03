@@ -267,6 +267,50 @@ tr:hover td{background:rgba(148,163,184,.05)}
 details summary{list-style:none} details summary::-webkit-details-marker{display:none}
 .wave{background:rgba(37,99,235,.08)!important;border-color:rgba(147,197,253,.35)!important}
 
+
+/* ===== AQLon avatar (gapiruvchi AI) ===== */
+.avhero{display:flex;flex-direction:column;align-items:center;margin:0 auto 18px;max-width:560px;position:relative}
+.av-stage{position:relative;width:400px;height:456px;display:flex;justify-content:center;cursor:pointer;
+  animation:avFloat 6s ease-in-out infinite}
+.av-stage canvas{width:400px;height:456px;position:relative;z-index:2;
+  -webkit-mask-image:radial-gradient(ellipse 70% 72% at 50% 46%,#000 62%,transparent 100%);
+          mask-image:radial-gradient(ellipse 70% 72% at 50% 46%,#000 62%,transparent 100%)}
+.av-rings{position:absolute;left:50%;top:-6px;width:170px;height:170px;transform:translateX(-50%);z-index:1;pointer-events:none}
+.av-rings i{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(56,189,248,.35);
+  box-shadow:0 0 18px rgba(37,99,235,.35),inset 0 0 18px rgba(37,99,235,.25)}
+.av-rings i:nth-child(2){inset:-16px;border-style:dashed;border-color:rgba(147,197,253,.25);animation:avSpin 26s linear infinite}
+.av-rings i:nth-child(3){inset:-32px;border-color:transparent;border-top-color:rgba(56,189,248,.55);border-bottom-color:rgba(37,99,235,.4);animation:avSpin 9s linear infinite reverse}
+.avhero.talking .av-rings i{border-color:rgba(56,189,248,.7);box-shadow:0 0 30px rgba(56,189,248,.55),inset 0 0 24px rgba(37,99,235,.45)}
+.avhero.talking .av-rings i:nth-child(3){border-top-color:#93c5fd;border-bottom-color:#3b82f6}
+.avhero.thinking .av-rings i:nth-child(3){animation-duration:2.2s}
+@keyframes avSpin{to{transform:rotate(360deg)}}
+@keyframes avFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.av-bubble{margin-top:0;max-width:460px;width:100%;padding:12px 16px;border-radius:16px;background:var(--card2);
+  border:1px solid var(--line2);backdrop-filter:blur(10px);font-size:14px;line-height:1.5;text-align:center;
+  max-height:132px;overflow:auto;box-shadow:0 0 24px rgba(37,99,235,.15)}
+.av-state{font-size:12px;color:var(--muted);margin:8px 0 4px;display:flex;align-items:center;gap:6px}
+.av-state .dot{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.avhero.talking .av-state .dot{background:#38bdf8;box-shadow:0 0 10px #38bdf8}
+.avhero.thinking .av-state .dot{background:#fbbf24;box-shadow:0 0 10px #fbbf24}
+.avhero.listening .av-state .dot{background:#f43f5e;box-shadow:0 0 10px #f43f5e}
+.av-ctrl{display:flex;gap:8px;width:100%;max-width:460px;align-items:center}
+.av-ctrl input{flex:1;min-width:0;background:rgba(255,255,255,.05);border:1px solid var(--line2);border-radius:999px;
+  padding:11px 16px;color:var(--text);font:inherit;outline:none}
+.av-ctrl input:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.2)}
+.av-ctrl button{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line2);background:var(--card2);
+  color:var(--text);display:grid;place-items:center;cursor:pointer}
+.av-ctrl button svg{width:20px;height:20px}
+.av-ctrl .av-mic{width:52px;height:52px;background:var(--grad);border:0;box-shadow:0 0 22px rgba(37,99,235,.55)}
+.av-ctrl .av-mic.rec{background:#f43f5e;box-shadow:0 0 26px rgba(244,63,94,.6)}
+.av-ctrl .off{opacity:.45}
+/* chat sahifasida ixcham */
+.avhero.compact{flex-direction:row;gap:14px;max-width:none;margin:0 0 10px;justify-content:center}
+.avhero.compact .av-stage{width:120px;height:120px;overflow:hidden;border-radius:50%;border:1px solid var(--line2);
+  box-shadow:0 0 24px rgba(37,99,235,.35);animation:none;background:#05081a}
+.avhero.compact .av-stage canvas{width:300px;height:342px;margin-top:-14px;-webkit-mask-image:none;mask-image:none}
+.avhero.compact .av-rings,.avhero.compact .av-bubble,.avhero.compact .av-ctrl{display:none}
+.avhero.compact.talking .av-stage{box-shadow:0 0 34px rgba(56,189,248,.7);border-color:#38bdf8}
+@media (max-width:640px){.av-stage,.av-stage canvas{width:300px;height:342px}.av-rings{top:-4px;width:128px;height:128px}}
 </style>
 </head>
 <body>
@@ -308,6 +352,18 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
       <span class="badge b-pur hidden" id="demoBadge">DEMO</span>
       <button class="icon-btn" id="refreshBtn" title="Yangilash" aria-label="Yangilash"></button>
     </header>
+    <div class="avhero hidden" id="avHero">
+      <div class="av-stage" id="avStage" title="AQLon bilan gaplashish"><div class="av-rings"><i></i><i></i><i></i></div>
+        <canvas id="avCv" width="560" height="638" aria-label="AQLon avatar"></canvas></div>
+      <div class="av-state"><span class="dot"></span><span id="avState">Tayyor</span></div>
+      <div class="av-bubble" id="avBubble">Assalomu alaykum! Men AQLon — biznesingiz bo'yicha yordamchingiz. Savol yozing yoki mikrofonni bosib gapiring.</div>
+      <div class="av-ctrl" style="margin-top:12px">
+        <button id="avSound" title="Ovozli javob" aria-label="Ovozli javob"></button>
+        <input id="avIn" placeholder="AQLon'dan so'rang…" aria-label="Savol">
+        <button id="avSend" title="Yuborish" aria-label="Yuborish"></button>
+        <button class="av-mic" id="avMic" title="Gapirib so'rash" aria-label="Gapirib so'rash"></button>
+      </div>
+    </div>
     <section id="page-bosh" class="page"></section>
     <section id="page-chat" class="page hidden">
       <div class="msgs" id="msgs"></div>
@@ -382,6 +438,8 @@ const I = {
   pc:'<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
   mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>',
   stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
+  volume:'<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
+  mute:'<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>',
   send:'<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',
   refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
@@ -573,6 +631,8 @@ function go(id) {
   S.page = id;
   $('#sheet').classList.add('hidden');
   $$('.page').forEach(p => p.classList.toggle('hidden', p.id !== 'page-' + id));
+  $('#avHero').classList.toggle('hidden', id !== 'bosh' && id !== 'chat');
+  $('#avHero').classList.toggle('compact', id === 'chat');
   $$('[data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === id));
   const p = PAGES.find(x => x.id === id);
   $('#pageTitle').textContent = p.t;
@@ -667,6 +727,7 @@ async function pChat() {
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(ta.value); } });
   $('#sendBtn').onclick = () => sendMsg(ta.value);
   $('#micBtn').onclick = toggleRec;
+
   $('#recCancel').onclick = () => stopRec(true);
   const h = histLoad();
   if (h.length) h.forEach(m => addMsg(m.who, m.text, m.extra || {}, false)); else welcome();
@@ -713,12 +774,15 @@ function typing() { const d = document.createElement('div'); d.className = 'msg 
 async function ask(text, speakIt) {
   const t = typing(); busy = true;
   try {
-    const r = await api('/api/chat', { body: { text, session: SESSION, speak: !!(speakIt && S.st.voice) } });
+    const voiceOn = !!(speakIt || AV.sound);
+    avSet('thinking');
+    const r = await api('/api/chat', { body: { text, session: SESSION, speak: voiceOn && !!(S.st.tts || S.st.voice) } });
     t.remove();
     const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [] };
     addMsg('ai', r.text || '…', extra); histPush({ who: 'ai', text: r.text || '…', extra });
-    if (speakIt) speak(r.text, r.audio_b64);
-  } catch (e) { t.remove(); addMsg('ai', '⚠️ ' + e.message); }
+    avBubble(r.text || '…');
+    if (voiceOn) speak(r.text, r.audio_b64); else avSet('idle');
+  } catch (e) { t.remove(); addMsg('ai', '⚠️ ' + e.message); avBubble('⚠️ ' + e.message); avSet('idle'); }
   finally { busy = false; }
 }
 async function sendMsg(text, speakIt) {
@@ -736,6 +800,7 @@ async function toggleRec() { if (R.rec || R.sr) return stopRec(false); startRec(
 function recUi(on) {
   $('#wave').classList.toggle('hidden', !on);
   $('#micBtn').classList.toggle('rec', on); $('#tabMic')?.classList.toggle('rec', on);
+  $('#avMic')?.classList.toggle('rec', on); avSet(on ? 'listening' : (busy ? 'thinking' : 'idle'));
 }
 async function startRec() {
   if (!S.st.voice) {
@@ -809,22 +874,118 @@ async function onRecStop() {
     me.textContent = '🎤 ' + (r.transcript || ''); histPush({ who: 'me', text: '🎤 ' + (r.transcript || '') });
     const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [] };
     addMsg('ai', r.text, extra); histPush({ who: 'ai', text: r.text, extra });
-    speak(r.text, r.audio_b64);
+    avBubble(r.text); speak(r.text, r.audio_b64);
   } catch (e) { t.remove(); me.textContent = '🎤 (tanilmadi)'; addMsg('ai', '⚠️ ' + e.message); }
   finally { busy = false; }
 }
 let curAudio = null;
 function speak(text, b64) {
   try { curAudio?.pause(); speechSynthesis?.cancel(); } catch (e) {}
-  if (b64) { curAudio = new Audio('data:audio/mpeg;base64,' + b64); curAudio.play().catch(() => {}); return; }
-  if (!('speechSynthesis' in window) || !text) return;
-  const clean = String(text).replace(/[*_#`]/g, '').replace(/\n+/g, '. ').slice(0, 600);
-  const u = new SpeechSynthesisUtterance(clean);
-  const vs = speechSynthesis.getVoices();
-  const v = vs.find(v => /^uz/i.test(v.lang)) || vs.find(v => /^(tr|ru)/i.test(v.lang));
-  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'uz-UZ';
-  u.rate = 1.02;
+  AV.sim = false;
+  if (b64) {
+    const a = new Audio('data:audio/mpeg;base64,' + b64); curAudio = a;
+    avAttach(a);
+    a.onplaying = () => avSet('talking');
+    a.onended = a.onpause = () => { if (curAudio === a) avSet('idle'); };
+    a.play().catch(() => { avSet('idle'); toast("Ovozni eshitish uchun avatarga bir marta bosing"); AV.pending = a; });
+    return;
+  }
+  /* Server ovozi bo'lmasa — faqat brauzerdagi o'zbek ovozi (boshqa til ovozi bilan o'qilmaydi) */
+  const vs = ('speechSynthesis' in window) ? speechSynthesis.getVoices() : [];
+  const v = vs.find(v => /^uz/i.test(v.lang));
+  if (!v || !text) { avSet('idle'); if (!AV.warned) { AV.warned = 1; toast("O'zbek ovozi ulanmagan — javob matn ko'rinishida"); } return; }
+  const u = new SpeechSynthesisUtterance(avClean(text).slice(0, 600));
+  u.voice = v; u.lang = v.lang; u.rate = 1.02;
+  u.onstart = () => { AV.sim = true; avSet('talking'); };
+  u.onend = u.onerror = () => { AV.sim = false; avSet('idle'); };
   speechSynthesis.speak(u);
+}
+
+/* ---------- Avatar: og'iz ovoz balandligiga qarab harakatlanadi (lip-sync) ---------- */
+const AV = { img: new Image(), jaw: null, open: 0, ctx: null, an: null, buf: null, sim: false, state: 'idle',
+  sound: store.get('avSound', '1') !== '0', pending: null, warned: 0, greeted: false };
+/* avatar.webp (560x638) dagi og'iz chizig'i va jag' qismi */
+const AVM = { mx: 279, my: 187, mw: 52, x0: 234, x1: 326, y1: 233 };
+AV.img.src = 'icons/avatar.webp';
+AV.img.onload = () => { avBuildJaw(); requestAnimationFrame(avLoop); };
+function avBuildJaw() {
+  const w = AVM.x1 - AVM.x0, h = AVM.y1 - AVM.my, c = document.createElement('canvas');
+  c.width = w; c.height = h; const g = c.getContext('2d');
+  g.drawImage(AV.img, AVM.x0, AVM.my, w, h, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h), p = d.data, fx = 20, fy = 14;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const hx = Math.min(1, Math.min(x, w - 1 - x) / fx), vy = Math.min(1, (h - 1 - y) / fy);
+    const s = (t => t * t * (3 - 2 * t));
+    p[(y * w + x) * 4 + 3] *= s(Math.max(0, hx)) * s(Math.max(0, vy));
+  }
+  g.putImageData(d, 0, 0); AV.jaw = c;
+}
+function avDraw(cv) {
+  const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(AV.img, 0, 0);
+  const o = AV.open, sh = o * 7;
+  if (sh < 0.35 || !AV.jaw) return;
+  const { mx, my, mw } = AVM;
+  const gr = g.createRadialGradient(mx, my + sh * .4, 1, mx, my + sh * .4, mw * .5);
+  gr.addColorStop(0, '#050206'); gr.addColorStop(.7, '#120609'); gr.addColorStop(1, '#2a1216');
+  g.fillStyle = gr; g.beginPath(); g.ellipse(mx, my + sh * .5, mw * (.34 + .06 * o), sh * .5 + .6, 0, 0, Math.PI * 2); g.fill();
+  if (o > .35) { g.fillStyle = 'rgba(225,230,240,.35)'; g.beginPath(); g.ellipse(mx, my + 1.2, mw * .2, 1.1, 0, 0, Math.PI * 2); g.fill(); }
+  g.drawImage(AV.jaw, AVM.x0, my + sh);
+}
+function avLoop(t) {
+  let target = 0;
+  if (AV.an && curAudio && !curAudio.paused) {
+    AV.an.getByteTimeDomainData(AV.buf); let sum = 0;
+    for (let i = 0; i < AV.buf.length; i++) { const v = (AV.buf[i] - 128) / 128; sum += v * v; }
+    target = Math.max(0, Math.min(1, (Math.sqrt(sum / AV.buf.length) - .02) * 7));
+  } else if (curAudio && !curAudio.paused) target = .3 + .5 * Math.abs(Math.sin(t / 75) * Math.sin(t / 190));
+  else if (AV.sim) target = .25 + .55 * Math.abs(Math.sin(t / 70) * Math.sin(t / 180));
+  AV.open += (target - AV.open) * (target > AV.open ? .55 : .28);
+  if (AV.open < .01) AV.open = 0;
+  const cv = $('#avCv'); if (cv && !$('#avHero').classList.contains('hidden')) avDraw(cv);
+  requestAnimationFrame(avLoop);
+}
+function avUnlock() {
+  try {
+    if (!AV.ctx) { AV.ctx = new (window.AudioContext || window.webkitAudioContext)(); AV.an = AV.ctx.createAnalyser(); AV.an.fftSize = 512;
+      AV.buf = new Uint8Array(AV.an.fftSize); AV.an.connect(AV.ctx.destination); }
+    if (AV.ctx.state === 'suspended') AV.ctx.resume();
+  } catch (e) { AV.ctx = null; AV.an = null; }
+}
+function avAttach(a) {
+  avUnlock();
+  if (!AV.ctx || !AV.an) return;
+  try { AV.ctx.createMediaElementSource(a).connect(AV.an); } catch (e) {}
+}
+function avSet(st) {
+  AV.state = st; const h = $('#avHero'); if (!h) return;
+  ['talking', 'thinking', 'listening'].forEach(c => h.classList.toggle(c, st === c));
+  $('#avState').textContent = { talking: 'Gapiryapman…', thinking: "O'ylayapman…", listening: 'Tinglayapman…' }[st] || 'Tayyor';
+}
+function avClean(t) { return String(t || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_#`>|]/g, '').replace(/\n+/g, '. ').replace(/\s{2,}/g, ' ').trim(); }
+function avBubble(t) { const c = avClean(t); $('#avBubble').textContent = c.length > 320 ? c.slice(0, 317) + '…' : c; }
+function avSoundUi() { const b = $('#avSound'); b.innerHTML = ic(AV.sound ? 'volume' : 'mute'); b.classList.toggle('off', !AV.sound); }
+async function avGreet() {
+  const txt = "Assalomu alaykum! Men AQLon. Savdo, ombor, qarzlar yoki xodimlar haqida so'rang — men javob beraman.";
+  avBubble(txt);
+  if (!AV.sound) return;
+  avSet('thinking');
+  try { const r = await api('/api/tts', { body: { text: txt } }); speak(txt, r.audio_b64); } catch (e) { avSet('idle'); }
+}
+function avInit() {
+  avSoundUi(); $('#avSend').innerHTML = ic('send'); $('#avMic').innerHTML = ic('mic');
+  document.addEventListener('pointerdown', avUnlock, { once: true });
+  $('#avStage').onclick = () => {
+    avUnlock();
+    if (AV.pending) { const a = AV.pending; AV.pending = null; a.play().catch(() => {}); return; }
+    if (curAudio && !curAudio.paused) { curAudio.pause(); return; }
+    avGreet();
+  };
+  $('#avSound').onclick = () => { AV.sound = !AV.sound; store.set('avSound', AV.sound ? '1' : '0'); avSoundUi();
+    if (!AV.sound) { try { curAudio?.pause(); speechSynthesis?.cancel(); } catch (e) {} } };
+  const send = () => { avUnlock(); const v = $('#avIn').value.trim(); if (!v || busy) return; $('#avIn').value = ''; avBubble('…'); sendMsg(v, true); };
+  $('#avSend').onclick = send;
+  $('#avIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+  $('#avMic').onclick = () => { avUnlock(); toggleRec(); };
 }
 
 /* =====================================================================
@@ -1183,6 +1344,7 @@ async function showApp() {
   await loadStatus();
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   buildNav();
+  if (!AV.inited) { AV.inited = true; avInit(); }
   go((location.hash || '#bosh').slice(1));
 }
 function logout(silent) {

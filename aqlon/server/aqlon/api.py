@@ -52,6 +52,10 @@ class ChatIn(BaseModel):
     speak: bool = False
 
 
+class TtsIn(BaseModel):
+    text: str
+
+
 class TaskIn(BaseModel):
     title: str
     assignee: str
@@ -99,7 +103,7 @@ async def status():
         "last_offsite_backup": db.kv_get("last_offsite_backup"),
         "pc_last_seen": hub.last_seen or db.kv_get("pc_last_seen"),
         "reconcile_history": db.kv_get("reconcile_history", []),
-        "voice": bool(settings.eleven_key or settings.muxlisa_key), "telegram": bool(settings.tg_token),
+        "voice": bool(settings.eleven_key or settings.muxlisa_key), "tts": voice.tts_enabled(), "telegram": bool(settings.tg_token),
         "onec_odata": onec.odata.enabled, "pc_agents": hub.online, "pc_info": hub.info,
         "hodim": hodim.enabled(), "instagram": instagram.enabled(),
         "sync": {k: db.kv_get(k) for k in ("last_sync", "last_sync_1c", "last_sync_ksb", "last_sync_hodim")},
@@ -127,6 +131,13 @@ async def chat(body: ChatIn):
         audio = await voice.tts(res["text"])
         res["audio_b64"] = base64.b64encode(audio).decode() if audio else None
     return res
+
+
+@app.post("/api/tts", dependencies=[Depends(auth)])
+async def tts(body: TtsIn):
+    """Matnni o'zbekcha ovozga aylantirish (avatar salomi va qayta o'qish uchun)."""
+    audio = await voice.tts(body.text[:2500])
+    return {"audio_b64": base64.b64encode(audio).decode() if audio else None}
 
 
 @app.post("/api/voice", dependencies=[Depends(auth)])

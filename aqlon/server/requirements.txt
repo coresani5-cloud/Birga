@@ -9,3 +9,4 @@ python-dotenv>=1.0
 python-multipart>=0.0.9
 # ixtiyoriy: Telegram kanal statistikasi (MTProto)
 # telethon>=1.36
+edge-tts>=7.0  # kalitsiz o'zbek ovozi (uz-UZ-SardorNeural)

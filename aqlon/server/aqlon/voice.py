@@ -4,11 +4,15 @@ Asosiy: ElevenLabs Scribe (o'zbek tili uchun eng past xato darajasi) + ElevenLab
 Zaxira: Muxlisa AI (o'zbek tiliga ixtisoslashgan mahalliy xizmat) — API manzilini
 ularning hujjatidan tekshirib MUXLISA_* ni moslang.
 """
+import logging
+import re
+
 import httpx
 
 from .config import settings
 
 EL = "https://api.elevenlabs.io/v1"
+log = logging.getLogger("aqlon.voice")
 
 
 async def stt(audio: bytes, filename: str = "voice.ogg") -> str:
@@ -29,9 +33,48 @@ async def stt(audio: bytes, filename: str = "voice.ogg") -> str:
     raise RuntimeError("Ovozni tanish uchun ELEVENLABS_API_KEY yoki MUXLISA_API_KEY kiriting")
 
 
+def tts_enabled() -> bool:
+    return bool(settings.eleven_key and settings.eleven_voice) or (settings.edge_tts and _edge_available())
+
+
+def _edge_available() -> bool:
+    try:
+        import edge_tts  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def clean_for_speech(text: str) -> str:
+    """Markdown belgilari, jadval chiziqlari va emojilarni olib tashlaydi — ovoz faqat so'zlarni o'qiydi."""
+    t = re.sub(r"```.*?```", " ", text or "", flags=re.S)
+    t = re.sub(r"[*_#`>|]+", " ", t)
+    t = re.sub(r"^\s*[-•]\s*", "", t, flags=re.M)
+    t = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", "", t)
+    t = re.sub(r"\n+", ". ", t)
+    return re.sub(r"\s{2,}", " ", t).strip()[:2500]
+
+
+async def _edge(text: str) -> bytes | None:
+    import edge_tts
+    out = b""
+    async for ch in edge_tts.Communicate(text, settings.edge_voice, rate="+4%").stream():
+        if ch["type"] == "audio":
+            out += ch["data"]
+    return out or None
+
+
 async def tts(text: str) -> bytes | None:
-    """MP3 qaytaradi. Kalit bo'lmasa None (ilova brauzer ovozidan foydalanadi)."""
+    """MP3 qaytaradi: ElevenLabs (kalit bo'lsa) -> Edge o'zbek neyron ovozi -> None (ilova brauzer ovozi)."""
+    text = clean_for_speech(text)
+    if not text:
+        return None
     if not (settings.eleven_key and settings.eleven_voice):
+        if settings.edge_tts and _edge_available():
+            try:
+                return await _edge(text)
+            except Exception as e:  # tarmoq yoki xizmat xatosi — ilova jim qolmaydi, brauzer ovoziga o'tadi
+                log.warning("Edge TTS xatosi: %s", e)
         return None
     async with httpx.AsyncClient(timeout=120) as c:
         r = await c.post(f"{EL}/text-to-speech/{settings.eleven_voice}",

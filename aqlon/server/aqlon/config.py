@@ -39,6 +39,9 @@ class Settings:
     eleven_voice: str = field(default_factory=lambda: _env("ELEVENLABS_VOICE_ID"))
     eleven_tts_model: str = field(default_factory=lambda: _env("ELEVENLABS_TTS_MODEL", "eleven_v3"))
     muxlisa_key: str = field(default_factory=lambda: _env("MUXLISA_API_KEY"))
+    # Kalitsiz zaxira o'zbek ovozi (Microsoft Edge neyron ovozi): uz-UZ-SardorNeural (erkak) / uz-UZ-MadinaNeural (ayol)
+    edge_tts: bool = field(default_factory=lambda: _env("AQLON_EDGE_TTS", "true").lower() == "true")
+    edge_voice: str = field(default_factory=lambda: _env("EDGE_TTS_VOICE", "uz-UZ-SardorNeural"))
 
     tg_token: str = field(default_factory=lambda: _env("TELEGRAM_BOT_TOKEN"))
     tg_boss_ids: list = field(default_factory=lambda: _ids("TELEGRAM_BOSS_IDS"))

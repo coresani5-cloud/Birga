@@ -970,8 +970,10 @@ function speak(text, b64) {
   try { curAudio?.pause(); speechSynthesis?.cancel(); } catch (e) {}
   AV.sim = false;
   if (b64) {
-    const a = new Audio('data:audio/mpeg;base64,' + b64); curAudio = a;
-    avAttach(a);
+    let a = AV.el;
+    if (a) { a.onended = a.onpause = a.onplaying = null; a.src = 'data:audio/mpeg;base64,' + b64; }
+    else { a = new Audio('data:audio/mpeg;base64,' + b64); avAttach(a); }
+    curAudio = a;
     a.onplaying = () => avSet('talking');
     a.onended = () => { if (curAudio === a) { avSet('idle'); avContinue(); } };
     a.onpause = () => { if (curAudio === a && !a.ended) avSet('idle'); };
@@ -1112,6 +1114,16 @@ function avUnlock() {
       AV.an.smoothingTimeConstant = .5; AV.buf = new Uint8Array(AV.an.fftSize); AV.fbuf = new Uint8Array(AV.an.frequencyBinCount); AV.an.connect(AV.ctx.destination); }
     if (AV.ctx.state === 'suspended') AV.ctx.resume();
   } catch (e) { AV.ctx = null; AV.an = null; }
+  /* Telefon brauzerlari ovozni faqat bosishdan keyin ijro etadi: bitta audio elementni bosish paytida "ochib" qo'yamiz,
+     keyingi javoblar shu element orqali avtomatik eshitiladi (robotga bosish shart emas). */
+  if (!AV.el) {
+    AV.el = new Audio(); AV.el.playsInline = true;
+    try { if (AV.ctx && AV.an) AV.ctx.createMediaElementSource(AV.el).connect(AV.an); } catch (e) {}
+  }
+  if (!AV.elOk && (!curAudio || curAudio.paused)) {
+    AV.el.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+    AV.el.play().then(() => { AV.elOk = true; }).catch(() => {});
+  }
 }
 function avAttach(a) {
   avUnlock();
@@ -1134,13 +1146,6 @@ function avLoopUi() {
   ['#avMic', '#micBtn', '#tabMic'].forEach(id => $(id)?.classList.toggle('live', AV.loop));
 }
 function avSoundUi() { const b = $('#avSound'); b.innerHTML = ic(AV.sound ? 'volume' : 'mute'); b.classList.toggle('off', !AV.sound); }
-async function avGreet() {
-  const txt = "Assalomu alaykum! Men AQLon. Savdo, ombor, qarzlar yoki xodimlar haqida so'rang — men javob beraman.";
-  avBubble(txt);
-  if (!AV.sound) return;
-  avSet('thinking');
-  try { const r = await api('/api/tts', { body: { text: txt } }); speak(txt, r.audio_b64); } catch (e) { avSet('idle'); }
-}
 function avInit() {
   avSoundUi(); $('#avSend').innerHTML = ic('send'); $('#avMic').innerHTML = ic('mic');
   document.addEventListener('pointerdown', avUnlock, { once: true });
@@ -1148,7 +1153,7 @@ function avInit() {
     avUnlock();
     if (AV.pending) { const a = AV.pending; AV.pending = null; a.play().catch(() => {}); return; }
     if (curAudio && !curAudio.paused) { curAudio.pause(); return; }
-    avGreet();
+    toggleRec();          // robotga bosish = suhbatni boshlash / to'xtatish
   };
   $('#avSound').onclick = () => { AV.sound = !AV.sound; store.set('avSound', AV.sound ? '1' : '0'); avSoundUi();
     if (!AV.sound) { try { curAudio?.pause(); speechSynthesis?.cancel(); } catch (e) {} } };

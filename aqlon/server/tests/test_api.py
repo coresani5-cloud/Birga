@@ -79,3 +79,14 @@ def test_ilova_beriladi(client):
     assert r.status_code == 200 and "AQLon" in r.text
     assert client.get("/manifest.json").status_code == 200
     assert client.get("/sw.js").headers["content-type"].startswith("application/javascript")
+
+
+def test_parol_ozgarsa_sessiyalar_yopiladi(client, auth, monkeypatch):
+    from aqlon import security
+    from aqlon.config import settings
+    security.parol_tekshiruvi()
+    assert client.get("/api/me", headers=auth).status_code == 200
+    monkeypatch.setattr(settings, "token", "yangi-parol")
+    assert security.parol_tekshiruvi() is True
+    assert client.get("/api/me", headers=auth).status_code == 401
+    assert security.parol_tekshiruvi() is False

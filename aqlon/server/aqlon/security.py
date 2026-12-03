@@ -36,6 +36,18 @@ def sessiya_tekshir(token: str | None) -> bool:
     return bool(r) and r["expires_at"] > hozir().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def parol_tekshiruvi() -> bool:
+    """Parol (.env dagi AQLON_TOKEN) o'zgargan bo'lsa, barcha eski sessiyalarni yopadi. Ishga tushishda chaqiriladi."""
+    iz = hmac.new(b"aqlon-parol-izi", settings.token.encode(), hashlib.sha256).hexdigest()
+    eski = db.get_setting("parol_izi")
+    db.set_setting("parol_izi", iz)
+    if eski and eski != iz:
+        db.execute("DELETE FROM sessiyalar")
+        db.audit("parol_ozgardi", "barcha sessiyalar yopildi")
+        return True
+    return False
+
+
 def sessiya_yop(token: str) -> None:
     db.execute("DELETE FROM sessiyalar WHERE token_hash=?", (_hash(token),))
 

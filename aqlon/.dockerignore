@@ -1,0 +1,9 @@
+.env
+**/__pycache__
+**/.pytest_cache
+server/data
+server/tests
+pc_agent
+deploy
+brand
+*.md

@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import alerts, backup, db, demo_data, features, forecast, reports, voice
+from . import alerts, backup, db, demo_data, features, forecast, reports, security, voice
 from .agent import get_agent
 from .config import settings
 from .pc_hub import PCUlanmagan, hub
@@ -30,6 +30,7 @@ def _ip(request: Request) -> str:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init()
+    security.parol_tekshiruvi()
     if settings.demo and demo_data.seed():
         log.info("Demo ma'lumotlar yuklandi")
     from . import scheduler, telegram_bot

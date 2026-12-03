@@ -62,7 +62,7 @@ git pull && docker compose up -d --build
 ## 6. Zaxira (backup)
 
 - Har kuni 03:00 da SQLite bazasining nusxasi `/data/backups` ga olinadi (oxirgi 14 tasi saqlanadi,
-  `AQLON_BACKUP_KEEP`). Ilovadagi **Kompyuter → Xavfsizlik → Zaxira olish** tugmasi bilan qo'lda ham olish mumkin.
+  `AQLON_BACKUP_KEEP`). Ilovadagi **Kompyuter → Xavfsizlik → Hozir zaxira olish** tugmasi bilan qo'lda ham olish mumkin.
 - Zaxirani VPS dan tashqariga ko'chirish (tavsiya etiladi):
   ```bash
   docker compose cp aqlon:/data/backups ./backups

@@ -109,7 +109,7 @@ HODIM_TOKEN=...
 
 AQLon `GET {HODIM_API_URL}/attendance?date=YYYY-MM-DD` so'rovini yuboradi va quyidagi javobni kutadi:
 `[{"employee_id":"17","in":"08:21","out":"18:05"}]`.
-Ilovadagi **Xodimlar → Tahrirlash** oynasida har bir xodimga Hodim'dagi ID sini kiriting. 08:30 dan keyin kelganlar
+Xodim qo'shishda **"Hodim tizimidagi ID"** maydoniga uning Hodim'dagi ID sini kiriting. 08:30 dan keyin kelganlar
 "kechikdi", 10:00 gacha kelmaganlar "kelmadi" deb belgilanadi.
 
 ### 5. Instagram

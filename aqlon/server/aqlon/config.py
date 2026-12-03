@@ -37,7 +37,7 @@ class Settings:
     # tekin "miya" muqobillari (Anthropic krediti bo'lmasa yoki AQLON_LLM=gemini)
     llm: str = field(default_factory=lambda: _env("AQLON_LLM", "auto"))
     gemini_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY"))
-    gemini_model: str = field(default_factory=lambda: _env("GEMINI_MODEL", "gemini-2.5-flash"))
+    gemini_model: str = field(default_factory=lambda: _env("GEMINI_MODEL", "gemini-flash-latest"))
     groq_key: str = field(default_factory=lambda: _env("GROQ_API_KEY"))
     groq_model: str = field(default_factory=lambda: _env("GROQ_MODEL", "openai/gpt-oss-120b"))
     openrouter_key: str = field(default_factory=lambda: _env("OPENROUTER_API_KEY"))

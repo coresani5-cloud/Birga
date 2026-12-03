@@ -204,8 +204,42 @@ def from_openai(data: dict, provider: str) -> Resp:
                 free=True, provider=provider)
 
 
+_auto_model: dict[str, str] = {}   # provayder -> o'zi topgan ishlaydigan model
+
+
+def pick_model(ids: list[str], name: str) -> str | None:
+    """Mavjud modellar ro'yxatidan eng mos (tez, tekin, matn+asbob) modelni tanlash."""
+    ids = [i.split("/", 1)[1] if i.startswith("models/") else i for i in ids]
+    bad = ("embed", "image", "tts", "audio", "live", "vision", "imagen", "veo", "aqa", "learnlm", "gemma", "robotics",
+           "computer", "native", "thinking", "exp")
+    good = [i for i in ids if not any(b in i.lower() for b in bad)]
+    if name == "gemini":
+        for pref in ("gemini-flash-latest",):
+            if pref in good:
+                return pref
+        flash = [i for i in good if "flash" in i and "lite" not in i] or [i for i in good if "flash" in i]
+        stable = [i for i in flash if "preview" not in i] or flash
+        if stable:
+            import re
+            ver = lambda i: [int(x) for x in re.findall(r"\d+", i)[:2]] or [0]
+            return sorted(stable, key=ver, reverse=True)[0]
+    return good[0] if good else None
+
+
+async def _discover(p: dict, c: httpx.AsyncClient, headers: dict) -> str | None:
+    r = await c.get(p["base"] + "/models", headers=headers)
+    if r.status_code >= 400:
+        return None
+    ids = [m.get("id", "") for m in (r.json().get("data") or [])]
+    m = pick_model(ids, p["name"])
+    if m:
+        log.warning("%s: '%s' modeli topilmadi, o'rniga '%s' ishlatilmoqda", p["name"], p["model"], m)
+    return m
+
+
 async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> Resp:
-    body = {"model": p["model"], "max_tokens": max_tokens, "messages": to_openai_messages(system, messages)}
+    body = {"model": _auto_model.get(p["name"]) or p["model"], "max_tokens": max_tokens,
+            "messages": to_openai_messages(system, messages)}
     if tools:
         body["tools"] = to_openai_tools(tools)
     headers = {"Authorization": f"Bearer {p['key']}"}
@@ -213,7 +247,13 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> R
         headers.update({"HTTP-Referer": "https://aqlon.app", "X-Title": "AQLon"})
     async with httpx.AsyncClient(timeout=90) as c:
         r = await c.post(p["base"] + "/chat/completions", json=body, headers=headers)
+        if r.status_code == 404 and not _auto_model.get(p["name"]):   # model nomi eskirgan — o'zi topadi
+            m = await _discover(p, c, headers)
+            if m and m != body["model"]:
+                _auto_model[p["name"]] = body["model"] = m
+                r = await c.post(p["base"] + "/chat/completions", json=body, headers=headers)
     if r.status_code >= 400:
+        log.error("%s %s: %s", p["name"], r.status_code, r.text[:500])
         raise RuntimeError(f"{p['name']} {r.status_code}: {r.text[:400]}")
     return from_openai(r.json(), p["name"])
 

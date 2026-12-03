@@ -63,3 +63,10 @@ def test_gemini_only_mode(monkeypatch):
     monkeypatch.setattr(settings, "openrouter_key", "")
     monkeypatch.setattr(settings, "llm", "gemini")
     assert [p["name"] for p in llm.providers()] == ["gemini"]
+
+
+def test_pick_model():
+    ids = ["models/gemini-3.0-flash", "models/gemini-2.5-flash-lite", "models/gemini-3.0-flash-image", "models/text-embedding-004",
+           "models/gemini-3.0-pro", "models/gemini-3.5-flash-preview-09"]
+    assert llm.pick_model(ids, "gemini") == "gemini-3.0-flash"
+    assert llm.pick_model(ids + ["models/gemini-flash-latest"], "gemini") == "gemini-flash-latest"

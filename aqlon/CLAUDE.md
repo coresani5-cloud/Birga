@@ -44,7 +44,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - `server/tests/` — pytest (35 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Gapiruvchi avatar** (`app/icons/avatar.webp`, bosh va chat sahifasi tepasida): boshliq surati + AI tana (yaratilgan),
-  og'iz canvas'da ovoz balandligiga qarab harakatlanadi (`AVM` — og'iz koordinatalari; rasm almashsa yangilang).
+  og'iz shakli (viseme) ovoz chastotalaridan aniqlanadi (usul: github.com/Amoner/lipsync-engine, MIT), ko'z qisadi, tana pasti nurga aylanadi, atrofdagi halqa va zarrachalar ovozga mos harakatlanadi (`AVM` — og'iz/ko'z koordinatalari; rasm almashsa yangilang).
   Ovoz: `voice.tts()` — ElevenLabs (kalit bo'lsa) -> Edge o'zbek neyron ovozi `uz-UZ-SardorNeural` (kalitsiz, `AQLON_EDGE_TTS`,
   `EDGE_TTS_VOICE`) -> brauzerdagi faqat o'zbek ovozi. `POST /api/tts {text}` -> `{audio_b64}`; `/api/status` da `tts`.
 - `pc_agent/` — Windows agent (`aqlon_pc_agent.py`, `config.json`, `install.bat`).

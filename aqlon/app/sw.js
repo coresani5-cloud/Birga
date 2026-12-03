@@ -1,5 +1,5 @@
 // AQLon service worker: ilova qobig'ini keshlaydi (internet uzilsa ham ochiladi)
-const CACHE = "aqlon-v4";
+const CACHE = "aqlon-v5";
 const SHELL = ["/", "/index.html", "/manifest.json", "/icons/logo-transparent.svg", "/icons/logo-horizontal-transparent.svg", "/icons/avatar.webp", "/icons/icon-192.png", "/fonts/sora-latin-700-normal.woff2"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))));
 self.addEventListener("activate", e => e.waitUntil(

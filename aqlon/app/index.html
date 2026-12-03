@@ -270,12 +270,21 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 
 /* ===== AQLon avatar (gapiruvchi AI) ===== */
 .avhero{display:flex;flex-direction:column;align-items:center;margin:0 auto 18px;max-width:560px;position:relative}
-.av-stage{position:relative;width:400px;height:456px;display:flex;justify-content:center;cursor:pointer;
+.av-stage{position:relative;width:400px;height:384px;--amp:0;display:flex;justify-content:center;cursor:pointer;
   animation:avFloat 6s ease-in-out infinite}
-.av-stage canvas{width:400px;height:456px;position:relative;z-index:2;
-  -webkit-mask-image:radial-gradient(ellipse 70% 72% at 50% 46%,#000 62%,transparent 100%);
-          mask-image:radial-gradient(ellipse 70% 72% at 50% 46%,#000 62%,transparent 100%)}
-.av-rings{position:absolute;left:50%;top:-6px;width:170px;height:170px;transform:translateX(-50%);z-index:1;pointer-events:none}
+.av-stage #avCv{width:400px;height:384px;position:relative;z-index:2;transform:translateY(calc(var(--amp) * -2px));
+  -webkit-mask-image:linear-gradient(#000 82%,transparent);mask-image:linear-gradient(#000 82%,transparent)}
+.av-rings{position:absolute;left:50%;top:-6px;width:170px;height:170px;transform:translateX(-50%) scale(calc(1 + var(--amp) * .07));z-index:1;pointer-events:none;
+  opacity:calc(.75 + var(--amp) * .25);transition:transform .08s linear}
+#avFx{position:absolute;inset:-20px -40px 0;width:calc(100% + 80px);height:calc(100% + 20px);z-index:0;pointer-events:none}
+.av-beam{position:absolute;left:50%;bottom:0;width:80%;height:52%;transform:translateX(-50%);z-index:3;pointer-events:none;mix-blend-mode:screen;
+  background:radial-gradient(ellipse 40% 9% at 50% 80%,rgba(224,242,254,calc(.8 + var(--amp) * .2)),rgba(56,189,248,.5) 50%,transparent 75%),
+             radial-gradient(ellipse 30% 55% at 50% 62%,rgba(56,189,248,calc(.32 + var(--amp) * .4)),rgba(37,99,235,.14) 55%,transparent 80%),
+             linear-gradient(90deg,transparent 30%,rgba(56,189,248,calc(.10 + var(--amp) * .15)) 50%,transparent 70%);
+  -webkit-mask-image:linear-gradient(transparent 5%,#000 45%,#000 85%,transparent);mask-image:linear-gradient(transparent 5%,#000 45%,#000 85%,transparent);
+  filter:blur(calc(1.5px + var(--amp) * 2px))}
+.av-beam::after{content:"";position:absolute;left:50%;bottom:16%;width:50%;height:9%;transform:translateX(-50%) scaleX(calc(1 + var(--amp) * .14));
+  border-radius:50%;border:1.5px solid rgba(125,211,252,.75);box-shadow:0 0 24px rgba(56,189,248,.85),inset 0 0 14px rgba(56,189,248,.5)}
 .av-rings i{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(56,189,248,.35);
   box-shadow:0 0 18px rgba(37,99,235,.35),inset 0 0 18px rgba(37,99,235,.25)}
 .av-rings i:nth-child(2){inset:-16px;border-style:dashed;border-color:rgba(147,197,253,.25);animation:avSpin 26s linear infinite}
@@ -307,10 +316,11 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .avhero.compact{flex-direction:row;gap:14px;max-width:none;margin:0 0 10px;justify-content:center}
 .avhero.compact .av-stage{width:120px;height:120px;overflow:hidden;border-radius:50%;border:1px solid var(--line2);
   box-shadow:0 0 24px rgba(37,99,235,.35);animation:none;background:#05081a}
-.avhero.compact .av-stage canvas{width:300px;height:342px;margin-top:-14px;-webkit-mask-image:none;mask-image:none}
+.avhero.compact .av-stage #avCv{width:300px;height:288px;margin-top:-14px;-webkit-mask-image:none;mask-image:none}
+.avhero.compact #avFx,.avhero.compact .av-beam{display:none}
 .avhero.compact .av-rings,.avhero.compact .av-bubble,.avhero.compact .av-ctrl{display:none}
 .avhero.compact.talking .av-stage{box-shadow:0 0 34px rgba(56,189,248,.7);border-color:#38bdf8}
-@media (max-width:640px){.av-stage,.av-stage canvas{width:300px;height:342px}.av-rings{top:-4px;width:128px;height:128px}}
+@media (max-width:640px){.av-stage,.av-stage #avCv{width:300px;height:288px}.av-rings{top:-4px;width:128px;height:128px}}
 </style>
 </head>
 <body>
@@ -353,8 +363,8 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
       <button class="icon-btn" id="refreshBtn" title="Yangilash" aria-label="Yangilash"></button>
     </header>
     <div class="avhero hidden" id="avHero">
-      <div class="av-stage" id="avStage" title="AQLon bilan gaplashish"><div class="av-rings"><i></i><i></i><i></i></div>
-        <canvas id="avCv" width="560" height="638" aria-label="AQLon avatar"></canvas></div>
+      <div class="av-stage" id="avStage" title="AQLon bilan gaplashish"><canvas id="avFx" aria-hidden="true"></canvas><div class="av-rings"><i></i><i></i><i></i></div>
+        <canvas id="avCv" width="560" height="538" aria-label="AQLon avatar"></canvas><div class="av-beam"></div></div>
       <div class="av-state"><span class="dot"></span><span id="avState">Tayyor</span></div>
       <div class="av-bubble" id="avBubble">Assalomu alaykum! Men AQLon — biznesingiz bo'yicha yordamchingiz. Savol yozing yoki mikrofonni bosib gapiring.</div>
       <div class="av-ctrl" style="margin-top:12px">
@@ -904,8 +914,16 @@ function speak(text, b64) {
 /* ---------- Avatar: og'iz ovoz balandligiga qarab harakatlanadi (lip-sync) ---------- */
 const AV = { img: new Image(), jaw: null, open: 0, ctx: null, an: null, buf: null, sim: false, state: 'idle',
   sound: store.get('avSound', '1') !== '0', pending: null, warned: 0, greeted: false };
-/* avatar.webp (560x638) dagi og'iz chizig'i va jag' qismi */
-const AVM = { mx: 279, my: 187, mw: 52, x0: 234, x1: 326, y1: 233 };
+/* avatar.webp (560x538) dagi og'iz va ko'z koordinatalari — rasm almashsa yangilang */
+const AVM = { mx: 279, my: 187, mw: 52, x0: 234, x1: 326, y1: 233,
+  eyes: [{ x: 245, y: 123 }, { x: 313, y: 124 }], erx: 14, ery: 5 };
+/* Og'iz shakllari (viseme): ochiqlik, kenglik, dumaloqlik.
+   Usul: github.com/Amoner/lipsync-engine (MIT) — chastota diapazonlari energiyasidan tovush turini aniqlash. */
+const VIS = { sil: [0, .5, 0], PP: [0, .4, 0], FF: [.05, .55, 0], DD: [.2, .5, 0], CH: [.15, .35, .6], SS: [.05, .6, 0],
+  nn: [.15, .5, 0], aa: [.9, .6, 0], E: [.5, .65, 0], I: [.25, .7, 0], O: [.6, .4, .8], U: [.2, .3, .9] };
+const VK = Object.keys(VIS);
+AV.shape = { open: 0, width: .5, round: 0 }; AV.amp = 0; AV.bands = { sub: 0, low: 0, mid: 0, high: 0, vh: 0 };
+AV.cur = 'sil'; AV.hold = 0; AV.blink = { next: performance.now() + 2500, t0: 0 }; AV.parts = [];
 AV.img.src = 'icons/avatar.webp';
 AV.img.onload = () => { avBuildJaw(); requestAnimationFrame(avLoop); };
 function avBuildJaw() {
@@ -920,34 +938,99 @@ function avBuildJaw() {
   }
   g.putImageData(d, 0, 0); AV.jaw = c;
 }
-function avDraw(cv) {
-  const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(AV.img, 0, 0);
-  const o = AV.open, sh = o * 7;
-  if (sh < 0.35 || !AV.jaw) return;
-  const { mx, my, mw } = AVM;
-  const gr = g.createRadialGradient(mx, my + sh * .4, 1, mx, my + sh * .4, mw * .5);
-  gr.addColorStop(0, '#050206'); gr.addColorStop(.7, '#120609'); gr.addColorStop(1, '#2a1216');
-  g.fillStyle = gr; g.beginPath(); g.ellipse(mx, my + sh * .5, mw * (.34 + .06 * o), sh * .5 + .6, 0, 0, Math.PI * 2); g.fill();
-  if (o > .35) { g.fillStyle = 'rgba(225,230,240,.35)'; g.beginPath(); g.ellipse(mx, my + 1.2, mw * .2, 1.1, 0, 0, Math.PI * 2); g.fill(); }
-  g.drawImage(AV.jaw, AVM.x0, my + sh);
+function avClassify(b, inten) {
+  const tot = b.sub + b.low + b.mid + b.high + b.vh;
+  if (tot < .01) return 'sil';
+  const sib = (b.high + b.vh) / (tot + .001);
+  if (sib > .55 && b.high > .15) return b.vh > b.high * .8 ? 'SS' : 'CH';
+  if ((b.mid + b.high) / (tot + .001) > .5 && b.high > .1 && b.low < .15) return 'FF';
+  if (b.sub > .2 && b.low > .15 && b.high < .08 && b.mid < b.low * .7) return 'nn';
+  if (b.low > .2 && b.mid > .15 && inten > .5) return 'aa';
+  if (b.mid > b.low && b.mid > .15 && inten > .3) return 'E';
+  if (b.sub > b.mid && b.low > b.mid && inten > .3) return 'O';
+  if (b.mid > .1 && b.high > b.low * .5 && inten > .2) return 'I';
+  if (b.sub > .15 && b.high < .05) return 'U';
+  return inten > .5 ? 'aa' : inten > .3 ? 'E' : inten > .15 ? 'I' : 'sil';
 }
-function avLoop(t) {
-  let target = 0;
-  if (AV.an && curAudio && !curAudio.paused) {
+function avAnalyse(t) {
+  const playing = curAudio && !curAudio.paused;
+  let vis = 'sil', inten = 0;
+  if (AV.an && playing) {
     AV.an.getByteTimeDomainData(AV.buf); let sum = 0;
     for (let i = 0; i < AV.buf.length; i++) { const v = (AV.buf[i] - 128) / 128; sum += v * v; }
-    target = Math.max(0, Math.min(1, (Math.sqrt(sum / AV.buf.length) - .02) * 7));
-  } else if (curAudio && !curAudio.paused) target = .3 + .5 * Math.abs(Math.sin(t / 75) * Math.sin(t / 190));
-  else if (AV.sim) target = .25 + .55 * Math.abs(Math.sin(t / 70) * Math.sin(t / 180));
-  AV.open += (target - AV.open) * (target > AV.open ? .55 : .28);
-  if (AV.open < .01) AV.open = 0;
-  const cv = $('#avCv'); if (cv && !$('#avHero').classList.contains('hidden')) avDraw(cv);
+    const rms = Math.sqrt(sum / AV.buf.length);
+    AV.amp += (rms - AV.amp) * .65;
+    if (AV.amp > .012) {
+      AV.an.getByteFrequencyData(AV.fbuf);
+      const bw = AV.ctx.sampleRate / 2 / AV.fbuf.length;
+      const band = (lo, hi) => { let s = 0, n = 0; for (let i = Math.floor(lo / bw); i <= Math.min(AV.fbuf.length - 1, Math.floor(hi / bw)); i++) { s += AV.fbuf[i] / 255; n++; } return n ? s / n : 0; };
+      const raw = { sub: band(20, 200), low: band(200, 800), mid: band(800, 2500), high: band(2500, 5500), vh: band(5500, 12000) };
+      for (const k in raw) AV.bands[k] += (raw[k] - AV.bands[k]) * .65;
+      inten = Math.min(1, AV.amp * 3.2); vis = avClassify(AV.bands, inten);
+    }
+  } else if (playing || AV.sim) {           // ovoz tahlili imkonsiz bo'lsa — tabiiy ko'rinadigan almashinish
+    inten = .45 + .45 * Math.abs(Math.sin(t / 90) * Math.sin(t / 230));
+    if (t - (AV.simT || 0) > 110) { AV.simT = t; AV.simV = ['aa', 'E', 'O', 'I', 'nn', 'aa', 'U', 'E', 'PP'][Math.floor(Math.random() * 9)]; }
+    vis = AV.simV || 'aa'; AV.amp += (inten * .25 - AV.amp) * .3;
+  } else AV.amp *= .85;
+  if (vis !== AV.cur) { if (++AV.hold >= 2) { AV.cur = vis; AV.hold = 0; } } else AV.hold = 0;
+  const [o, w, r] = VIS[AV.cur], k = AV.cur === 'sil' ? .3 : .45;
+  const target = { open: o * (.55 + .45 * inten), width: w, round: r };
+  for (const key in target) AV.shape[key] += (target[key] - AV.shape[key]) * k;
+  AV.open = AV.shape.open;
+}
+function avDraw(cv, t) {
+  const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(AV.img, 0, 0);
+  /* ko'z qisish: qovoq terisi ko'z ustidan pastga tortiladi */
+  const B = AV.blink; let bl = 0;
+  if (t >= B.next) { B.t0 = t; B.next = t + 2200 + Math.random() * 3800; if (Math.random() < .18) B.next = t + 260; }
+  const dt = t - B.t0; if (dt < 150) bl = 1 - Math.abs(dt / 75 - 1);
+  if (bl > .05) for (const e of AVM.eyes) {
+    const { erx, ery } = AVM;
+    g.save(); g.beginPath(); g.ellipse(e.x, e.y, erx, ery + 1, 0, 0, Math.PI * 2); g.clip();
+    g.drawImage(AV.img, e.x - erx - 1, e.y - ery - 7, erx * 2 + 2, 5, e.x - erx - 1, e.y - ery - 1, erx * 2 + 2, (ery * 2 + 3) * bl);
+    g.strokeStyle = 'rgba(10,14,28,.55)'; g.lineWidth = 1.2; g.beginPath();
+    g.moveTo(e.x - erx, e.y - ery - 1 + (ery * 2 + 3) * bl); g.lineTo(e.x + erx, e.y - ery - 1 + (ery * 2 + 3) * bl); g.stroke(); g.restore();
+  }
+  /* og'iz */
+  const S = AV.shape, sh = S.open * 7.5;
+  if (sh < 0.35 || !AV.jaw) return;
+  const { mx, my, mw } = AVM, rx = mw * (.2 + .28 * S.width) * (1 - .35 * S.round), ry = sh * .5 + .6 + S.round * 1.2;
+  const gr = g.createRadialGradient(mx, my + sh * .4, 1, mx, my + sh * .4, mw * .5);
+  gr.addColorStop(0, '#050206'); gr.addColorStop(.7, '#120609'); gr.addColorStop(1, '#2a1216');
+  g.fillStyle = gr; g.beginPath(); g.ellipse(mx, my + sh * .5, rx, ry, 0, 0, Math.PI * 2); g.fill();
+  if (S.open > .3 && S.round < .5) { g.fillStyle = 'rgba(225,230,240,.35)'; g.beginPath(); g.ellipse(mx, my + 1.2, rx * .6, 1.1, 0, 0, Math.PI * 2); g.fill(); }
+  g.drawImage(AV.jaw, AVM.x0, my + sh);
+}
+/* atrofdagi nur zarrachalari: gapirganda tezlashadi va yorqinlashadi */
+function avFx(t) {
+  const cv = $('#avFx'); if (!cv || $('#avHero').classList.contains('compact')) return;
+  const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth * dpr, H = cv.clientHeight * dpr;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d'); g.clearRect(0, 0, W, H);
+  const a = Math.min(1, AV.amp * 4), P = AV.parts;
+  while (P.length < 46) P.push({ x: W * (.25 + Math.random() * .5), y: H * (.55 + Math.random() * .45), v: .2 + Math.random() * .6, r: (.6 + Math.random() * 1.6) * dpr, ph: Math.random() * 6 });
+  for (const p of P) {
+    p.y -= (p.v + a * 2.4) * dpr; p.x += Math.sin(t / 700 + p.ph) * .25 * dpr;
+    if (p.y < H * .05) { p.y = H * (.8 + Math.random() * .2); p.x = W * (.3 + Math.random() * .4); }
+    const al = Math.min(1, (p.y / H)) * (.35 + .65 * a);
+    g.fillStyle = `rgba(125,211,252,${al.toFixed(3)})`; g.shadowColor = '#38bdf8'; g.shadowBlur = 8 * dpr;
+    g.beginPath(); g.arc(p.x, p.y, p.r * (1 + a * .6), 0, Math.PI * 2); g.fill();
+  }
+}
+function avLoop(t) {
+  avAnalyse(t);
+  const h = $('#avHero');
+  if (h && !h.classList.contains('hidden')) {
+    $('#avStage').style.setProperty('--amp', Math.min(1, AV.amp * 4).toFixed(3));
+    avDraw($('#avCv'), t); avFx(t);
+  }
   requestAnimationFrame(avLoop);
 }
 function avUnlock() {
   try {
     if (!AV.ctx) { AV.ctx = new (window.AudioContext || window.webkitAudioContext)(); AV.an = AV.ctx.createAnalyser(); AV.an.fftSize = 512;
-      AV.buf = new Uint8Array(AV.an.fftSize); AV.an.connect(AV.ctx.destination); }
+      AV.an.smoothingTimeConstant = .5; AV.buf = new Uint8Array(AV.an.fftSize); AV.fbuf = new Uint8Array(AV.an.frequencyBinCount); AV.an.connect(AV.ctx.destination); }
     if (AV.ctx.state === 'suspended') AV.ctx.resume();
   } catch (e) { AV.ctx = null; AV.an = null; }
 }

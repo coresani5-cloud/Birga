@@ -81,5 +81,5 @@ Tez test: `PYTHONPATH=. python -c "from aqlon import demo_data; from aqlon.analy
   to'q chet `#040a1c`. Urg'u: yoqish belgisi (⏻) — oq tayoqcha yengil nur bilan yonadi; bu motivni UI da ishlating
   (AQLon mikrofon tugmasi, "agent yoqilgan" holati). Shrift: **Sora** (`app/fonts/*.woff2`), zaxira Inter/system-ui.
   Glassmorphism kartalar (namuna: foydalanuvchi bergan neon dashboard skrinshoti).
-  Logolar `app/icons/`: `logo.svg` (to'q, vertikal), `logo-light.svg`, `logo-horizontal.svg`, `logo-horizontal-light.svg`,
+  Logolar `app/icons/`: UI da shaffof variantlar — `logo-transparent.svg`, `logo-horizontal-transparent.svg` (fonsiz, quti ko.rinmaydi); `logo.svg` (to'q, vertikal), `logo-light.svg`, `logo-horizontal.svg`, `logo-horizontal-light.svg`,
   `wordmark.svg`, `icon.svg`, `icon-192/512.png`, `apple-touch-icon.png`, `favicon-32.png`. Logoni qayta chizmang.

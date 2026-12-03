@@ -99,7 +99,7 @@ aside{position:sticky;top:0;height:100vh;padding:20px 14px;border-right:1px soli
   background:linear-gradient(180deg,rgba(10,16,48,.75),rgba(5,8,26,.75));backdrop-filter:blur(18px);
   display:flex;flex-direction:column;gap:6px;z-index:5}
 aside .brand{padding:4px 8px 18px}
-aside .brand img{height:40px}
+aside .brand img{height:40px;display:block;filter:drop-shadow(0 0 14px rgba(37,99,235,.35))}
 .nav{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;color:var(--muted);
   font-weight:500;transition:.15s;width:100%;text-align:left}
 .nav svg{width:20px;height:20px;flex:none}
@@ -116,7 +116,7 @@ main{min-width:0;padding:22px 28px 40px}
 header.top{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}
 header.top h1{font-size:24px;font-weight:700;letter-spacing:-.3px}
 header.top .sub{color:var(--muted);font-size:13px}
-header.top .mlogo{display:none;height:32px}
+header.top .mlogo{display:none;height:32px;filter:drop-shadow(0 0 10px rgba(37,99,235,.35))}
 .icon-btn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line)}
 .icon-btn:hover{border-color:var(--c1)}
 .icon-btn svg{width:19px;height:19px}
@@ -275,7 +275,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
   <div class="orb" style="width:340px;height:340px;background:#38bdf8;left:-80px;top:-60px"></div>
   <div class="orb" style="width:380px;height:380px;background:#1e40af;right:-100px;bottom:-80px;animation-delay:-6s"></div>
   <div class="card box glow">
-    <img class="logo" src="icons/logo.svg" alt="AQLon">
+    <img class="logo" src="icons/logo-transparent.svg" alt="AQLon">
     <p class="muted">Biznesingiz haqida istalgan savolga javob — matn yoki ovoz bilan.</p>
     <form id="loginForm" autocomplete="on">
       <label class="f" for="srv">Server manzili</label>
@@ -291,7 +291,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 <!-- ======================= ILOVA ======================= -->
 <div id="app" class="hidden">
   <aside>
-    <div class="brand"><img src="icons/logo-horizontal.svg" alt="AQLon"></div>
+    <div class="brand"><img src="icons/logo-horizontal-transparent.svg" alt="AQLon"></div>
     <nav id="sideNav"></nav>
     <div class="foot" id="sideFoot">
       <div class="row"><span class="dot" id="pcDot"></span><span id="pcTxt">Kompyuter: —</span></div>
@@ -302,7 +302,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
   <main>
     <div class="pilot hidden" id="pilotBar">⚠️ <b>Pilot rejimi</b> — AQLon faqat tahlil qiladi, xodimlarga hech narsa yuborilmaydi.</div>
     <header class="top">
-      <img class="mlogo" src="icons/logo-horizontal.svg" alt="AQLon">
+      <img class="mlogo" src="icons/logo-horizontal-transparent.svg" alt="AQLon">
       <div class="titles"><h1 id="pageTitle">Bosh sahifa</h1><div class="sub" id="pageSub"></div></div>
       <div class="spacer"></div>
       <span class="badge b-pur hidden" id="demoBadge">DEMO</span>

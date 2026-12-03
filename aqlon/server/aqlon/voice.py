@@ -13,6 +13,7 @@ from .config import settings
 
 EL = "https://api.elevenlabs.io/v1"
 log = logging.getLogger("aqlon.voice")
+SOFT = {"stability": 0.7, "similarity_boost": 0.8, "style": 0.0, "use_speaker_boost": False}  # yumshoq, bir maromli
 
 
 async def stt(audio: bytes, filename: str = "voice.ogg") -> str:
@@ -58,7 +59,7 @@ def clean_for_speech(text: str) -> str:
 async def _edge(text: str) -> bytes | None:
     import edge_tts
     out = b""
-    async for ch in edge_tts.Communicate(text, settings.edge_voice, rate="+4%").stream():
+    async for ch in edge_tts.Communicate(text, settings.edge_voice, rate=settings.edge_rate, pitch=settings.edge_pitch).stream():
         if ch["type"] == "audio":
             out += ch["data"]
     return out or None
@@ -79,7 +80,8 @@ async def tts(text: str) -> bytes | None:
     async with httpx.AsyncClient(timeout=120) as c:
         r = await c.post(f"{EL}/text-to-speech/{settings.eleven_voice}",
                          headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},
-                         json={"text": text[:2500], "model_id": settings.eleven_tts_model, "language_code": "uz"})
+                         json={"text": text[:2500], "model_id": settings.eleven_tts_model, "language_code": "uz",
+                                   "voice_settings": SOFT})
         if r.status_code >= 400:  # ba'zi modellar language_code qabul qilmaydi
             r = await c.post(f"{EL}/text-to-speech/{settings.eleven_voice}",
                              headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},

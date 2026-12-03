@@ -112,6 +112,23 @@ async def weekly_housekeeping():
     await backup.send_backup_to_boss()
 
 
+async def reminders_job():
+    """Vaqti kelgan eslatmalarni yuborish: boshliqqa Telegram + ilova ogohlantirishi, xodimga Telegram."""
+    now = db.local_now().strftime("%Y-%m-%d %H:%M")
+    for r in db.q("SELECT * FROM reminders WHERE done=0 AND due<=? ORDER BY due", (now,)):
+        text = f"⏰ Eslatma: {r['text']}"
+        if r["target"] == "boshliq":
+            await messenger.notify_boss(text)
+            db.ex("INSERT OR REPLACE INTO alerts_log(key, ts, text) VALUES (?,?,?)", (f"rem:{r['id']}", now, text))
+        else:
+            emp = ops.find_employee(r["target"])
+            if emp and not settings.pilot_mode:
+                await messenger.send_text(emp.get("tg_id"), text)
+            db.ex("INSERT OR REPLACE INTO alerts_log(key, ts, text) VALUES (?,?,?)",
+                  (f"rem:{r['id']}", now, f"{text} → {r['target']}" + (" (pilot: yuborilmadi)" if settings.pilot_mode else "")))
+        db.ex("UPDATE reminders SET done=1 WHERE id=?", (r["id"],))
+
+
 def start() -> AsyncIOScheduler:
     s = AsyncIOScheduler(timezone=settings.timezone)
     h, m = settings.report_daily_time.split(":")
@@ -125,6 +142,7 @@ def start() -> AsyncIOScheduler:
     mh, mm = settings.morning_brief_time.split(":")
     s.add_job(morning_brief, "cron", day_of_week="mon-sat", hour=int(mh), minute=int(mm))
     s.add_job(alerts_job, "interval", minutes=20)
+    s.add_job(reminders_job, "interval", minutes=1)
     s.add_job(debt_collection, "cron", day_of_week="mon", hour=10, minute=0)
     s.add_job(backup.daily_backup, "cron", hour=23, minute=30)
     s.add_job(weekly_housekeeping, "cron", day_of_week="sat", hour=18, minute=30)

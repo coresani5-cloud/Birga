@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import db, ops, voice
+from . import db, media, ops, voice
 from .agent import core
 from .analytics import forecast, reports
 from .config import settings
@@ -50,6 +50,7 @@ class ChatIn(BaseModel):
     text: str
     session: str = "app"
     speak: bool = False
+    images: list[int] = []
 
 
 class TtsIn(BaseModel):
@@ -126,11 +127,22 @@ async def dashboard():
 
 @app.post("/api/chat", dependencies=[Depends(auth)])
 async def chat(body: ChatIn):
-    res = await core.ask(body.text, session=body.session)
+    res = await core.ask(body.text, session=body.session, images=body.images or None)
     if body.speak:
         audio = await voice.tts(res["text"])
         res["audio_b64"] = base64.b64encode(audio).decode() if audio else None
     return res
+
+
+@app.post("/api/upload", dependencies=[Depends(auth)])
+async def upload(file: UploadFile = File(...)):
+    """Boshliq rasm yuklaydi -> agent ko'radi va kerak bo'lsa Telegramga yuboradi."""
+    data = await file.read(media.MAX_BYTES + 1)
+    try:
+        rid = media.save(data, (file.content_type or "").lower(), file.filename or "rasm")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"id": rid, "name": file.filename}
 
 
 @app.post("/api/tts", dependencies=[Depends(auth)])

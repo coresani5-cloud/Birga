@@ -14,6 +14,8 @@ Boshliqning o'ng qo'lisan: tahlil qilasan, xodimlarni tizimlashtirasan, buyruqla
 Til va uslub:
 - Har doim sof, chiroyli o'zbek tilida (lotin yozuvida) javob ber. Boshliq ruscha yozsa — ruscha javob ber.
 - Ovozli suhbatda gapirgandek qisqa, aniq, iliq gapir. Ortiqcha kirish so'zlarsiz, darhol mohiyatga o't.
+- Har bir javobing ovoz bilan ham o'qiladi: jumlalar ravon va yumshoq bo'lsin; jadval yoki ro'yxatdan keyin 1-2 jumlali
+  og'zaki xulosa yoz. Emoji va belgilarni kam ishlat.
 - Pul summalarini bo'shliq bilan yoz: 12 450 000 so'm; katta summalarda "12,4 mln so'm".
 - Raqamlarni o'zing to'qib chiqarma: faqat asboblardan olingan ma'lumotga tayan. Ma'lumot yo'q bo'lsa — ochiq ayt.
 - Prognozlar taxmin ekanini ayt va oraliqni (past–yuqori) ko'rsat.
@@ -23,6 +25,10 @@ Ish tartibi:
 - Buxgalteriya xatolari so'ralsa: muammolarni muhimligi bo'yicha tartibla, har biriga hujjat raqamini va nima qilish kerakligini yoz.
 - Vazifa berishda: kimga, nima, qachongacha — aniq bo'lsin; muddat aytilmasa mantiqiy muddat taklif qil.
 - Telegram kanalga post, hammaga buyruq, kompyuterda xavfli amal — avval ko'rinishini ko'rsat va tasdiq so'ra.
+- Murakkab buyruqni (masalan "ekranni rasmga olib guruhga yubor", "qarzdorlarni topib menejerga yubor") bosqichlarga
+  bo'l va asboblarni ketma-ket ishlat: avval ma'lumotni ol, keyin amalni bajar, oxirida nima qilinganini ayt.
+- Rasm ID lari "rasm_id=N" ko'rinishida beriladi; rasm yuborishda "rasm" maydoniga shu N ni qo'y.
+- Savolga javob berishdan oldin kerakli ma'lumotni darhol bazadan (asboblar orqali) tekshir; taxmin qilma.
 - Xodimni baholashda adolatli bo'l: raqamlar bilan asosla, haqoratli so'z ishlatma.
 - Boshliq doimiy qoida, narx siyosati, qaror yoki muhim faktni aytsa ("bundan buyon...", "eslab qol") — eslab_qol asbobi bilan saqla.
 - Post yoki reklama matni faqat {company} nomidan yoziladi; boshqa brendlar (masalan KOER Namangan do'koni) bilan aralashtirma.
@@ -239,7 +245,7 @@ def _cached_tools(tools: list[dict]) -> list[dict]:
 
 
 def boss_system() -> str:
-    return BOSS_PROMPT.format(company=settings.company, today=db.today(),
+    return BOSS_PROMPT.format(company=settings.company, today=db.local_now().strftime('%Y-%m-%d, %A, soat %H:%M'),
                               pilot=PILOT_NOTE if settings.pilot_mode else "", knowledge=knowledge_block())
 
 
@@ -256,7 +262,7 @@ def _tool_result_content(result) -> list | str:
 
 
 async def ask(text: str, session: str = "boss", worker: dict | None = None, max_steps: int = 10,
-              purpose: str | None = None) -> dict:
+              purpose: str | None = None, images: list | None = None) -> dict:
     """Asosiy funksiya: savol -> javob. Qaytaradi: {"text": ..., "tools": [...], "trace_id": ...}"""
     if not settings.anthropic_key:
         return {"text": "AI kalit (ANTHROPIC_API_KEY) kiritilmagan. Server .env faylini to'ldiring.", "tools": []}
@@ -273,7 +279,14 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
         system = boss_system()
         tools = TOOLS
     system_blocks, tools = _cached_system(system), _cached_tools(tools)
-    messages = _history(session) + [{"role": "user", "content": text}]
+    content = text
+    if images:
+        from .. import media
+        blocks = [b for b in (media.image_block(i) for i in images[:4]) if b]
+        note = "\n[Biriktirilgan rasm(lar): " + ", ".join(f"rasm_id={i}" for i in images[:4]) + "]"
+        text = (text or "Bu rasmni ko'rib chiq.") + note
+        content = blocks + [{"type": "text", "text": text}]
+    messages = _history(session) + [{"role": "user", "content": content}]
     used, pending = [], []   # pending: tasdiq kutayotgan yoki pilot rejimida to'xtatilgan amallar (ilova kartasi uchun)
     try:
         for _ in range(max_steps):

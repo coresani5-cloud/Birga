@@ -41,12 +41,20 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (35 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (43 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Gapiruvchi avatar** (`app/icons/avatar.webp`, bosh va chat sahifasi tepasida): boshliq surati + AI tana (yaratilgan),
   og'iz shakli (viseme) ovoz chastotalaridan aniqlanadi (usul: github.com/Amoner/lipsync-engine, MIT), ko'z qisadi, tana pasti nurga aylanadi, atrofdagi halqa va zarrachalar ovozga mos harakatlanadi (`AVM` — og'iz/ko'z koordinatalari; rasm almashsa yangilang).
   Ovoz: `voice.tts()` — ElevenLabs (kalit bo'lsa) -> Edge o'zbek neyron ovozi `uz-UZ-SardorNeural` (kalitsiz, `AQLON_EDGE_TTS`,
   `EDGE_TTS_VOICE`) -> brauzerdagi faqat o'zbek ovozi. `POST /api/tts {text}` -> `{audio_b64}`; `/api/status` da `tts`.
+- **Rasmlar** (`media.py`, `uploads` jadvali, fayllar bazaning yonidagi `uploads/` da): boshliq ilovada 📎 bilan rasm
+  biriktiradi (`POST /api/upload`) -> `/api/chat {images:[id]}` -> agent rasmni ko'radi (vision) va `xodimga_xabar` /
+  `telegram_post` / `boshliqqa_yuborish` ga `rasm` (ID) bilan yuboradi. Kompyuter ekran rasmi ham avtomatik saqlanadi (`rasm_id`).
+  `xodimga_xabar` bir nechta xodim (vergul) yoki `hammaga` (tasdiq bilan) qabul qiladi.
+- **Shaxsiy yordamchi**: `eslatma_qoy` / `eslatmalar` / `eslatmani_ochir` (`reminders` jadvali, `scheduler.reminders_job` har daqiqa —
+  boshliq Telegramiga + `alerts_log` `rem:ID`; ilova ochiq bo'lsa avatar ovoz bilan aytadi). `valyuta_kurslari` — cbu.uz (kalitsiz, 1 soat kesh).
+- **Uzluksiz suhbat** (ilovada tugma): javob ovozi tugagach mikrofon o'zi yoqiladi, gap tugab 1,5 s jimlikda o'zi yuboradi.
+  Ovoz yumshoq: `EDGE_TTS_RATE=-6%`, `EDGE_TTS_PITCH=-2Hz`; ElevenLabs `voice_settings` (stability 0.7).
 - `pc_agent/` — Windows agent (`aqlon_pc_agent.py`, `config.json`, `install.bat`).
 - `app/index.html` — boshliq PWA (bitta fayl, tashqi kutubxonasiz): 11 sahifa — bosh, chat (+ovoz; server ovozi bo'lmasa
   brauzer nutq tanishi), xodimlar, vazifalar+buyruqlar, hisobotlar (+CSV), prognoz va buyurtma, ijtimoiy, ogohlantirishlar,

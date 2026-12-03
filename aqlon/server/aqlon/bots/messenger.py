@@ -1,4 +1,6 @@
 """Telegram orqali xabar yuborish (ishchilar, boshliq, guruh, kanal)."""
+import logging
+
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, BufferedInputFile
@@ -7,6 +9,7 @@ from .. import db
 from ..config import settings
 
 _bot: Bot | None = None
+log = logging.getLogger("aqlon.messenger")
 
 
 def bot() -> Bot | None:
@@ -30,6 +33,19 @@ async def send_text(chat_id, text: str, kb=None) -> bool:
         except Exception as e:  # noqa
             db.audit("bot", "send_fail", {"chat": chat_id, "err": str(e)})
             return False
+
+
+async def send_photo(chat_id, photo: bytes, caption: str = "", name: str = "rasm.jpg") -> bool:
+    b = bot()
+    if not b or not chat_id:
+        return False
+    try:
+        await b.send_photo(chat_id, BufferedInputFile(photo, name), caption=caption[:1024] or None)
+        db.audit("boshliq", "tg_photo", {"chat": chat_id, "caption": caption[:200]})
+        return True
+    except Exception as e:  # noqa
+        log.warning("Rasm yuborilmadi %s: %s", chat_id, e)
+        return False
 
 
 async def notify_boss(text: str) -> int:

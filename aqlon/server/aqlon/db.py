@@ -123,6 +123,11 @@ CREATE TABLE IF NOT EXISTS social_stats (
     date TEXT,
     PRIMARY KEY(platform, metric, date)
 );
+CREATE TABLE IF NOT EXISTS uploads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT DEFAULT (datetime('now')),
+    name TEXT, mime TEXT, path TEXT, source TEXT DEFAULT 'boshliq'
+);
 CREATE TABLE IF NOT EXISTS chat_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session TEXT,
@@ -166,6 +171,14 @@ CREATE TABLE IF NOT EXISTS group_messages (
     author TEXT,
     employee_id INTEGER,
     text TEXT
+);
+CREATE TABLE IF NOT EXISTS reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created TEXT DEFAULT (datetime('now')),
+    due TEXT,                 -- Toshkent vaqti: YYYY-MM-DD HH:MM
+    text TEXT,
+    target TEXT DEFAULT 'boshliq',   -- 'boshliq' yoki xodim ismi
+    done INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS alerts_log (
     key TEXT PRIMARY KEY,

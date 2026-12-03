@@ -42,6 +42,8 @@ class Settings:
     # Kalitsiz zaxira o'zbek ovozi (Microsoft Edge neyron ovozi): uz-UZ-SardorNeural (erkak) / uz-UZ-MadinaNeural (ayol)
     edge_tts: bool = field(default_factory=lambda: _env("AQLON_EDGE_TTS", "true").lower() == "true")
     edge_voice: str = field(default_factory=lambda: _env("EDGE_TTS_VOICE", "uz-UZ-SardorNeural"))
+    edge_rate: str = field(default_factory=lambda: _env("EDGE_TTS_RATE", "-6%"))     # yumshoq, shoshilmasdan
+    edge_pitch: str = field(default_factory=lambda: _env("EDGE_TTS_PITCH", "-2Hz"))
 
     tg_token: str = field(default_factory=lambda: _env("TELEGRAM_BOT_TOKEN"))
     tg_boss_ids: list = field(default_factory=lambda: _ids("TELEGRAM_BOSS_IDS"))

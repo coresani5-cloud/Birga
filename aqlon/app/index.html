@@ -312,6 +312,17 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .av-ctrl .av-mic{width:52px;height:52px;background:var(--grad);border:0;box-shadow:0 0 22px rgba(37,99,235,.55)}
 .av-ctrl .av-mic.rec{background:#f43f5e;box-shadow:0 0 26px rgba(244,63,94,.6)}
 .av-ctrl .off{opacity:.45}
+
+.av-ctrl2{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;justify-content:center}
+.av-ctrl2 .chip.on{background:var(--grad);color:#fff;border-color:transparent}
+.attprev{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.attprev .th{position:relative;width:58px;height:58px;border-radius:12px;overflow:hidden;border:1px solid var(--line2)}
+.attprev .th img{width:100%;height:100%;object-fit:cover}
+.attprev .th button{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(5,8,26,.8);color:#fff;cursor:pointer;font-size:12px;line-height:20px}
+.composer .attach{flex:none;width:40px;height:40px;border-radius:12px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.composer .attach svg{width:20px;height:20px}
+.msg.me img.mimg{display:block;max-width:180px;max-height:160px;border-radius:10px;margin-bottom:6px}
+.avhero.compact .av-ctrl2,.avhero.compact #avAttPrev{display:none}
 /* chat sahifasida ixcham */
 .avhero.compact{flex-direction:row;gap:14px;max-width:none;margin:0 0 10px;justify-content:center}
 .avhero.compact .av-stage{width:120px;height:120px;overflow:hidden;border-radius:50%;border:1px solid var(--line2);
@@ -373,6 +384,12 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
         <button id="avSend" title="Yuborish" aria-label="Yuborish"></button>
         <button class="av-mic" id="avMic" title="Gapirib so'rash" aria-label="Gapirib so'rash"></button>
       </div>
+      <div class="av-ctrl2">
+        <button id="avAtt" class="chip">📎 Rasm biriktirish</button>
+        <button id="avLoop" class="chip" title="Javobdan keyin o'zi yana tinglaydi">Uzluksiz suhbat: o'chiq</button>
+      </div>
+      <div class="attprev hidden" id="avAttPrev"></div>
+      <input type="file" id="fileIn" accept="image/*" multiple hidden>
     </div>
     <section id="page-bosh" class="page"></section>
     <section id="page-chat" class="page hidden">
@@ -383,7 +400,9 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
         <canvas id="waveCv"></canvas><span id="recTime" class="small">0:00</span>
         <button class="btn sm" id="recCancel">Bekor</button>
       </div>
+      <div class="attprev hidden" id="attPrev"></div>
       <div class="composer">
+        <button class="attach" id="attBtn" title="Rasm biriktirish" aria-label="Rasm biriktirish"></button>
         <textarea id="chatIn" rows="1" placeholder="AQLon'dan so'rang…" aria-label="Xabar"></textarea>
         <button class="send" id="sendBtn" aria-label="Yuborish"></button>
         <button class="mic" id="micBtn" aria-label="Ovozli savol"></button>
@@ -450,6 +469,7 @@ const I = {
   stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
   volume:'<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
   mute:'<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>',
+  clip:'<path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/>',
   send:'<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',
   refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
@@ -781,12 +801,12 @@ function addMsg(who, text, extra = {}, scroll = true) {
 }
 function markAnswered() { const h = histLoad(); h.forEach(m => { if (m.extra) m.extra.answered = true; }); store.set('chat', JSON.stringify(h)); }
 function typing() { const d = document.createElement('div'); d.className = 'msg ai'; d.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>'; $('#msgs').appendChild(d); scrollMsgs(); return d; }
-async function ask(text, speakIt) {
+async function ask(text, speakIt, images) {
   const t = typing(); busy = true;
   try {
     const voiceOn = !!(speakIt || AV.sound);
     avSet('thinking');
-    const r = await api('/api/chat', { body: { text, session: SESSION, speak: voiceOn && !!(S.st.tts || S.st.voice) } });
+    const r = await api('/api/chat', { body: { text, session: SESSION, images: images || [], speak: voiceOn && !!(S.st.tts || S.st.voice) } });
     t.remove();
     const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [] };
     addMsg('ai', r.text || '…', extra); histPush({ who: 'ai', text: r.text || '…', extra });
@@ -795,12 +815,39 @@ async function ask(text, speakIt) {
   } catch (e) { t.remove(); addMsg('ai', '⚠️ ' + e.message); avBubble('⚠️ ' + e.message); avSet('idle'); }
   finally { busy = false; }
 }
+const ATT = [];   // biriktirilgan rasmlar: {id, url}
+function attRender() {
+  const html = ATT.map((a, i) => `<div class="th"><img src="${a.url}" alt=""><button data-i="${i}" aria-label="Olib tashlash">✕</button></div>`).join('');
+  for (const id of ['#attPrev', '#avAttPrev']) {
+    const el = $(id); el.innerHTML = html; el.classList.toggle('hidden', !ATT.length);
+    $$('button', el).forEach(b => b.onclick = () => { ATT.splice(+b.dataset.i, 1); attRender(); });
+  }
+}
+async function attAdd(files) {
+  for (const f of files) {
+    if (!/^image\//.test(f.type)) { toast('Faqat rasm biriktirish mumkin'); continue; }
+    if (f.size > 8 * 1024 * 1024) { toast('Rasm 8 MB dan katta'); continue; }
+    try {
+      const fd = new FormData(); fd.append('file', f, f.name);
+      const r = await api('/api/upload', { body: fd });
+      ATT.push({ id: r.id, url: URL.createObjectURL(f) }); attRender();
+      toast("Rasm biriktirildi — endi nima qilishni yozing yoki ayting");
+    } catch (e) { toast('Rasm yuklanmadi: ' + e.message); }
+  }
+}
 async function sendMsg(text, speakIt) {
   text = (text || '').trim();
-  if (!text || busy) return;
+  if ((!text && !ATT.length) || busy) return;
+  const imgs = ATT.slice(); ATT.length = 0; attRender();
   $('#chatIn').value = ''; $('#chatIn').style.height = 'auto';
-  addMsg('me', text); histPush({ who: 'me', text });
-  await ask(text, speakIt);
+  const d = addMsg('me', text || 'Rasm');
+  if (imgs.length) {
+    d.textContent = '';
+    imgs.forEach(a => { const im = document.createElement('img'); im.className = 'mimg'; im.src = a.url; d.appendChild(im); });
+    if (text) d.appendChild(document.createTextNode(text));
+  }
+  histPush({ who: 'me', text: (imgs.length ? '🖼 ' : '') + (text || '') });
+  await ask(text, speakIt, imgs.map(a => a.id));
 }
 
 /* Ovoz: server ovoz xizmati bo'lsa MediaRecorder -> /api/voice; bo'lmasa brauzerning nutqni tanishi (Chrome) */
@@ -834,7 +881,7 @@ async function startRec() {
   R.chunks = []; R.cancel = false;
   R.rec.ondataavailable = e => e.data.size && R.chunks.push(e.data);
   R.rec.onstop = onRecStop;
-  R.rec.start(); R.t0 = Date.now();
+  R.rec.start(); R.t0 = Date.now(); R.heard = false; R.loud = 0;
   recUi(true); setupAnalyser(); drawWave();
 }
 function setupAnalyser() {
@@ -852,6 +899,13 @@ function drawWave() {
     const s = Math.floor((Date.now() - R.t0) / 1000); $('#recTime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
     if (s >= 90) return stopRec(false);
     if (R.an) R.an.getByteFrequencyData(buf); else for (let i = 0; i < buf.length; i++) buf[i] = 60 + Math.random() * 80;
+    if (R.an && R.rec) {            // gap boshlangandan keyin 1.5 s jimlik — avtomatik yuborish
+      let m = 0; for (let i = 2; i < 40; i++) m += buf[i]; m /= 38;
+      const now = Date.now();
+      if (m > 38) { R.heard = true; R.loud = now; }
+      if (R.heard && now - R.loud > 1500) { R.heard = false; return stopRec(false); }
+      if (!R.heard && AV.loop && now - R.t0 > 9000) return stopRec(true);
+    }
     g.clearRect(0, 0, cv.width, cv.height);
     const n = 48, w = cv.width / n, grd = g.createLinearGradient(0, 0, cv.width, 0);
     grd.addColorStop(0, '#93c5fd'); grd.addColorStop(.5, '#3b82f6'); grd.addColorStop(1, '#2563eb'); g.fillStyle = grd;
@@ -896,7 +950,8 @@ function speak(text, b64) {
     const a = new Audio('data:audio/mpeg;base64,' + b64); curAudio = a;
     avAttach(a);
     a.onplaying = () => avSet('talking');
-    a.onended = a.onpause = () => { if (curAudio === a) avSet('idle'); };
+    a.onended = () => { if (curAudio === a) { avSet('idle'); avContinue(); } };
+    a.onpause = () => { if (curAudio === a && !a.ended) avSet('idle'); };
     a.play().catch(() => { avSet('idle'); toast("Ovozni eshitish uchun avatarga bir marta bosing"); AV.pending = a; });
     return;
   }
@@ -907,7 +962,8 @@ function speak(text, b64) {
   const u = new SpeechSynthesisUtterance(avClean(text).slice(0, 600));
   u.voice = v; u.lang = v.lang; u.rate = 1.02;
   u.onstart = () => { AV.sim = true; avSet('talking'); };
-  u.onend = u.onerror = () => { AV.sim = false; avSet('idle'); };
+  u.onend = () => { AV.sim = false; avSet('idle'); avContinue(); };
+  u.onerror = () => { AV.sim = false; avSet('idle'); };
   speechSynthesis.speak(u);
 }
 
@@ -1046,6 +1102,11 @@ function avSet(st) {
 }
 function avClean(t) { return String(t || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_#`>|]/g, '').replace(/\n+/g, '. ').replace(/\s{2,}/g, ' ').trim(); }
 function avBubble(t) { const c = avClean(t); $('#avBubble').textContent = c.length > 320 ? c.slice(0, 317) + '…' : c; }
+function avContinue() {
+  if (!AV.loop || busy || R.rec || R.sr) return;
+  setTimeout(() => { if (AV.loop && !busy && !R.rec && !R.sr && !(curAudio && !curAudio.paused)) startRec(); }, 450);
+}
+function avLoopUi() { const b = $('#avLoop'); b.classList.toggle('on', AV.loop); b.textContent = 'Uzluksiz suhbat: ' + (AV.loop ? 'yoqiq' : "o'chiq"); }
 function avSoundUi() { const b = $('#avSound'); b.innerHTML = ic(AV.sound ? 'volume' : 'mute'); b.classList.toggle('off', !AV.sound); }
 async function avGreet() {
   const txt = "Assalomu alaykum! Men AQLon. Savdo, ombor, qarzlar yoki xodimlar haqida so'rang — men javob beraman.";
@@ -1069,6 +1130,35 @@ function avInit() {
   $('#avSend').onclick = send;
   $('#avIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
   $('#avMic').onclick = () => { avUnlock(); toggleRec(); };
+  AV.loop = store.get('avLoop', '0') === '1'; avLoopUi();
+  $('#avLoop').onclick = () => {
+    avUnlock(); AV.loop = !AV.loop; store.set('avLoop', AV.loop ? '1' : '0'); avLoopUi();
+    if (AV.loop) { toast("Uzluksiz suhbat: gapiring — jim bo'lsangiz o'zi yuboradi, javobdan keyin yana tinglaydi"); if (!R.rec && !R.sr && !busy) startRec(); }
+    else if (R.rec || R.sr) stopRec(true);
+  };
+  /* eslatmalar: vaqti kelganda avatar ovoz bilan aytadi (ilova ochiq bo'lsa) */
+  const seen = new Set(JSON.parse(store.get('remSeen', '[]')));
+  let first = true;
+  const poll = async () => {
+    try {
+      const r = await api('/api/alerts?limit=20');
+      const fresh = (r.ogohlantirishlar || []).filter(x => x.key.startsWith('rem:') && !seen.has(x.key));
+      fresh.forEach(x => seen.add(x.key)); store.set('remSeen', JSON.stringify([...seen].slice(-200)));
+      if (first) { first = false; return; }          // eski eslatmalar qayta aytilmaydi
+      for (const x of fresh.reverse()) {
+        toast(x.text, 6000); avBubble(x.text);
+        if (AV.sound && !busy && !(curAudio && !curAudio.paused)) {
+          try { const t = await api('/api/tts', { body: { text: x.text.replace('⏰', '') } }); speak(x.text, t.audio_b64); } catch (e) {}
+        }
+      }
+    } catch (e) {}
+  };
+  poll(); setInterval(poll, 60000);
+  const fi = $('#fileIn');
+  fi.onchange = () => { attAdd([...fi.files]); fi.value = ''; };
+  $('#avAtt').onclick = () => fi.click();
+  $('#attBtn').innerHTML = ic('clip'); $('#attBtn').onclick = () => fi.click();
+  document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].filter(x => /^image\//.test(x.type)); if (f.length) attAdd(f); });
 }
 
 /* =====================================================================

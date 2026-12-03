@@ -1,8 +1,9 @@
 """AQLon agentining "qo'llari" — Claude chaqira oladigan asboblar."""
+import base64
 import json
 import re
 
-from .. import db, ops
+from .. import db, media, ops
 from ..analytics import forecast, reports
 from ..config import settings
 from ..bots import messenger
@@ -11,6 +12,8 @@ from ..pc_hub import hub, RISKY_ACTIONS
 
 PERIOD = {"type": "string", "description": "bugun | kecha | hafta | otgan_hafta | oy | otgan_oy | 7kun | 30kun | yil"}
 DATE = {"type": "string", "description": "YYYY-MM-DD (ixtiyoriy, aniq sana oralig'i uchun)"}
+RASM = {"type": "string", "description": "Ixtiyoriy rasm: boshliq yuklagan yoki ekran rasmining ID si (masalan '12'). "
+                                         "Rasm ID lari suhbatda 'rasm_id=N' ko'rinishida beriladi."}
 CONFIRM = {"type": "boolean", "description": "Boshliq aniq 'ha/tasdiqlayman' degandagina true. Avval false bilan ko'rib chiqing."}
 
 
@@ -51,11 +54,15 @@ TOOLS = [
        "tur": {"type": "string", "enum": ["qonun", "buyruq", "e'lon"]}, "kimga": {"type": "string"},
        "tasdiqlandi": CONFIRM}, ["sarlavha", "matn"]),
     T("buyruqlar_ijrosi", "Buyruqlar bilan kim tanishgan, kim tanishmagan.", {"directive_id": {"type": "integer"}}),
-    T("xodimga_xabar", "Bitta xodimga Telegram orqali shaxsiy xabar yuborish.",
-      {"xodim": {"type": "string"}, "matn": {"type": "string"}}, ["xodim", "matn"]),
+    T("xodimga_xabar", "Bitta xodimga yoki bir nechta xodimga (vergul bilan) Telegram orqali shaxsiy xabar yuborish; "
+      "rasm ham biriktirish mumkin. 'hammaga' — barcha Telegram ulangan xodimlarga (tasdiq kerak).",
+      {"xodim": {"type": "string", "description": "Ism, bir nechta ism vergul bilan, yoki 'hammaga'"},
+       "matn": {"type": "string"}, "rasm": RASM, "tasdiqlandi": CONFIRM}, ["xodim", "matn"]),
     T("telegram_post", "Kompaniya Telegram kanali yoki ishchilar guruhiga post joylash.",
       {"qayerga": {"type": "string", "enum": ["kanal", "guruh"]}, "matn": {"type": "string"},
-       "tasdiqlandi": CONFIRM}, ["qayerga", "matn"]),
+       "rasm": RASM, "tasdiqlandi": CONFIRM}, ["qayerga", "matn"]),
+    T("boshliqqa_yuborish", "Boshliqning o'z Telegramiga matn yoki rasm yuborish (masalan hisobot, ekran rasmi, eslatma).",
+      {"matn": {"type": "string"}, "rasm": RASM}, ["matn"]),
     T("ijtimoiy_tarmoqlar", "Instagram va Telegram statistikasi (obunachilar o'sishi, reach, ko'rishlar)."),
     T("instagram_postlar", "Oxirgi Instagram postlari va ularning natijalari (like, izoh, reach, saqlash).",
       {"soni": {"type": "integer"}}),
@@ -92,6 +99,15 @@ TOOLS = [
       {"kunlar": {"type": "integer"}}),
     T("solishtirish_1c", "Pilot tekshiruvi: AQLon bazasidagi kunlik savdo summasini 1C dagi bilan solishtiradi.",
       {"sana": {"type": "string", "description": "YYYY-MM-DD, bo'sh bo'lsa kecha"}}),
+    T("eslatma_qoy", "Boshliqqa (yoki xodimga) belgilangan vaqtda eslatma: 'ertaga 9 da eslat', '2 soatdan keyin ...'. "
+      "Vaqtni Toshkent vaqtida YYYY-MM-DD HH:MM ko'rinishida hisoblab ber. Vaqti kelganda Telegram va ilovaga yuboriladi.",
+      {"vaqt": {"type": "string", "description": "YYYY-MM-DD HH:MM (Toshkent)"}, "matn": {"type": "string"},
+       "kimga": {"type": "string", "description": "'boshliq' (standart) yoki xodim ismi"}}, ["vaqt", "matn"]),
+    T("eslatmalar", "Rejalashtirilgan eslatmalar ro'yxati (kutilayotgan va bajarilgan).",
+      {"hammasi": {"type": "boolean", "description": "true — bajarilganlari ham"}}),
+    T("eslatmani_ochir", "Eslatmani bekor qilish (ID bo'yicha).", {"id": {"type": "integer"}}, ["id"]),
+    T("valyuta_kurslari", "O'zbekiston Markaziy banki rasmiy valyuta kurslari (USD, EUR, RUB, CNY va boshqalar) — bugungi."
+      " Import narxlarini hisoblash uchun.", {"valyutalar": {"type": "string", "description": "masalan 'USD,EUR' (ixtiyoriy)"}}),
     T("ai_xarajat", "AI (Claude) ishlatish xarajati: bugun, oxirgi 30 kun, kunlik limit."),
 ]
 
@@ -137,20 +153,78 @@ async def run_tool(name: str, a: dict) -> dict:
         return await ops.publish_directive(a["sarlavha"], a["matn"], a.get("tur", "buyruq"), aud)
     if name == "buyruqlar_ijrosi":
         return ops.directive_status(a.get("directive_id"))
+    if name == "eslatma_qoy":
+        from datetime import datetime
+        try:
+            due = datetime.strptime(a["vaqt"].strip()[:16], "%Y-%m-%d %H:%M")
+        except ValueError:
+            return {"ok": False, "error": "Vaqt formati: YYYY-MM-DD HH:MM"}
+        if due.strftime("%Y-%m-%d %H:%M") < db.local_now().strftime("%Y-%m-%d %H:%M"):
+            return {"ok": False, "error": "Bu vaqt o'tib ketgan"}
+        target = (a.get("kimga") or "boshliq").strip()
+        if target.lower() not in ("boshliq", "menga", "men") and not ops.find_employee(target):
+            return {"ok": False, "error": f"Xodim topilmadi: {target}"}
+        target = "boshliq" if target.lower() in ("menga", "men") else target
+        rid = db.ex("INSERT INTO reminders(due, text, target) VALUES (?,?,?)", (due.strftime("%Y-%m-%d %H:%M"), a["matn"], target))
+        return {"ok": True, "id": rid, "vaqt": due.strftime("%Y-%m-%d %H:%M"), "kimga": target}
+    if name == "eslatmalar":
+        w = "" if a.get("hammasi") else "WHERE done=0"
+        return {"eslatmalar": db.q(f"SELECT id, due AS vaqt, text AS matn, target AS kimga, done AS bajarildi FROM reminders {w} ORDER BY due LIMIT 50")}
+    if name == "eslatmani_ochir":
+        db.ex("DELETE FROM reminders WHERE id=? AND done=0", (int(a["id"]),))
+        return {"ok": True}
+    if name == "valyuta_kurslari":
+        return await _rates(a.get("valyutalar"))
     if name == "xodimga_xabar":
+        rasm = _rasm(a.get("rasm"))
+        if isinstance(rasm, dict):
+            return rasm
+        who = (a["xodim"] or "").strip()
+        if who.lower() in ("hammaga", "hamma", "barchaga"):
+            emps = db.q("SELECT * FROM employees WHERE active=1 AND tg_id IS NOT NULL AND tg_id<>''")
+        else:
+            emps, missing = [], []
+            for n in [x.strip() for x in who.split(",") if x.strip()]:
+                e = ops.find_employee(n)
+                (emps.append(e) if e else missing.append(n))
+            if missing:
+                return {"ok": False, "error": f"Xodim topilmadi: {', '.join(missing)}"}
+        if not emps:
+            return {"ok": False, "error": "Yuboriladigan xodim yo'q (Telegram ulanmagan bo'lishi mumkin)"}
+        view = {"kimga": ", ".join(e["name"] for e in emps), "matn": a["matn"],
+                **({"rasm": f"#{a['rasm']}"} if rasm else {})}
+        if (len(emps) > 1 or who.lower() in ("hammaga", "hamma", "barchaga")) and not a.get("tasdiqlandi"):
+            return _confirm_needed(view)
         if settings.pilot_mode:
-            return ops.pilot_blocked("xodimga xabar", {"xodim": a["xodim"], "matn": a["matn"]})
-        emp = ops.find_employee(a["xodim"])
-        if not emp:
-            return {"ok": False, "error": "Xodim topilmadi"}
-        ok = await messenger.send_text(emp.get("tg_id"), f"💬 *Boshliqdan:* {a['matn']}")
-        return {"ok": ok, "xodim": emp["name"], "izoh": None if ok else "Xodim botga ulanmagan (/start bosmagan)"}
+            return ops.pilot_blocked("xodimga xabar", view)
+        sent = []
+        for e in emps:
+            if rasm:
+                ok = await messenger.send_photo(e.get("tg_id"), rasm[0], f"💬 Boshliqdan: {a['matn']}")
+            else:
+                ok = await messenger.send_text(e.get("tg_id"), f"💬 *Boshliqdan:* {a['matn']}")
+            sent.append({"xodim": e["name"], "yuborildi": ok})
+        return {"ok": any(x["yuborildi"] for x in sent), "natija": sent}
     if name == "telegram_post":
+        rasm = _rasm(a.get("rasm"))
+        if isinstance(rasm, dict):
+            return rasm
+        view = {"qayerga": a["qayerga"], "matn": a["matn"], **({"rasm": f"#{a['rasm']}"} if rasm else {})}
         if not a.get("tasdiqlandi"):
-            return _confirm_needed({"qayerga": a["qayerga"], "matn": a["matn"]})
+            return _confirm_needed(view)
         if settings.pilot_mode:
-            return ops.pilot_blocked("Telegram post", {"qayerga": a["qayerga"], "matn": a["matn"]})
-        return await messenger.post(a["qayerga"], a["matn"])
+            return ops.pilot_blocked("Telegram post", view)
+        return await messenger.post(a["qayerga"], a["matn"], rasm[0] if rasm else None)
+    if name == "boshliqqa_yuborish":
+        rasm = _rasm(a.get("rasm"))
+        if isinstance(rasm, dict):
+            return rasm
+        if not settings.tg_boss_ids:
+            return {"ok": False, "error": "TELEGRAM_BOSS_IDS sozlanmagan"}
+        n = 0
+        for bid in settings.tg_boss_ids:
+            n += await (messenger.send_photo(bid, rasm[0], a["matn"]) if rasm else messenger.send_text(bid, a["matn"]))
+        return {"ok": n > 0, "yuborildi": n}
     if name == "ijtimoiy_tarmoqlar":
         r = reports.social_report(30)
         return {pl: v["xulosa"] for pl, v in r.items()}
@@ -205,8 +279,48 @@ async def run_tool(name: str, a: dict) -> dict:
         act = a["amal"]
         if act in RISKY_ACTIONS and not a.get("tasdiqlandi"):
             return _confirm_needed({"amal": act, "params": a.get("params")})
-        return await hub.call(act, a.get("params") or {}, timeout=90)
+        res = await hub.call(act, a.get("params") or {}, timeout=90)
+        data = res.get("data")
+        if isinstance(data, dict) and data.get("image_b64"):
+            rid = media.save(base64.b64decode(data["image_b64"]), data.get("mime", "image/jpeg"), f"ekran-{act}", "kompyuter")
+            data["rasm_id"] = rid
+            res["eslatma"] = f"Ekran rasmi saqlandi: rasm_id={rid}. Uni xodimga, guruhga yoki boshliqqa yuborish mumkin."
+        return res
     return {"ok": False, "error": f"Noma'lum asbob: {name}"}
+
+
+async def _rates(codes: str | None) -> dict:
+    """CBU rasmiy kurslari (kalitsiz). 1 soat keshlanadi."""
+    import httpx
+    cached = db.kv_get("cbu_rates")
+    data = None
+    if cached:
+        c = json.loads(cached)
+        if c.get("day") == db.today() and c.get("hour") == db.local_now().hour:
+            data = c["rows"]
+    if data is None:
+        try:
+            async with httpx.AsyncClient(timeout=15) as cl:
+                r = await cl.get("https://cbu.uz/uz/arkhiv-kursov-valyut/json/")
+                r.raise_for_status()
+                data = [{"kod": x["Ccy"], "nomi": x.get("CcyNm_UZ"), "kurs": float(x["Rate"]), "nominal": x.get("Nominal"),
+                         "ozgarish": float(x.get("Diff") or 0), "sana": x.get("Date")} for x in r.json()]
+            db.kv_set("cbu_rates", json.dumps({"day": db.today(), "hour": db.local_now().hour, "rows": data}, ensure_ascii=False))
+        except Exception as e:  # noqa
+            if cached:
+                data = json.loads(cached)["rows"]
+            else:
+                return {"ok": False, "error": f"Markaziy bank saytiga ulanib bo'lmadi: {e}"}
+    want = [c.strip().upper() for c in (codes or "USD,EUR,RUB,CNY,KZT,TRY").split(",") if c.strip()]
+    return {"ok": True, "manba": "cbu.uz", "kurslar": [x for x in data if x["kod"] in want]}
+
+
+def _rasm(ref):
+    """None — rasm yo'q; (baytlar, mime, nom) — topildi; dict — xato."""
+    if ref in (None, "", 0):
+        return None
+    g = media.get(ref)
+    return g if g else {"ok": False, "error": f"Rasm topilmadi: {ref}"}
 
 
 def to_json(x) -> str:

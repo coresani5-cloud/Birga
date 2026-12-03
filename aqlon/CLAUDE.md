@@ -13,7 +13,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 ```
 
 ## Papkalar
-- `server/main.py` — bitta jarayonda: API (port 8080) + PWA statik fayllar + Telegram bot + scheduler.
+- `server/main.py` — bitta jarayonda: API (port `PORT` yoki 8080) + PWA statik fayllar + Telegram bot + scheduler.
 - `server/aqlon/config.py` — `.env` dan sozlamalar (`.env.example` ga qarang).
 - `server/aqlon/db.py` — SQLite sxema va yordamchilar (`q`, `q1`, `ex`, `tx`, `audit`, `kv_*`, `local_now`, `today`).
 - `server/aqlon/demo_data.py` — 2100 mahsulot, 12 xodim, 120 kun savdo + ataylab qo'yilgan buxgalteriya xatolari.
@@ -44,7 +44,9 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - `server/tests/` — pytest (32 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - `pc_agent/` — Windows agent (`aqlon_pc_agent.py`, `config.json`, `install.bat`).
-- `app/` — boshliq PWA. **`index.html` HALI YOZILMAGAN** (asosiy qolgan ish). `manifest.json`, `sw.js`, `icons/` tayyor.
+- `app/index.html` — boshliq PWA (bitta fayl, tashqi kutubxonasiz): 11 sahifa — bosh, chat (+ovoz; server ovozi bo'lmasa
+  brauzer nutq tanishi), xodimlar, vazifalar+buyruqlar, hisobotlar (+CSV), prognoz va buyurtma, ijtimoiy, ogohlantirishlar,
+  xotira, kompyuter, sozlamalar/holat (xarajat, kuzatuv, zaxira, 1C solishtirish). Chat `kutilmoqda` kartalari: tasdiq / pilot.
 - `brand/final/` — TASDIQLANGAN yakuniy logo (bosh + piksel belgisi; "AQL"+"on" ko'k gradientda, "o" — yoqish
   belgisi, tayoqchasi oq yonadi). `brand/README.md` da qaysi fayl qayerga ekani yozilgan. v1_eski, v2, v3 — eski variantlar.
 - `docs/1C_kengaytma.bsl` — 1C kengaytmasi (Реализация o'tkazilganda JSON yozadi).

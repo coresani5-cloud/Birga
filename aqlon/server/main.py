@@ -4,6 +4,7 @@ Bitta jarayonda: API + boshliq ilovasi + Telegram bot + avtomatik rejalashtiruvc
 """
 import asyncio
 import logging
+import os
 
 import uvicorn
 
@@ -20,7 +21,8 @@ async def main():
     if settings.demo_mode and demo_data.seed():
         logging.info("Demo ma'lumotlar yuklandi (2100 mahsulot, 12 xodim)")
     scheduler.start()
-    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=8080, log_level="info"))
+    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=int(os.getenv("PORT", "8080")), log_level="info",
+                                            proxy_headers=True, forwarded_allow_ips="*"))
     tasks = [server.serve()]
     if settings.tg_token:
         tasks.append(worker_bot.run())

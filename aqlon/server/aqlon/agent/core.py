@@ -274,7 +274,7 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
         tools = TOOLS
     system_blocks, tools = _cached_system(system), _cached_tools(tools)
     messages = _history(session) + [{"role": "user", "content": text}]
-    used = []
+    used, pending = [], []   # pending: tasdiq kutayotgan yoki pilot rejimida to'xtatilgan amallar (ilova kartasi uchun)
     try:
         for _ in range(max_steps):
             resp = await client().messages.create(model=settings.model, max_tokens=4096, system=system_blocks,
@@ -284,7 +284,7 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
                 answer = "".join(b.text for b in resp.content if b.type == "text").strip()
                 _save(session, "user", text)
                 _save(session, "assistant", (answer or "...") + _tool_note(used))
-                return {"text": answer, "tools": used, "trace_id": tr.save("ok")}
+                return {"text": answer, "tools": used, "kutilmoqda": pending, "trace_id": tr.save("ok")}
             messages.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
             results = []
             for b in resp.content:
@@ -299,6 +299,10 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
                     except Exception as e:  # noqa
                         out = {"ok": False, "error": f"{type(e).__name__}: {e}"}
                 ok = not (isinstance(out, dict) and out.get("ok") is False)
+                if isinstance(out, dict) and (out.get("tasdiq_kerak") or out.get("pilot_rejimi")):
+                    pending.append({"tool": b.name, "tur": "tasdiq" if out.get("tasdiq_kerak") else "pilot",
+                                    "amal": out.get("amal") or b.name, "korinish": out.get("korinish")})
+                    ok = True
                 tr.tools.append({"tool": b.name, "ms": int((time.monotonic() - t0) * 1000), "ok": ok})
                 used.append({"tool": b.name, "input": b.input})
                 db.audit("agent:" + session, "tool:" + b.name, b.input)
@@ -309,7 +313,7 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
         raise
     tid = tr.save("qadam_kop")
     return {"text": "Kechirasiz, bu savol juda ko'p qadam talab qildi. Savolni aniqroq bering.", "tools": used,
-            "trace_id": tid}
+            "kutilmoqda": pending, "trace_id": tid}
 
 
 async def summarize_report(kind: str, data: dict) -> str:

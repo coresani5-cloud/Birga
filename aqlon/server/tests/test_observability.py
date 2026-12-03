@@ -205,3 +205,17 @@ async def test_eval_yurgizish_va_tozalash(ai_on):
     # eval savollari kundalik statistikaga aralashmaydi
     assert core.trace_stats(7)["savollar"] == db.q1(
         "SELECT COUNT(*) n FROM agent_traces WHERE purpose!='eval' AND day>=?", (db.days_ago(7),))["n"]
+
+
+@pytest.mark.asyncio
+async def test_kutilmoqda_tasdiq_va_pilot(ai_on):
+    core._client = fake([
+        lambda kw: B(stop_reason="tool_use", usage=use(), content=[
+            B(type="tool_use", id="t1", name="telegram_post", input={"qayerga": "kanal", "matn": "Aksiya!"}),
+            B(type="tool_use", id="t2", name="xodimga_xabar", input={"xodim": "Akmal", "matn": "Salom"})]),
+        lambda kw: B(stop_reason="end_turn", usage=use(), content=[B(type="text", text="Tasdiqlaysizmi?")]),
+    ])
+    r = await core.ask("post va xabar", session="t-kut")
+    turlar = {k["tool"]: k["tur"] for k in r["kutilmoqda"]}
+    assert turlar == {"telegram_post": "tasdiq", "xodimga_xabar": "pilot"}
+    assert r["kutilmoqda"][0]["korinish"]["matn"] == "Aksiya!"

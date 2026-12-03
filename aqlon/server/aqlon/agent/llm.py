@@ -72,6 +72,8 @@ def providers() -> list[dict]:
         out.append({"name": "openrouter", "base": "https://openrouter.ai/api/v1", "key": s.openrouter_key,
                     "model": s.openrouter_model})
     pref = (s.llm or "auto").lower()
+    if pref in ("gemini", "groq", "openrouter"):   # tekin rejim: Anthropic umuman chaqirilmaydi
+        out = [p for p in out if p["name"] != "anthropic"]
     if pref != "auto":
         out.sort(key=lambda p: p["name"] != pref)
     return out

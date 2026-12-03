@@ -54,3 +54,12 @@ def test_fallback_to_gemini(monkeypatch):
     monkeypatch.setattr(llm, "_openai_call", fake)
     r = asyncio.run(llm.router.messages.create(max_tokens=10, system="s", messages=[{"role": "user", "content": "hi"}]))
     assert r.content[0].text == "Salom!" and r.provider == "gemini"
+
+
+def test_gemini_only_mode(monkeypatch):
+    monkeypatch.setattr(settings, "anthropic_key", "x")
+    monkeypatch.setattr(settings, "gemini_key", "g")
+    monkeypatch.setattr(settings, "groq_key", "")
+    monkeypatch.setattr(settings, "openrouter_key", "")
+    monkeypatch.setattr(settings, "llm", "gemini")
+    assert [p["name"] for p in llm.providers()] == ["gemini"]

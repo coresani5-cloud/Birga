@@ -878,14 +878,18 @@ async function startRec() {
     if (!SR) return toast("Ovoz xizmati ulanmagan va bu brauzer nutqni taniy olmaydi. Chrome'da sinab ko'ring.");
     const r = new SR(); R.sr = r; r.lang = 'uz-UZ'; r.interimResults = true; r.maxAlternatives = 1;
     let final = '';
-    r.onresult = e => { final = [...e.results].map(x => x[0].transcript).join(' '); $('#chatIn').value = final; };
+    r.continuous = true;   // o'zimiz to'xtatamiz: gap tugab ~1.3 s jimlikdan keyin avtomatik yuboradi
+    r.onresult = e => { final = [...e.results].map(x => x[0].transcript).join(' '); $('#chatIn').value = final;
+      clearTimeout(R.srT); if (final.trim()) R.srT = setTimeout(() => { try { r.stop(); } catch (x) {} }, 1300); };
     r.onerror = e => { toast('Ovoz tanilmadi: ' + (e.error === 'not-allowed' ? 'mikrofonga ruxsat berilmadi' : e.error)); };
-    r.onend = () => { const was = R.sr; R.sr = null; recUi(false); cancelAnimationFrame(R.raf); stopStream();
+    r.onend = () => { clearTimeout(R.srT); const was = R.sr; R.sr = null; recUi(false); cancelAnimationFrame(R.raf); stopStream();
       if (was && !R.cancel && final.trim()) { R.srEmpty = 0; sendMsg(final, true); }
       else if (AV.loop && !R.cancel && (R.srEmpty = (R.srEmpty || 0) + 1) < 4) setTimeout(() => AV.loop && !busy && startRec(), 300);
       else if (AV.loop) { AV.loop = false; avLoopUi(); R.srEmpty = 0; } };
     R.cancel = false;
-    try { R.stream = await navigator.mediaDevices?.getUserMedia({ audio: true }); } catch (e) { R.stream = null; }
+    // telefonda mikrofonni ikki joy (nutq tanish + to'lqin) bir vaqtda ochsa, nutq tanish eshitmay qoladi
+    R.stream = null;
+    if (!/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) { try { R.stream = await navigator.mediaDevices?.getUserMedia({ audio: true }); } catch (e) { R.stream = null; } }
     setupAnalyser(); r.start(); R.t0 = Date.now(); recUi(true); drawWave();
     return;
   }

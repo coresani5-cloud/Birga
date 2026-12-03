@@ -43,7 +43,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (47 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (50 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Gapiruvchi avatar** (`app/icons/avatar.webp`, bosh va chat sahifasi tepasida): boshliq surati + AI tana (yaratilgan),
   og'iz shakli (viseme) ovoz chastotalaridan aniqlanadi (usul: github.com/Amoner/lipsync-engine, MIT), ko'z qisadi, tana pasti nurga aylanadi, atrofdagi halqa va zarrachalar ovozga mos harakatlanadi (`AVM` — og'iz/ko'z koordinatalari; rasm almashsa yangilang).

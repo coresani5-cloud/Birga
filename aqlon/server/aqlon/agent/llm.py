@@ -226,34 +226,73 @@ def pick_model(ids: list[str], name: str) -> str | None:
     return good[0] if good else None
 
 
-async def _discover(p: dict, c: httpx.AsyncClient, headers: dict) -> str | None:
-    r = await c.get(p["base"] + "/models", headers=headers)
-    if r.status_code >= 400:
-        return None
-    ids = [m.get("id", "") for m in (r.json().get("data") or [])]
-    m = pick_model(ids, p["name"])
-    if m:
-        log.warning("%s: '%s' modeli topilmadi, o'rniga '%s' ishlatilmoqda", p["name"], p["model"], m)
-    return m
+def model_chain(ids: list[str], name: str, first: str) -> list[str]:
+    """Band/yo'q bo'lsa navbat bilan sinaladigan modellar: avval tanlangani, keyin boshqa flash/lite modellar."""
+    import re
+    ids = [i.split("/", 1)[1] if i.startswith("models/") else i for i in ids]
+    bad = ("embed", "image", "tts", "audio", "live", "vision", "imagen", "veo", "aqa", "learnlm", "gemma", "robotics",
+           "computer", "native", "thinking", "exp")
+    good = [i for i in ids if not any(b in i.lower() for b in bad)]
+    if name == "gemini":
+        good = [i for i in good if "flash" in i]
+    ver = lambda i: [int(x) for x in re.findall(r"\d+", i)[:2]] or [0]
+    rank = lambda i: ("preview" in i, "lite" in i, [-v for v in ver(i)])
+    out = [first]
+    if name == "gemini":
+        out += ["gemini-flash-lite-latest"]
+    out += sorted(good, key=rank)
+    seen, res = set(), []
+    for m in out:
+        if m and m not in seen:
+            seen.add(m); res.append(m)
+    return res[:5]
+
+
+_models_cache: dict[str, list[str]] = {}
+
+
+async def _list_models(p: dict, c: httpx.AsyncClient, headers: dict) -> list[str]:
+    if p["name"] not in _models_cache:
+        try:
+            r = await c.get(p["base"] + "/models", headers=headers)
+            _models_cache[p["name"]] = [m.get("id", "") for m in (r.json().get("data") or [])] if r.status_code < 400 else []
+        except Exception:  # noqa
+            _models_cache[p["name"]] = []
+    return _models_cache[p["name"]]
+
+
+RETRY = {404, 429, 500, 502, 503, 504}
 
 
 async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> Resp:
-    body = {"model": _auto_model.get(p["name"]) or p["model"], "max_tokens": max_tokens,
-            "messages": to_openai_messages(system, messages)}
+    """Model band (503/429) yoki yo'q (404) bo'lsa: bir marta qayta urinadi, keyin boshqa modellarga o'tadi."""
+    import asyncio
+    body = {"max_tokens": max_tokens, "messages": to_openai_messages(system, messages)}
     if tools:
         body["tools"] = to_openai_tools(tools)
     headers = {"Authorization": f"Bearer {p['key']}"}
     if p["name"] == "openrouter":
         headers.update({"HTTP-Referer": "https://aqlon.app", "X-Title": "AQLon"})
+    first = _auto_model.get(p["name"]) or p["model"]
     async with httpx.AsyncClient(timeout=90) as c:
+        body["model"] = first
         r = await c.post(p["base"] + "/chat/completions", json=body, headers=headers)
-        if r.status_code == 404 and not _auto_model.get(p["name"]):   # model nomi eskirgan — o'zi topadi
-            m = await _discover(p, c, headers)
-            if m and m != body["model"]:
-                _auto_model[p["name"]] = body["model"] = m
+        if r.status_code in (429, 503):                      # vaqtincha band — 1,5 s kutib qayta
+            await asyncio.sleep(1.5)
+            r = await c.post(p["base"] + "/chat/completions", json=body, headers=headers)
+        if r.status_code in RETRY:
+            for m in model_chain(await _list_models(p, c, headers), p["name"], first)[1:]:
+                log.warning("%s: '%s' ishlamadi (%s), '%s' sinab ko'rilmoqda", p["name"], body["model"], r.status_code, m)
+                body["model"] = m
                 r = await c.post(p["base"] + "/chat/completions", json=body, headers=headers)
+                if r.status_code < 400:
+                    if r.status_code != 404:
+                        _auto_model[p["name"]] = m          # ishlagan modelni eslab qoladi
+                    break
+                if r.status_code not in RETRY:
+                    break
     if r.status_code >= 400:
-        log.error("%s %s: %s", p["name"], r.status_code, r.text[:500])
+        log.error("%s %s: %s", p["name"], r.status_code, r.text[:300].replace("\n", " "))
         raise RuntimeError(f"{p['name']} {r.status_code}: {r.text[:400]}")
     return from_openai(r.json(), p["name"])
 

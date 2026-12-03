@@ -70,3 +70,27 @@ def test_pick_model():
            "models/gemini-3.0-pro", "models/gemini-3.5-flash-preview-09"]
     assert llm.pick_model(ids, "gemini") == "gemini-3.0-flash"
     assert llm.pick_model(ids + ["models/gemini-flash-latest"], "gemini") == "gemini-flash-latest"
+
+
+def test_busy_model_falls_back(monkeypatch):
+    import httpx
+    seen = []
+
+    def handler(req):
+        if req.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": "models/gemini-3.0-flash"}, {"id": "models/gemini-3.0-flash-lite"},
+                                                      {"id": "models/text-embedding-004"}]})
+        m = json.loads(req.content)["model"]
+        seen.append(m)
+        if m in ("gemini-flash-latest", "gemini-flash-lite-latest"):
+            return httpx.Response(503, json={"error": {"message": "high demand"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Salom"}}]})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(llm.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler)))
+    llm._auto_model.clear(); llm._models_cache.clear()
+    p = {"name": "gemini", "base": "https://x/v1beta/openai", "key": "k", "model": "gemini-flash-latest"}
+    r = asyncio.run(llm._openai_call(p, None, 10, "s", [{"role": "user", "content": "hi"}], None))
+    assert r.content[0].text == "Salom"
+    assert seen == ["gemini-flash-latest", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.0-flash"]
+    assert llm._auto_model["gemini"] == "gemini-3.0-flash"

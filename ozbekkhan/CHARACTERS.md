@@ -38,11 +38,11 @@ Har bir personaj `tools/gen_chars.py <nom>` bilan yaratiladi (qahramon to'nlari 
 | `bola` | Ko'chada o'ynaydi | kutilmoqda |
 | `navkar` | Sarboz patruli | tayyor |
 | `sarboz` | Sarboz patruli, otliq qo'riqchi | tayyor |
-| `ot` | Minish, otliqlar | rasm bor |
+| `ot` | Minish, otliqlar | tayyor |
 | `ot_yuk` | Karvon | kutilmoqda |
 | `tuya_yuk` | Karvon | kutilmoqda |
 | `eshak_yuk` | Karvon, arava | kutilmoqda |
-| `eshak` | Qahramon kiyimi | rasm bor |
+| `eshak` | Qahramon kiyimi | tayyor |
 | `tuya_gilam` | Qahramon kiyimi | rasm bor |
 | `echki` | Qahramon kiyimi | rasm bor |
 | `qoy2` | Qahramon kiyimi | tayyor |

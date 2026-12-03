@@ -1,0 +1,56 @@
+import asyncio
+import json
+
+from aqlon.agent import llm
+from aqlon.config import settings
+
+
+def test_message_conversion_roundtrip():
+    system = [{"type": "text", "text": "Sen AQLon", "cache_control": {"type": "ephemeral"}}]
+    tools = [{"name": "savdo", "description": "d", "input_schema": {"type": "object", "properties": {"p": {"type": "string"}}},
+              "cache_control": {"type": "ephemeral"}}]
+    msgs = [
+        {"role": "user", "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AA"}},
+                                     {"type": "text", "text": "salom"}]},
+        {"role": "assistant", "content": [{"type": "text", "text": "ko'raman"},
+                                          {"type": "tool_use", "id": "c1", "name": "savdo", "input": {"p": "bugun"},
+                                           "extra": {"google": {"thought_signature": "x"}}}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "c1", "content": '{"ok":true}'}]},
+    ]
+    out = llm.to_openai_messages(system, msgs)
+    assert out[0] == {"role": "system", "content": "Sen AQLon"}
+    assert out[1]["content"][0]["image_url"]["url"].startswith("data:image/png;base64,")
+    assert out[2]["tool_calls"][0]["function"]["name"] == "savdo"
+    assert out[2]["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "x"
+    assert out[3] == {"role": "tool", "tool_call_id": "c1", "content": '{"ok":true}'}
+    t = llm.to_openai_tools(tools)[0]
+    assert t["function"]["name"] == "savdo" and "cache_control" not in json.dumps(t)
+
+
+def test_from_openai_tool_call():
+    r = llm.from_openai({"choices": [{"message": {"content": None, "tool_calls": [
+        {"id": "a", "function": {"name": "savdo", "arguments": '{"p":"hafta"}'}}]}}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 3}}, "gemini")
+    assert r.stop_reason == "tool_use" and r.content[0].input == {"p": "hafta"} and r.free
+    assert r.content[0].model_dump()["type"] == "tool_use"
+
+
+def test_fallback_to_gemini(monkeypatch):
+    monkeypatch.setattr(settings, "anthropic_key", "x")
+    monkeypatch.setattr(settings, "gemini_key", "g")
+    monkeypatch.setattr(settings, "llm", "auto")
+
+    class Bad:
+        class messages:
+            @staticmethod
+            async def create(**kw):
+                raise Exception("Your credit balance is too low to access the Anthropic API")
+    from aqlon.agent import core
+    monkeypatch.setattr(core, "anthropic_client", lambda: Bad)
+
+    async def fake(p, *a):
+        assert p["name"] == "gemini"
+        return llm.from_openai({"choices": [{"message": {"content": "Salom!"}}]}, "gemini")
+    monkeypatch.setattr(llm, "_openai_call", fake)
+    r = asyncio.run(llm.router.messages.create(max_tokens=10, system="s", messages=[{"role": "user", "content": "hi"}]))
+    assert r.content[0].text == "Salom!" and r.provider == "gemini"

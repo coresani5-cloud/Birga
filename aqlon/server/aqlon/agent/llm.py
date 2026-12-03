@@ -1,0 +1,251 @@
+"""AI "miya" tanlovi: Anthropic (pullik) yoki tekin muqobillar — Google Gemini, Groq, OpenRouter.
+
+Barchasi OpenAI-mos /chat/completions orqali chaqiriladi. Bu modul Anthropic formatidagi so'rovni
+(system, tools, messages) o'sha formatga o'giradi va javobni yana Anthropic ko'rinishiga qaytaradi,
+shuning uchun core.py dagi agent tsikli o'zgarishsiz ishlaydi.
+
+Tartib (AQLON_LLM=auto): Anthropic kaliti bo'lsa — avval u; kredit tugasa / kalit xato bo'lsa / band bo'lsa —
+keyingi tekin provayderga o'tadi. Maxfiy kalitlar faqat .env / Render sozlamalarida turadi.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import time
+import uuid
+from dataclasses import dataclass, field
+
+import httpx
+
+from ..config import settings
+
+log = logging.getLogger("aqlon.llm")
+
+
+# ------------------------------------------------------------------ javob obyektlari (Anthropic ko'rinishida)
+@dataclass
+class Block:
+    type: str
+    text: str | None = None
+    id: str | None = None
+    name: str | None = None
+    input: dict | None = None
+    extra: dict | None = None      # Gemini thought_signature kabi qo'shimcha maydonlar (qaytarib yuboriladi)
+
+    def model_dump(self, exclude_none: bool = True) -> dict:
+        d = {"type": self.type, "text": self.text, "id": self.id, "name": self.name, "input": self.input,
+             "extra": self.extra}
+        return {k: v for k, v in d.items() if v is not None} if exclude_none else d
+
+
+@dataclass
+class Usage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = 0
+
+
+@dataclass
+class Resp:
+    content: list[Block]
+    stop_reason: str
+    usage: Usage = field(default_factory=Usage)
+    free: bool = True
+    provider: str = ""
+
+
+# ------------------------------------------------------------------ provayderlar
+def providers() -> list[dict]:
+    """Ulangan provayderlar, ishlatilish tartibida."""
+    s = settings
+    out = []
+    if s.anthropic_key:
+        out.append({"name": "anthropic"})
+    if s.gemini_key:
+        out.append({"name": "gemini", "base": "https://generativelanguage.googleapis.com/v1beta/openai",
+                    "key": s.gemini_key, "model": s.gemini_model})
+    if s.groq_key:
+        out.append({"name": "groq", "base": "https://api.groq.com/openai/v1", "key": s.groq_key,
+                    "model": s.groq_model})
+    if s.openrouter_key:
+        out.append({"name": "openrouter", "base": "https://openrouter.ai/api/v1", "key": s.openrouter_key,
+                    "model": s.openrouter_model})
+    pref = (s.llm or "auto").lower()
+    if pref != "auto":
+        out.sort(key=lambda p: p["name"] != pref)
+    return out
+
+
+def available() -> bool:
+    return bool(providers())
+
+
+def active_name() -> str:
+    p = providers()
+    return p[0]["name"] if p else ""
+
+
+def _fallback_worthy(e: Exception) -> bool:
+    m = str(e).lower()
+    return any(k in m for k in ("credit balance", "authentication", "api key", "x-api-key", "rate limit",
+                                "rate_limit", "overloaded", "quota", "429", "529", "503", "permission",
+                                "billing", "connect", "timeout"))
+
+
+# ------------------------------------------------------------------ format o'girish
+def _sys_text(system) -> str:
+    if isinstance(system, str):
+        return system
+    return "\n\n".join(b.get("text", "") for b in (system or []) if isinstance(b, dict))
+
+
+def _clean_schema(s):
+    if isinstance(s, dict):
+        return {k: _clean_schema(v) for k, v in s.items() if k not in ("cache_control", "$schema")}
+    if isinstance(s, list):
+        return [_clean_schema(x) for x in s]
+    return s
+
+
+def to_openai_tools(tools: list[dict] | None) -> list[dict]:
+    return [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
+                                              "parameters": _clean_schema(t.get("input_schema") or
+                                                                          {"type": "object", "properties": {}})}}
+            for t in (tools or [])]
+
+
+def _img_url(b: dict) -> str | None:
+    src = b.get("source") or {}
+    if src.get("type") == "base64":
+        return f"data:{src.get('media_type', 'image/png')};base64,{src.get('data', '')}"
+    if src.get("type") == "url":
+        return src.get("url")
+    return None
+
+
+def _result_text(content) -> tuple[str, list[str]]:
+    """tool_result ichidagi matn va rasmlar."""
+    if isinstance(content, str):
+        return content, []
+    texts, imgs = [], []
+    for c in content or []:
+        if c.get("type") == "text":
+            texts.append(c.get("text", ""))
+        elif c.get("type") == "image" and (u := _img_url(c)):
+            imgs.append(u)
+    return "\n".join(texts), imgs
+
+
+def to_openai_messages(system, messages: list[dict]) -> list[dict]:
+    out = [{"role": "system", "content": _sys_text(system)}]
+    for m in messages:
+        role, content = m["role"], m["content"]
+        if isinstance(content, str):
+            out.append({"role": role, "content": content})
+            continue
+        if role == "assistant":
+            text = "".join(b.get("text", "") for b in content if b.get("type") == "text")
+            calls = []
+            for b in content:
+                if b.get("type") == "tool_use":
+                    c = {"id": b["id"], "type": "function",
+                         "function": {"name": b["name"], "arguments": json.dumps(b.get("input") or {}, ensure_ascii=False)}}
+                    if b.get("extra"):
+                        c["extra_content"] = b["extra"]
+                    calls.append(c)
+            msg = {"role": "assistant", "content": text or None}
+            if calls:
+                msg["tool_calls"] = calls
+            out.append(msg)
+            continue
+        # user: matn/rasm qismlari yoki asbob natijalari
+        parts, later_imgs = [], []
+        for b in content:
+            t = b.get("type")
+            if t == "tool_result":
+                txt, imgs = _result_text(b.get("content"))
+                out.append({"role": "tool", "tool_call_id": b["tool_use_id"], "content": txt or "ok"})
+                later_imgs += imgs
+            elif t == "text":
+                parts.append({"type": "text", "text": b.get("text", "")})
+            elif t == "image" and (u := _img_url(b)):
+                parts.append({"type": "image_url", "image_url": {"url": u}})
+        if later_imgs:   # asbob qaytargan rasm (masalan skrinshot) — model ko'rishi uchun alohida xabar
+            parts = [{"type": "text", "text": "[Asbob natijasidagi rasm]"}] + \
+                    [{"type": "image_url", "image_url": {"url": u}} for u in later_imgs] + parts
+        if parts:
+            out.append({"role": "user", "content": parts})
+    return out
+
+
+def from_openai(data: dict, provider: str) -> Resp:
+    ch = (data.get("choices") or [{}])[0]
+    msg = ch.get("message") or {}
+    blocks: list[Block] = []
+    if msg.get("content"):
+        txt = msg["content"] if isinstance(msg["content"], str) else \
+            "".join(p.get("text", "") for p in msg["content"] if isinstance(p, dict))
+        if txt.strip():
+            blocks.append(Block("text", text=txt))
+    for c in msg.get("tool_calls") or []:
+        f = c.get("function") or {}
+        try:
+            args = json.loads(f.get("arguments") or "{}")
+        except json.JSONDecodeError:
+            args = {}
+        blocks.append(Block("tool_use", id=c.get("id") or "call_" + uuid.uuid4().hex[:12], name=f.get("name"),
+                            input=args if isinstance(args, dict) else {}, extra=c.get("extra_content")))
+    u = data.get("usage") or {}
+    stop = "tool_use" if any(b.type == "tool_use" for b in blocks) else "end_turn"
+    return Resp(blocks, stop, Usage(u.get("prompt_tokens", 0) or 0, u.get("completion_tokens", 0) or 0),
+                free=True, provider=provider)
+
+
+async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> Resp:
+    body = {"model": p["model"], "max_tokens": max_tokens, "messages": to_openai_messages(system, messages)}
+    if tools:
+        body["tools"] = to_openai_tools(tools)
+    headers = {"Authorization": f"Bearer {p['key']}"}
+    if p["name"] == "openrouter":
+        headers.update({"HTTP-Referer": "https://aqlon.app", "X-Title": "AQLon"})
+    async with httpx.AsyncClient(timeout=90) as c:
+        r = await c.post(p["base"] + "/chat/completions", json=body, headers=headers)
+    if r.status_code >= 400:
+        raise RuntimeError(f"{p['name']} {r.status_code}: {r.text[:400]}")
+    return from_openai(r.json(), p["name"])
+
+
+# ------------------------------------------------------------------ Anthropic bilan bir xil interfeys
+class _Messages:
+    async def create(self, model=None, max_tokens=1024, system=None, messages=None, tools=None, **kw):
+        last: Exception | None = None
+        for p in providers():
+            t0 = time.monotonic()
+            try:
+                if p["name"] == "anthropic":
+                    from .core import anthropic_client
+                    args = {"model": model or settings.model, "max_tokens": max_tokens, "system": system,
+                            "messages": messages}
+                    if tools:
+                        args["tools"] = tools
+                    resp = await anthropic_client().messages.create(**args)
+                else:
+                    resp = await _openai_call(p, model, max_tokens, system, messages or [], tools)
+                log.info("LLM %s %.1fs", p["name"], time.monotonic() - t0)
+                return resp
+            except Exception as e:  # noqa
+                last = e
+                if not _fallback_worthy(e):
+                    raise
+                log.warning("LLM %s ishlamadi, keyingisiga o'tilmoqda: %s", p["name"], str(e)[:200])
+        if last:
+            raise last
+        raise RuntimeError("AI kaliti ulanmagan (ANTHROPIC_API_KEY yoki GEMINI_API_KEY)")
+
+
+class Router:
+    messages = _Messages()
+
+
+router = Router()

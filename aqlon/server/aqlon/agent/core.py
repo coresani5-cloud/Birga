@@ -67,11 +67,17 @@ WORKER_TOOLS = {"mahsulot_qidirish"}
 _client: AsyncAnthropic | None = None
 
 
-def client() -> AsyncAnthropic:
+def anthropic_client() -> AsyncAnthropic:
     global _client
     if _client is None:
         _client = AsyncAnthropic(api_key=settings.anthropic_key or None)
     return _client
+
+
+def client():
+    """Anthropic yoki tekin muqobil (Gemini/Groq/OpenRouter) — llm.router avtomatik tanlaydi."""
+    from . import llm
+    return llm.router
 
 
 # ----------------------------------------------------------------- xotira
@@ -129,6 +135,8 @@ def _usage(resp) -> dict:
     i, o = g("input_tokens"), g("output_tokens")
     cr, cw = g("cache_read_input_tokens"), g("cache_creation_input_tokens")
     p_in = settings.price_in_per_mtok / 1e6
+    if getattr(resp, "free", False):   # tekin provayder
+        return {"input": i, "output": o, "cache_read": cr, "cache_write": cw, "cost": 0.0}
     cost = i * p_in + cr * p_in * 0.1 + cw * p_in * 1.25 + o * settings.price_out_per_mtok / 1e6
     return {"input": i, "output": o, "cache_read": cr, "cache_write": cw, "cost": cost}
 
@@ -137,7 +145,7 @@ def _track(resp, purpose: str) -> dict:
     u = _usage(resp)
     if getattr(resp, "usage", None):
         db.ex("INSERT INTO ai_usage(ts, day, purpose, model, input_tokens, output_tokens, cost_usd) VALUES (?,?,?,?,?,?,?)",
-              (db.now(), db.today(), purpose, settings.model, u["input"] + u["cache_read"] + u["cache_write"],
+              (db.now(), db.today(), purpose, getattr(resp, "provider", "") or settings.model, u["input"] + u["cache_read"] + u["cache_write"],
                u["output"], u["cost"]))
     return u
 
@@ -231,7 +239,8 @@ async def _budget_ok() -> bool:
 
 async def complete(prompt: str, purpose: str, max_tokens: int = 1500, system: str | None = None) -> str:
     """Asboblarsiz bir martalik matn (hisobot xulosasi, guruh tahlili va h.k.)."""
-    if not settings.anthropic_key:
+    from . import llm
+    if not llm.available():
         return ""
     if not await _budget_ok():
         return ""
@@ -279,8 +288,10 @@ def _tool_result_content(result) -> list | str:
 async def ask(text: str, session: str = "boss", worker: dict | None = None, max_steps: int = 10,
               purpose: str | None = None, images: list | None = None) -> dict:
     """Asosiy funksiya: savol -> javob. Qaytaradi: {"text": ..., "tools": [...], "trace_id": ...}"""
-    if not settings.anthropic_key:
-        return {"text": "AI kalit (ANTHROPIC_API_KEY) kiritilmagan. Server .env faylini to'ldiring.", "tools": []}
+    from . import llm
+    if not llm.available():
+        return {"text": "AI kaliti ulanmagan. Tekin variant: GEMINI_API_KEY (aistudio.google.com) ni Render sozlamalariga qo'shing.",
+                "tools": []}
     purpose = purpose or ("xodim" if worker else "boshliq")
     tr = Trace(session, purpose, text)
     if not await _budget_ok():

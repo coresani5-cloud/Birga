@@ -19,6 +19,8 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - `server/aqlon/demo_data.py` — 2100 mahsulot, 12 xodim, 120 kun savdo + ataylab qo'yilgan buxgalteriya xatolari.
 - `server/aqlon/analytics/reports.py` — savdo, ombor, qarz, buxgalteriya auditi, davomat, KPI, ijtimoiy, `dashboard()`.
 - `server/aqlon/agent/core.py` — Claude tool-use sikli (`ask()`), boshliq/ishchi rejimlari, `summarize_report()`.
+- `server/aqlon/agent/llm.py` — "miya" tanlovi: Anthropic -> tekin Gemini (`GEMINI_API_KEY`) -> Groq -> OpenRouter (OpenAI-mos
+  `/chat/completions`, Anthropic formatiga o'giriladi; kredit/kalit/limit xatosida keyingisiga o'tadi, `AQLON_LLM` bilan tartib). Tekinlarning narxi 0.
 - `server/aqlon/agent/tools.py` — 22 ta asbob. Xavfli amallar `tasdiqlandi=true` siz bajarilmaydi.
 - `server/aqlon/ops.py` — vazifa, buyruq/qonun, xodim amallari (agent, API va bot shu yerdan foydalanadi).
 - `server/aqlon/bots/messenger.py` — Telegram yuborish; `bots/worker_bot.py` — aiogram 3 bot.
@@ -41,7 +43,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (43 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (47 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Gapiruvchi avatar** (`app/icons/avatar.webp`, bosh va chat sahifasi tepasida): boshliq surati + AI tana (yaratilgan),
   og'iz shakli (viseme) ovoz chastotalaridan aniqlanadi (usul: github.com/Amoner/lipsync-engine, MIT), ko'z qisadi, tana pasti nurga aylanadi, atrofdagi halqa va zarrachalar ovozga mos harakatlanadi (`AVM` — og'iz/ko'z koordinatalari; rasm almashsa yangilang).

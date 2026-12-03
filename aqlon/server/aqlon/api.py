@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import db, media, ops, voice
-from .agent import core
+from .agent import core, llm
 from .analytics import forecast, reports
 from .config import settings
 from .integrations import hodim, instagram, onec
@@ -99,7 +99,7 @@ async def login(body: dict, request: Request):
 async def status():
     return {
         "company": settings.company, "demo": settings.demo_mode, "pilot": settings.pilot_mode,
-        "ai": bool(settings.anthropic_key), "ai_today_usd": round(core.today_cost(), 3),
+        "ai": llm.available(), "ai_provider": llm.active_name(), "ai_today_usd": round(core.today_cost(), 3),
         "ai_daily_budget_usd": settings.daily_budget_usd, "last_backup": db.kv_get("last_backup"),
         "last_offsite_backup": db.kv_get("last_offsite_backup"),
         "pc_last_seen": hub.last_seen or db.kv_get("pc_last_seen"),

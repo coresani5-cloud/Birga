@@ -75,3 +75,18 @@ def test_scheduler_bir_marta():
     a = scheduler._bir_marta("test", "k1")
     b = scheduler._bir_marta("test", "k1")
     assert a is True and b is False
+
+
+def test_scheduler_tick(toza_baza, monkeypatch):
+    from datetime import datetime
+    from aqlon.timeutil import TOSHKENT
+    yuborilgan = []
+    monkeypatch.setattr(scheduler.notify, "boshliqqa", lambda m, *a, **k: yuborilgan.append(m))
+    g = bugun()
+    dushanba = g - timedelta(days=g.weekday())
+    monkeypatch.setattr(scheduler, "hozir", lambda: datetime(dushanba.year, dushanba.month, dushanba.day, 9, 5,
+                                                             tzinfo=TOSHKENT))
+    birinchi = scheduler.tick()
+    assert {"brifing", "zaxira", "sync", "guruh"} <= set(birinchi)
+    assert any("Kecha" in m for m in yuborilgan)
+    assert scheduler.tick() == []  # takror bajarilmaydi

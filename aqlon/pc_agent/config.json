@@ -1,0 +1,20 @@
+{
+  "server_url": "wss://aqlon.sizning-domen.uz/ws/pc",
+  "name": "ofis-1c-pc",
+  "secret": "ozgartiring-pc-agent-kaliti",
+  "onec": {
+    "com_progid": "V83.COMConnector",
+    "connection_string": "File=\"D:\\1C\\SaniCore\";Usr=\"AQLon\";Pwd=\"parol\""
+  },
+  "ksb_export_dir": "D:\\KSB\\export",
+  "events_dir": "D:\\AQLon\\events",
+  "allowed_dirs": ["D:\\Hujjatlar", "D:\\KSB\\export", "C:\\Users\\Public\\Documents"],
+  "apps": {
+    "1c": "C:\\Program Files\\1cv8\\common\\1cestart.exe",
+    "ksb": "C:\\KSB\\ksb.exe",
+    "excel": "excel",
+    "telegram": "C:\\Users\\Public\\Desktop\\Telegram.lnk",
+    "chrome": "chrome"
+  },
+  "allow_commands": false
+}

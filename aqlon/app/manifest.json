@@ -1,18 +1,13 @@
 {
-  "name": "AQLon — aqlli biznes yordamchi",
+  "name": "AQLon — boshqaruv yordamchisi",
   "short_name": "AQLon",
-  "description": "Boshliq uchun AI yordamchi: hisobotlar, xodimlar, vazifalar, ovozli savol-javob",
-  "lang": "uz",
   "start_url": "/",
-  "scope": "/",
   "display": "standalone",
+  "background_color": "#060a22",
+  "theme_color": "#060a22",
   "orientation": "any",
-  "background_color": "#05081a",
-  "theme_color": "#05081a",
   "icons": [
-    {"src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
     {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
-    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
-    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
   ]
 }

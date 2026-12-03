@@ -1,0 +1,204 @@
+"""AQLon Telegram boti: ishchilar vazifa oladi/topshiradi, buyruqlar bilan tanishadi;
+boshliq esa shu botda ham agent bilan (matn yoki ovoz) gaplasha oladi."""
+import re
+
+from aiogram import Dispatcher, F
+from aiogram.filters import Command, CommandStart
+from aiogram.types import (BufferedInputFile, CallbackQuery, KeyboardButton, Message,
+                           ReplyKeyboardMarkup)
+
+from .. import db, ops, voice
+from ..agent import core
+from ..config import settings
+from . import messenger
+
+dp = Dispatcher()
+_waiting_proof: dict[int, int] = {}   # tg_id -> task_id
+
+WORKER_KB = ReplyKeyboardMarkup(resize_keyboard=True, keyboard=[
+    [KeyboardButton(text="📋 Vazifalarim"), KeyboardButton(text="📜 Qoidalar")],
+    [KeyboardButton(text="🕘 Davomatim"), KeyboardButton(text="❓ Savol berish")]])
+BOSS_KB = ReplyKeyboardMarkup(resize_keyboard=True, keyboard=[
+    [KeyboardButton(text="📊 Bugungi hisobot"), KeyboardButton(text="⚠️ Xatolar")],
+    [KeyboardButton(text="👥 Davomat"), KeyboardButton(text="🏆 KPI")]])
+PHONE_KB = ReplyKeyboardMarkup(resize_keyboard=True, one_time_keyboard=True,
+                               keyboard=[[KeyboardButton(text="📱 Raqamni yuborish", request_contact=True)]])
+
+
+def is_boss(uid: int) -> bool:
+    return uid in settings.tg_boss_ids
+
+
+def worker(uid: int) -> dict | None:
+    return db.q1("SELECT * FROM employees WHERE tg_id=? AND active=1", (uid,))
+
+
+async def reply_long(m: Message, text: str):
+    for i in range(0, len(text), 3900):
+        part = text[i:i + 3900]
+        try:
+            await m.answer(part)
+        except Exception:
+            await m.answer(part, parse_mode=None)
+
+
+@dp.message(CommandStart())
+async def start(m: Message):
+    if is_boss(m.from_user.id):
+        await m.answer("Assalomu alaykum! Men *AQLon* — sizning boshqaruv yordamchingizman. "
+                       "Savolingizni yozing yoki ovozli xabar yuboring.", reply_markup=BOSS_KB)
+    elif worker(m.from_user.id):
+        await m.answer("Xush kelibsiz! Vazifalaringiz shu yerga keladi.", reply_markup=WORKER_KB)
+    else:
+        await m.answer("Assalomu alaykum! Xodim sifatida ulanish uchun telefon raqamingizni yuboring.",
+                       reply_markup=PHONE_KB)
+
+
+@dp.message(F.contact)
+async def contact(m: Message):
+    digits = re.sub(r"\D", "", m.contact.phone_number)[-9:]
+    for e in db.q("SELECT * FROM employees WHERE active=1"):
+        if e["phone"] and re.sub(r"\D", "", e["phone"])[-9:] == digits:
+            db.ex("UPDATE employees SET tg_id=? WHERE id=?", (m.from_user.id, e["id"]))
+            await m.answer(f"✅ {e['name']}, siz AQLon tizimiga ulandingiz!", reply_markup=WORKER_KB)
+            await messenger.notify_boss(f"👤 {e['name']} ({e['role']}) botga ulandi.")
+            return
+    await m.answer("Bu raqam xodimlar ro'yxatida topilmadi. Rahbaringizga murojaat qiling.")
+
+
+@dp.callback_query(F.data.startswith("t:"))
+async def task_cb(c: CallbackQuery):
+    _, tid, status = c.data.split(":")
+    w = worker(c.from_user.id)
+    t = db.q1("SELECT * FROM tasks WHERE id=?", (int(tid),))
+    if not w or not t or t["assignee_id"] != w["id"]:
+        await c.answer("Bu vazifa sizga tegishli emas", show_alert=True)
+        return
+    await ops.update_task(int(tid), status, actor=w["name"])
+    await c.message.edit_reply_markup(reply_markup=messenger.task_kb(int(tid), status))
+    if status == "bajarildi":
+        _waiting_proof[c.from_user.id] = int(tid)
+        await c.message.answer("👍 Rahmat! Agar bo'lsa, natija rasmini yuboring (yoki /skip).")
+    await c.answer({"qabul": "Qabul qilindi", "jarayonda": "Omad!", "bajarildi": "Zo'r!", "rad": "Rad etildi"}.get(status, "OK"))
+
+
+@dp.callback_query(F.data.startswith("d:"))
+async def directive_cb(c: CallbackQuery):
+    did = int(c.data.split(":")[1])
+    w = worker(c.from_user.id)
+    if not w:
+        await c.answer()
+        return
+    db.ex("INSERT OR IGNORE INTO directive_acks VALUES (?,?,?)", (did, w["id"], db.now()))
+    await c.message.edit_reply_markup(reply_markup=None)
+    await c.message.answer("✅ Tanishganingiz qayd etildi.")
+    await c.answer()
+
+
+@dp.message(F.photo)
+async def photo(m: Message):
+    tid = _waiting_proof.pop(m.from_user.id, None)
+    w = worker(m.from_user.id)
+    if tid and w:
+        fid = m.photo[-1].file_id
+        await ops.update_task(tid, proof=fid, actor=w["name"])
+        for bid in settings.tg_boss_ids:
+            await messenger.bot().send_photo(bid, fid, caption=f"📸 {w['name']}: vazifa #{tid} natijasi")
+        await m.answer("Rasm qabul qilindi ✅")
+
+
+@dp.message(Command("skip"))
+async def skip(m: Message):
+    _waiting_proof.pop(m.from_user.id, None)
+    await m.answer("Mayli 👌")
+
+
+@dp.message(F.text == "📋 Vazifalarim")
+async def my_tasks(m: Message):
+    w = worker(m.from_user.id)
+    if not w:
+        return
+    rows = db.q("SELECT * FROM tasks WHERE assignee_id=? AND status NOT IN ('bajarildi','rad') ORDER BY id DESC", (w["id"],))
+    if not rows:
+        await m.answer("Hozircha ochiq vazifa yo'q 🎉")
+    for t in rows:
+        await m.answer(f"#{t['id']} *{t['title']}*\nHolat: {t['status']}" +
+                       (f"\nMuddat: {t['deadline']}" if t["deadline"] else ""),
+                       reply_markup=messenger.task_kb(t["id"], t["status"]))
+
+
+@dp.message(F.text == "📜 Qoidalar")
+async def rules(m: Message):
+    rows = db.q("SELECT * FROM directives WHERE active=1 AND kind='qonun' ORDER BY id")
+    await reply_long(m, "📜 *Kompaniya qoidalari:*\n\n" + "\n\n".join(f"*{r['title']}*\n{r['body']}" for r in rows)
+                     if rows else "Qoidalar hali kiritilmagan.")
+
+
+@dp.message(F.text == "🕘 Davomatim")
+async def my_att(m: Message):
+    w = worker(m.from_user.id)
+    if not w:
+        return
+    rows = db.q("SELECT * FROM attendance WHERE employee_id=? ORDER BY date DESC LIMIT 7", (w["id"],))
+    late = sum(r["late_minutes"] or 0 for r in rows)
+    text = "\n".join(f"{r['date']}: {r['check_in'] or '—'} → {r['check_out'] or '—'} ({r['status']})" for r in rows)
+    await m.answer(f"🕘 *Oxirgi 7 kun:*\n{text}\n\nJami kechikish: {late} daqiqa")
+
+
+QUICK = {"📊 Bugungi hisobot": "Bugungi savdo hisobotini qisqa ayt",
+         "⚠️ Xatolar": "Oxirgi 30 kun buxgalteriya xatolarini tekshir",
+         "👥 Davomat": "Bugungi davomat qanday?", "🏆 KPI": "Xodimlar KPI reytingini ko'rsat"}
+
+
+async def _answer(m: Message, text: str, as_voice: bool = False):
+    uid = m.from_user.id
+    await m.bot.send_chat_action(m.chat.id, "typing")
+    if is_boss(uid):
+        res = await core.ask(QUICK.get(text, text), session=f"tg:{uid}")
+    else:
+        w = worker(uid)
+        if not w:
+            await m.answer("Avval /start bosib ro'yxatdan o'ting.")
+            return
+        res = await core.ask(text, session=f"tgw:{uid}", worker=w)
+    await reply_long(m, res["text"])
+    if as_voice and is_boss(uid):
+        audio = await voice.tts(res["text"])
+        if audio:
+            await m.answer_voice(BufferedInputFile(audio, "aqlon.mp3"))
+
+
+@dp.message(F.voice)
+async def voice_msg(m: Message):
+    f = await m.bot.get_file(m.voice.file_id)
+    data = await m.bot.download_file(f.file_path)
+    try:
+        text = await voice.stt(data.read(), "voice.ogg")
+    except Exception as e:  # noqa
+        await m.answer(f"Ovozni tanib bo'lmadi: {e}")
+        return
+    await m.answer(f"🎙 _{text}_")
+    await _answer(m, text, as_voice=True)
+
+
+@dp.message(F.text == "❓ Savol berish")
+async def ask_hint(m: Message):
+    await m.answer("Savolingizni yozing yoki ovozli xabar yuboring (masalan: «Grohe smesitel bormi?»)")
+
+
+@dp.message(F.text)
+async def text_msg(m: Message):
+    if m.chat.type != "private":
+        # Guruhda suhbatga aralashmaydi — faqat ishchilar guruhi xabarlarini haftalik tahlil uchun saqlaydi
+        if settings.tg_group_id and str(m.chat.id) == str(settings.tg_group_id):
+            from ..group_insights import log_message
+            log_message(m.chat.id, m.from_user.full_name, m.from_user.id, m.text)
+        return
+    await _answer(m, m.text)
+
+
+async def run():
+    b = messenger.bot()
+    if not b:
+        return
+    await dp.start_polling(b, handle_signals=False)

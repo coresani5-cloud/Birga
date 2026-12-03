@@ -1,13 +1,33 @@
-"""AQLon serverini ishga tushirish:  cd server && PYTHONPATH=. python main.py"""
+"""AQLon serverini ishga tushirish:  python main.py
+
+Bitta jarayonda: API + boshliq ilovasi + Telegram bot + avtomatik rejalashtiruvchi.
+"""
+import asyncio
 import logging
 
 import uvicorn
 
+from aqlon import db, demo_data, scheduler
 from aqlon.api import app
+from aqlon.bots import worker_bot
 from aqlon.config import settings
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+async def main():
+    db.conn()
+    if settings.demo_mode and demo_data.seed():
+        logging.info("Demo ma'lumotlar yuklandi (2100 mahsulot, 12 xodim)")
+    scheduler.start()
+    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=8080, log_level="info"))
+    tasks = [server.serve()]
+    if settings.tg_token:
+        tasks.append(worker_bot.run())
+    else:
+        logging.warning("TELEGRAM_BOT_TOKEN yo'q — bot ishga tushmadi")
+    await asyncio.gather(*tasks)
+
+
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    if settings.token in ("", "demo", "bu-yerga-uzun-parol-yozing") and not settings.demo:
-        raise SystemExit("AQLON_TOKEN (parol) ni .env faylida o'rnating!")
-    uvicorn.run(app, host=settings.host, port=settings.port, proxy_headers=True, forwarded_allow_ips="*")
+    asyncio.run(main())

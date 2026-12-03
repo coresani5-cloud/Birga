@@ -1,72 +1,50 @@
-"""KSB eksport fayllarini (CSV, ; yoki , ajratgich) o'qish.
+"""KSB integratsiyasi.
 
-Kutilgan ustunlar (sarlavha nomlari katta-kichik harfga sezgir emas):
-hujjat, sana, vaqt, tovar_kod, tovar_nomi, miqdor, narx, summa, chegirma, mijoz, xodim, nasiya
+KSB'ning ochiq API'si bo'lmagani uchun eng ishonchli yo'l — PC agent orqali:
+  * KSB'dan Excel/CSV eksport papkasi (avtomatik eksport yoki qo'lda saqlangan fayllar), yoki
+  * KSB bazasiga to'g'ridan-to'g'ri SQL (agar KSB MS SQL / Firebird ishlatsa, pc_agent/config.json da ulanish).
+PC agent fayllarni o'qib, ustunlarini quyidagi nomlarga keltirib yuboradi.
 """
-from __future__ import annotations
+from .. import db
+from ..pc_hub import hub
 
-import csv
-import io
-from pathlib import Path
-
-USTUN_SINONIMLARI = {
-    "hujjat": ["hujjat", "doc", "номер", "chek"], "sana": ["sana", "date", "дата"], "vaqt": ["vaqt", "time", "время"],
-    "tovar_kod": ["tovar_kod", "kod", "code", "код", "artikul"], "tovar_nomi": ["tovar_nomi", "nomi", "name", "товар"],
-    "miqdor": ["miqdor", "qty", "количество", "soni"], "narx": ["narx", "price", "цена"],
-    "summa": ["summa", "sum", "сумма"], "chegirma": ["chegirma", "discount", "скидка"],
-    "mijoz": ["mijoz", "client", "клиент"], "xodim": ["xodim", "kassir", "seller", "продавец"],
-    "nasiya": ["nasiya", "credit", "долг"],
+# KSB eksportidagi ustun nomlari -> AQLon nomlari (ruscha/o'zbekcha variantlar)
+COLUMN_ALIASES = {
+    "doc_no": ["номер", "№", "hujjat", "doc", "nomer"],
+    "date": ["дата", "sana", "date"],
+    "client": ["контрагент", "клиент", "mijoz", "покупатель"],
+    "code": ["код", "артикул", "kod"],
+    "name": ["наименование", "товар", "nomi", "mahsulot"],
+    "qty": ["количество", "кол-во", "soni", "miqdor"],
+    "price": ["цена", "narx"],
+    "total": ["сумма", "summa", "итого"],
+    "stock": ["остаток", "qoldiq"],
 }
 
 
-def _son(v) -> float:
-    try:
-        return float(str(v).replace(" ", "").replace(",", ".") or 0)
-    except ValueError:
-        return 0.0
-
-
-def qatorlar(matn: str) -> list[dict]:
-    if not matn.strip():
-        return []
-    dialect = csv.Sniffer().sniff(matn.splitlines()[0], delimiters=";,\t")
-    reader = csv.DictReader(io.StringIO(matn), dialect=dialect)
-    xarita = {}
-    for col in reader.fieldnames or []:
-        c = col.strip().lower()
-        for k, sin in USTUN_SINONIMLARI.items():
-            if c in sin:
-                xarita[col] = k
-    out = []
-    for r in reader:
-        q = {xarita[k]: v for k, v in r.items() if k in xarita}
-        if not q.get("hujjat") or not q.get("sana"):
-            continue
-        sana = q["sana"].strip()
-        if "." in sana:  # 25.11.2026 -> 2026-11-25
-            d, m, y = sana[:10].split(".")
-            sana = f"{y}-{m}-{d}"
-        q["sana"] = sana
-        for k in ("miqdor", "narx", "summa", "chegirma"):
-            q[k] = _son(q.get(k, 0))
-        if not q["summa"]:
-            q["summa"] = q["miqdor"] * q["narx"] - q["chegirma"]
-        q["nasiya"] = str(q.get("nasiya", "")).strip().lower() in ("1", "ha", "true", "да")
-        out.append(q)
+async def sync() -> dict:
+    if not hub.online:
+        return {"ok": False, "error": "KSB uchun PC agent ulanmagan"}
+    res = await hub.call("ksb_read_exports", {"aliases": COLUMN_ALIASES}, timeout=180)
+    if not res["ok"]:
+        return res
+    data = res["data"] or {}
+    n_sales = n_stock = 0
+    with db.tx() as c:
+        for r in data.get("sales", []):
+            client = r.get("client") or "Noma'lum"
+            row = c.execute("SELECT id FROM clients WHERE name=?", (client,)).fetchone()
+            cid = row[0] if row else c.execute("INSERT INTO clients(name, ext_id) VALUES (?,?)",
+                                               (client, "KSB:" + client)).lastrowid
+            c.execute("""INSERT INTO sales(doc_no,date,client_id,total,source) VALUES (?,?,?,?, 'KSB')
+                         ON CONFLICT(doc_no,source) DO UPDATE SET total=excluded.total""",
+                      (str(r.get("doc_no")), str(r.get("date")), cid, float(r.get("total") or 0)))
+            n_sales += 1
+        for r in data.get("stock", []):
+            c.execute("""INSERT INTO products(code,name,stock,source,updated_at) VALUES (?,?,?,'KSB',?)
+                         ON CONFLICT(code) DO UPDATE SET stock=excluded.stock, updated_at=excluded.updated_at""",
+                      (str(r.get("code")), r.get("name") or "", float(r.get("stock") or 0), db.now()))
+            n_stock += 1
+    out = {"ok": True, "sales": n_sales, "stock": n_stock, "files": data.get("files", [])}
+    db.kv_set("last_sync_ksb", {"at": db.now(), **out})
     return out
-
-
-def papkadan_sinxron(papka: str) -> dict:
-    from . import import_savdo
-    p = Path(papka)
-    fayllar = sorted(p.glob("*.csv"), key=lambda f: f.stat().st_mtime)[-5:] if p.exists() else []
-    yangi = 0
-    for f in fayllar:
-        raw = f.read_bytes()
-        for enc in ("utf-8-sig", "cp1251"):
-            try:
-                yangi += import_savdo(qatorlar(raw.decode(enc)), "ksb")
-                break
-            except UnicodeDecodeError:
-                continue
-    return {"ok": True, "manba": "ksb-papka", "fayllar": len(fayllar), "yangi": yangi}

@@ -1,25 +1,83 @@
-# AQLon — dasturchi (va Claude Code) uchun eslatmalar
+# AQLon — loyiha xaritasi (Claude Code uchun)
 
-- Til: barcha UI matnlari, xabarlar, loglar va izohlar **o'zbek tilida (lotin)**.
-- Ishga tushirish: `cd server && AQLON_DEMO=1 AQLON_TOKEN=demo123 PYTHONPATH=. python main.py` → http://localhost:8000
-- Testlar: `cd server && python -m pytest -q` (vaqtinchalik baza, demo ma'lumot, tarmoqsiz).
-- Vaqt: har doim Toshkent (UTC+5). Python'da `aqlon.timeutil`, SQL'da `datetime('now','+5 hours')` /
-  `date('now','+5 hours')`. Hech qachon yalang'och `date('now')` ishlatmang.
-- 1C ga **yozish taqiqlangan** — faqat OData GET yoki COM `ВЫБРАТЬ`.
-- Tashqi harakatlar (`tools.TASDIQ_KERAK`) faqat `tasdiqlar` navbati orqali, boshliq tasdiqlagandan keyin bajariladi.
-- `sql_tahlil` faqat bitta SELECT/WITH, read-only ulanish + authorizer (sessiyalar/audit_log/sozlamalar yopiq).
-- KOER Namangan va SaniCore brendlari kontentda aralashtirilmaydi (`features.brend_tekshir`).
-- Maxfiy kalitlar faqat `.env` da (git'da emas). Yangi sozlama qo'shsangiz — `config.py` + `.env.example`.
-- Ilova (`app/index.html`) — tashqi kutubxonasiz bitta fayl. Grafiklar o'zimiz chizgan SVG.
+AQLon — SaniCore (Namangan, santexnika ulgurji savdo, 2000+ mahsulot, 10+ xodim) uchun AI boshqaruv agenti.
+Boshliq noutbuk va telefondagi ilovada (PWA) ishlaydi, ishchilar Telegram bot orqali boshqariladi.
+Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javoblari o'zbekcha.
 
-## Modullar
-| Fayl | Vazifa |
-|---|---|
-| `server/aqlon/api.py` | FastAPI endpointlar, auth, rate-limit, `/ws/pc` |
-| `agent.py` | Claude tool-use sikli (API kalit bo'lmasa demo javoblar), chat tarixi asboblar xulosasi bilan |
-| `tools.py` | Agent asboblari, `run_tool`, tasdiq navbati, xavfsiz SQL |
-| `reports.py`, `forecast.py`, `alerts.py`, `features.py` | Hisobotlar, prognoz, anomaliyalar, brifing/qarz/guruh/kontent |
-| `telegram_bot.py`, `notify.py`, `voice.py` | Telegram bot, xabar yuborish, ElevenLabs STT/TTS |
-| `scheduler.py`, `backup.py`, `security.py` | Rejalashtiruvchi (08:30 brifing, 03:00 zaxira…), zaxira, sessiya/limitlar |
-| `pc_hub.py` + `pc_agent/agent.py` | Ofis kompyuteri bilan WebSocket (cheklangan buyruqlar, ruxsat etilgan papkalar) |
-| `integrations/` | 1C (OData), KSB CSV, Hodim, Instagram, idempotent import |
+## Arxitektura
+```
+[Boshliq PWA: app/]  ──HTTPS──►  [Bulut server: server/]  ◄──WSS──  [Ofis Windows PC: pc_agent/]
+[Ishchilar: Telegram bot] ──────►   FastAPI + Claude agent           1C (COM) · KSB eksport · ekran
+                                    SQLite · APScheduler             1C kengaytma -> events/*.json
+                                    Hodim API · Instagram Graph API
+```
+
+## Papkalar
+- `server/main.py` — bitta jarayonda: API (port 8080) + PWA statik fayllar + Telegram bot + scheduler.
+- `server/aqlon/config.py` — `.env` dan sozlamalar (`.env.example` ga qarang).
+- `server/aqlon/db.py` — SQLite sxema va yordamchilar (`q`, `q1`, `ex`, `tx`, `audit`, `kv_*`, `local_now`, `today`).
+- `server/aqlon/demo_data.py` — 2100 mahsulot, 12 xodim, 120 kun savdo + ataylab qo'yilgan buxgalteriya xatolari.
+- `server/aqlon/analytics/reports.py` — savdo, ombor, qarz, buxgalteriya auditi, davomat, KPI, ijtimoiy, `dashboard()`.
+- `server/aqlon/agent/core.py` — Claude tool-use sikli (`ask()`), boshliq/ishchi rejimlari, `summarize_report()`.
+- `server/aqlon/agent/tools.py` — 22 ta asbob. Xavfli amallar `tasdiqlandi=true` siz bajarilmaydi.
+- `server/aqlon/ops.py` — vazifa, buyruq/qonun, xodim amallari (agent, API va bot shu yerdan foydalanadi).
+- `server/aqlon/bots/messenger.py` — Telegram yuborish; `bots/worker_bot.py` — aiogram 3 bot.
+- `server/aqlon/integrations/` — `onec.py` (OData + COM), `ksb.py`, `hodim.py`, `instagram.py`.
+- `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
+- `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
+- `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,
+  kredit limiti, PC uzilishi); `alerts_log` jadvali takrorlanishni oldini oladi.
+- `server/aqlon/group_insights.py` — ishchilar guruhi xabarlari (60 kun saqlanadi) va haftalik xulosa.
+- `server/aqlon/backup.py` — kunlik SQLite zaxira (gzip, 14 ta), shanba kuni boshliq Telegramiga.
+- Uzoq muddatli xotira: `knowledge` jadvali, `eslab_qol`/`unut` asboblari; system promptga qo'shiladi
+  (ishchilarga faqat `qoida` kategoriyasi). AI xarajati: `ai_usage` jadvali, kunlik limit `AQLON_DAILY_BUDGET_USD`.
+- **AI kuzatuvi**: har bir savol `agent_traces` jadvaliga yoziladi — qadamlar, har asbobning vaqti va ok/xato,
+  tokenlar (kesh o'qish/yozish alohida), narx, holat (`ok|xato|limit|qadam_kop`). `core.traces()`, `core.trace_stats()`.
+- **Prompt kesh**: tizim prompti va asboblar `cache_control` bilan yuboriladi (`_cached_system`, `_cached_tools`);
+  narx hisobida kesh o'qish 0.1x, yozish 1.25x.
+- **Tashqi zaxira**: `offsite.py` — S3-mos saqlash (Cloudflare R2/AWS S3/B2), qo'shimcha kutubxonasiz SigV4.
+  `backup.daily_backup()` (23:30) lokal nusxa + `BACKUP_S3_*` sozlangan bo'lsa tashqariga; 3 urinishdan keyin boshliqqa xabar.
+- **Baholash (eval)**: `server/evals/cases.json` (20 savol) + `python -m evals.run` (haqiqiy model, pilot majburan yoqiladi,
+  eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
+- **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
+  nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
+- `server/tests/` — pytest (32 test): `cd server && python -m pytest`.
+- `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
+- `pc_agent/` — Windows agent (`aqlon_pc_agent.py`, `config.json`, `install.bat`).
+- `app/` — boshliq PWA. **`index.html` HALI YOZILMAGAN** (asosiy qolgan ish). `manifest.json`, `sw.js`, `icons/` tayyor.
+- `brand/final/` — TASDIQLANGAN yakuniy logo (bosh + piksel belgisi; "AQL"+"on" ko'k gradientda, "o" — yoqish
+  belgisi, tayoqchasi oq yonadi). `brand/README.md` da qaysi fayl qayerga ekani yozilgan. v1_eski, v2, v3 — eski variantlar.
+- `docs/1C_kengaytma.bsl` — 1C kengaytmasi (Реализация o'tkazilganda JSON yozadi).
+
+## API (barchasi `Authorization: Bearer <token>`)
+`POST /api/login {token}` · `GET /api/status` · `GET /api/dashboard` · `POST /api/chat {text,session,speak}` ·
+`POST /api/voice (multipart file) ?speak=true` -> `{transcript,text,audio_b64}` ·
+`GET /api/reports/{sales|stock|debts|audit|attendance|kpi|social}?period=` ·
+`GET/POST /api/tasks` · `PATCH /api/tasks/{id}` · `GET/POST /api/employees` · `GET/POST /api/directives` ·
+`POST /api/sync` · `POST /api/pc/{action}` (screenshot, system_info, open_app ...) ·
+`GET /api/forecast?days=` · `GET /api/reorder?category=&limit=&lead_days=&safety_days=` · `GET/POST /api/knowledge` ·
+`DELETE /api/knowledge/{id}` · `GET /api/alerts` · `GET /api/usage` (+`kuzatuv_7_kun`, `oxirgi_baholash`) ·
+`GET /api/traces?limit=&session=&status=` -> `{izlar, xulosa_7_kun}` · `GET /api/evals` ·
+`POST /api/reconcile?date=` · `POST /api/backup` -> `{file, offsite}`. `/api/status` da `last_offsite_backup`.
+Login/auth: 10 daqiqada 5 ta noto'g'ri urinishdan keyin 429.
+Davrlar: `bugun, kecha, hafta, otgan_hafta, oy, otgan_oy, 7kun, 30kun, yil`.
+JSON kalitlari o'zbekcha (`jami`, `kunlik`, `muammolar`, `xodimlar` ...) — `reports.py` dan aniq shaklini ko'ring.
+
+## Ishga tushirish va tekshirish
+```bash
+cd server && pip install -r requirements.txt && cp .env.example .env
+PYTHONPATH=. python main.py          # http://localhost:8080 , demo rejimda o'zi ishlaydi
+```
+Tez test: `PYTHONPATH=. python -c "from aqlon import demo_data; from aqlon.analytics import reports as r; demo_data.seed(True); print(r.dashboard()['bugun'])"`
+
+## Qoidalar
+- 1C ga hech qachon yozilmaydi — faqat o'qish (COM so'rovlarda УДАЛИТЬ/ЗАПИСАТЬ bloklangan).
+- Telegram kanalga post, hammaga buyruq, PC da xavfli amal — faqat boshliq tasdig'idan keyin.
+- Ishchi rejimida agent tannarx, foyda va boshqa xodimlar haqida ma'lumot bermaydi.
+- Maxfiy kalitlar faqat `.env` da; `.env` ni git ga qo'shmang.
+- Dizayn: to'q ko'k-qora fon `#05081a`, ko'k gradient `#93c5fd → #2563eb` (logo yozuvi), `#38bdf8 → #1e40af` (bosh belgisi),
+  to'q chet `#040a1c`. Urg'u: yoqish belgisi (⏻) — oq tayoqcha yengil nur bilan yonadi; bu motivni UI da ishlating
+  (AQLon mikrofon tugmasi, "agent yoqilgan" holati). Shrift: **Sora** (`app/fonts/*.woff2`), zaxira Inter/system-ui.
+  Glassmorphism kartalar (namuna: foydalanuvchi bergan neon dashboard skrinshoti).
+  Logolar `app/icons/`: `logo.svg` (to'q, vertikal), `logo-light.svg`, `logo-horizontal.svg`, `logo-horizontal-light.svg`,
+  `wordmark.svg`, `icon.svg`, `icon-192/512.png`, `apple-touch-icon.png`, `favicon-32.png`. Logoni qayta chizmang.

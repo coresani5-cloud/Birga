@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 579 220" width="579" height="220"><defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset=".5" stop-color="#3b6cf6"/><stop offset="1" stop-color="#a855f7"/></linearGradient>
+<linearGradient id="gd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d4ed8"/><stop offset="1" stop-color="#6d28d9"/></linearGradient>
+<linearGradient id="gt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#a855f7"/></linearGradient>
+<linearGradient id="gn" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5b6cf5"/><stop offset="1" stop-color="#a855f7"/></linearGradient>
+<filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs><path transform="translate(20.0,170) scale(0.16000,-0.16000)" d="M499 124H237L195 0H16L270 702H468L722 0H541ZM455 256 368 513 282 256Z" fill="#ffffff"/>
+<path transform="translate(137.9,170) scale(0.16000,-0.16000)" d="M562 -120 472 1Q432 -7 394 -7Q295 -7 212.5 39.0Q130 85 81.5 167.5Q33 250 33 353Q33 456 81.5 538.0Q130 620 212.5 666.0Q295 712 394 712Q493 712 575.5 666.0Q658 620 705.5 538.0Q753 456 753 353Q753 263 716.5 188.5Q680 114 615 65L769 -120ZM394 149Q478 149 528.5 205.0Q579 261 579 353Q579 446 528.5 501.5Q478 557 394 557Q309 557 258.5 502.0Q208 447 208 353Q208 260 258.5 204.5Q309 149 394 149Z" fill="#ffffff"/>
+<path transform="translate(264.0,170) scale(0.16000,-0.16000)" d="M233 132H457V0H62V702H233Z" fill="#ffffff"/>
+<linearGradient id="on20170" gradientUnits="userSpaceOnUse" x1="349.9" y1="0" x2="451.8" y2="0"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#5b6cf5"/></linearGradient>
+<g filter="url(#glow)" stroke="url(#on20170)" stroke-width="18.4" stroke-linecap="round" fill="none"><path d="M375.9 97.7 A37.2 37.2 0 1 0 425.7 97.7"/><path d="M400.8 78.0 V123.5"/></g>
+<path transform="translate(451.8,170) scale(0.16000,-0.16000)" d="M617 326V0H447V303Q447 359 418.0 390.0Q389 421 340 421Q291 421 262.0 390.0Q233 359 233 303V0H62V558H233V484Q259 521 303.0 542.5Q347 564 402 564Q500 564 558.5 500.5Q617 437 617 326Z" fill="url(#gn)"/></svg>

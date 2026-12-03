@@ -1,48 +1,31 @@
+"""Testlar alohida vaqtinchalik bazada, demo ma'lumotlar bilan ishlaydi (haqiqiy kalitlar kerak emas)."""
 import os
 import sys
 import tempfile
 from pathlib import Path
 
-import pytest
-
-_TMP = tempfile.mkdtemp(prefix="aqlon-test-")
+_tmp = tempfile.mkdtemp(prefix="aqlon_test_")
 os.environ.update({
-    "AQLON_DB": os.path.join(_TMP, "test.db"), "AQLON_TOKEN": "test-parol", "AQLON_DEMO": "1",
-    "AQLON_SCHEDULER": "0", "PC_AGENT_TOKEN": "pc-test", "ANTHROPIC_API_KEY": "", "TELEGRAM_BOT_TOKEN": "",
-    "ELEVENLABS_API_KEY": "", "AQLON_BACKUP_DIR": os.path.join(_TMP, "backups"),
+    "AQLON_DB_PATH": str(Path(_tmp) / "test.db"), "AQLON_BOSS_TOKEN": "test-token", "AQLON_PC_SECRET": "pc",
+    "AQLON_DEMO_MODE": "true", "AQLON_PILOT_MODE": "true", "ANTHROPIC_API_KEY": "", "TELEGRAM_BOT_TOKEN": "",
+    "AQLON_BACKUP_DIR": str(Path(_tmp) / "backups"), "AQLON_DAILY_BUDGET_USD": "5",
 })
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import pytest  # noqa: E402
+
 from aqlon import db, demo_data  # noqa: E402
+from aqlon.config import settings  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _baza():
-    db.configure(os.environ["AQLON_DB"])
+def seeded():
     demo_data.seed(force=True)
     yield
 
 
 @pytest.fixture
-def toza_baza():
-    """Har test uchun qayta yuklangan demo baza (yozadigan testlar uchun)."""
-    demo_data.seed(force=True)
+def pilot_off():
+    settings.pilot_mode = False
     yield
-
-
-@pytest.fixture
-def client():
-    from fastapi.testclient import TestClient
-    from aqlon.api import app
-    from aqlon.security import api_limiter, login_himoya
-    api_limiter.tozala()
-    login_himoya.tozala()
-    with TestClient(app) as c:
-        yield c
-
-
-@pytest.fixture
-def auth(client):
-    r = client.post("/api/login", json={"parol": "test-parol"})
-    assert r.status_code == 200
-    return {"Authorization": "Bearer " + r.json()["token"]}
+    settings.pilot_mode = True

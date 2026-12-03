@@ -1,89 +1,135 @@
-"""Rejalashtiruvchi (Toshkent vaqti bilan):
-- 08:30 ertalabki brifing (boshliqqa Telegram)
-- har 15 daqiqada: ma'lumotlarni sinxronlash va anomaliyalarni tekshirish (ish vaqtida)
-- 10:00 kelmaganlarni belgilash (Hodim ulangan bo'lsa)
-- 21:00 kun yakuni anomaliya tekshiruvi
-- 03:00 kunlik SQLite zaxira nusxasi
-- Dushanba 09:00 ishchilar guruhi haftalik tahlili
-"""
-from __future__ import annotations
+"""Avtomatik ishlar: hisobotlar, sinxronizatsiya, kechikish nazorati, eslatmalar."""
+from datetime import timedelta
 
-import logging
-import threading
-import time
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from . import alerts, backup, db, features, notify
+from . import alerts, backup, db, group_insights, ops
+from .agent.core import summarize_report
+from .analytics import forecast, reports
+from .bots import messenger
 from .config import settings
-from .timeutil import bugun_str, hozir
-
-log = logging.getLogger("aqlon.scheduler")
+from .sync import sync_all
 
 
-def _bir_marta(nomi: str, kalit: str) -> bool:
-    k = f"job:{nomi}"
-    if db.get_setting(k) == kalit:
-        return False
-    db.set_setting(k, kalit)
-    return True
+async def daily_report():
+    data = reports.sales_report("bugun")
+    data["buxgalteriya"] = reports.accounting_audit("bugun")["muammolar"]
+    data["davomat"] = reports.attendance_report("bugun")["bugun_kelmaganlar"]
+    data["vazifalar"] = ops.list_tasks("muddati_otgan")["vazifalar"]
+    await messenger.notify_boss(await summarize_report("Kunlik hisobot", data))
 
 
-def tick() -> list[str]:
-    """Bir qadam: vaqti kelgan ishlarni bajaradi. Bajarilganlar ro'yxatini qaytaradi (test uchun)."""
-    h = hozir()
-    hm = h.strftime("%H:%M")
-    b = bugun_str()
-    done = []
-    if hm >= "08:30" and h.hour < 12 and _bir_marta("brifing", b):
-        notify.boshliqqa(features.ertalabki_brifing())
-        done.append("brifing")
-    if hm >= "03:00" and _bir_marta("zaxira", b):
-        try:
-            backup.zaxira_ol()
-            done.append("zaxira")
-        except Exception:
-            log.exception("Zaxira xatosi")
-    if 9 <= h.hour < 22 and _bir_marta("sync", f"{b}-{h.hour}-{h.minute // 15}"):
-        from .integrations import sinxronlash
-        from .pc_hub import hub
-        for tizim in ("1c", "ksb", "hodim"):
-            if (tizim == "1c" and (settings.onec_url or hub.ulangan())) or \
-               (tizim == "ksb" and (settings.ksb_dir or hub.ulangan())) or (tizim == "hodim" and settings.hodim_url):
-                try:
-                    sinxronlash(tizim, hub)
-                except Exception as e:
-                    log.warning("%s sinxron xatosi: %s", tizim, e)
-        alerts.tekshir()
-        done.append("sync")
-    if hm >= "10:00" and settings.hodim_url and _bir_marta("kelmaganlar", b):
-        from .integrations.hodim import kelmaganlarni_belgila
-        kelmaganlarni_belgila(b)
-        done.append("kelmaganlar")
-    if hm >= "21:00" and _bir_marta("kun_yakuni", b):
-        alerts.tekshir()
-        done.append("kun_yakuni")
-    if h.weekday() == 0 and hm >= "09:00" and _bir_marta("guruh", b):
-        notify.boshliqqa(features.guruh_tahlili(7)["matn"])
-        done.append("guruh")
-    return done
+async def weekly_report():
+    data = reports.sales_report("otgan_hafta")
+    data["kpi"] = reports.employee_kpi("7kun")["xodimlar"]
+    data["ombor"] = reports.stock_report(8)
+    await messenger.notify_boss(await summarize_report("Haftalik hisobot", data))
 
 
-class Scheduler(threading.Thread):
-    def __init__(self):
-        super().__init__(daemon=True, name="aqlon-scheduler")
-        self.stop = threading.Event()
-
-    def run(self) -> None:
-        while not self.stop.is_set():
-            try:
-                tick()
-            except Exception:
-                log.exception("Scheduler xatosi")
-            self.stop.wait(30)
+async def monthly_report():
+    data = reports.sales_report("otgan_oy")
+    data["kpi"] = reports.employee_kpi("30kun")["xodimlar"]
+    data["qarz"] = reports.debt_report(10)
+    data["ijtimoiy"] = {k: v["xulosa"] for k, v in reports.social_report(30).items()}
+    await messenger.notify_boss(await summarize_report("Oylik hisobot", data))
 
 
-def start() -> Scheduler | None:
-    if not settings.scheduler:
-        return None
-    s = Scheduler()
+async def attendance_check():
+    absent = reports.attendance_report("bugun")["bugun_kelmaganlar"]
+    if absent:
+        await messenger.notify_boss("🕘 *Ishga hali kelmaganlar:*\n" + "\n".join(f"• {n}" for n in absent))
+
+
+async def unacked_reminder():
+    if settings.pilot_mode:
+        return
+    for d in ops.directive_status()["buyruqlar"][:5]:
+        for name in d["tanishmagan"]:
+            emp = ops.find_employee(name)
+            if emp and emp.get("tg_id"):
+                await messenger.send_directive(emp, d["id"])
+
+
+async def overdue_check():
+    rows = await ops.mark_overdue()
+    if rows:
+        await messenger.notify_boss("⏰ *Muddati o'tgan vazifalar:*\n" +
+                                    "\n".join(f"• #{r['id']} {r['title']} — {r['name']}" for r in rows))
+
+
+async def morning_brief():
+    """08:30 — kechagi natija, bugungi prognoz, muddati bugun tugaydigan vazifalar, shoshilinch buyurtmalar."""
+    today = db.today()
+    data = {
+        "kecha": reports.sales_report("kecha")["jami"],
+        "bugun_prognoz": (forecast.sales_forecast(1).get("prognoz") or [{}])[0],
+        "bugun_muddati_tugaydigan": db.q("""SELECT t.id, t.title, e.name xodim, t.deadline FROM tasks t
+                                            LEFT JOIN employees e ON e.id=t.assignee_id
+                                            WHERE t.status IN ('yangi','qabul','jarayonda') AND substr(t.deadline,1,10)=?""",
+                                         (today,)),
+        "muddati_otgan": ops.list_tasks("muddati_otgan", limit=10)["vazifalar"],
+        "shoshilinch_buyurtma": forecast.reorder_plan(8)["tovarlar"],
+        "kecha_ogohlantirishlar": db.q("SELECT text FROM alerts_log WHERE ts>=? AND key NOT LIKE 'budget:%' LIMIT 10",
+                                       ((db.local_now() - timedelta(days=1)).strftime("%Y-%m-%d"),)),
+        "qarz": reports.debt_report(5)["jami_debitorlik"],
+    }
+    await messenger.notify_boss(await summarize_report("Ertalabki brifing (xayrli tong bilan boshla)", data))
+
+
+async def debt_collection():
+    """Har dushanba: 30 kundan beri to'lamagan qarzdorlar — oxirgi savdoni qilgan menejerga qo'ng'iroq vazifasi."""
+    if not settings.auto_debt_tasks:
+        return
+    rows = reports.debt_report(30)["30_kundan_tolanmagan"]
+    by_mgr: dict = {}
+    for c in rows:
+        m = db.q1("""SELECT s.manager_id FROM sales s JOIN clients c ON c.id=s.client_id WHERE c.name=? AND s.manager_id IS NOT NULL
+                     ORDER BY s.date DESC LIMIT 1""", (c["name"],))
+        if m:
+            by_mgr.setdefault(m["manager_id"], []).append(c)
+    preview = []
+    for mid, clients in by_mgr.items():
+        lines = "\n".join(f"• {c['name']} ({c.get('phone') or '—'}): {c['debt']:,.0f} so'm, oxirgi to'lov {c['last_payment_date'] or '—'}"
+                          .replace(",", " ") for c in clients[:10])
+        deadline = (db.local_now() + timedelta(days=3)).strftime("%Y-%m-%d 18:00")
+        r = await ops.create_task(f"Qarzdorlarga qo'ng'iroq ({len(clients)} ta mijoz)", mid,
+                                  "Har biriga qo'ng'iroq qilib, to'lov sanasini kelishing va natijani izohga yozing:\n" + lines,
+                                  deadline, "yuqori", created_by="AQLon avto")
+        preview.append(r)
+    if preview and settings.pilot_mode:
+        await messenger.notify_boss("💰 *Qarz undirish (pilot rejimi — yuborilmadi):*\n" +
+                                    "\n".join(f"• {p['korinish']['xodim']}: {p['korinish']['sarlavha']}" for p in preview
+                                              if p.get("korinish")))
+
+
+async def alerts_job():
+    await alerts.run_checks()
+
+
+async def weekly_housekeeping():
+    await group_insights.weekly_digest(7)
+    group_insights.cleanup()
+    await backup.send_backup_to_boss()
+
+
+def start() -> AsyncIOScheduler:
+    s = AsyncIOScheduler(timezone=settings.timezone)
+    h, m = settings.report_daily_time.split(":")
+    s.add_job(daily_report, "cron", day_of_week="mon-sat", hour=int(h), minute=int(m))
+    s.add_job(weekly_report, "cron", day_of_week=settings.report_weekly_day, hour=9, minute=0)
+    s.add_job(monthly_report, "cron", day=1, hour=9, minute=30)
+    ah, am = settings.attendance_check_time.split(":")
+    s.add_job(attendance_check, "cron", day_of_week="mon-sat", hour=int(ah), minute=int(am))
+    s.add_job(unacked_reminder, "cron", day_of_week="mon-sat", hour=11, minute=0)
+    s.add_job(overdue_check, "interval", minutes=30)
+    mh, mm = settings.morning_brief_time.split(":")
+    s.add_job(morning_brief, "cron", day_of_week="mon-sat", hour=int(mh), minute=int(mm))
+    s.add_job(alerts_job, "interval", minutes=20)
+    s.add_job(debt_collection, "cron", day_of_week="mon", hour=10, minute=0)
+    s.add_job(backup.daily_backup, "cron", hour=23, minute=30)
+    s.add_job(weekly_housekeeping, "cron", day_of_week="sat", hour=18, minute=30)
+    if not settings.demo_mode:
+        s.add_job(sync_all, "interval", minutes=15)
     s.start()
+    db.audit("server", "scheduler_start", "")
     return s

@@ -1,273 +1,279 @@
-"""SQLite ma'lumotlar bazasi. Barcha sana/vaqtlar Toshkent vaqtida saqlanadi (UTC+5).
+"""SQLite baza. 1C va KSB dan kelgan ma'lumotlar shu yerda yagona formatga keltiriladi.
 
-Muhim: SQLite `date('now')` va `datetime('now')` UTC qaytaradi. Shuning uchun bu yerda
-har doim `'+5 hours'` modifikatori (timeutil.SQL_OFFSET) yoki Python tomonda hisoblangan
-Toshkent sanasi parametr sifatida ishlatiladi.
+Nega lokal baza? Agent har savolda 1C ni "qiynamasligi" uchun: sinxronizatsiya
+har 10-15 daqiqada ishlaydi, agent esa tez va xavfsiz o'qiydi (1C ga yozmaydi).
 """
-from __future__ import annotations
-
+import json
 import sqlite3
 import threading
-from pathlib import Path
-from typing import Any, Iterable
+from contextlib import contextmanager
+from datetime import datetime
 
 from .config import settings
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS xodimlar (
-    id INTEGER PRIMARY KEY,
-    ism TEXT NOT NULL,
-    lavozim TEXT DEFAULT '',
-    telefon TEXT DEFAULT '',
-    telegram_id TEXT,
-    link_code TEXT UNIQUE,
-    hodim_id TEXT,
-    menejer INTEGER DEFAULT 0,
-    faol INTEGER DEFAULT 1,
-    created_at TEXT DEFAULT (datetime('now','+5 hours'))
+CREATE TABLE IF NOT EXISTS employees (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    role TEXT DEFAULT 'xodim',          -- menejer, omborchi, haydovchi, buxgalter, kassir ...
+    phone TEXT,
+    tg_id INTEGER UNIQUE,
+    hodim_id TEXT,                      -- Hodim davomat ilovasidagi ID
+    onec_name TEXT,                     -- 1C dagi "Ответственный/Менеджер" nomi
+    active INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
-CREATE TABLE IF NOT EXISTS davomat (
-    id INTEGER PRIMARY KEY,
-    xodim_id INTEGER NOT NULL REFERENCES xodimlar(id),
-    sana TEXT NOT NULL,
-    kelgan TEXT,
-    ketgan TEXT,
-    holat TEXT NOT NULL DEFAULT 'keldi',   -- keldi | kechikdi | kelmadi | sababli
-    UNIQUE(xodim_id, sana)
+CREATE TABLE IF NOT EXISTS products (
+    code TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    category TEXT,
+    unit TEXT DEFAULT 'dona',
+    cost_price REAL DEFAULT 0,
+    sale_price REAL DEFAULT 0,
+    stock REAL DEFAULT 0,
+    min_stock REAL DEFAULT 0,
+    source TEXT DEFAULT '1C',
+    updated_at TEXT
 );
-CREATE TABLE IF NOT EXISTS vazifalar (
-    id INTEGER PRIMARY KEY,
-    sarlavha TEXT NOT NULL,
-    tavsif TEXT DEFAULT '',
-    xodim_id INTEGER REFERENCES xodimlar(id),
-    muddat TEXT,
-    muhimlik TEXT DEFAULT 'orta',          -- past | orta | yuqori
-    holat TEXT DEFAULT 'ochiq',            -- ochiq | jarayonda | bajarildi | bekor
-    baho INTEGER,
-    manba TEXT DEFAULT 'boshliq',
-    created_at TEXT DEFAULT (datetime('now','+5 hours')),
-    bajarilgan_at TEXT
+CREATE TABLE IF NOT EXISTS clients (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ext_id TEXT UNIQUE,
+    name TEXT NOT NULL,
+    phone TEXT,
+    region TEXT,
+    debt REAL DEFAULT 0,
+    credit_limit REAL DEFAULT 0,
+    last_payment_date TEXT
 );
-CREATE TABLE IF NOT EXISTS buyruqlar (
-    id INTEGER PRIMARY KEY,
-    raqam TEXT,
-    turi TEXT DEFAULT 'buyruq',            -- buyruq | qonun
-    sarlavha TEXT NOT NULL,
-    matn TEXT DEFAULT '',
-    created_at TEXT DEFAULT (datetime('now','+5 hours'))
+CREATE TABLE IF NOT EXISTS sales (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_no TEXT,
+    date TEXT NOT NULL,
+    client_id INTEGER,
+    manager_id INTEGER,
+    total REAL DEFAULT 0,
+    cost_total REAL DEFAULT 0,
+    paid REAL DEFAULT 0,
+    discount REAL DEFAULT 0,
+    source TEXT DEFAULT '1C',
+    posted INTEGER DEFAULT 1,
+    UNIQUE(doc_no, source)
 );
-CREATE TABLE IF NOT EXISTS tanishuv (
-    buyruq_id INTEGER REFERENCES buyruqlar(id),
-    xodim_id INTEGER REFERENCES xodimlar(id),
-    tanishgan_at TEXT DEFAULT (datetime('now','+5 hours')),
-    PRIMARY KEY (buyruq_id, xodim_id)
+CREATE TABLE IF NOT EXISTS sale_items (
+    sale_id INTEGER,
+    product_code TEXT,
+    qty REAL,
+    price REAL,
+    cost REAL
 );
-CREATE TABLE IF NOT EXISTS tovarlar (
-    id INTEGER PRIMARY KEY,
-    kod TEXT UNIQUE,
-    nomi TEXT NOT NULL,
-    kategoriya TEXT DEFAULT 'Boshqa',
-    brend TEXT DEFAULT '',
-    qoldiq REAL DEFAULT 0,
-    min_qoldiq REAL DEFAULT 0,
-    narx REAL DEFAULT 0,
-    tannarx REAL DEFAULT 0,
-    yetkazish_kun INTEGER DEFAULT 7,
-    birlik TEXT DEFAULT 'dona'
+CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_no TEXT,
+    date TEXT,
+    client_id INTEGER,
+    amount REAL,
+    method TEXT,
+    source TEXT DEFAULT '1C'
 );
-CREATE TABLE IF NOT EXISTS mijozlar (
-    id INTEGER PRIMARY KEY,
-    nomi TEXT NOT NULL,
-    telefon TEXT DEFAULT '',
-    telegram_id TEXT,
-    qarz REAL DEFAULT 0,
-    oxirgi_tolov TEXT
+CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    description TEXT,
+    assignee_id INTEGER,
+    created_by TEXT DEFAULT 'boshliq',
+    priority TEXT DEFAULT 'oddiy',      -- past, oddiy, yuqori, shoshilinch
+    deadline TEXT,
+    status TEXT DEFAULT 'yangi',        -- yangi, qabul, jarayonda, bajarildi, kechikdi, rad
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    accepted_at TEXT,
+    done_at TEXT,
+    proof TEXT,
+    comment TEXT,
+    rating INTEGER
 );
-CREATE TABLE IF NOT EXISTS savdo (
-    id INTEGER PRIMARY KEY,
-    hujjat TEXT NOT NULL,
-    sana TEXT NOT NULL,
-    vaqt TEXT DEFAULT '12:00',
-    tovar_id INTEGER REFERENCES tovarlar(id),
-    miqdor REAL NOT NULL,
-    narx REAL NOT NULL,
-    tannarx REAL DEFAULT 0,
-    chegirma REAL DEFAULT 0,
-    summa REAL NOT NULL,
-    mijoz_id INTEGER REFERENCES mijozlar(id),
-    xodim_id INTEGER REFERENCES xodimlar(id),
-    nasiya INTEGER DEFAULT 0,
-    manba TEXT DEFAULT 'demo'
+CREATE TABLE IF NOT EXISTS directives (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT DEFAULT 'buyruq',         -- qonun (doimiy qoida), buyruq, e'lon
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    audience TEXT DEFAULT 'all',        -- all | rol nomi | "id:1,2,3"
+    requires_ack INTEGER DEFAULT 1,
+    active INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS ix_savdo_sana ON savdo(sana);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_savdo_hujjat ON savdo(manba, hujjat, tovar_id);
-CREATE TABLE IF NOT EXISTS ijtimoiy (
-    id INTEGER PRIMARY KEY,
-    sana TEXT NOT NULL,
-    platforma TEXT NOT NULL,               -- instagram | telegram
-    obunachilar INTEGER DEFAULT 0,
-    qamrov INTEGER DEFAULT 0,
-    reaksiyalar INTEGER DEFAULT 0,
-    izohlar INTEGER DEFAULT 0,
-    postlar INTEGER DEFAULT 0,
-    UNIQUE(sana, platforma)
+CREATE TABLE IF NOT EXISTS directive_acks (
+    directive_id INTEGER,
+    employee_id INTEGER,
+    acked_at TEXT,
+    PRIMARY KEY(directive_id, employee_id)
 );
-CREATE TABLE IF NOT EXISTS telegram_xabarlar (
-    id INTEGER PRIMARY KEY,
-    chat_id TEXT,
-    xodim_id INTEGER,
-    muallif TEXT,
-    matn TEXT,
-    sana TEXT DEFAULT (datetime('now','+5 hours'))
+CREATE TABLE IF NOT EXISTS attendance (
+    employee_id INTEGER,
+    date TEXT,
+    check_in TEXT,
+    check_out TEXT,
+    late_minutes INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'keldi',        -- keldi, kechikdi, kelmadi, sababli, dam
+    PRIMARY KEY(employee_id, date)
 );
-CREATE TABLE IF NOT EXISTS chat_tarix (
-    id INTEGER PRIMARY KEY,
-    sessiya TEXT NOT NULL,
-    rol TEXT NOT NULL,                     -- user | assistant
-    matn TEXT NOT NULL,
-    asboblar TEXT DEFAULT '',              -- tool natijalarining qisqa xulosasi
-    created_at TEXT DEFAULT (datetime('now','+5 hours'))
+CREATE TABLE IF NOT EXISTS social_stats (
+    platform TEXT,
+    metric TEXT,
+    value REAL,
+    date TEXT,
+    PRIMARY KEY(platform, metric, date)
 );
-CREATE TABLE IF NOT EXISTS tasdiqlar (
-    id INTEGER PRIMARY KEY,
-    tool TEXT NOT NULL,
-    args TEXT NOT NULL,
-    tavsif TEXT NOT NULL,
-    holat TEXT DEFAULT 'kutilmoqda',       -- kutilmoqda | bajarildi | bekor | xato
-    natija TEXT,
-    created_at TEXT DEFAULT (datetime('now','+5 hours'))
-);
-CREATE TABLE IF NOT EXISTS ogohlantirishlar (
-    id INTEGER PRIMARY KEY,
-    turi TEXT NOT NULL,
-    daraja TEXT DEFAULT 'orta',
-    matn TEXT NOT NULL,
-    kalit TEXT UNIQUE,
-    yuborildi INTEGER DEFAULT 0,
-    created_at TEXT DEFAULT (datetime('now','+5 hours'))
-);
-CREATE TABLE IF NOT EXISTS postlar (
-    id INTEGER PRIMARY KEY,
-    brend TEXT NOT NULL,
-    platforma TEXT NOT NULL,
-    matn TEXT NOT NULL,
-    tovar_id INTEGER,
-    holat TEXT DEFAULT 'qoralama',         -- qoralama | joylandi | xato
-    created_at TEXT DEFAULT (datetime('now','+5 hours'))
-);
-CREATE TABLE IF NOT EXISTS sessiyalar (
-    token_hash TEXT PRIMARY KEY,
-    ip TEXT,
-    created_at TEXT DEFAULT (datetime('now','+5 hours')),
-    expires_at TEXT NOT NULL
+CREATE TABLE IF NOT EXISTS chat_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session TEXT,
+    role TEXT,
+    content TEXT,
+    ts TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS audit_log (
-    id INTEGER PRIMARY KEY,
-    vaqt TEXT DEFAULT (datetime('now','+5 hours')),
-    ip TEXT,
-    harakat TEXT NOT NULL,
-    tafsilot TEXT DEFAULT ''
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT DEFAULT CURRENT_TIMESTAMP,
+    actor TEXT,
+    action TEXT,
+    detail TEXT
 );
-CREATE TABLE IF NOT EXISTS sozlamalar (
-    kalit TEXT PRIMARY KEY,
-    qiymat TEXT
+CREATE TABLE IF NOT EXISTS kv (
+    key TEXT PRIMARY KEY,
+    value TEXT
 );
+CREATE TABLE IF NOT EXISTS knowledge (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category TEXT DEFAULT 'umumiy',     -- qoida, narx, mijoz, xodim, qaror, umumiy
+    text TEXT NOT NULL,
+    source TEXT DEFAULT 'boshliq',
+    active INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS ai_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT,
+    day TEXT,
+    purpose TEXT,
+    model TEXT,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    cost_usd REAL
+);
+CREATE TABLE IF NOT EXISTS group_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER,
+    ts TEXT,
+    author TEXT,
+    employee_id INTEGER,
+    text TEXT
+);
+CREATE TABLE IF NOT EXISTS alerts_log (
+    key TEXT PRIMARY KEY,
+    ts TEXT,
+    text TEXT
+);
+CREATE TABLE IF NOT EXISTS agent_traces (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT,
+    day TEXT,
+    session TEXT,
+    purpose TEXT,              -- boshliq, xodim, avto:..., eval
+    model TEXT,
+    question TEXT,             -- savolning boshi (300 belgi)
+    status TEXT,               -- ok, xato, limit, qadam_kop
+    error TEXT,
+    steps INTEGER,             -- Claude ga necha marta murojaat qilindi
+    tools TEXT,                -- JSON: [{"tool","ms","ok"}]
+    latency_ms INTEGER,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    cache_read_tokens INTEGER,
+    cache_write_tokens INTEGER,
+    cost_usd REAL
+);
+CREATE INDEX IF NOT EXISTS ix_sales_date ON sales(date);
+CREATE INDEX IF NOT EXISTS ix_traces_day ON agent_traces(day);
+CREATE INDEX IF NOT EXISTS ix_usage_day ON ai_usage(day);
+CREATE INDEX IF NOT EXISTS ix_gm_ts ON group_messages(ts);
+CREATE INDEX IF NOT EXISTS ix_tasks_assignee ON tasks(assignee_id, status);
 """
 
-_local = threading.local()
-_lock = threading.Lock()
-_generation = 0
-_path: str = settings.db_path
-
-
-def configure(path: str) -> None:
-    """Boshqa bazaga o'tish (testlar uchun). Eski ulanishlar keyingi so'rovda yangilanadi."""
-    global _path, _generation
-    with _lock:
-        _path = path
-        _generation += 1
-
-
-def path() -> str:
-    return _path
-
-
-def _dict_factory(cur: sqlite3.Cursor, row: tuple) -> dict:
-    return {d[0]: row[i] for i, d in enumerate(cur.description)}
+_lock = threading.RLock()
+_conn: sqlite3.Connection | None = None
 
 
 def conn() -> sqlite3.Connection:
-    c = getattr(_local, "conn", None)
-    if c is None or getattr(_local, "gen", -1) != _generation:
-        if c is not None:
-            try:
-                c.close()
-            except Exception:
-                pass
-        if _path != ":memory:":
-            Path(_path).parent.mkdir(parents=True, exist_ok=True)
-        c = sqlite3.connect(_path, timeout=30, check_same_thread=False)
-        c.row_factory = _dict_factory
-        c.execute("PRAGMA foreign_keys=ON")
-        c.execute("PRAGMA journal_mode=WAL")
-        _local.conn, _local.gen = c, _generation
-    return c
+    global _conn
+    if _conn is None:
+        _conn = sqlite3.connect(settings.db_path, check_same_thread=False)
+        _conn.row_factory = sqlite3.Row
+        _conn.execute("PRAGMA journal_mode=WAL")
+        _conn.executescript(SCHEMA)
+    return _conn
 
 
-def readonly_conn() -> sqlite3.Connection:
-    """Faqat o'qish uchun ulanish (sql_tahlil uchun)."""
-    c = sqlite3.connect(f"file:{_path}?mode=ro", uri=True, timeout=10)
-    c.row_factory = _dict_factory
-    return c
+@contextmanager
+def tx():
+    with _lock:
+        c = conn()
+        try:
+            yield c
+            c.commit()
+        except Exception:
+            c.rollback()
+            raise
 
 
-def init() -> None:
-    c = conn()
-    c.executescript(SCHEMA)
-    c.commit()
+def q(sql: str, params: tuple | list = ()) -> list[dict]:
+    with _lock:
+        return [dict(r) for r in conn().execute(sql, params).fetchall()]
 
 
-def query(sql: str, params: Iterable[Any] = ()) -> list[dict]:
-    return conn().execute(sql, tuple(params)).fetchall()
+def q1(sql: str, params: tuple | list = ()) -> dict | None:
+    rows = q(sql, params)
+    return rows[0] if rows else None
 
 
-def one(sql: str, params: Iterable[Any] = ()) -> dict | None:
-    return conn().execute(sql, tuple(params)).fetchone()
+def ex(sql: str, params: tuple | list = ()) -> int:
+    with tx() as c:
+        cur = c.execute(sql, params)
+        return cur.lastrowid
 
 
-def scalar(sql: str, params: Iterable[Any] = (), default: Any = 0) -> Any:
-    r = conn().execute(sql, tuple(params)).fetchone()
-    if not r:
-        return default
-    v = next(iter(r.values()))
-    return default if v is None else v
+def audit(actor: str, action: str, detail) -> None:
+    if not isinstance(detail, str):
+        detail = json.dumps(detail, ensure_ascii=False, default=str)
+    ex("INSERT INTO audit_log(actor, action, detail) VALUES (?,?,?)", (actor, action, detail[:4000]))
 
 
-def execute(sql: str, params: Iterable[Any] = ()) -> int:
-    c = conn()
-    cur = c.execute(sql, tuple(params))
-    c.commit()
-    return cur.lastrowid
+def kv_get(key: str, default=None):
+    r = q1("SELECT value FROM kv WHERE key=?", (key,))
+    return json.loads(r["value"]) if r else default
 
 
-def executemany(sql: str, rows: list[tuple]) -> None:
-    c = conn()
-    c.executemany(sql, rows)
-    c.commit()
+def kv_set(key: str, value) -> None:
+    ex("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+       (key, json.dumps(value, ensure_ascii=False, default=str)))
 
 
-def get_setting(kalit: str, default: str | None = None) -> str | None:
-    r = one("SELECT qiymat FROM sozlamalar WHERE kalit=?", (kalit,))
-    return r["qiymat"] if r else default
-
-
-def set_setting(kalit: str, qiymat: str) -> None:
-    execute("INSERT INTO sozlamalar(kalit,qiymat) VALUES(?,?) "
-            "ON CONFLICT(kalit) DO UPDATE SET qiymat=excluded.qiymat", (kalit, qiymat))
-
-
-def audit(harakat: str, tafsilot: str = "", ip: str = "") -> None:
+def local_now() -> datetime:
+    """Toshkent vaqti (server qaysi mamlakatda bo'lishidan qat'i nazar)."""
     try:
-        execute("INSERT INTO audit_log(ip,harakat,tafsilot) VALUES(?,?,?)", (ip, harakat, tafsilot[:2000]))
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo(settings.timezone)).replace(tzinfo=None)
     except Exception:
-        pass
+        return datetime.now()
+
+
+def now() -> str:
+    return local_now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def today() -> str:
+    return local_now().strftime("%Y-%m-%d")
+
+
+def days_ago(n: int) -> str:
+    """Toshkent vaqti bo'yicha n kun oldingi sana (SQLite date('now') UTC bergani uchun Python'da hisoblaymiz)."""
+    from datetime import timedelta
+    return (local_now() - timedelta(days=n)).strftime("%Y-%m-%d")

@@ -1,4 +1,7 @@
 websockets>=12
-Pillow>=10
-pywin32>=306; sys_platform == "win32"
-pyinstaller>=6; sys_platform == "win32"
+pywin32>=306
+mss>=9
+pillow>=10
+psutil>=5.9
+openpyxl>=3.1
+pyautogui>=0.9

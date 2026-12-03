@@ -1,49 +1,45 @@
-"""Ovoz: ElevenLabs Speech-to-Text (Scribe) va Text-to-Speech. Kalit bo'lmasa — None qaytaradi."""
-from __future__ import annotations
+"""O'zbekcha ovoz: nutqni matnga (STT) va matnni nutqqa (TTS) aylantirish.
 
-import base64
-import logging
-import re
-
+Asosiy: ElevenLabs Scribe (o'zbek tili uchun eng past xato darajasi) + ElevenLabs TTS.
+Zaxira: Muxlisa AI (o'zbek tiliga ixtisoslashgan mahalliy xizmat) — API manzilini
+ularning hujjatidan tekshirib MUXLISA_* ni moslang.
+"""
 import httpx
 
 from .config import settings
 
-log = logging.getLogger("aqlon.voice")
-BASE = "https://api.elevenlabs.io/v1"
+EL = "https://api.elevenlabs.io/v1"
 
 
-def mavjud() -> bool:
-    return bool(settings.eleven_key)
+async def stt(audio: bytes, filename: str = "voice.ogg") -> str:
+    if settings.eleven_key:
+        async with httpx.AsyncClient(timeout=120) as c:
+            r = await c.post(f"{EL}/speech-to-text", headers={"xi-api-key": settings.eleven_key},
+                             data={"model_id": "scribe_v1", "language_code": "uzb"},
+                             files={"file": (filename, audio)})
+            r.raise_for_status()
+            return r.json().get("text", "").strip()
+    if settings.muxlisa_key:
+        async with httpx.AsyncClient(timeout=120) as c:
+            r = await c.post("https://service.muxlisa.uz/api/v2/stt", headers={"x-api-key": settings.muxlisa_key},
+                             files={"audio": (filename, audio)})
+            r.raise_for_status()
+            j = r.json()
+            return (j.get("text") or j.get("result", {}).get("text", "")).strip()
+    raise RuntimeError("Ovozni tanish uchun ELEVENLABS_API_KEY yoki MUXLISA_API_KEY kiriting")
 
 
-def matnga(audio: bytes, filename: str = "ovoz.webm", mime: str = "audio/webm") -> str | None:
-    if not mavjud() or not audio:
+async def tts(text: str) -> bytes | None:
+    """MP3 qaytaradi. Kalit bo'lmasa None (ilova brauzer ovozidan foydalanadi)."""
+    if not (settings.eleven_key and settings.eleven_voice):
         return None
-    r = httpx.post(f"{BASE}/speech-to-text", headers={"xi-api-key": settings.eleven_key},
-                   data={"model_id": "scribe_v1", "language_code": "uzb"},
-                   files={"file": (filename, audio, mime)}, timeout=90)
-    if r.status_code != 200:
-        log.warning("STT xato %s: %s", r.status_code, r.text[:200])
-        return None
-    return (r.json().get("text") or "").strip() or None
-
-
-def _ovoz_uchun(matn: str) -> str:
-    """Markdown belgilarini olib tashlaymiz va qisqartiramiz."""
-    t = re.sub(r"[*_#`>\[\]]", "", matn)
-    t = re.sub(r"\n\s*-\s*", ". ", t)
-    return t[:900]
-
-
-def ovozga(matn: str) -> str | None:
-    """MP3 ni base64 qilib qaytaradi."""
-    if not mavjud() or not matn:
-        return None
-    r = httpx.post(f"{BASE}/text-to-speech/{settings.eleven_voice}",
-                   headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},
-                   json={"text": _ovoz_uchun(matn), "model_id": "eleven_multilingual_v2"}, timeout=90)
-    if r.status_code != 200:
-        log.warning("TTS xato %s: %s", r.status_code, r.text[:200])
-        return None
-    return base64.b64encode(r.content).decode()
+    async with httpx.AsyncClient(timeout=120) as c:
+        r = await c.post(f"{EL}/text-to-speech/{settings.eleven_voice}",
+                         headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},
+                         json={"text": text[:2500], "model_id": settings.eleven_tts_model, "language_code": "uz"})
+        if r.status_code >= 400:  # ba'zi modellar language_code qabul qilmaydi
+            r = await c.post(f"{EL}/text-to-speech/{settings.eleven_voice}",
+                             headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},
+                             json={"text": text[:2500], "model_id": settings.eleven_tts_model})
+        r.raise_for_status()
+        return r.content

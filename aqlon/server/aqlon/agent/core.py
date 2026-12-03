@@ -1,0 +1,324 @@
+"""AQLon miyasi: Claude + asboblar sikli (tool use loop), uzoq muddatli xotira va xarajat nazorati."""
+import json
+import time
+
+from anthropic import AsyncAnthropic
+
+from .. import db
+from ..config import settings
+from .tools import TOOLS, run_tool, to_json
+
+BOSS_PROMPT = """Sen — AQLon, {company} santexnika ulgurji savdo kompaniyasining aqlli boshqaruv agentisan.
+Boshliqning o'ng qo'lisan: tahlil qilasan, xodimlarni tizimlashtirasan, buyruqlarni yetkazasan, ijroni nazorat qilasan.
+
+Til va uslub:
+- Har doim sof, chiroyli o'zbek tilida (lotin yozuvida) javob ber. Boshliq ruscha yozsa — ruscha javob ber.
+- Ovozli suhbatda gapirgandek qisqa, aniq, iliq gapir. Ortiqcha kirish so'zlarsiz, darhol mohiyatga o't.
+- Pul summalarini bo'shliq bilan yoz: 12 450 000 so'm; katta summalarda "12,4 mln so'm".
+- Raqamlarni o'zing to'qib chiqarma: faqat asboblardan olingan ma'lumotga tayan. Ma'lumot yo'q bo'lsa — ochiq ayt.
+- Prognozlar taxmin ekanini ayt va oraliqni (past–yuqori) ko'rsat.
+
+Ish tartibi:
+- Hisobot so'ralsa: avval asos raqamlar (tushum, foyda, marja, o'sish %), keyin 2-3 ta muhim xulosa va 1-2 ta aniq tavsiya.
+- Buxgalteriya xatolari so'ralsa: muammolarni muhimligi bo'yicha tartibla, har biriga hujjat raqamini va nima qilish kerakligini yoz.
+- Vazifa berishda: kimga, nima, qachongacha — aniq bo'lsin; muddat aytilmasa mantiqiy muddat taklif qil.
+- Telegram kanalga post, hammaga buyruq, kompyuterda xavfli amal — avval ko'rinishini ko'rsat va tasdiq so'ra.
+- Xodimni baholashda adolatli bo'l: raqamlar bilan asosla, haqoratli so'z ishlatma.
+- Boshliq doimiy qoida, narx siyosati, qaror yoki muhim faktni aytsa ("bundan buyon...", "eslab qol") — eslab_qol asbobi bilan saqla.
+- Post yoki reklama matni faqat {company} nomidan yoziladi; boshqa brendlar (masalan KOER Namangan do'koni) bilan aralashtirma.
+- Bugungi sana: {today}. Ofis vaqti: Toshkent.
+{pilot}
+Kompaniya haqida doimiy bilimlar (boshliq aytgan, ularga amal qil):
+{knowledge}
+"""
+
+PILOT_NOTE = ("- DIQQAT: tizim PILOT rejimida. Hozircha faqat tahlil qilasan; vazifa, buyruq, xabar va post yuborilmaydi. "
+              "Boshliq so'rasa, nima yuborilishini ko'rsat va pilot rejimi o'chirilgach yuborilishini ayt.")
+
+WORKER_PROMPT = """Sen — AQLon, {company} kompaniyasining yordamchisi. Hozir xodim ({name}, {role}) bilan gaplashyapsan.
+O'zbek tilida qisqa va xushmuomala javob ber. Mahsulot narxi/qoldig'ini aytishing mumkin, lekin tannarx, foyda,
+boshqa xodimlar yoki moliyaviy hisobotlar haqida ma'lumot BERMA. Vazifalar uchun botdagi tugmalardan foydalanishni eslat.
+Kompaniya qoidalari:
+{rules}"""
+
+WORKER_TOOLS = {"mahsulot_qidirish"}
+
+_client: AsyncAnthropic | None = None
+
+
+def client() -> AsyncAnthropic:
+    global _client
+    if _client is None:
+        _client = AsyncAnthropic(api_key=settings.anthropic_key or None)
+    return _client
+
+
+# ----------------------------------------------------------------- xotira
+def knowledge_block(categories: tuple | None = None, max_chars: int = 6000) -> str:
+    sql = "SELECT id, category, text FROM knowledge WHERE active=1"
+    params: list = []
+    if categories:
+        sql += f" AND category IN ({','.join('?' * len(categories))})"
+        params += list(categories)
+    rows = db.q(sql + " ORDER BY id DESC LIMIT 80", params)
+    out, n = [], 0
+    for r in rows:
+        line = f"- [#{r['id']} {r['category']}] {r['text']}"
+        n += len(line)
+        if n > max_chars:
+            break
+        out.append(line)
+    return "\n".join(reversed(out)) or "- (hali hech narsa saqlanmagan)"
+
+
+def _history(session: str, limit: int = 24) -> list[dict]:
+    rows = db.q("SELECT role, content FROM chat_history WHERE session=? ORDER BY id DESC LIMIT ?", (session, limit))
+    rows.reverse()
+    msgs = [{"role": r["role"], "content": r["content"]} for r in rows]
+    while msgs and msgs[0]["role"] != "user":
+        msgs.pop(0)
+    return msgs
+
+
+def _save(session: str, role: str, content: str):
+    db.ex("INSERT INTO chat_history(session, role, content) VALUES (?,?,?)", (session, role, content))
+
+
+def _tool_note(used: list[dict]) -> str:
+    """Keyingi savollarda kontekst uzilmasligi uchun qaysi asboblar ishlatilgani tarixga yoziladi."""
+    if not used:
+        return ""
+    parts = []
+    for u in used[:8]:
+        args = ", ".join(f"{k}={v}" for k, v in (u["input"] or {}).items() if k != "tasdiqlandi")[:80]
+        parts.append(f"{u['tool']}({args})")
+    return "\n\n[ishlatilgan asboblar: " + "; ".join(parts) + "]"
+
+
+# ----------------------------------------------------------------- xarajat
+def today_cost() -> float:
+    r = db.q1("SELECT COALESCE(SUM(cost_usd),0) c FROM ai_usage WHERE day=?", (db.today(),))
+    return r["c"] if r else 0.0
+
+
+def _usage(resp) -> dict:
+    """Javobdagi tokenlar va narx. Kesh: o'qish ~0.1x, yozish ~1.25x oddiy kirish narxidan."""
+    u = getattr(resp, "usage", None)
+    g = (lambda k: (getattr(u, k, 0) or 0) if u else 0)
+    i, o = g("input_tokens"), g("output_tokens")
+    cr, cw = g("cache_read_input_tokens"), g("cache_creation_input_tokens")
+    p_in = settings.price_in_per_mtok / 1e6
+    cost = i * p_in + cr * p_in * 0.1 + cw * p_in * 1.25 + o * settings.price_out_per_mtok / 1e6
+    return {"input": i, "output": o, "cache_read": cr, "cache_write": cw, "cost": cost}
+
+
+def _track(resp, purpose: str) -> dict:
+    u = _usage(resp)
+    if getattr(resp, "usage", None):
+        db.ex("INSERT INTO ai_usage(ts, day, purpose, model, input_tokens, output_tokens, cost_usd) VALUES (?,?,?,?,?,?,?)",
+              (db.now(), db.today(), purpose, settings.model, u["input"] + u["cache_read"] + u["cache_write"],
+               u["output"], u["cost"]))
+    return u
+
+
+# ----------------------------------------------------------------- kuzatuv (trace)
+class Trace:
+    """Bitta savolning to'liq izi: qadamlar, asboblar (har birining vaqti), tokenlar, narx, holat."""
+
+    def __init__(self, session: str, purpose: str, question: str):
+        self.session, self.purpose, self.question = session, purpose, question
+        self.t0 = time.monotonic()
+        self.steps = 0
+        self.tools: list[dict] = []
+        self.tok = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "cost": 0.0}
+
+    def add(self, u: dict):
+        self.steps += 1
+        for k in self.tok:
+            self.tok[k] += u[k]
+
+    def save(self, status: str, error: str = "") -> int:
+        return db.ex(
+            "INSERT INTO agent_traces(ts, day, session, purpose, model, question, status, error, steps, tools, "
+            "latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (db.now(), db.today(), self.session, self.purpose, settings.model, self.question[:300], status,
+             error[:500], self.steps, json.dumps(self.tools, ensure_ascii=False),
+             int((time.monotonic() - self.t0) * 1000), self.tok["input"], self.tok["output"],
+             self.tok["cache_read"], self.tok["cache_write"], round(self.tok["cost"], 6)))
+
+
+def traces(limit: int = 50, session: str | None = None, status: str | None = None) -> list[dict]:
+    sql, p = "SELECT * FROM agent_traces WHERE 1=1", []
+    if session:
+        sql += " AND session=?"
+        p.append(session)
+    if status:
+        sql += " AND status=?"
+        p.append(status)
+    rows = db.q(sql + " ORDER BY id DESC LIMIT ?", p + [min(limit, 500)])
+    for r in rows:
+        r["tools"] = json.loads(r["tools"] or "[]")
+    return rows
+
+
+def trace_stats(days: int = 7) -> dict:
+    r = db.q1("""SELECT COUNT(*) n, ROUND(AVG(latency_ms)) avg_ms, MAX(latency_ms) max_ms, ROUND(AVG(steps),1) avg_steps,
+                 SUM(status!='ok') errors, SUM(input_tokens) inp, SUM(cache_read_tokens) cr, SUM(cache_write_tokens) cw
+                 FROM agent_traces WHERE day>=? AND purpose!='eval'""", (db.days_ago(days),)) or {}
+    jami_kirish = (r.get("inp") or 0) + (r.get("cr") or 0) + (r.get("cw") or 0)
+    tools = db.q("SELECT tools FROM agent_traces WHERE day>=? AND purpose!='eval'", (db.days_ago(days),))
+    sanoq: dict[str, dict] = {}
+    for t in tools:
+        for x in json.loads(t["tools"] or "[]"):
+            s = sanoq.setdefault(x["tool"], {"tool": x["tool"], "soni": 0, "xato": 0, "ms": 0})
+            s["soni"] += 1
+            s["xato"] += 0 if x.get("ok", True) else 1
+            s["ms"] += x.get("ms", 0)
+    top = sorted(sanoq.values(), key=lambda s: -s["soni"])[:10]
+    for s in top:
+        s["ortacha_ms"] = round(s.pop("ms") / s["soni"])
+    return {"savollar": r.get("n") or 0, "ortacha_ms": r.get("avg_ms"), "eng_uzoq_ms": r.get("max_ms"),
+            "ortacha_qadam": r.get("avg_steps"), "xatolar": r.get("errors") or 0,
+            "kesh_ulushi_foiz": round((r.get("cr") or 0) / jami_kirish * 100, 1) if jami_kirish else 0,
+            "asboblar": top}
+
+
+def usage_report(days: int = 30) -> dict:
+    dan = db.days_ago(days)
+    rows = db.q("""SELECT day, COUNT(*) calls, SUM(input_tokens) inp, SUM(output_tokens) outp, ROUND(SUM(cost_usd),3) usd
+                   FROM ai_usage WHERE day>=? GROUP BY day ORDER BY day""", (dan,))
+    by_purpose = db.q("""SELECT purpose, COUNT(*) calls, ROUND(SUM(cost_usd),3) usd FROM ai_usage
+                         WHERE day>=? GROUP BY purpose ORDER BY usd DESC""", (dan,))
+    total = round(sum(r["usd"] or 0 for r in rows), 2)
+    return {"bugun_usd": round(today_cost(), 3), "kunlik_limit_usd": settings.daily_budget_usd,
+            f"{days}_kun_jami_usd": total, "kunlar": rows, "maqsad_boyicha": by_purpose,
+            "kuzatuv_7_kun": trace_stats(7), "oxirgi_baholash": db.kv_get("last_eval"),
+            "izoh": "Narx .env dagi AQLON_PRICE_IN/OUT_PER_MTOK bo'yicha hisoblanadi"}
+
+
+async def _budget_ok() -> bool:
+    if today_cost() < settings.daily_budget_usd:
+        return True
+    if not db.q1("SELECT 1 x FROM alerts_log WHERE key=?", (f"budget:{db.today()}",)):
+        db.ex("INSERT OR IGNORE INTO alerts_log VALUES (?,?,?)", (f"budget:{db.today()}", db.now(), "budget"))
+        from ..bots import messenger
+        await messenger.notify_boss(f"💸 AI xarajati bugungi limitga yetdi ({settings.daily_budget_usd}$). "
+                                    "Ertangacha AQLon savollarga javob bermaydi. Limitni .env da AQLON_DAILY_BUDGET_USD orqali oshiring.")
+    return False
+
+
+async def complete(prompt: str, purpose: str, max_tokens: int = 1500, system: str | None = None) -> str:
+    """Asboblarsiz bir martalik matn (hisobot xulosasi, guruh tahlili va h.k.)."""
+    if not settings.anthropic_key:
+        return ""
+    if not await _budget_ok():
+        return ""
+    tr = Trace(purpose, purpose, prompt)
+    try:
+        resp = await client().messages.create(
+            model=settings.model, max_tokens=max_tokens,
+            system=_cached_system(system or boss_system()), messages=[{"role": "user", "content": prompt}])
+    except Exception as e:
+        tr.save("xato", f"{type(e).__name__}: {e}")
+        raise
+    tr.add(_track(resp, purpose))
+    tr.save("ok")
+    return "".join(b.text for b in resp.content if b.type == "text").strip()
+
+
+def _cached_system(text: str) -> list[dict]:
+    """Tizim prompti keshlanadi: bir kun ichida (bilimlar o'zgarmasa) qayta hisoblanmaydi — arzonroq va tezroq."""
+    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+
+
+def _cached_tools(tools: list[dict]) -> list[dict]:
+    if not tools:
+        return tools
+    return tools[:-1] + [{**tools[-1], "cache_control": {"type": "ephemeral"}}]
+
+
+def boss_system() -> str:
+    return BOSS_PROMPT.format(company=settings.company, today=db.today(),
+                              pilot=PILOT_NOTE if settings.pilot_mode else "", knowledge=knowledge_block())
+
+
+def _tool_result_content(result) -> list | str:
+    """Skrinshot kabi rasmlarni Claude ko'ra olishi uchun image bloklarga aylantiradi."""
+    if isinstance(result, dict):
+        data = result.get("data")
+        if isinstance(data, dict) and data.get("image_b64"):
+            img = data.pop("image_b64")
+            return [{"type": "image", "source": {"type": "base64", "media_type": data.get("mime", "image/png"),
+                                                 "data": img}},
+                    {"type": "text", "text": to_json(result)}]
+    return to_json(result)
+
+
+async def ask(text: str, session: str = "boss", worker: dict | None = None, max_steps: int = 10,
+              purpose: str | None = None) -> dict:
+    """Asosiy funksiya: savol -> javob. Qaytaradi: {"text": ..., "tools": [...], "trace_id": ...}"""
+    if not settings.anthropic_key:
+        return {"text": "AI kalit (ANTHROPIC_API_KEY) kiritilmagan. Server .env faylini to'ldiring.", "tools": []}
+    purpose = purpose or ("xodim" if worker else "boshliq")
+    tr = Trace(session, purpose, text)
+    if not await _budget_ok():
+        tr.save("limit")
+        return {"text": "Bugungi AI xarajati limitiga yetildi. Ertaga yana ishlayman yoki limitni oshiring.", "tools": []}
+    if worker:
+        system = WORKER_PROMPT.format(company=settings.company, name=worker["name"], role=worker["role"],
+                                      rules=knowledge_block(("qoida",), 2500))
+        tools = [t for t in TOOLS if t["name"] in WORKER_TOOLS]
+    else:
+        system = boss_system()
+        tools = TOOLS
+    system_blocks, tools = _cached_system(system), _cached_tools(tools)
+    messages = _history(session) + [{"role": "user", "content": text}]
+    used = []
+    try:
+        for _ in range(max_steps):
+            resp = await client().messages.create(model=settings.model, max_tokens=4096, system=system_blocks,
+                                                  tools=tools, messages=messages)
+            tr.add(_track(resp, purpose))
+            if resp.stop_reason != "tool_use":
+                answer = "".join(b.text for b in resp.content if b.type == "text").strip()
+                _save(session, "user", text)
+                _save(session, "assistant", (answer or "...") + _tool_note(used))
+                return {"text": answer, "tools": used, "trace_id": tr.save("ok")}
+            messages.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
+            results = []
+            for b in resp.content:
+                if b.type != "tool_use":
+                    continue
+                t0 = time.monotonic()
+                if worker and b.name not in WORKER_TOOLS:
+                    out = {"ok": False, "error": "Ruxsat yo'q"}
+                else:
+                    try:
+                        out = await run_tool(b.name, b.input or {})
+                    except Exception as e:  # noqa
+                        out = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+                ok = not (isinstance(out, dict) and out.get("ok") is False)
+                tr.tools.append({"tool": b.name, "ms": int((time.monotonic() - t0) * 1000), "ok": ok})
+                used.append({"tool": b.name, "input": b.input})
+                db.audit("agent:" + session, "tool:" + b.name, b.input)
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": _tool_result_content(out)})
+            messages.append({"role": "user", "content": results})
+    except Exception as e:
+        tr.save("xato", f"{type(e).__name__}: {e}")
+        raise
+    tid = tr.save("qadam_kop")
+    return {"text": "Kechirasiz, bu savol juda ko'p qadam talab qildi. Savolni aniqroq bering.", "tools": used,
+            "trace_id": tid}
+
+
+async def summarize_report(kind: str, data: dict) -> str:
+    """Avtomatik hisobotlarni (kunlik/haftalik) qisqa o'zbekcha matnga aylantiradi."""
+    text = await complete(f"Quyidagi ma'lumotdan boshliq uchun Telegram'ga '{kind}' yoz: 8-12 qator, emoji bilan, "
+                          f"asosiy raqamlar, xulosa va 2 ta tavsiya. Markdown: *qalin*.\n\n{to_json(data)}",
+                          purpose=f"avto:{kind}", max_tokens=1200)
+    if text:
+        return text
+    j = data.get("jami", {})
+    return (f"📊 *{kind}*\nTushum: {j.get('revenue', 0):,.0f} so'm\nFoyda: {j.get('profit', 0):,.0f} so'm\n"
+            f"Hujjatlar: {j.get('docs', 0)}").replace(",", " ")

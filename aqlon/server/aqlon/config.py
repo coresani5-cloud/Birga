@@ -1,85 +1,93 @@
-"""AQLon sozlamalari: .env fayli va muhit o'zgaruvchilaridan o'qiladi."""
-from __future__ import annotations
-
+"""Barcha sozlamalar .env fayldan o'qiladi."""
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-SERVER_DIR = Path(__file__).resolve().parent.parent
-ROOT_DIR = SERVER_DIR.parent
-
-
-def _load_dotenv() -> None:
-    """Oddiy .env o'quvchi (tashqi kutubxonasiz). Mavjud muhit o'zgaruvchilari ustun turadi."""
-    for p in (SERVER_DIR / ".env", ROOT_DIR / ".env"):
-        if not p.exists():
-            continue
-        for line in p.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            k, v = k.strip(), v.strip().strip('"').strip("'")
-            os.environ.setdefault(k, v)
-
-
-_load_dotenv()
+try:
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+except ImportError:  # dotenv bo'lmasa ham ishlaydi
+    pass
 
 
 def _env(name: str, default: str = "") -> str:
-    return os.environ.get(name, default).strip()
+    return os.getenv(name, default).strip().strip('"')
 
 
-def _bool(name: str, default: bool) -> bool:
-    v = _env(name, "1" if default else "0").lower()
-    return v in ("1", "true", "ha", "yes", "on")
+def _ids(name: str) -> list[int]:
+    out = []
+    for p in _env(name).split(","):
+        p = p.strip()
+        if p.lstrip("-").isdigit():
+            out.append(int(p))
+    return out
 
 
 @dataclass
 class Settings:
-    token: str = field(default_factory=lambda: _env("AQLON_TOKEN", "demo"))
-    db_path: str = field(default_factory=lambda: _env("AQLON_DB", str(SERVER_DIR / "data" / "aqlon.db")))
-    demo: bool = field(default_factory=lambda: _bool("AQLON_DEMO", True))
-    host: str = field(default_factory=lambda: _env("AQLON_HOST", "0.0.0.0"))
-    port: int = field(default_factory=lambda: int(_env("AQLON_PORT", "8000") or 8000))
-    app_dir: str = field(default_factory=lambda: _env("AQLON_APP_DIR", str(ROOT_DIR / "app")))
-    backup_dir: str = field(default_factory=lambda: _env("AQLON_BACKUP_DIR", ""))
-    backup_keep: int = field(default_factory=lambda: int(_env("AQLON_BACKUP_KEEP", "14") or 14))
+    company: str = field(default_factory=lambda: _env("AQLON_COMPANY", "SaniCore"))
+    timezone: str = field(default_factory=lambda: _env("AQLON_TIMEZONE", "Asia/Tashkent"))
+    db_path: str = field(default_factory=lambda: _env("AQLON_DB_PATH", "./aqlon.db"))
+    boss_token: str = field(default_factory=lambda: _env("AQLON_BOSS_TOKEN", "change-me"))
+    pc_secret: str = field(default_factory=lambda: _env("AQLON_PC_SECRET", "change-me-pc"))
+    demo_mode: bool = field(default_factory=lambda: _env("AQLON_DEMO_MODE", "true").lower() == "true")
 
     anthropic_key: str = field(default_factory=lambda: _env("ANTHROPIC_API_KEY"))
-    model: str = field(default_factory=lambda: _env("AQLON_MODEL", "claude-opus-5-5"))
-    use_fallbacks: bool = field(default_factory=lambda: _bool("AQLON_FALLBACKS", True))
+    model: str = field(default_factory=lambda: _env("AQLON_MODEL", "claude-sonnet-5-5"))
 
     eleven_key: str = field(default_factory=lambda: _env("ELEVENLABS_API_KEY"))
-    eleven_voice: str = field(default_factory=lambda: _env("ELEVENLABS_VOICE_ID", "JBFqnCBsd6RMkjVDRZzb"))
+    eleven_voice: str = field(default_factory=lambda: _env("ELEVENLABS_VOICE_ID"))
+    eleven_tts_model: str = field(default_factory=lambda: _env("ELEVENLABS_TTS_MODEL", "eleven_v3"))
+    muxlisa_key: str = field(default_factory=lambda: _env("MUXLISA_API_KEY"))
 
     tg_token: str = field(default_factory=lambda: _env("TELEGRAM_BOT_TOKEN"))
-    tg_boss: str = field(default_factory=lambda: _env("TELEGRAM_BOSS_CHAT_ID"))
-    tg_group: str = field(default_factory=lambda: _env("TELEGRAM_GROUP_ID"))
-    tg_channels: dict = field(default_factory=lambda: {
-        "KOER Namangan": _env("TELEGRAM_CHANNEL_KOER"),
-        "SaniCore": _env("TELEGRAM_CHANNEL_SANICORE"),
-    })
+    tg_boss_ids: list = field(default_factory=lambda: _ids("TELEGRAM_BOSS_IDS"))
+    tg_group_id: str = field(default_factory=lambda: _env("TELEGRAM_WORK_GROUP_ID"))
+    tg_channel_id: str = field(default_factory=lambda: _env("TELEGRAM_CHANNEL_ID"))
+    tg_api_id: str = field(default_factory=lambda: _env("TELEGRAM_API_ID"))
+    tg_api_hash: str = field(default_factory=lambda: _env("TELEGRAM_API_HASH"))
 
-    pc_token: str = field(default_factory=lambda: _env("PC_AGENT_TOKEN", "demo-pc"))
-
-    onec_url: str = field(default_factory=lambda: _env("ONEC_ODATA_URL"))
+    onec_odata_url: str = field(default_factory=lambda: _env("ONEC_ODATA_URL"))
     onec_user: str = field(default_factory=lambda: _env("ONEC_USER"))
     onec_password: str = field(default_factory=lambda: _env("ONEC_PASSWORD"))
-    ksb_dir: str = field(default_factory=lambda: _env("KSB_EXPORT_DIR"))
+
     hodim_url: str = field(default_factory=lambda: _env("HODIM_API_URL"))
     hodim_token: str = field(default_factory=lambda: _env("HODIM_API_TOKEN"))
-    ig_token: str = field(default_factory=lambda: _env("INSTAGRAM_TOKEN"))
-    ig_user: str = field(default_factory=lambda: _env("INSTAGRAM_USER_ID"))
 
-    # Xavfsizlik
-    rate_limit_per_min: int = field(default_factory=lambda: int(_env("AQLON_RATE_LIMIT", "240") or 240))
-    login_max_attempts: int = field(default_factory=lambda: int(_env("AQLON_LOGIN_MAX", "5") or 5))
-    login_window_sec: int = field(default_factory=lambda: int(_env("AQLON_LOGIN_WINDOW", "900") or 900))
-    session_days: int = field(default_factory=lambda: int(_env("AQLON_SESSION_DAYS", "30") or 30))
-    scheduler: bool = field(default_factory=lambda: _bool("AQLON_SCHEDULER", True))
+    ig_user_id: str = field(default_factory=lambda: _env("INSTAGRAM_USER_ID"))
+    ig_token: str = field(default_factory=lambda: _env("INSTAGRAM_ACCESS_TOKEN"))
+    ig_version: str = field(default_factory=lambda: _env("INSTAGRAM_API_VERSION", "v25.0"))
+
+    report_daily_time: str = field(default_factory=lambda: _env("REPORT_DAILY_TIME", "19:00"))
+    report_weekly_day: str = field(default_factory=lambda: _env("REPORT_WEEKLY_DAY", "mon"))
+    attendance_check_time: str = field(default_factory=lambda: _env("ATTENDANCE_CHECK_TIME", "09:15"))
+    morning_brief_time: str = field(default_factory=lambda: _env("MORNING_BRIEF_TIME", "08:30"))
+
+    # Pilot rejimi: AQLon faqat o'qiydi va tahlil qiladi; xodimlarga vazifa/buyruq/xabar yubormaydi.
+    # Haqiqiy 1C ma'lumoti bilan raqamlar to'g'riligi tasdiqlangach false qiling.
+    pilot_mode: bool = field(default_factory=lambda: _env("AQLON_PILOT_MODE", "true").lower() == "true")
+
+    # AI xarajati nazorati (USD). 1M token narxi — Anthropic narxlar sahifasidan tekshirib to'g'rilang.
+    daily_budget_usd: float = field(default_factory=lambda: float(_env("AQLON_DAILY_BUDGET_USD", "5") or 5))
+    price_in_per_mtok: float = field(default_factory=lambda: float(_env("AQLON_PRICE_IN_PER_MTOK", "3") or 3))
+    price_out_per_mtok: float = field(default_factory=lambda: float(_env("AQLON_PRICE_OUT_PER_MTOK", "15") or 15))
+
+    # Ish vaqti (ogohlantirishlar faqat shu vaqtda; tungi hujjatlar shundan tashqarida aniqlanadi)
+    work_start: str = field(default_factory=lambda: _env("WORK_START", "08:30"))
+    work_end: str = field(default_factory=lambda: _env("WORK_END", "19:00"))
+    alert_drop_pct: float = field(default_factory=lambda: float(_env("ALERT_DROP_PCT", "30") or 30))
+    alert_discount_pct: float = field(default_factory=lambda: float(_env("ALERT_DISCOUNT_PCT", "15") or 15))
+
+    # Qarzdorlar bo'yicha menejerlarga har dushanba avtomatik qo'ng'iroq vazifasi
+    auto_debt_tasks: bool = field(default_factory=lambda: _env("AUTO_DEBT_TASKS", "true").lower() == "true")
+    backup_dir: str = field(default_factory=lambda: _env("AQLON_BACKUP_DIR", "./backups"))
+    # Tashqi zaxira (S3-mos: Cloudflare R2, AWS S3, Backblaze B2). Bo'sh bo'lsa — o'chirilgan.
+    s3_endpoint: str = field(default_factory=lambda: _env("BACKUP_S3_ENDPOINT"))
+    s3_bucket: str = field(default_factory=lambda: _env("BACKUP_S3_BUCKET"))
+    s3_key_id: str = field(default_factory=lambda: _env("BACKUP_S3_KEY_ID"))
+    s3_secret: str = field(default_factory=lambda: _env("BACKUP_S3_SECRET"))
+    s3_region: str = field(default_factory=lambda: _env("BACKUP_S3_REGION", "auto"))
+    s3_prefix: str = field(default_factory=lambda: _env("BACKUP_S3_PREFIX", "aqlon"))
 
 
 settings = Settings()
-
-BRENDLAR = ("KOER Namangan", "SaniCore")

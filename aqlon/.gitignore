@@ -1,0 +1,12 @@
+.env
+*.env
+!.env.example
+__pycache__/
+*.pyc
+.pytest_cache/
+server/data/
+data/
+pc_agent/build/
+pc_agent/dist/
+pc_agent/*.spec
+pc_agent/config.json

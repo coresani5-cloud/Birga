@@ -383,6 +383,15 @@ def kontent(body: PostIn, _: str = Depends(auth)):
     return features.post_tayyorla(body.brend, body.tovar_id, body.mavzu, body.platforma)
 
 
+@app.post("/api/kontent/{pid}/joylash")
+def kontent_joylash(pid: int, _: str = Depends(auth)):
+    """Joylash tashqi ta'sir — shuning uchun avval tasdiq navbatiga qo'yiladi."""
+    from .tools import run_tool
+    if not db.one("SELECT id FROM postlar WHERE id=?", (pid,)):
+        raise HTTPException(404, "Post topilmadi")
+    return run_tool("post_joylash", {"post_id": pid})
+
+
 @app.get("/api/audit")
 def audit_log(limit: int = 200, _: str = Depends(auth)):
     return db.query("SELECT id, vaqt, ip, harakat, tafsilot FROM audit_log ORDER BY id DESC LIMIT ?",

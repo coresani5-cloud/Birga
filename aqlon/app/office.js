@@ -200,12 +200,20 @@ window.MudirOffice = function (cv, opts = {}) {
     if (busy) { cx.strokeStyle = a.col; cx.globalAlpha = .5 + .4 * Math.sin(t * 5); cx.lineWidth = 2 * s; cx.beginPath(); cx.ellipse(px, hy - 13 * s, 9 * s, 3 * s, 0, 0, 7); cx.stroke(); cx.globalAlpha = 1; }
     a.sx = px; a.sy = hy - 20 * s;
   }
+  function drawLabel(a) {                                     // agent nomi — boshi tepasida
+    const fs = Math.max(9, Math.min(12, 10.5 * S)); cx.font = `700 ${fs}px Sora, sans-serif`;
+    const w = cx.measureText(a.name).width + 12, h = fs + 7, x = a.sx - w / 2, y = a.sy - h + 2;
+    cx.fillStyle = 'rgba(5,8,26,.82)'; rr(x, y, w, h, h / 2); cx.fill();
+    cx.strokeStyle = a.col; cx.lineWidth = 1; cx.stroke();
+    cx.fillStyle = a.col; cx.textBaseline = 'middle'; cx.textAlign = 'center'; cx.fillText(a.name, a.sx, y + h / 2 + .5); cx.textAlign = 'left';
+    a.ly = y;
+  }
   function drawBubble(a) {
     if (!a.bubble) return;
     const fs = Math.max(11, Math.min(14, 12.5 * S)); cx.font = `600 ${fs}px Sora, sans-serif`;
     const aw = W * (1 - ((reserve(W, H).right) || 0));
     const w = Math.min(cx.measureText(a.full).width + 22, aw * .9), h = fs + 15;
-    const x = Math.max(6, Math.min(aw - w - 6, a.sx - w / 2)), y = Math.max(4, a.sy - h - 8);
+    const x = Math.max(6, Math.min(aw - w - 6, a.sx - w / 2)), y = Math.max(4, (a.ly ?? a.sy) - h - 8);
     cx.fillStyle = 'rgba(8,14,40,.92)'; rr(x, y, w, h, 12); cx.fill(); cx.strokeStyle = a.col; cx.lineWidth = 1.2; cx.stroke();
     cx.beginPath(); cx.moveTo(a.sx - 5, y + h); cx.lineTo(a.sx, y + h + 7); cx.lineTo(a.sx + 5, y + h); cx.fillStyle = 'rgba(8,14,40,.92)'; cx.fill();
     cx.fillStyle = '#e8eeff'; cx.textBaseline = 'middle'; cx.save(); cx.beginPath(); cx.rect(x + 8, y, w - 16, h); cx.clip(); cx.fillText(a.bubble, x + 11, y + h / 2 + 1); cx.restore();
@@ -241,7 +249,7 @@ window.MudirOffice = function (cv, opts = {}) {
         if (dist < sp) { a.x = a.tx; a.y = a.ty; a.tx = null; } else { a.x += dx / dist * sp; a.y += dy / dist * sp; a.step += dt; a.face = (dx - dy) >= 0 ? 1 : -1; } }
       if (a.lines.length) { a.bt += dt * 40; a.bubble = a.full.slice(0, a.bt | 0); a.lt += dt;
         if (a.lt > 1.5 && a.lines.length > 1) { a.li = (a.li + 1) % a.lines.length; a.lt = 0; a.full = a.lines[a.li]; a.bt = 0; } }
-      drawBubble(a); }
+      drawLabel(a); drawBubble(a); }
   }
   raf = requestAnimationFrame(frame);
 

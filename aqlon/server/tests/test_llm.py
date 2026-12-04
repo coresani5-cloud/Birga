@@ -94,3 +94,64 @@ def test_busy_model_falls_back(monkeypatch):
     assert r.content[0].text == "Salom"
     assert seen == ["gemini-flash-latest", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.0-flash"]
     assert llm._auto_model["gemini"] == "gemini-3.0-flash"
+
+
+def test_timeout_and_all_busy_recovers(monkeypatch):
+    """Model osilib qolsa (timeout) keyingisiga o'tadi; hammasi band bo'lsa kutib yana aylanadi."""
+    import httpx
+    calls = []
+
+    async def nosleep(*a):
+        return None
+    monkeypatch.setattr(asyncio, "sleep", nosleep)
+
+    def handler(req):
+        if req.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": "models/gemini-3.0-flash"}]})
+        m = json.loads(req.content)["model"]
+        calls.append(m)
+        if m == "gemini-flash-latest":
+            raise httpx.ReadTimeout("osildi")
+        if len(calls) < 6:
+            return httpx.Response(503, json={"error": {"message": "high demand"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Tayyor"}}]})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(llm.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler)))
+    llm._auto_model.clear(); llm._models_cache.clear()
+    p = {"name": "gemini", "base": "https://x/v1beta/openai", "key": "k", "model": "gemini-flash-latest"}
+    r = asyncio.run(llm._openai_call(p, None, 10, "s", [{"role": "user", "content": "hi"}], None))
+    assert r.content[0].text == "Tayyor" and len(calls) == 6
+
+
+def test_bad_history_400_retries_last_question(monkeypatch):
+    monkeypatch.setattr(settings, "anthropic_key", "")
+    monkeypatch.setattr(settings, "gemini_key", "g")
+    monkeypatch.setattr(settings, "groq_key", "")
+    monkeypatch.setattr(settings, "openrouter_key", "")
+    monkeypatch.setattr(settings, "llm", "gemini")
+    seen = []
+
+    async def fake(p, model, mt, system, messages, tools):
+        seen.append(len(messages))
+        if len(messages) > 1:
+            raise RuntimeError("gemini 400: invalid history")
+        return llm.from_openai({"choices": [{"message": {"content": "Ok"}}]}, "gemini")
+    monkeypatch.setattr(llm, "_openai_call", fake)
+    msgs = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}, {"role": "user", "content": "c"}]
+    r = asyncio.run(llm.router.messages.create(max_tokens=10, system="s", messages=msgs))
+    assert r.content[0].text == "Ok" and seen == [3, 1]
+
+
+def test_chat_ai_failure_is_friendly(monkeypatch):
+    from fastapi.testclient import TestClient
+    from aqlon import api as apimod
+    from aqlon.agent import core
+
+    async def boom(*a, **k):
+        raise RuntimeError("gemini 503: high demand")
+    monkeypatch.setattr(core, "ask", boom)
+    monkeypatch.setattr(settings, "boss_token", "t")
+    apimod._fails.clear()
+    r = TestClient(apimod.app).post("/api/chat", json={"text": "salom"}, headers={"Authorization": "Bearer t"})
+    assert r.status_code == 200 and r.json()["xato"] and "band" in r.json()["text"]

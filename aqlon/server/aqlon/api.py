@@ -1,5 +1,6 @@
 """Boshliq ilovasi (noutbuk + telefon PWA) uchun API."""
 import base64
+import logging
 import time
 from pathlib import Path
 
@@ -16,6 +17,8 @@ from .config import settings
 from .integrations import hodim, instagram, onec
 from .pc_hub import hub
 from .sync import sync_all
+
+log = logging.getLogger("aqlon.api")
 
 APP_DIR = Path(__file__).resolve().parent.parent.parent / "app"
 
@@ -247,15 +250,26 @@ def ai_error_text(e: Exception) -> str:
         return "AI hozir band. Bir daqiqadan keyin qayta urinib ko'ring."
     if "anthropic_api_key" in m or "not configured" in m:
         return "AI kaliti ulanmagan (ANTHROPIC_API_KEY)."
-    return "AI javob bera olmadi: " + str(e)[:200]
+    if any(k in m for k in ("503", "504", "500", "502", "timeout", "unavailable", "high demand", "connect", "quota")):
+        return ("Kechirasiz, AI xizmati (Google) hozir juda band yoki javob bermadi. "
+                "Savolingizni 10–20 soniyadan keyin qayta bering — men tayyorman.")
+    return "Kechirasiz, hozir javob tayyorlay olmadim. Savolni boshqacharoq qilib qayta bering."
+
+
+async def safe_ask(text: str, session: str, images=None) -> dict:
+    """Agentga savol. Xato bo'lsa ham ilova to'xtab qolmaydi: tushunarli o'zbekcha javob qaytadi (ovoz bilan aytiladi)."""
+    if not (text or "").strip() and not images:
+        return {"text": "Gapingizni eshitmadim. Iltimos, yana bir bor ayting.", "tools": [], "xato": True}
+    try:
+        return await core.ask(text, session=session, images=images or None)
+    except Exception as e:  # noqa
+        log.exception("AI javobida xato (session=%s)", session)
+        return {"text": ai_error_text(e), "tools": [], "kutilmoqda": [], "xato": True}
 
 
 @app.post("/api/chat", dependencies=[Depends(auth)])
 async def chat(body: ChatIn):
-    try:
-        res = await core.ask(body.text, session=body.session, images=body.images or None)
-    except Exception as e:  # Anthropic xatolarini tushunarli o'zbekcha xabarga aylantirish
-        raise HTTPException(503, ai_error_text(e))
+    res = await safe_ask(body.text, body.session, body.images)
     if body.speak:
         audio = await voice.tts(res["text"])
         res["audio_b64"] = base64.b64encode(audio).decode() if audio else None
@@ -287,7 +301,7 @@ async def voice_chat(file: UploadFile = File(...), session: str = Query("app"), 
         text = await voice.stt(raw, file.filename or "voice.webm")
     except Exception as e:  # noqa
         raise HTTPException(400, f"Ovozni tanib bo'lmadi: {e}")
-    res = await core.ask(text, session=session)
+    res = await safe_ask(text, session)
     res["transcript"] = text
     if speak:
         audio = await voice.tts(res["text"])

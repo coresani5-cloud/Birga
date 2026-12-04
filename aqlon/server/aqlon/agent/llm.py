@@ -92,7 +92,8 @@ def _fallback_worthy(e: Exception) -> bool:
     m = str(e).lower()
     return any(k in m for k in ("credit balance", "authentication", "api key", "x-api-key", "rate limit",
                                 "rate_limit", "overloaded", "quota", "429", "529", "503", "permission",
-                                "billing", "connect", "timeout"))
+                                "billing", "connect", "timeout", "500", "502", "504", "unavailable",
+                                "remoteprotocol", "readerror"))
 
 
 # ------------------------------------------------------------------ format o'girish
@@ -262,10 +263,22 @@ async def _list_models(p: dict, c: httpx.AsyncClient, headers: dict) -> list[str
 
 
 RETRY = {404, 429, 500, 502, 503, 504}
+CALL_TIMEOUT = httpx.Timeout(50, connect=10)   # bitta model uchun; osilib qolsa keyingisiga o'tadi
+DEADLINE = 110                                 # bitta javob uchun umumiy chegara (s)
+
+
+async def _post(c: httpx.AsyncClient, url: str, body: dict, headers: dict) -> httpx.Response:
+    """Tarmoq xatosi yoki timeout ham "band" (504) deb qaraladi — shunda keyingi modelga o'tiladi."""
+    try:
+        return await c.post(url, json=body, headers=headers)
+    except (httpx.TimeoutException, httpx.TransportError) as e:
+        log.warning("LLM '%s' tarmoq/timeout: %s", body.get("model"), type(e).__name__)
+        return httpx.Response(504, text=f"{type(e).__name__}: javob kelmadi (timeout)")
 
 
 async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> Resp:
-    """Model band (503/429) yoki yo'q (404) bo'lsa: bir marta qayta urinadi, keyin boshqa modellarga o'tadi."""
+    """Model band (503/429), osilib qolgan (timeout) yoki yo'q (404) bo'lsa: qayta urinadi, boshqa modellarga o'tadi,
+    hammasi band bo'lsa biroz kutib yana bir aylanadi (umumiy chegara DEADLINE)."""
     import asyncio
     body = {"max_tokens": max_tokens, "messages": to_openai_messages(system, messages)}
     if tools:
@@ -274,27 +287,40 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> R
     if p["name"] == "openrouter":
         headers.update({"HTTP-Referer": "https://aqlon.app", "X-Title": "MUDIR"})
     first = _auto_model.get(p["name"]) or p["model"]
-    async with httpx.AsyncClient(timeout=90) as c:
+    url = p["base"] + "/chat/completions"
+    t0 = time.monotonic()
+    async with httpx.AsyncClient(timeout=CALL_TIMEOUT) as c:
         body["model"] = first
-        r = await c.post(p["base"] + "/chat/completions", json=body, headers=headers)
+        r = await _post(c, url, body, headers)
         if r.status_code in (429, 503):                      # vaqtincha band — 1,5 s kutib qayta
             await asyncio.sleep(1.5)
-            r = await c.post(p["base"] + "/chat/completions", json=body, headers=headers)
-        if r.status_code in RETRY:
-            for m in model_chain(await _list_models(p, c, headers), p["name"], first)[1:]:
+            r = await _post(c, url, body, headers)
+        for rnd in range(3):
+            if r.status_code not in RETRY:
+                break
+            chain = model_chain(await _list_models(p, c, headers), p["name"], first)
+            for m in chain[1:] if rnd == 0 else chain:
+                if time.monotonic() - t0 > DEADLINE:
+                    break
                 log.warning("%s: '%s' ishlamadi (%s), '%s' sinab ko'rilmoqda", p["name"], body["model"], r.status_code, m)
                 body["model"] = m
-                r = await c.post(p["base"] + "/chat/completions", json=body, headers=headers)
+                r = await _post(c, url, body, headers)
                 if r.status_code < 400:
                     if r.status_code != 404:
                         _auto_model[p["name"]] = m          # ishlagan modelni eslab qoladi
                     break
                 if r.status_code not in RETRY:
                     break
+            if r.status_code < 400 or time.monotonic() - t0 > DEADLINE - 10:
+                break
+            await asyncio.sleep(3 + 4 * rnd)                 # hamma model band — biroz kutib yana bir aylanish
     if r.status_code >= 400:
         log.error("%s %s: %s", p["name"], r.status_code, r.text[:300].replace("\n", " "))
         raise RuntimeError(f"{p['name']} {r.status_code}: {r.text[:400]}")
-    return from_openai(r.json(), p["name"])
+    try:
+        return from_openai(r.json(), p["name"])
+    except (ValueError, AttributeError) as e:
+        raise RuntimeError(f"{p['name']} 502: tushunarsiz javob ({type(e).__name__})") from e
 
 
 # ------------------------------------------------------------------ Anthropic bilan bir xil interfeys
@@ -317,9 +343,21 @@ class _Messages:
                 return resp
             except Exception as e:  # noqa
                 last = e
-                if not _fallback_worthy(e):
-                    raise
-                log.warning("LLM %s ishlamadi, keyingisiga o'tilmoqda: %s", p["name"], str(e)[:200])
+                log.warning("LLM %s ishlamadi (%s): %s", p["name"], type(e).__name__, str(e)[:300])
+                msgs = messages or []
+                if " 400" in str(e) and len(msgs) > 1 and isinstance(msgs[-1].get("content"), (str, list)) \
+                        and not any(isinstance(x, dict) and x.get("type") == "tool_result"
+                                    for x in (msgs[-1]["content"] if isinstance(msgs[-1]["content"], list) else [])):
+                    # eski suhbat tarixi modelga yoqmadi — faqat oxirgi savol bilan qayta
+                    try:
+                        resp = await _openai_call(p, model, max_tokens, system, msgs[-1:], tools) \
+                            if p["name"] != "anthropic" else None
+                        if resp:
+                            return resp
+                    except Exception as e2:  # noqa
+                        last = e2
+                if not _fallback_worthy(last):
+                    raise last
         if last:
             raise last
         raise RuntimeError("AI kaliti ulanmagan (ANTHROPIC_API_KEY yoki GEMINI_API_KEY)")

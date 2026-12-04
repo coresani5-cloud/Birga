@@ -139,6 +139,20 @@ async def reminders_job():
         db.ex("UPDATE reminders SET done=1 WHERE id=?", (r["id"],))
 
 
+async def self_ping():
+    """Zaxira uyg'oqlik: Render bepul tarifi 15 daqiqa so'rovsiz uxlatadi. Asosiysi — Cloudflare cron (deploy/keepalive)."""
+    import os
+    import httpx
+    url = os.environ.get("RENDER_EXTERNAL_URL")
+    if not url:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            await c.get(url.rstrip("/") + "/healthz")
+    except Exception:  # noqa
+        pass
+
+
 def start() -> AsyncIOScheduler:
     s = AsyncIOScheduler(timezone=settings.timezone)
     h, m = settings.report_daily_time.split(":")
@@ -155,6 +169,7 @@ def start() -> AsyncIOScheduler:
     s.add_job(morning_brief, "cron", day_of_week="mon-sat", hour=int(mh), minute=int(mm))
     s.add_job(alerts_job, "interval", minutes=20)
     s.add_job(reminders_job, "interval", minutes=1)
+    s.add_job(self_ping, "interval", minutes=9)
     s.add_job(debt_collection, "cron", day_of_week="mon", hour=10, minute=0)
     s.add_job(backup.daily_backup, "cron", hour=23, minute=30)
     s.add_job(weekly_housekeeping, "cron", day_of_week="sat", hour=18, minute=30)

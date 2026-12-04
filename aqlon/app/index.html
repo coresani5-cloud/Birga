@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#05081a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="AQLon — boshliq uchun aqlli boshqaruv yordamchisi">
-<title>AQLon</title>
+<meta name="description" content="MUDIR — boshliq uchun aqlli boshqaruv yordamchisi">
+<title>MUDIR</title>
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -256,7 +256,7 @@ tr:hover td{background:rgba(148,163,184,.05)}
 }
 @media (max-width:380px){ .g4{grid-template-columns:1fr 1fr} .stat .val{font-size:18px} }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-/* Yoqish belgisi (⏻) — AQLon tugmasi: bosilganda oq tayoqcha yonadi */
+/* Yoqish belgisi (⏻) — MUDIR tugmasi: bosilganda oq tayoqcha yonadi */
 .mic svg .pw-bar,.tabbar .center svg .pw-bar{transition:.2s}
 .mic.rec svg .pw-bar,.tabbar .center.rec svg .pw-bar{stroke:#fff;filter:drop-shadow(0 0 4px #fff) drop-shadow(0 0 10px #93c5fd)}
 .mic.rec,.tabbar .center.rec{background:linear-gradient(135deg,#1e40af,#2563eb)!important;animation:pulseb 1.4s infinite!important}
@@ -268,13 +268,13 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .wave{background:rgba(37,99,235,.08)!important;border-color:rgba(147,197,253,.35)!important}
 
 
-/* ===== AQLon avatar (gapiruvchi AI) ===== */
+/* ===== MUDIR avatar (gapiruvchi AI) ===== */
 .avhero{display:flex;flex-direction:column;align-items:center;margin:0 auto 18px;max-width:560px;position:relative}
 .av-stage{position:relative;width:400px;height:384px;--amp:0;display:flex;justify-content:center;cursor:pointer;
   animation:avFloat 6s ease-in-out infinite}
 .av-stage #avCv{width:400px;height:384px;position:relative;z-index:2;transform:translateY(calc(var(--amp) * -2px));
   -webkit-mask-image:linear-gradient(#000 82%,transparent);mask-image:linear-gradient(#000 82%,transparent)}
-.av-rings{position:absolute;left:50%;top:-6px;width:170px;height:170px;transform:translateX(-50%) scale(calc(1 + var(--amp) * .07));z-index:1;pointer-events:none;
+.av-rings{position:absolute;left:50%;top:50%;width:300px;height:300px;transform:translate(-50%,-56%) scale(calc(1 + var(--amp) * .05));z-index:1;pointer-events:none;
   opacity:calc(.75 + var(--amp) * .25);transition:transform .08s linear}
 #avFx{position:absolute;inset:-20px -40px 0;width:calc(100% + 80px);height:calc(100% + 20px);z-index:0;pointer-events:none}
 .av-beam{position:absolute;left:50%;bottom:0;width:80%;height:52%;transform:translateX(-50%);z-index:3;pointer-events:none;mix-blend-mode:screen;
@@ -289,7 +289,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
   box-shadow:0 0 18px rgba(37,99,235,.35),inset 0 0 18px rgba(37,99,235,.25)}
 .av-rings i:nth-child(2){inset:-16px;border-style:dashed;border-color:rgba(147,197,253,.25);animation:avSpin 26s linear infinite}
 .av-rings i:nth-child(3){inset:-32px;border-color:transparent;border-top-color:rgba(56,189,248,.55);border-bottom-color:rgba(37,99,235,.4);animation:avSpin 9s linear infinite reverse}
-.avhero.talking .av-rings i{border-color:rgba(56,189,248,.7);box-shadow:0 0 30px rgba(56,189,248,.55),inset 0 0 24px rgba(37,99,235,.45)}
+.avhero.talking .av-rings i{border-color:rgba(56,189,248,.6);box-shadow:0 0 26px rgba(56,189,248,.4)}
 .avhero.talking .av-rings i:nth-child(3){border-top-color:#93c5fd;border-bottom-color:#3b82f6}
 .avhero.thinking .av-rings i:nth-child(3){animation-duration:2.2s}
 @keyframes avSpin{to{transform:rotate(360deg)}}
@@ -334,7 +334,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .avhero.compact #avFx,.avhero.compact .av-beam{display:none}
 .avhero.compact .av-rings,.avhero.compact .av-bubble,.avhero.compact .av-ctrl{display:none}
 .avhero.compact.talking .av-stage{box-shadow:0 0 34px rgba(56,189,248,.7);border-color:#38bdf8}
-@media (max-width:640px){.av-stage,.av-stage #avCv{width:300px;height:288px}.av-rings{top:-4px;width:128px;height:128px}}
+@media (max-width:640px){.av-stage,.av-stage #avCv{width:300px;height:288px}.av-rings{width:236px;height:236px}}
 </style>
 </head>
 <body>
@@ -343,7 +343,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
   <div class="orb" style="width:340px;height:340px;background:#38bdf8;left:-80px;top:-60px"></div>
   <div class="orb" style="width:380px;height:380px;background:#1e40af;right:-100px;bottom:-80px;animation-delay:-6s"></div>
   <div class="card box glow">
-    <img class="logo" src="icons/logo-transparent.svg" alt="AQLon">
+    <img class="logo" src="icons/logo-transparent.svg" alt="MUDIR">
     <p class="muted">Biznesingiz haqida istalgan savolga javob — matn yoki ovoz bilan.</p>
     <form id="loginForm" autocomplete="on">
       <label class="f" for="srv">Server manzili</label>
@@ -359,7 +359,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 <!-- ======================= ILOVA ======================= -->
 <div id="app" class="hidden">
   <aside>
-    <div class="brand"><img src="icons/logo-horizontal-transparent.svg" alt="AQLon"></div>
+    <div class="brand"><img src="icons/logo-horizontal-transparent.svg" alt="MUDIR"></div>
     <nav id="sideNav"></nav>
     <div class="foot" id="sideFoot">
       <div class="row"><span class="dot" id="pcDot"></span><span id="pcTxt">Kompyuter: —</span></div>
@@ -368,22 +368,22 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
     </div>
   </aside>
   <main>
-    <div class="pilot hidden" id="pilotBar">⚠️ <b>Pilot rejimi</b> — AQLon faqat tahlil qiladi, xodimlarga hech narsa yuborilmaydi.</div>
+    <div class="pilot hidden" id="pilotBar">⚠️ <b>Pilot rejimi</b> — MUDIR faqat tahlil qiladi, xodimlarga hech narsa yuborilmaydi.</div>
     <header class="top">
-      <img class="mlogo" src="icons/logo-horizontal-transparent.svg" alt="AQLon">
+      <img class="mlogo" src="icons/logo-horizontal-transparent.svg" alt="MUDIR">
       <div class="titles"><h1 id="pageTitle">Bosh sahifa</h1><div class="sub" id="pageSub"></div></div>
       <div class="spacer"></div>
       <span class="badge b-pur hidden" id="demoBadge">DEMO</span>
       <button class="icon-btn" id="refreshBtn" title="Yangilash" aria-label="Yangilash"></button>
     </header>
     <div class="avhero hidden" id="avHero">
-      <div class="av-stage" id="avStage" title="AQLon bilan gaplashish"><canvas id="avFx" aria-hidden="true"></canvas><div class="av-rings"><i></i><i></i><i></i></div>
-        <canvas id="avCv" width="560" height="538" aria-label="AQLon avatar"></canvas><div class="av-beam"></div></div>
+      <div class="av-stage" id="avStage" title="MUDIR bilan gaplashish"><canvas id="avFx" aria-hidden="true"></canvas><div class="av-rings"><i></i><i></i><i></i></div>
+        <canvas id="avCv" aria-label="MUDIR jonli yuzi"></canvas><div class="av-beam"></div></div>
       <div class="av-state"><span class="dot"></span><span id="avState">Tayyor</span></div>
-      <div class="av-bubble" id="avBubble">Assalomu alaykum! Men AQLon — biznesingiz bo'yicha yordamchingiz. Savol yozing yoki mikrofonni bosib gapiring.</div>
+      <div class="av-bubble" id="avBubble">Assalomu alaykum! Men MUDIR — biznesingiz bo'yicha yordamchingiz. Savol yozing yoki mikrofonni bosib gapiring.</div>
       <div class="av-ctrl" style="margin-top:12px">
         <button id="avSound" title="Ovozli javob" aria-label="Ovozli javob"></button>
-        <input id="avIn" placeholder="AQLon'dan so'rang…" aria-label="Savol">
+        <input id="avIn" placeholder="MUDIR'dan so'rang…" aria-label="Savol">
         <button id="avSend" title="Yuborish" aria-label="Yuborish"></button>
         <button class="av-mic" id="avMic" title="Gapirib so'rash" aria-label="Gapirib so'rash"></button>
       </div>
@@ -406,7 +406,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
       <div class="attprev hidden" id="attPrev"></div>
       <div class="composer">
         <button class="attach" id="attBtn" title="Rasm biriktirish" aria-label="Rasm biriktirish"></button>
-        <textarea id="chatIn" rows="1" placeholder="AQLon'dan so'rang…" aria-label="Xabar"></textarea>
+        <textarea id="chatIn" rows="1" placeholder="MUDIR'dan so'rang…" aria-label="Xabar"></textarea>
         <button class="send" id="sendBtn" aria-label="Yuborish"></button>
         <button class="mic" id="micBtn" aria-label="Ovozli savol"></button>
       </div>
@@ -428,6 +428,8 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 <div id="tip" class="tip hidden"></div>
 <div id="toast" class="toast hidden"></div>
 
+<script src="face_data.js"></script>
+<script src="face_portrait.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -621,14 +623,14 @@ function md(text) {
    ===================================================================== */
 const PAGES = [
   { id: 'bosh', t: 'Bosh sahifa', i: 'home' },
-  { id: 'chat', t: 'AQLon chat', i: 'chat' },
+  { id: 'chat', t: 'MUDIR chat', i: 'chat' },
   { id: 'xodimlar', t: 'Xodimlar', i: 'users' },
   { id: 'vazifalar', t: 'Vazifalar', i: 'tasks' },
   { id: 'hisobotlar', t: 'Hisobotlar', i: 'chart' },
   { id: 'prognoz', t: 'Prognoz va buyurtma', i: 'trend' },
   { id: 'ijtimoiy', t: 'Ijtimoiy tarmoqlar', i: 'social' },
   { id: 'ogoh', t: 'Ogohlantirishlar', i: 'bell' },
-  { id: 'xotira', t: 'AQLon xotirasi', i: 'brain' },
+  { id: 'xotira', t: 'MUDIR xotirasi', i: 'brain' },
   { id: 'kompyuter', t: 'Kompyuter', i: 'pc' },
   { id: 'sozlama', t: 'Sozlamalar / Holat', i: 'gear' },
 ];
@@ -637,7 +639,7 @@ function buildNav() {
   $('#tabbar').innerHTML = `
     <button class="tb" data-go="bosh">${ic('home')}<span>Bosh</span></button>
     <button class="tb" data-go="vazifalar">${ic('tasks')}<span>Vazifalar</span></button>
-    <button class="center" id="tabMic" aria-label="AQLon ovozli yordamchi">${ic('power')}</button>
+    <button class="center" id="tabMic" aria-label="MUDIR ovozli yordamchi">${ic('power')}</button>
     <button class="tb" data-go="chat">${ic('chat')}<span>Chat</span></button>
     <button class="tb" id="moreBtn">${ic('more')}<span>Ko'proq</span></button>`;
   $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
@@ -670,7 +672,7 @@ function go(id) {
   const p = PAGES.find(x => x.id === id);
   $('#pageTitle').textContent = p.t;
   $('#pageSub').textContent = sanaUz(new Date());
-  document.title = p.t + ' — AQLon';
+  document.title = p.t + ' — MUDIR';
   render();
   if (innerWidth < 860) scrollTo(0, 0);
 }
@@ -768,7 +770,7 @@ async function pChat() {
 }
 function welcome() {
   $('#msgs').innerHTML = `<div class="welcome" id="welcome"><img src="icons/icon.svg" alt=""><h2 style="font-size:20px">Assalomu alaykum!</h2>
-  <p class="muted">Men AQLon — ${esc(S.st.company || 'kompaniya')} boshqaruv yordamchisiman. Savolni yozing yoki ⏻ tugmasini bosib gapiring.</p>
+  <p class="muted">Men MUDIR — ${esc(S.st.company || 'kompaniya')} boshqaruv yordamchisiman. Savolni yozing yoki ⏻ tugmasini bosib gapiring.</p>
   ${S.st.ai ? '' : '<p class="small" style="margin-top:10px;color:var(--warn)">AI kaliti (ANTHROPIC_API_KEY) serverda kiritilmagan — chat javob bera olmaydi. Boshqa sahifalar ishlaydi.</p>'}
   ${histLoad().length ? '' : ''}</div>`;
 }
@@ -781,7 +783,7 @@ function addMsg(who, text, extra = {}, scroll = true) {
   d.className = 'msg ' + who;
   if (who === 'me') d.textContent = text;
   else {
-    d.innerHTML = `<div class="who">${ic('power').replace('<svg', '<svg width="13" height="13"')} AQLon</div>${md(text)}` +
+    d.innerHTML = `<div class="who">${ic('power').replace('<svg', '<svg width="13" height="13"')} MUDIR</div>${md(text)}` +
       (extra.tools && extra.tools.length ? `<div class="tools">🔧 ${[...new Set(extra.tools.map(a => a.tool))].map(esc).join(', ')}</div>` : '');
     (extra.kutilmoqda || []).forEach((k, idx) => {
       const c = document.createElement('div'); c.className = 'confirm' + (k.tur === 'pilot' ? ' pilotc' : '');
@@ -993,11 +995,8 @@ function speak(text, b64) {
 }
 
 /* ---------- Avatar: og'iz ovoz balandligiga qarab harakatlanadi (lip-sync) ---------- */
-const AV = { img: new Image(), jaw: null, open: 0, ctx: null, an: null, buf: null, sim: false, state: 'idle',
+const AV = { face: null, open: 0, ctx: null, an: null, buf: null, sim: false, state: 'idle',
   sound: store.get('avSound', '1') !== '0', pending: null, warned: 0, greeted: false };
-/* avatar.webp (560x538) dagi og'iz va ko'z koordinatalari — rasm almashsa yangilang */
-const AVM = { mx: 279, my: 187, mw: 52, x0: 234, x1: 326, y1: 233,
-  eyes: [{ x: 245, y: 123 }, { x: 313, y: 124 }], erx: 14, ery: 5 };
 /* Og'iz shakllari (viseme): ochiqlik, kenglik, dumaloqlik.
    Usul: github.com/Amoner/lipsync-engine (MIT) — chastota diapazonlari energiyasidan tovush turini aniqlash. */
 const VIS = { sil: [0, .5, 0], PP: [0, .4, 0], FF: [.05, .55, 0], DD: [.2, .5, 0], CH: [.15, .35, .6], SS: [.05, .6, 0],
@@ -1005,20 +1004,7 @@ const VIS = { sil: [0, .5, 0], PP: [0, .4, 0], FF: [.05, .55, 0], DD: [.2, .5, 0
 const VK = Object.keys(VIS);
 AV.shape = { open: 0, width: .5, round: 0 }; AV.amp = 0; AV.bands = { sub: 0, low: 0, mid: 0, high: 0, vh: 0 };
 AV.cur = 'sil'; AV.hold = 0; AV.blink = { next: performance.now() + 2500, t0: 0 }; AV.parts = [];
-AV.img.src = 'icons/avatar.webp';
-AV.img.onload = () => { avBuildJaw(); requestAnimationFrame(avLoop); };
-function avBuildJaw() {
-  const w = AVM.x1 - AVM.x0, h = AVM.y1 - AVM.my, c = document.createElement('canvas');
-  c.width = w; c.height = h; const g = c.getContext('2d');
-  g.drawImage(AV.img, AVM.x0, AVM.my, w, h, 0, 0, w, h);
-  const d = g.getImageData(0, 0, w, h), p = d.data, fx = 20, fy = 14;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const hx = Math.min(1, Math.min(x, w - 1 - x) / fx), vy = Math.min(1, (h - 1 - y) / fy);
-    const s = (t => t * t * (3 - 2 * t));
-    p[(y * w + x) * 4 + 3] *= s(Math.max(0, hx)) * s(Math.max(0, vy));
-  }
-  g.putImageData(d, 0, 0); AV.jaw = c;
-}
+requestAnimationFrame(avLoop);
 function avClassify(b, inten) {
   const tot = b.sub + b.low + b.mid + b.high + b.vh;
   if (tot < .01) return 'sil';
@@ -1060,29 +1046,6 @@ function avAnalyse(t) {
   for (const key in target) AV.shape[key] += (target[key] - AV.shape[key]) * k;
   AV.open = AV.shape.open;
 }
-function avDraw(cv, t) {
-  const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(AV.img, 0, 0);
-  /* ko'z qisish: qovoq terisi ko'z ustidan pastga tortiladi */
-  const B = AV.blink; let bl = 0;
-  if (t >= B.next) { B.t0 = t; B.next = t + 2200 + Math.random() * 3800; if (Math.random() < .18) B.next = t + 260; }
-  const dt = t - B.t0; if (dt < 150) bl = 1 - Math.abs(dt / 75 - 1);
-  if (bl > .05) for (const e of AVM.eyes) {
-    const { erx, ery } = AVM;
-    g.save(); g.beginPath(); g.ellipse(e.x, e.y, erx, ery + 1, 0, 0, Math.PI * 2); g.clip();
-    g.drawImage(AV.img, e.x - erx - 1, e.y - ery - 7, erx * 2 + 2, 5, e.x - erx - 1, e.y - ery - 1, erx * 2 + 2, (ery * 2 + 3) * bl);
-    g.strokeStyle = 'rgba(10,14,28,.55)'; g.lineWidth = 1.2; g.beginPath();
-    g.moveTo(e.x - erx, e.y - ery - 1 + (ery * 2 + 3) * bl); g.lineTo(e.x + erx, e.y - ery - 1 + (ery * 2 + 3) * bl); g.stroke(); g.restore();
-  }
-  /* og'iz */
-  const S = AV.shape, sh = S.open * 7.5;
-  if (sh < 0.35 || !AV.jaw) return;
-  const { mx, my, mw } = AVM, rx = mw * (.2 + .28 * S.width) * (1 - .35 * S.round), ry = sh * .5 + .6 + S.round * 1.2;
-  const gr = g.createRadialGradient(mx, my + sh * .4, 1, mx, my + sh * .4, mw * .5);
-  gr.addColorStop(0, '#050206'); gr.addColorStop(.7, '#120609'); gr.addColorStop(1, '#2a1216');
-  g.fillStyle = gr; g.beginPath(); g.ellipse(mx, my + sh * .5, rx, ry, 0, 0, Math.PI * 2); g.fill();
-  if (S.open > .3 && S.round < .5) { g.fillStyle = 'rgba(225,230,240,.35)'; g.beginPath(); g.ellipse(mx, my + 1.2, rx * .6, 1.1, 0, 0, Math.PI * 2); g.fill(); }
-  g.drawImage(AV.jaw, AVM.x0, my + sh);
-}
 /* atrofdagi nur zarrachalari: gapirganda tezlashadi va yorqinlashadi */
 function avFx(t) {
   const cv = $('#avFx'); if (!cv || $('#avHero').classList.contains('compact')) return;
@@ -1104,7 +1067,7 @@ function avLoop(t) {
   const h = $('#avHero');
   if (h && !h.classList.contains('hidden')) {
     $('#avStage').style.setProperty('--amp', Math.min(1, AV.amp * 4).toFixed(3));
-    avDraw($('#avCv'), t); avFx(t);
+    avFx(t);
   }
   requestAnimationFrame(avLoop);
 }
@@ -1131,11 +1094,13 @@ function avAttach(a) {
   try { AV.ctx.createMediaElementSource(a).connect(AV.an); } catch (e) {}
 }
 function avSet(st) {
-  AV.state = st; const h = $('#avHero'); if (!h) return;
+  AV.state = st;
+  AV.face?.setState({ talking: 'speaking', thinking: 'thinking', listening: 'listening' }[st] || 'idle');
+  const h = $('#avHero'); if (!h) return;
   ['talking', 'thinking', 'listening'].forEach(c => h.classList.toggle(c, st === c));
   $('#avState').textContent = { talking: 'Gapiryapman…', thinking: "O'ylayapman…", listening: 'Tinglayapman…' }[st] || 'Tayyor';
 }
-function avClean(t) { return String(t || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_#`>|]/g, '').replace(/\n+/g, '. ').replace(/\s{2,}/g, ' ').trim(); }
+function avClean(t) { return String(t || '').replace(/\bMUDIR\b/g, 'Mudir').replace(/```[\s\S]*?```/g, ' ').replace(/[*_#`>|]/g, '').replace(/\n+/g, '. ').replace(/\s{2,}/g, ' ').trim(); }
 function avBubble(t) { const c = avClean(t); $('#avBubble').textContent = c.length > 320 ? c.slice(0, 317) + '…' : c; }
 function avContinue() {
   if (!AV.loop || busy || R.rec || R.sr) return;
@@ -1147,6 +1112,11 @@ function avLoopUi() {
 }
 function avSoundUi() { const b = $('#avSound'); b.innerHTML = ic(AV.sound ? 'volume' : 'mute'); b.classList.toggle('off', !AV.sound); }
 function avInit() {
+  /* MUDIR jonli yuzi (zarrachali portret, brand/face): og'iz haqiqiy ovoz chastotalaridan (viseme) ochiladi */
+  if (window.FacePortrait && !AV.face) {
+    AV.face = FacePortrait($('#avCv'));
+    AV.face.setMouth(() => (AV.an && curAudio && !curAudio.paused) ? Math.min(1, AV.shape.open * 1.25) : null);
+  }
   avSoundUi(); $('#avSend').innerHTML = ic('send'); $('#avMic').innerHTML = ic('mic');
   document.addEventListener('pointerdown', avUnlock, { once: true });
   $('#avStage').onclick = () => {
@@ -1436,11 +1406,11 @@ async function pOgoh() {
   const el = $('#page-ogoh');
   const d = await api('/api/alerts?limit=100');
   el.innerHTML = `<div class="card"><div class="list">${d.ogohlantirishlar.map(a => `<div class="li"><span style="font-size:20px">${ALERT_IC(a.key)}</span><div class="t">${md(a.text)}<div class="small dim">${esc(a.ts)}</div></div></div>`).join('') ||
-    '<div class="empty">Hozircha ogohlantirish yo\'q. AQLon har 20 daqiqada tekshiradi: savdo tushishi, zarar bilan sotuv, katta chegirma, tungi hujjat, manfiy qoldiq, kredit limiti, kompyuter uzilishi.</div>'}</div></div>`;
+    '<div class="empty">Hozircha ogohlantirish yo\'q. MUDIR har 20 daqiqada tekshiradi: savdo tushishi, zarar bilan sotuv, katta chegirma, tungi hujjat, manfiy qoldiq, kredit limiti, kompyuter uzilishi.</div>'}</div></div>`;
 }
 
 /* =====================================================================
-   9. AQLon xotirasi
+   9. MUDIR xotirasi
    ===================================================================== */
 const KCAT = [['qoida', 'Qoida'], ['narx', 'Narx'], ['mijoz', 'Mijoz'], ['xodim', 'Xodim'], ['qaror', 'Qaror'], ['umumiy', 'Umumiy']];
 async function pXotira() {
@@ -1448,7 +1418,7 @@ async function pXotira() {
   const d = await api('/api/knowledge');
   const by = {}; d.bilimlar.forEach(b => (by[b.category] = by[b.category] || []).push(b));
   el.innerHTML = `<div class="card" style="margin-bottom:16px"><h3>${ic('brain')} Yangi bilim qo'shish</h3>
-    <div class="small muted" style="margin-bottom:10px">AQLon bularni doim eslaydi va javoblarida amal qiladi. "Qoida" turidagilar xodimlarga ham ko'rinadi. Chatda "eslab qol: …" deb ham qo'shish mumkin.</div>
+    <div class="small muted" style="margin-bottom:10px">MUDIR bularni doim eslaydi va javoblarida amal qiladi. "Qoida" turidagilar xodimlarga ham ko'rinadi. Chatda "eslab qol: …" deb ham qo'shish mumkin.</div>
     <form id="kf" class="row"><select class="input" name="category" style="width:auto">${KCAT.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
     <input class="input" name="text" required placeholder="Masalan: Qarzi 10 mln dan oshgan mijozga nasiya berilmaydi" style="flex:1;min-width:200px"><button class="btn primary">Qo'shish</button></form></div>
     <div class="grid g2">${KCAT.filter(([k]) => by[k]).map(([k, n]) => `<div class="card"><h3>${n} <span class="badge">${by[k].length}</span></h3><div class="list">${by[k].map(b => `<div class="li"><div class="t">${esc(b.text)}<div class="small dim">#${b.id} · ${esc(b.created_at || '')}</div></div><button class="btn sm danger" data-del="${b.id}">O'chirish</button></div>`).join('')}</div></div>`).join('') ||
@@ -1507,7 +1477,7 @@ async function pSozlama() {
       <div class="small" style="margin-top:4px">Tashqi (S3/R2): <b>${esc(s.last_offsite_backup?.at || 'sozlanmagan')}</b></div>
       <button class="btn" style="margin-top:12px" id="bkBtn">${ic('dl')} Zaxira olish</button><div id="bkOut" class="small" style="margin-top:8px"></div></div>
     <div class="card"><h3>${ic('sync')} 1C bilan solishtirish</h3>
-      <div class="small muted">AQLon hisoblagan summa 1C dagi bilan mosmi — pilotdan chiqishdan oldin 1–2 hafta har kuni tekshiring.</div>
+      <div class="small muted">MUDIR hisoblagan summa 1C dagi bilan mosmi — pilotdan chiqishdan oldin 1–2 hafta har kuni tekshiring.</div>
       <div class="row" style="margin-top:10px"><input class="input" type="date" id="recDate" style="width:auto" value="${iso(new Date(Date.now() - 864e5))}"><button class="btn" id="recBtn">Solishtirish</button></div>
       <div id="recOut" class="small" style="margin-top:8px"></div>
       <div class="list" style="margin-top:8px">${(s.reconcile_history || []).slice(-7).reverse().map(h => `<div class="li small"><div class="t">${esc(h.date || h.sana || '')}</div><span class="badge ${h.mos ?? h.ok ? 'b-ok' : 'b-bad'}">${h.mos ?? h.ok ? 'mos' : 'farq'}</span></div>`).join('')}</div></div>

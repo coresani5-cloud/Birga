@@ -1,4 +1,4 @@
-"""AQLon serverini ishga tushirish:  python main.py
+"""MUDIR serverini ishga tushirish:  python main.py
 
 Bitta jarayonda: API + boshliq ilovasi + Telegram bot + avtomatik rejalashtiruvchi.
 """

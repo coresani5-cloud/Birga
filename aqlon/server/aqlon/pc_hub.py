@@ -56,7 +56,7 @@ class PCHub:
                    timeout: float = 60) -> dict:
         if not self.agents:
             return {"ok": False, "error": "Ofis kompyuteri (PC agent) ulanmagan. Kompyuter yoqiqligini va "
-                                          "AQLon PC agent ishlab turganini tekshiring."}
+                                          "MUDIR PC agent ishlab turganini tekshiring."}
         name = pc if pc in self.agents else next(iter(self.agents))
         rid = uuid.uuid4().hex
         fut = asyncio.get_running_loop().create_future()

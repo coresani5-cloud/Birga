@@ -272,7 +272,7 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> R
         body["tools"] = to_openai_tools(tools)
     headers = {"Authorization": f"Bearer {p['key']}"}
     if p["name"] == "openrouter":
-        headers.update({"HTTP-Referer": "https://aqlon.app", "X-Title": "AQLon"})
+        headers.update({"HTTP-Referer": "https://aqlon.app", "X-Title": "MUDIR"})
     first = _auto_model.get(p["name"]) or p["model"]
     async with httpx.AsyncClient(timeout=90) as c:
         body["model"] = first

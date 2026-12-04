@@ -114,7 +114,7 @@ def check_pc(now: datetime) -> list[str]:
     if gone < 15:
         return []
     a = _new(f"pc:{now:%Y-%m-%d %H}", f"🖥 *Ofis kompyuteri uzilgan* ({gone:.0f} daqiqa). 1C va KSB ma'lumotlari "
-                                       f"yangilanmayapti. Kompyuter yoqiqligini va AQLon agentini tekshiring.")
+                                       f"yangilanmayapti. Kompyuter yoqiqligini va MUDIR agentini tekshiring.")
     return [a] if a else []
 
 
@@ -122,7 +122,7 @@ async def run_checks(send: bool = True) -> list[str]:
     now = db.local_now()
     alerts = check_revenue(now) + check_documents(now) + check_pc(now)
     if alerts and send:
-        head = "🚨 *AQLon ogohlantirishi*\n\n"
+        head = "🚨 *MUDIR ogohlantirishi*\n\n"
         for i in range(0, len(alerts), 12):   # juda ko'p bo'lsa bo'lib yuboradi
             await messenger.notify_boss(head + "\n\n".join(alerts[i:i + 12]))
     return alerts

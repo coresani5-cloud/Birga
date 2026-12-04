@@ -1,6 +1,9 @@
-# AQLon — loyiha xaritasi (Claude Code uchun)
+# MUDIR — loyiha xaritasi (Claude Code uchun)
 
-AQLon — SaniCore (Namangan, santexnika ulgurji savdo, 2000+ mahsulot, 10+ xodim) uchun AI boshqaruv agenti.
+> Mahsulot nomi **MUDIR** (avval AQLon edi). Python paketi, `AQLON_*` sozlamalar va `pc_agent/config.json` tarixiy sabab bilan
+> `aqlon` deb qolgan — nomini o'zgartirmang. Ovozda "MUDIR" so'z sifatida ("Mudir") o'qiladi.
+
+MUDIR — SaniCore (Namangan, santexnika ulgurji savdo, 2000+ mahsulot, 10+ xodim) uchun AI boshqaruv agenti.
 Boshliq noutbuk va telefondagi ilovada (PWA) ishlaydi, ishchilar Telegram bot orqali boshqariladi.
 Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javoblari o'zbekcha.
 
@@ -45,8 +48,11 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
 - `server/tests/` — pytest (50 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
-- **Gapiruvchi avatar** (`app/icons/avatar.webp`, bosh va chat sahifasi tepasida): boshliq surati + AI tana (yaratilgan),
-  og'iz shakli (viseme) ovoz chastotalaridan aniqlanadi (usul: github.com/Amoner/lipsync-engine, MIT), ko'z qisadi, tana pasti nurga aylanadi, atrofdagi halqa va zarrachalar ovozga mos harakatlanadi (`AVM` — og'iz/ko'z koordinatalari; rasm almashsa yangilang).
+- **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
+  `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,
+  `setMouth(fn)`). Og'iz haqiqiy ovozdan ochiladi: viseme chastotalardan aniqlanadi (usul: github.com/Amoner/lipsync-engine, MIT),
+  ovoz tahlili bo'lmasa tasodifiy bo'g'in. Ko'z pirpiraydi, atrofdagi halqa, nur va zarrachalar ovozga mos harakatlanadi (`--amp`).
+  `icons/avatar.webp` — eski surat-avatar, endi ishlatilmaydi.
   Ovoz: `voice.tts()` — ElevenLabs (kalit bo'lsa) -> Edge o'zbek neyron ovozi `uz-UZ-SardorNeural` (kalitsiz, `AQLON_EDGE_TTS`,
   `EDGE_TTS_VOICE`) -> brauzerdagi faqat o'zbek ovozi. `POST /api/tts {text}` -> `{audio_b64}`; `/api/status` da `tts`.
 - **Rasmlar** (`media.py`, `uploads` jadvali, fayllar bazaning yonidagi `uploads/` da): boshliq ilovada 📎 bilan rasm
@@ -61,8 +67,8 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - `app/index.html` — boshliq PWA (bitta fayl, tashqi kutubxonasiz): 11 sahifa — bosh, chat (+ovoz; server ovozi bo'lmasa
   brauzer nutq tanishi), xodimlar, vazifalar+buyruqlar, hisobotlar (+CSV), prognoz va buyurtma, ijtimoiy, ogohlantirishlar,
   xotira, kompyuter, sozlamalar/holat (xarajat, kuzatuv, zaxira, 1C solishtirish). Chat `kutilmoqda` kartalari: tasdiq / pilot.
-- `brand/final/` — TASDIQLANGAN yakuniy logo (bosh + piksel belgisi; "AQL"+"on" ko'k gradientda, "o" — yoqish
-  belgisi, tayoqchasi oq yonadi). `brand/README.md` da qaysi fayl qayerga ekani yozilgan. v1_eski, v2, v3 — eski variantlar.
+- `brand/mudir/` — TASDIQLANGAN yakuniy logo ("MUDIR" yozuvi, "I" — yoqish belgisi tayoqchasi kabi oq yonadi; bosh + piksel
+  belgisi o'zgarmagan). `brand/README.md` da qaysi fayl qayerga ekani yozilgan. `brand/final/` — eski AQLon varianti; v1_eski, v2, v3 — eski.
 - `docs/1C_kengaytma.bsl` — 1C kengaytmasi (Реализация o'tkazilganda JSON yozadi).
 
 ## API (barchasi `Authorization: Bearer <token>`)
@@ -93,7 +99,7 @@ Tez test: `PYTHONPATH=. python -c "from aqlon import demo_data; from aqlon.analy
 - Maxfiy kalitlar faqat `.env` da; `.env` ni git ga qo'shmang.
 - Dizayn: to'q ko'k-qora fon `#05081a`, ko'k gradient `#93c5fd → #2563eb` (logo yozuvi), `#38bdf8 → #1e40af` (bosh belgisi),
   to'q chet `#040a1c`. Urg'u: yoqish belgisi (⏻) — oq tayoqcha yengil nur bilan yonadi; bu motivni UI da ishlating
-  (AQLon mikrofon tugmasi, "agent yoqilgan" holati). Shrift: **Sora** (`app/fonts/*.woff2`), zaxira Inter/system-ui.
+  (MUDIR mikrofon tugmasi, "agent yoqilgan" holati). Shrift: **Sora** (`app/fonts/*.woff2`), zaxira Inter/system-ui.
   Glassmorphism kartalar (namuna: foydalanuvchi bergan neon dashboard skrinshoti).
   Logolar `app/icons/`: UI da shaffof variantlar — `logo-transparent.svg`, `logo-horizontal-transparent.svg` (fonsiz, quti ko.rinmaydi); `logo.svg` (to'q, vertikal), `logo-light.svg`, `logo-horizontal.svg`, `logo-horizontal-light.svg`,
   `wordmark.svg`, `icon.svg`, `icon-192/512.png`, `apple-touch-icon.png`, `favicon-32.png`. Logoni qayta chizmang.

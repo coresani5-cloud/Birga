@@ -94,7 +94,7 @@ async def debt_collection():
         deadline = (db.local_now() + timedelta(days=3)).strftime("%Y-%m-%d 18:00")
         r = await ops.create_task(f"Qarzdorlarga qo'ng'iroq ({len(clients)} ta mijoz)", mid,
                                   "Har biriga qo'ng'iroq qilib, to'lov sanasini kelishing va natijani izohga yozing:\n" + lines,
-                                  deadline, "yuqori", created_by="AQLon avto")
+                                  deadline, "yuqori", created_by="MUDIR avto")
         preview.append(r)
     if preview and settings.pilot_mode:
         await messenger.notify_boss("💰 *Qarz undirish (pilot rejimi — yuborilmadi):*\n" +

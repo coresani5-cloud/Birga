@@ -1,4 +1,4 @@
-"""AQLon PC Agent — ofisdagi Windows kompyuterda (1C va KSB o'rnatilgan) ishlaydi.
+"""MUDIR PC Agent — ofisdagi Windows kompyuterda (1C va KSB o'rnatilgan) ishlaydi.
 
 Vazifasi:
   * Serverga xavfsiz WebSocket orqali ulanadi (routerda port ochish kerak emas)

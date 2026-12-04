@@ -1,4 +1,4 @@
-"""AQLon agentining "qo'llari" — Claude chaqira oladigan asboblar."""
+"""MUDIR agentining "qo'llari" — Claude chaqira oladigan asboblar."""
 import base64
 import json
 import re
@@ -97,7 +97,7 @@ TOOLS = [
       {"soni": {"type": "integer"}}),
     T("guruh_tahlili", "Ishchilar Telegram guruhidagi yozishmalar xulosasi: savollar, shikoyatlar, hal qilinmagan masalalar.",
       {"kunlar": {"type": "integer"}}),
-    T("solishtirish_1c", "Pilot tekshiruvi: AQLon bazasidagi kunlik savdo summasini 1C dagi bilan solishtiradi.",
+    T("solishtirish_1c", "Pilot tekshiruvi: MUDIR bazasidagi kunlik savdo summasini 1C dagi bilan solishtiradi.",
       {"sana": {"type": "string", "description": "YYYY-MM-DD, bo'sh bo'lsa kecha"}}),
     T("eslatma_qoy", "Boshliqqa (yoki xodimga) belgilangan vaqtda eslatma: 'ertaga 9 da eslat', '2 soatdan keyin ...'. "
       "Vaqtni Toshkent vaqtida YYYY-MM-DD HH:MM ko'rinishida hisoblab ber. Vaqti kelganda Telegram va ilovaga yuboriladi.",

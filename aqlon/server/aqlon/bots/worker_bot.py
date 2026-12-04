@@ -1,4 +1,4 @@
-"""AQLon Telegram boti: ishchilar vazifa oladi/topshiradi, buyruqlar bilan tanishadi;
+"""MUDIR Telegram boti: ishchilar vazifa oladi/topshiradi, buyruqlar bilan tanishadi;
 boshliq esa shu botda ham agent bilan (matn yoki ovoz) gaplasha oladi."""
 import re
 
@@ -45,7 +45,7 @@ async def reply_long(m: Message, text: str):
 @dp.message(CommandStart())
 async def start(m: Message):
     if is_boss(m.from_user.id):
-        await m.answer("Assalomu alaykum! Men *AQLon* — sizning boshqaruv yordamchingizman. "
+        await m.answer("Assalomu alaykum! Men *MUDIR* — sizning boshqaruv yordamchingizman. "
                        "Savolingizni yozing yoki ovozli xabar yuboring.", reply_markup=BOSS_KB)
     elif worker(m.from_user.id):
         await m.answer("Xush kelibsiz! Vazifalaringiz shu yerga keladi.", reply_markup=WORKER_KB)
@@ -60,7 +60,7 @@ async def contact(m: Message):
     for e in db.q("SELECT * FROM employees WHERE active=1"):
         if e["phone"] and re.sub(r"\D", "", e["phone"])[-9:] == digits:
             db.ex("UPDATE employees SET tg_id=? WHERE id=?", (m.from_user.id, e["id"]))
-            await m.answer(f"✅ {e['name']}, siz AQLon tizimiga ulandingiz!", reply_markup=WORKER_KB)
+            await m.answer(f"✅ {e['name']}, siz MUDIR tizimiga ulandingiz!", reply_markup=WORKER_KB)
             await messenger.notify_boss(f"👤 {e['name']} ({e['role']}) botga ulandi.")
             return
     await m.answer("Bu raqam xodimlar ro'yxatida topilmadi. Rahbaringizga murojaat qiling.")

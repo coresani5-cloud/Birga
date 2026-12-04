@@ -6,7 +6,7 @@ from aqlon.config import settings
 
 
 def test_message_conversion_roundtrip():
-    system = [{"type": "text", "text": "Sen AQLon", "cache_control": {"type": "ephemeral"}}]
+    system = [{"type": "text", "text": "Sen MUDIR", "cache_control": {"type": "ephemeral"}}]
     tools = [{"name": "savdo", "description": "d", "input_schema": {"type": "object", "properties": {"p": {"type": "string"}}},
               "cache_control": {"type": "ephemeral"}}]
     msgs = [
@@ -18,7 +18,7 @@ def test_message_conversion_roundtrip():
         {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "c1", "content": '{"ok":true}'}]},
     ]
     out = llm.to_openai_messages(system, msgs)
-    assert out[0] == {"role": "system", "content": "Sen AQLon"}
+    assert out[0] == {"role": "system", "content": "Sen MUDIR"}
     assert out[1]["content"][0]["image_url"]["url"].startswith("data:image/png;base64,")
     assert out[2]["tool_calls"][0]["function"]["name"] == "savdo"
     assert out[2]["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "x"

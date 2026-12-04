@@ -176,7 +176,7 @@ async def live_query(query: str, params: dict | None = None) -> dict:
 
 
 async def reconcile(date: str | None = None) -> dict:
-    """Pilot tekshiruvi: AQLon bazasidagi va 1C dagi kunlik savdo summasini solishtiradi."""
+    """Pilot tekshiruvi: MUDIR bazasidagi va 1C dagi kunlik savdo summasini solishtiradi."""
     day = datetime.fromisoformat(date) if date else (db.local_now() - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     d0, d1 = day.strftime("%Y-%m-%d"), (day + timedelta(days=1)).strftime("%Y-%m-%d")
     local = db.q1("""SELECT COUNT(*) docs, COALESCE(SUM(total),0) total FROM sales

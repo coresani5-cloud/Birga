@@ -1,7 +1,7 @@
 """PC agentdan keladigan hodisalar.
 
 Masalan: 1C da menejer "Провести и закрыть" bosdi -> PC agent hujjat ma'lumotini yuboradi ->
-AQLon omborchilarga yig'ish vazifasini avtomatik beradi (avvalgi 1C order-dispatch tizimining davomi).
+MUDIR omborchilarga yig'ish vazifasini avtomatik beradi (avvalgi 1C order-dispatch tizimining davomi).
 """
 from . import db, ops
 from .bots import messenger

@@ -8,7 +8,7 @@ PC agent fayllarni o'qib, ustunlarini quyidagi nomlarga keltirib yuboradi.
 from .. import db
 from ..pc_hub import hub
 
-# KSB eksportidagi ustun nomlari -> AQLon nomlari (ruscha/o'zbekcha variantlar)
+# KSB eksportidagi ustun nomlari -> MUDIR nomlari (ruscha/o'zbekcha variantlar)
 COLUMN_ALIASES = {
     "doc_no": ["номер", "№", "hujjat", "doc", "nomer"],
     "date": ["дата", "sana", "date"],

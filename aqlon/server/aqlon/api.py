@@ -19,7 +19,7 @@ from .sync import sync_all
 
 APP_DIR = Path(__file__).resolve().parent.parent.parent / "app"
 
-app = FastAPI(title="AQLon", version="1.0")
+app = FastAPI(title="MUDIR", version="1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

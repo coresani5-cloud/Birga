@@ -53,6 +53,7 @@ def clean_for_speech(text: str) -> str:
     t = re.sub(r"^\s*[-•]\s*", "", t, flags=re.M)
     t = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", "", t)
     t = re.sub(r"\n+", ". ", t)
+    t = re.sub(r"\bMUDIR\b", "Mudir", t)   # harfma-harf emas, so'z sifatida o'qilsin
     return re.sub(r"\s{2,}", " ", t).strip()[:2500]
 
 

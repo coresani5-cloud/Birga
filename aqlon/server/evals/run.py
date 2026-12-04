@@ -1,4 +1,4 @@
-"""AQLon sifatini baholash (eval): haqiqiy Claude bilan namunaviy savollarni beradi va javoblarni tekshiradi.
+"""MUDIR sifatini baholash (eval): haqiqiy Claude bilan namunaviy savollarni beradi va javoblarni tekshiradi.
 
 Ishga tushirish (ANTHROPIC_API_KEY kerak, demo baza bilan):
     cd server && PYTHONPATH=. python -m evals.run            # hammasi
@@ -102,7 +102,7 @@ async def run(cases: list[dict]) -> dict:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="AQLon baholash")
+    ap = argparse.ArgumentParser(description="MUDIR baholash")
     ap.add_argument("--case", help="faqat shu id")
     ap.add_argument("--min", type=float, default=0.8, help="o'tish chegarasi (0..1); pastroq bo'lsa exit 1")
     a = ap.parse_args()

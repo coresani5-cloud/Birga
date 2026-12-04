@@ -67,5 +67,5 @@ async def send_backup_to_boss() -> bool:
     data = gz.read_bytes()
     for bid in settings.tg_boss_ids[:1]:
         await b.send_document(bid, BufferedInputFile(data, gz.name),
-                              caption="💾 AQLon haftalik zaxira nusxasi. Saqlab qo'ying.")
+                              caption="💾 MUDIR haftalik zaxira nusxasi. Saqlab qo'ying.")
     return True

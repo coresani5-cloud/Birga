@@ -76,7 +76,7 @@ class Settings:
     attendance_check_time: str = field(default_factory=lambda: _env("ATTENDANCE_CHECK_TIME", "09:15"))
     morning_brief_time: str = field(default_factory=lambda: _env("MORNING_BRIEF_TIME", "08:30"))
 
-    # Pilot rejimi: AQLon faqat o'qiydi va tahlil qiladi; xodimlarga vazifa/buyruq/xabar yubormaydi.
+    # Pilot rejimi: MUDIR faqat o'qiydi va tahlil qiladi; xodimlarga vazifa/buyruq/xabar yubormaydi.
     # Haqiqiy 1C ma'lumoti bilan raqamlar to'g'riligi tasdiqlangach false qiling.
     pilot_mode: bool = field(default_factory=lambda: _env("AQLON_PILOT_MODE", "true").lower() == "true")
 

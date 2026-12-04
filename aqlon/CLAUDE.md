@@ -59,7 +59,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (58 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (59 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,
@@ -76,6 +76,10 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   boshliq Telegramiga + `alerts_log` `rem:ID`; ilova ochiq bo'lsa avatar ovoz bilan aytadi). `valyuta_kurslari` — cbu.uz (kalitsiz, 1 soat kesh).
 - **Uzluksiz suhbat** (ilovada tugma): javob ovozi tugagach mikrofon o'zi yoqiladi, gap tugab 1,5 s jimlikda o'zi yuboradi.
   Ovoz yumshoq: `EDGE_TTS_RATE=-6%`, `EDGE_TTS_PITCH=-2Hz`; ElevenLabs `voice_settings` (stability 0.7).
+- **MUDIR ofisi** (`app/office.js`, pastki paneldagi «Ofis»): savolga qarab izometrik AI-xodim (Buxgalter, Kadrlar, Maslahatchi,
+  Boshqaruvchi) kompyuter, arxiv, kitob javoni, statistika doskasi, ombor yoki Hodim terminaliga boradi (asbob nomi -> joy, `hodim_*` ->
+  Kadrlar + terminal); javobni zarrachali yuz ovoz bilan aytadi. Ofisda matn, ovoz, rasm va hujjat (PDF/Word/Excel/CSV/TXT, `media.py`).
+  Pastki panel markazida — mikrofon (ovozli suhbat). PWA ikonkalari: `icons/mudir-*.png` (bosh belgisi).
 - `pc_agent/` — Windows agent (`aqlon_pc_agent.py`, `config.json`, `install.bat`).
 - `app/index.html` — boshliq PWA (bitta fayl, tashqi kutubxonasiz): 11 sahifa — bosh, chat (+ovoz; server ovozi bo'lmasa
   brauzer nutq tanishi), xodimlar, vazifalar+buyruqlar, hisobotlar (+CSV), prognoz va buyurtma, ijtimoiy, ogohlantirishlar,

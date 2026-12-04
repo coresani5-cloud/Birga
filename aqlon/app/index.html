@@ -203,6 +203,7 @@ tr:hover td{background:rgba(148,163,184,.05)}
   .of-state{display:none}
   .of-ans{font-size:13px;padding:9px 11px}
   .of-team{display:none}
+  .desk-only{display:none!important}
   .of-stage{min-height:400px}
   #page-ofis #quick{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:6px 0!important}
   #page-ofis #quick .chip{flex:none}
@@ -442,11 +443,9 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
       <div class="av-stage" id="avStage" title="MUDIR bilan gaplashish"><canvas id="avFx" aria-hidden="true"></canvas><div class="av-rings"><i></i><i></i><i></i></div>
         <canvas id="avCv" aria-label="MUDIR jonli yuzi"></canvas><div class="av-beam"></div></div>
       <div class="av-state"><span class="dot"></span><span id="avState">Tayyor</span></div>
-      <div class="av-bubble" id="avBubble">Assalomu alaykum! Men MUDIR. Mikrofonni bosib gapiring — eshitaman va ovoz bilan javob beraman. Yozma savol, rasm va hujjatlar uchun pastdagi ⏻ ofisga o'ting.</div>
-      <div class="av-ctrl solo" style="margin-top:12px">
-        <button class="av-mic" id="avMic" title="Gapirib so'rash" aria-label="Gapirib so'rash"></button>
-      </div>
-      <div class="av-hint" id="avLoop">Bir bosing — suhbat davom etadi, to'xtatish uchun yana bosing</div>
+      <div class="av-bubble" id="avBubble">Assalomu alaykum! Men MUDIR. Mikrofonni bosib gapiring — eshitaman va ovoz bilan javob beraman. Yozma savol, rasm va hujjatlar uchun «Ofis» bo'limiga o'ting.</div>
+      <div class="av-ctrl solo desk-only" style="margin-top:12px"><button class="av-mic" id="avMic" title="Gapirib so'rash" aria-label="Gapirib so'rash"></button></div>
+      <div class="av-hint" id="avLoop">Mikrofonni bir bosing — suhbat davom etadi, to'xtatish uchun yana bosing</div>
     </div>
     <input type="file" id="fileIn" accept="image/*" multiple hidden>
     <input type="file" id="docIn" accept=".pdf,.docx,.xlsx,.csv,.txt,application/pdf,text/plain,text/csv" multiple hidden>
@@ -727,7 +726,8 @@ function buildNav() {
   $('#tabbar').innerHTML = `
     <button class="tb" data-go="bosh">${ic('home')}<span>Bosh</span></button>
     <button class="tb" data-go="vazifalar">${ic('tasks')}<span>Vazifalar</span></button>
-    <button class="center" id="tabMic" aria-label="MUDIR ofisi">${ic('power')}</button>
+    <button class="center" id="tabMic" aria-label="MUDIR bilan gaplashish" title="Gapirib so'rash">${ic('mic')}</button>
+    <button class="tb" data-go="ofis">${ic('office')}<span>Ofis</span></button>
     <button class="tb" id="moreBtn">${ic('more')}<span>Ko'proq</span></button>`;
   $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
   $('#moreBtn').onclick = () => {
@@ -740,7 +740,7 @@ function buildNav() {
     $$('[data-sh]', sh).forEach(b => b.onclick = () => { sh.classList.add('hidden'); go(b.dataset.sh); });
     $('#shLogout').onclick = () => { sh.classList.add('hidden'); logout(); };
   };
-  $('#tabMic').onclick = () => go('ofis');
+  $('#tabMic').onclick = () => { if (S.page !== 'bosh' && S.page !== 'ofis') go('bosh'); toggleRec(); };   // ofisda bo'lsa — xodimlar ishlaydi, boshqa joyda — MUDIR bilan ovozli suhbat
   $('#refreshBtn').innerHTML = ic('refresh');
   $('#refreshBtn').onclick = () => render(true);
   $('#logoutBtn').onclick = () => logout();
@@ -754,7 +754,6 @@ function go(id) {
   $('#sheet').classList.add('hidden');
   $$('.page').forEach(p => p.classList.toggle('hidden', p.id !== 'page-' + id));
   $('#avHero').classList.toggle('hidden', id !== 'bosh');
-  $('#tabMic')?.classList.toggle('on', id === 'ofis');
   $$('[data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === id));
   const p = PAGES.find(x => x.id === id);
   $('#pageTitle').textContent = p.t;
@@ -1239,7 +1238,7 @@ function avContinue() {
   setTimeout(() => { if (AV.loop && !busy && !R.rec && !R.sr && !(curAudio && !curAudio.paused)) startRec(); }, 450);
 }
 function avLoopUi() {
-  const b = $('#avLoop'); if (b) { b.classList.toggle('on', AV.loop); b.textContent = AV.loop ? "Suhbat davom etmoqda — to'xtatish uchun mikrofonni bosing" : "Bir bosing — suhbat davom etadi, to'xtatish uchun yana bosing"; }
+  const b = $('#avLoop'); if (b) { b.classList.toggle('on', AV.loop); b.textContent = AV.loop ? "Suhbat davom etmoqda — to'xtatish uchun mikrofonni bosing" : "Mikrofonni bir bosing — suhbat davom etadi, to'xtatish uchun yana bosing"; }
   ['#avMic', '#micBtn', '#tabMic'].forEach(id => $(id)?.classList.toggle('live', AV.loop));
 }
 function avSoundUi() { const b = $('#avSound'); if (!b) return; b.innerHTML = ic(AV.sound ? 'volume' : 'mute'); b.classList.toggle('off', !AV.sound); }
@@ -1249,7 +1248,7 @@ function avInit() {
     AV.face = FacePortrait($('#avCv'));
     AV.face.setMouth(() => (AV.an && curAudio && !curAudio.paused) ? Math.min(1, AV.shape.open * 1.25) : null);
   }
-  avSoundUi(); $('#avMic').innerHTML = ic('mic');
+  avSoundUi(); if ($('#avMic')) { $('#avMic').innerHTML = ic('mic'); $('#avMic').onclick = toggleRec; }
   document.addEventListener('pointerdown', avUnlock, { once: true });
   $('#avStage').onclick = () => {
     avUnlock();
@@ -1257,7 +1256,6 @@ function avInit() {
     if (curAudio && !curAudio.paused) { curAudio.pause(); return; }
     toggleRec();          // robotga bosish = suhbatni boshlash / to'xtatish
   };
-  $('#avMic').onclick = toggleRec;
   AV.loop = false; avLoopUi();
   /* eslatmalar: vaqti kelganda avatar ovoz bilan aytadi (ilova ochiq bo'lsa) */
   const seen = new Set(JSON.parse(store.get('remSeen', '[]')));

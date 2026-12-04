@@ -62,7 +62,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (64 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (65 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,
@@ -74,6 +74,9 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   **Talaffuz** (`speech_uz.normalize`, `clean_for_speech` ichida): raqam/sana/vaqt/foiz/valyuta/qisqartma -> o'zbekcha so'z
   (`0`->nol, `mln`->million, `12,4`->o'n ikki butun o'ndan to'rt, `2026-12-04`->...yil to'rtinchi dekabr, `4-dekabr`->to'rtinchi,
   `10–20`->o'ndan yigirmagacha, `$`->dollar, telefon guruhlab). `/api/chat` va `/api/voice` javobida `speech` — brauzer ovozi uchun.
+  **Jonli nutq** (`speech_uz.humanize`, faqat suhbat javoblarida `voice.tts(..., human=True)`): ba'zan boshida "Hmm/Xo'sh/Aa",
+  uzun javob o'rtasida bir marta "aa...", `;`/`:` -> pauza; Edge'da gaplar ~220 belgilik bo'laklarga bo'linib, har biri biroz boshqa
+  tezlik/ohangda (savol — balandroq, oxiri sekinroq) o'qiladi va MP3 ulanadi. Eslatmalar va `/api/tts` — oddiy rejim.
 - **Aniqlik**: `BOSS_PROMPT` dagi «Aniqlik» bo'limi (kompaniya faktlari faqat shu savoldagi asbobdan, eski raqamni qayta ishlatmaslik,
   asbob xatosini ochiq aytish, umumiy bilimda "aniq bilmayman", ovozdan xato tanilgan ismni aniqlashtirish); demo rejimda `DEMO_NOTE`;
   hafta kuni o'zbekcha; `llm.TEMPERATURE=0.4`.

@@ -163,7 +163,7 @@ async def _answer(m: Message, text: str, as_voice: bool = False):
         res = await core.ask(text, session=f"tgw:{uid}", worker=w)
     await reply_long(m, res["text"])
     if as_voice and is_boss(uid):
-        audio = await voice.tts(res["text"])
+        audio = await voice.tts(res["text"], human=True)
         if audio:
             await m.answer_voice(BufferedInputFile(audio, "aqlon.mp3"))
 

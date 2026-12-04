@@ -59,24 +59,56 @@ def clean_for_speech(text: str) -> str:
     return re.sub(r"\s{2,}", " ", t).strip()[:2500]
 
 
-async def _edge(text: str) -> bytes | None:
+def _shift(v: str, d: int, unit: str) -> str:
+    m = re.match(r"([+-]?\d+)", v or "0")
+    return f"{int(m.group(1)) + d:+d}{unit}" if m else v
+
+
+async def _edge_one(text: str, rate: str, pitch: str) -> bytes:
     import edge_tts
     out = b""
-    async for ch in edge_tts.Communicate(text, settings.edge_voice, rate=settings.edge_rate, pitch=settings.edge_pitch).stream():
+    async for ch in edge_tts.Communicate(text, settings.edge_voice, rate=rate, pitch=pitch).stream():
         if ch["type"] == "audio":
             out += ch["data"]
-    return out or None
+    return out
 
 
-async def tts(text: str) -> bytes | None:
-    """MP3 qaytaradi: ElevenLabs (kalit bo'lsa) -> Edge o'zbek neyron ovozi -> None (ilova brauzer ovozi)."""
+async def _edge(text: str, human: bool = False) -> bytes | None:
+    """Jonli rejimda har bir gap guruhi biroz boshqa tezlik/ohangda o'qiladi (bir xil "robot" ohangi bo'lmaydi);
+    savol gaplari sal balandroq. MP3 bo'laklar ketma-ket ulanadi. Xato bo'lsa — butun matn bitta so'rov bilan."""
+    import asyncio
+    import random
+    parts = speech_uz.chunks(text) if human else [text]
+    if len(parts) > 1 and len(parts) <= 12:
+        rnd = random.Random(len(text))
+        sem = asyncio.Semaphore(4)
+
+        async def one(i, p):
+            async with sem:
+                dr = rnd.choice([-3, -2, -1, 0, 0, 1, 2]) - (2 if i == len(parts) - 1 else 0)   # oxiri sekinroq
+                dp = 2 if p.rstrip().endswith("?") else rnd.choice([-1, 0, 0, 1])
+                return await _edge_one(p, _shift(settings.edge_rate, dr, "%"), _shift(settings.edge_pitch, dp, "Hz"))
+        try:
+            got = await asyncio.gather(*(one(i, p) for i, p in enumerate(parts)))
+            if all(got):
+                return b"".join(got)
+        except Exception as e:  # noqa
+            log.warning("Edge bo'laklab o'qish xatosi, butun matn bilan: %s", e)
+    return await _edge_one(text, settings.edge_rate, settings.edge_pitch) or None
+
+
+async def tts(text: str, human: bool = False) -> bytes | None:
+    """MP3 qaytaradi: ElevenLabs (kalit bo'lsa) -> Edge o'zbek neyron ovozi -> None (ilova brauzer ovozi).
+    human=True — suhbat javobi: o'ylanish so'zlari, pauzalar va jonli ohang (speech_uz.humanize)."""
     text = clean_for_speech(text)
+    if human:
+        text = speech_uz.humanize(text)
     if not text:
         return None
     if not (settings.eleven_key and settings.eleven_voice):
         if settings.edge_tts and _edge_available():
             try:
-                return await _edge(text)
+                return await _edge(text, human)
             except Exception as e:  # tarmoq yoki xizmat xatosi — ilova jim qolmaydi, brauzer ovoziga o'tadi
                 log.warning("Edge TTS xatosi: %s", e)
         return None

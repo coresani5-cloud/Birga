@@ -48,4 +48,29 @@ def test_chat_javobida_ovoz_matni(monkeypatch):
     monkeypatch.setattr(core, "ask", fake)
     api._fails.clear()
     r = TestClient(api.app).post("/api/chat", json={"text": "salom"}, headers={"Authorization": f"Bearer {settings.boss_token}"})
-    assert r.json()["speech"] == "Bugun sakkiz kishi keldi, tushum o'n ikki butun o'ndan to'rt million so'm."
+    assert r.json()["speech"].endswith("sakkiz kishi keldi, tushum o'n ikki butun o'ndan to'rt million so'm.")
+
+
+def test_jonli_nutq(monkeypatch):
+    import asyncio
+    from aqlon import speech_uz
+    from aqlon.config import settings
+    t = speech_uz.humanize("Bugun to'qqiz kishi keldi. To'rt tasi kechikdi. Ertaga kuzatib boraman. Yana nima qilay?")
+    assert t == speech_uz.humanize("Bugun to'qqiz kishi keldi. To'rt tasi kechikdi. Ertaga kuzatib boraman. Yana nima qilay?")
+    assert "kechikdi" in t and speech_uz.humanize("Salom!") == "Salom!"
+    assert ";" not in speech_uz.humanize("Natija: yaxshi; ertaga davom etamiz va yana ko'ramiz.")
+    calls = []
+
+    async def fake(text, rate, pitch):
+        calls.append((text, rate, pitch))
+        return b"MP3"
+    monkeypatch.setattr(voice, "_edge_one", fake)
+    monkeypatch.setattr(settings, "eleven_key", "")
+    monkeypatch.setattr(settings, "edge_tts", True)
+    long = " ".join(["Bu juda uzun gap bo'lib, ovoz uchun bo'laklarga ajratiladi va tabiiy o'qiladi."] * 8) + " Savolingiz bormi?"
+    a = asyncio.run(voice.tts(long, human=True))
+    assert len(calls) > 1 and a == b"MP3" * len(calls)
+    assert calls[-1][2].endswith("Hz") and calls[-1][1].endswith("%")
+    calls.clear()
+    asyncio.run(voice.tts(long))          # oddiy rejim (eslatmalar) — bitta so'rov, o'ylanish so'zlarisiz
+    assert len(calls) == 1 and not calls[0][0].startswith(("Hmm", "Xo'sh", "Aa"))

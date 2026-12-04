@@ -98,6 +98,8 @@ NUMRE = r"\d{1,3}(?:[   ]\d{3})+|\d+"     # 12 450 000 yoki 12450000
 
 def normalize(text: str) -> str:
     t = text or ""
+    # gap oxiridagi qisqartma nuqtasini saqlash: "11 daq. Ertaga" -> "11 daq . Ertaga" (keyin tozalanadi)
+    t = re.sub(r"\b(mlrd|mln|trln|mld|daq|sek|ming|h\.k)\.(?=\s+[A-ZÀ-ÖØ-Þ]|\s*$)", r"\1 .", t)
     for a, b in ABBR:
         t = re.sub(a, b, t)
     # telefon: +998 90 123 45 67 — guruhlab o'qiladi
@@ -133,4 +135,46 @@ def normalize(text: str) -> str:
     # qolgan butun sonlar (foiz bilan): 12 450 000, 15%
     t = re.sub(rf"(?<![\d])({NUMRE})(?![\d])(\s?%)?", lambda m: _int_word(m[1]) + (" foiz" if m[2] else ""), t)
     t = t.replace("%", " foiz").replace("=", " teng ").replace("+", " plyus ").replace("&", " va ")
+    t = re.sub(r"\s+([.,!?])", r"\1", t)
     return re.sub(r"\s{2,}", " ", t).strip()
+
+
+# ------------------------------------------------------------------ jonli, odamga xos nutq
+OPEN_DATA = ["Xo'sh,", "Hmm,", "Qarab chiqdim,", "Demak,"]        # ma'lumotli javob boshida
+OPEN_TALK = ["Hmm,", "Aa,", "Xo'sh,", "Bilasizmi,", "Mm,"]          # oddiy suhbatda
+THINK = ["aa...", "hmm...", "xo'sh..."]                            # uzun javobda bir marta o'ylanish
+
+
+def humanize(text: str) -> str:
+    """Ovoz uchun tabiiylik: ba'zan o'ylanish so'zi, gaplar orasida pauza.
+    Bir xil matn uchun natija bir xil (tasodif matndan olinadi) — takrorlansa ham sakramaydi."""
+    import random
+    t = (text or "").strip()
+    if len(t) < 25:
+        return t
+    rnd = random.Random(sum(ord(c) for c in t) * 31 + len(t))
+    t = re.sub(r"\s*[;:]\s+", ", ", t)                              # ; va : -> qisqa pauza
+    low = t[:14].lower()
+    already = low.startswith(("hmm", "aa", "xo'sh", "mm", "demak", "kechirasiz", "salom", "assalom", "ha,", "yo'q"))
+    if not already and rnd.random() < 0.45:
+        data = bool(re.search(r"\d|million|ming|foiz|so'm|kishi|ta ", t[:120]))
+        w = rnd.choice(OPEN_DATA if data else OPEN_TALK)
+        t = f"{w} {t[0].lower() + t[1:] if t[:2] != t[:2].upper() else t}"
+    parts = re.split(r"(?<=[.!?])\s+", t)
+    if len(parts) >= 3 and rnd.random() < 0.35:                    # uzun javob o'rtasida bir marta o'ylanib oladi
+        i = rnd.randint(1, len(parts) - 2)
+        parts[i] = rnd.choice(THINK) + " " + parts[i][0].lower() + parts[i][1:]
+    return " ".join(parts)
+
+
+def chunks(text: str, limit: int = 220) -> list[str]:
+    """Gaplarni ~220 belgilik bo'laklarga yig'adi (har bo'lak alohida ohangda o'qiladi)."""
+    out, cur = [], ""
+    for s in re.split(r"(?<=[.!?…])\s+", text):
+        if cur and len(cur) + len(s) + 1 > limit:
+            out.append(cur); cur = s
+        else:
+            cur = (cur + " " + s).strip()
+    if cur:
+        out.append(cur)
+    return out

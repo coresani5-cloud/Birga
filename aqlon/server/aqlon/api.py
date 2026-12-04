@@ -270,6 +270,7 @@ async def safe_ask(text: str, session: str, images=None) -> dict:
 @app.post("/api/chat", dependencies=[Depends(auth)])
 async def chat(body: ChatIn):
     res = await safe_ask(body.text, body.session, body.images)
+    res["speech"] = voice.clean_for_speech(res.get("text") or "")
     if body.speak:
         audio = await voice.tts(res["text"])
         res["audio_b64"] = base64.b64encode(audio).decode() if audio else None
@@ -303,6 +304,7 @@ async def voice_chat(file: UploadFile = File(...), session: str = Query("app"), 
         raise HTTPException(400, f"Ovozni tanib bo'lmadi: {e}")
     res = await safe_ask(text, session)
     res["transcript"] = text
+    res["speech"] = voice.clean_for_speech(res.get("text") or "")
     if speak:
         audio = await voice.tts(res["text"])
         res["audio_b64"] = base64.b64encode(audio).decode() if audio else None

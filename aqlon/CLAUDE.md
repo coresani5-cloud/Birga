@@ -62,7 +62,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (62 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (64 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,
@@ -71,6 +71,12 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   `icons/avatar.webp` — eski surat-avatar, endi ishlatilmaydi.
   Ovoz: `voice.tts()` — ElevenLabs (kalit bo'lsa) -> Edge o'zbek neyron ovozi `uz-UZ-SardorNeural` (kalitsiz, `AQLON_EDGE_TTS`,
   `EDGE_TTS_VOICE`) -> brauzerdagi faqat o'zbek ovozi. `POST /api/tts {text}` -> `{audio_b64}`; `/api/status` da `tts`.
+  **Talaffuz** (`speech_uz.normalize`, `clean_for_speech` ichida): raqam/sana/vaqt/foiz/valyuta/qisqartma -> o'zbekcha so'z
+  (`0`->nol, `mln`->million, `12,4`->o'n ikki butun o'ndan to'rt, `2026-12-04`->...yil to'rtinchi dekabr, `4-dekabr`->to'rtinchi,
+  `10–20`->o'ndan yigirmagacha, `$`->dollar, telefon guruhlab). `/api/chat` va `/api/voice` javobida `speech` — brauzer ovozi uchun.
+- **Aniqlik**: `BOSS_PROMPT` dagi «Aniqlik» bo'limi (kompaniya faktlari faqat shu savoldagi asbobdan, eski raqamni qayta ishlatmaslik,
+  asbob xatosini ochiq aytish, umumiy bilimda "aniq bilmayman", ovozdan xato tanilgan ismni aniqlashtirish); demo rejimda `DEMO_NOTE`;
+  hafta kuni o'zbekcha; `llm.TEMPERATURE=0.4`.
 - **Rasmlar** (`media.py`, `uploads` jadvali, fayllar bazaning yonidagi `uploads/` da): boshliq ilovada 📎 bilan rasm
   biriktiradi (`POST /api/upload`) -> `/api/chat {images:[id]}` -> agent rasmni ko'radi (vision) va `xodimga_xabar` /
   `telegram_post` / `boshliqqa_yuborish` ga `rasm` (ID) bilan yuboradi. Kompyuter ekran rasmi ham avtomatik saqlanadi (`rasm_id`).

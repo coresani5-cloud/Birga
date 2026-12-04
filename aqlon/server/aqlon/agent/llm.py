@@ -263,6 +263,7 @@ async def _list_models(p: dict, c: httpx.AsyncClient, headers: dict) -> list[str
 
 
 RETRY = {404, 429, 500, 502, 503, 504}
+TEMPERATURE = 0.4   # past — raqam va faktlarni to'qimaydi, lekin suhbat jonli qoladi
 CALL_TIMEOUT = httpx.Timeout(50, connect=10)   # bitta model uchun; osilib qolsa keyingisiga o'tadi
 DEADLINE = 110                                 # bitta javob uchun umumiy chegara (s)
 
@@ -280,7 +281,7 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> R
     """Model band (503/429), osilib qolgan (timeout) yoki yo'q (404) bo'lsa: qayta urinadi, boshqa modellarga o'tadi,
     hammasi band bo'lsa biroz kutib yana bir aylanadi (umumiy chegara DEADLINE)."""
     import asyncio
-    body = {"max_tokens": max_tokens, "messages": to_openai_messages(system, messages)}
+    body = {"max_tokens": max_tokens, "messages": to_openai_messages(system, messages), "temperature": TEMPERATURE}
     if tools:
         body["tools"] = to_openai_tools(tools)
     headers = {"Authorization": f"Bearer {p['key']}"}
@@ -333,7 +334,7 @@ class _Messages:
                 if p["name"] == "anthropic":
                     from .core import anthropic_client
                     args = {"model": model or settings.model, "max_tokens": max_tokens, "system": system,
-                            "messages": messages}
+                            "messages": messages, "temperature": TEMPERATURE}
                     if tools:
                         args["tools"] = tools
                     resp = await anthropic_client().messages.create(**args)

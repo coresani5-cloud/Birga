@@ -904,7 +904,7 @@ async function ask(text, speakIt, images) {
     const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [] };
     addMsg('ai', r.text || '…', extra); histPush({ who: 'ai', text: r.text || '…', extra });
     avBubble(r.text || '…'); ofAnswer(r.text || '…');
-    if (voiceOn) speak(r.text, r.audio_b64); else avSet('idle');
+    if (voiceOn) speak(r.speech || r.text, r.audio_b64); else avSet('idle');
   } catch (e) { t.remove(); OF.o?.cancel(); addMsg('ai', '⚠️ ' + e.message); avBubble('⚠️ ' + e.message); ofAnswer('⚠️ ' + e.message); avSet('idle'); AV.loop = false; avLoopUi(); }
   finally { busy = false; }
 }
@@ -1090,7 +1090,7 @@ async function onRecStop() {
     me.textContent = '🎤 ' + (r.transcript || ''); histPush({ who: 'me', text: '🎤 ' + (r.transcript || '') });
     const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [] };
     addMsg('ai', r.text, extra); histPush({ who: 'ai', text: r.text, extra });
-    avBubble(r.text); ofAnswer(r.text); speak(r.text, r.audio_b64);
+    avBubble(r.text); ofAnswer(r.text); speak(r.speech || r.text, r.audio_b64);
   } catch (e) { t.remove(); OF.o?.cancel(); me.textContent = '🎤 (tanilmadi)'; addMsg('ai', '⚠️ ' + e.message); ofAnswer('⚠️ ' + e.message); avSet('idle'); }
   finally { busy = false; }
 }

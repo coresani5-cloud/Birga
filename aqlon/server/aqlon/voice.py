@@ -9,6 +9,7 @@ import re
 
 import httpx
 
+from . import speech_uz
 from .config import settings
 
 EL = "https://api.elevenlabs.io/v1"
@@ -54,6 +55,7 @@ def clean_for_speech(text: str) -> str:
     t = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", "", t)
     t = re.sub(r"\n+", ". ", t)
     t = re.sub(r"\bMUDIR\b", "Mudir", t)   # harfma-harf emas, so'z sifatida o'qilsin
+    t = speech_uz.normalize(t)             # raqam, sana, foiz, mln, $ ... -> o'zbekcha so'z (0 -> "nol", mln -> "million")
     return re.sub(r"\s{2,}", " ", t).strip()[:2500]
 
 

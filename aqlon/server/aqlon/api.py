@@ -118,7 +118,71 @@ async def status():
         "onec_odata": onec.odata.enabled, "pc_agents": hub.online, "pc_info": hub.info,
         "hodim": hodim.enabled(), "instagram": instagram.enabled(),
         "sync": {k: db.kv_get(k) for k in ("last_sync", "last_sync_1c", "last_sync_ksb", "last_sync_hodim")},
+        "ulanishlar": integrations_info(), "tizim": system_info(),
     }
+
+
+_STARTED = time.time()
+
+
+def _host(url: str) -> str:
+    from urllib.parse import urlparse
+    return urlparse(url).netloc if url else ""
+
+
+def integrations_info() -> list:
+    """Agentga ulangan ilovalar (maxfiy kalitlarsiz): nomi, holati, tafsilot, asboblar soni, oxirgi sinxron."""
+    from . import offsite
+    from .agent.tools import TOOLS
+    names = [t["name"] for t in TOOLS]
+    cnt = lambda pre: sum(n.startswith(pre) for n in names)   # noqa: E731
+    provs = llm.providers()
+    ai = ", ".join(p["name"] + (f" ({p['model']})" if p.get("model") else "") for p in provs)
+    sync = lambda k: (db.kv_get(k) or {}).get("at") if isinstance(db.kv_get(k), dict) else db.kv_get(k)  # noqa: E731
+    tts = ("ElevenLabs" if settings.eleven_key and settings.eleven_voice else
+           f"Edge ({settings.edge_voice})" if voice.tts_enabled() else "")
+    pcs = hub.online or []
+    return [
+        {"id": "ai", "nom": "AI miya", "ulangan": bool(provs), "tafsilot": ai or "kalit yo'q (GEMINI_API_KEY)",
+         "asboblar": len(names)},
+        {"id": "hodim", "nom": "HODIM davomat", "ulangan": hodim.enabled(),
+         "tafsilot": (_host(settings.hodim_url) + f" · har ish kuni {settings.hodim_morning_time} da xulosa")
+         if hodim.enabled() else "HODIM_API_URL / HODIM_AGENT_KEY yo'q", "asboblar": cnt("hodim_"),
+         "oxirgi": sync("last_sync_hodim")},
+        {"id": "telegram", "nom": "Telegram bot", "ulangan": bool(settings.tg_token),
+         "tafsilot": f"boshliq: {len(settings.tg_boss_ids)} ta · guruh: {'bor' if settings.tg_group_id else 'yo‘q'} · "
+                     f"kanal: {'bor' if settings.tg_channel_id else 'yo‘q'}" if settings.tg_token else "TELEGRAM_BOT_TOKEN yo'q"},
+        {"id": "onec", "nom": "1C (faqat o'qish)", "ulangan": bool(onec.odata.enabled or pcs),
+         "tafsilot": ("OData: " + _host(settings.onec_odata_url) if onec.odata.enabled else
+                      "kompyuter orqali (COM)" if pcs else "ONEC_ODATA_URL yoki ofis kompyuteri yo'q"),
+         "oxirgi": sync("last_sync_1c")},
+        {"id": "pc", "nom": "Ofis kompyuteri", "ulangan": bool(pcs),
+         "tafsilot": ", ".join(map(str, pcs)) if pcs else f"oxirgi: {hub.last_seen or db.kv_get('pc_last_seen') or '—'}"},
+        {"id": "ksb", "nom": "KSB eksport", "ulangan": bool(pcs), "tafsilot": "kompyuter orqali" if pcs else "kompyuter ulanmagan",
+         "oxirgi": sync("last_sync_ksb")},
+        {"id": "instagram", "nom": "Instagram", "ulangan": instagram.enabled(),
+         "tafsilot": f"Graph API {settings.ig_version}" if instagram.enabled() else "INSTAGRAM_ACCESS_TOKEN yo'q"},
+        {"id": "voice", "nom": "Ovoz", "ulangan": bool(tts),
+         "tafsilot": (tts or "faqat brauzer ovozi") + (" · nutq tanish: " + ("ElevenLabs" if settings.eleven_key else
+                                                       "Muxlisa" if settings.muxlisa_key else "brauzer"))},
+        {"id": "backup", "nom": "Tashqi zaxira (S3/R2)", "ulangan": offsite.configured(),
+         "tafsilot": _host(settings.s3_endpoint) if offsite.configured() else "BACKUP_S3_* yo'q",
+         "oxirgi": (db.kv_get("last_offsite_backup") or {}).get("at") if isinstance(db.kv_get("last_offsite_backup"), dict) else None},
+    ]
+
+
+def system_info() -> dict:
+    up = int(time.time() - _STARTED)
+    dbp = Path(settings.db_path)
+    return {"kompaniya": settings.company, "vaqt": db.local_now().strftime("%Y-%m-%d %H:%M"), "mintaqa": settings.timezone,
+            "rejim": ("DEMO · " if settings.demo_mode else "") + ("Pilot" if settings.pilot_mode else "Ishchi"),
+            "ishlash_vaqti": f"{up // 86400} kun {up % 86400 // 3600} soat" if up >= 86400 else f"{up // 3600} soat {up % 3600 // 60} daq",
+            "baza_mb": round(dbp.stat().st_size / 1048576, 1) if dbp.exists() else 0,
+            "xodimlar": (db.q1("SELECT COUNT(*) n FROM employees WHERE active=1") or {}).get("n"),
+            "mahsulotlar": (db.q1("SELECT COUNT(*) n FROM products") or {}).get("n"),
+            "jadval": {"ertalabki_brifing": settings.morning_brief_time, "davomat_xulosa": settings.hodim_morning_time,
+                       "kunlik_hisobot": settings.report_daily_time, "zaxira": "23:30"},
+            "ai_limit_usd": settings.daily_budget_usd}
 
 
 @app.get("/api/dashboard", dependencies=[Depends(auth)])

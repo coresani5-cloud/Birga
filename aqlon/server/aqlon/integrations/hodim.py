@@ -1,70 +1,182 @@
-"""Hodim (davomat ilovasi) integratsiyasi.
+"""HODIM davomat ilovasi — Agent API (v1) mijozi.
 
-Hodim ilovangizga quyidagi 2 ta endpoint qo'shilsa kifoya (yoki mavjudlarini ENDPOINTS da ko'rsating):
-  GET {HODIM_API_URL}/employees                 -> [{"id": "H101", "name": "...", "phone": "..."}]
-  GET {HODIM_API_URL}/attendance?date=YYYY-MM-DD -> [{"employee_id": "H101", "check_in": "08:56",
-                                                     "check_out": "18:05", "status": "keldi"}]
-Sarlavha: Authorization: Bearer {HODIM_API_TOKEN}
-Hodim ma'lumotlari Supabase'da bo'lsa, xuddi shu shaklni Supabase REST (PostgREST) ham beradi.
+Manzil: HODIM_API_URL (masalan https://<worker>.workers.dev/api/agent), kalit: HODIM_AGENT_KEY (.env da).
+Har bir so'rovga `Authorization: Bearer <kalit>` qo'shiladi, 15 soniya timeout, xatolar o'zbekcha qaytadi.
+Javob har doim JSON: {"ok": true/false, ...}. Vaqt mintaqasi — Toshkent (UTC+5), kompaniya `c=main`.
+
+O'qish (GET): info, employees(pay=1), today, day(date), month(ym), records(from,to), requests(status), events(since,limit)
+Amallar (POST): notice{text}, telegram{text,to}, push{title,text,to[]}, decide{type,id,decision,note}, report{kind,ym}
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import httpx
 
 from .. import db
 from ..config import settings
 
-ENDPOINTS = {"employees": "/employees", "attendance": "/attendance"}
-WORK_START = "09:00"
+TIMEOUT = 15
+UA = "MUDIR-agent/1.0"   # Cloudflare standart Python User-Agent'ini bloklaydi
 
 
 def enabled() -> bool:
-    return bool(settings.hodim_url)
+    return bool(settings.hodim_url and settings.hodim_token)
 
 
-async def _get(path: str, params=None):
-    async with httpx.AsyncClient(timeout=30, headers={"Authorization": f"Bearer {settings.hodim_token}"}) as c:
-        r = await c.get(settings.hodim_url.rstrip("/") + path, params=params)
-        r.raise_for_status()
+def _err(msg: str) -> dict:
+    return {"ok": False, "error": msg}
+
+
+async def call(action: str, params: dict | None = None, data: dict | None = None) -> dict:
+    """HODIM Agent API ga so'rov. data berilsa — POST (JSON), aks holda GET."""
+    if not settings.hodim_url:
+        return _err("HODIM ulanmagan: .env da HODIM_API_URL yo'q")
+    if not settings.hodim_token:
+        return _err("HODIM ulanmagan: .env da HODIM_AGENT_KEY yo'q")
+    url = settings.hodim_url.rstrip("/") + "/" + action.strip("/")
+    headers = {"Authorization": f"Bearer {settings.hodim_token}", "User-Agent": UA, "Accept": "application/json"}
+    params = {k: v for k, v in (params or {}).items() if v not in (None, "")}
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT, headers=headers) as c:
+            r = await (c.post(url, params=params, json=data) if data is not None else c.get(url, params=params))
+    except httpx.TimeoutException:
+        return _err("HODIM serveri 15 soniyada javob bermadi. Birozdan keyin qayta urinib ko'ring.")
+    except httpx.HTTPError as e:
+        return _err(f"HODIM serveriga ulanib bo'lmadi ({type(e).__name__}). Internetni tekshiring.")
+    try:
         j = r.json()
-        return j.get("data", j) if isinstance(j, dict) else j
+    except ValueError:
+        j = {}
+    if r.status_code == 401:
+        return _err("HODIM kaliti noto'g'ri yoki eskirgan (HODIM_AGENT_KEY ni tekshiring).")
+    if r.status_code == 429:
+        return _err("HODIM juda ko'p xato urinish sababli 15 daqiqaga blokladi. Keyinroq urinib ko'ring.")
+    if r.status_code >= 500:
+        return _err(f"HODIM serverida xato ({r.status_code}). Keyinroq qayta urinib ko'ring.")
+    if not isinstance(j, dict):
+        return _err(f"HODIM kutilmagan javob qaytardi ({r.status_code}).")
+    if r.status_code >= 400 or j.get("ok") is False:
+        return _err("HODIM: " + str(j.get("error") or f"so'rov bajarilmadi ({r.status_code})"))
+    return j
 
 
-def _late(check_in: str | None) -> int:
-    if not check_in:
-        return 0
-    t = datetime.strptime(check_in[:5], "%H:%M")
-    s = datetime.strptime(WORK_START, "%H:%M")
-    return max(0, int((t - s).total_seconds() // 60))
+# ---------- javoblarni agent uchun ixchamlash ----------
+
+def _hm(m) -> str:
+    m = int(m or 0)
+    return f"{m // 60} soat {m % 60} daq" if m >= 60 else f"{m} daq"
+
+
+def _surname(name: str) -> str:
+    return (name or "").split()[0] if name else "?"
+
+
+def day_brief(d: dict) -> dict:
+    """today/day javobini qisqa ko'rinishga keltiradi: kim keldi/kechikdi/kelmadi + tayyor o'zbekcha xulosa."""
+    if not d.get("ok"):
+        return d
+    emps = d.get("employees") or []
+    came = [e for e in emps if e.get("in")]
+    late = sorted([e for e in came if e.get("late") or (e.get("lateMin") or 0) > 0], key=lambda e: -(e.get("lateMin") or 0))
+    absent = [e for e in emps if e.get("status") == "kelmadi"]
+    leave = [e for e in emps if e.get("status") == "ruxsat"]
+    waiting = [e for e in emps if e.get("status") == "hali_vaqt_bor"]
+    left = [e for e in emps if e.get("status") == "ketdi"]
+    parts = [f"{d.get('date')} — {len(came)} kishi keldi"]
+    if late:
+        parts.append(f"{len(late)} tasi kechikdi: " + ", ".join(f"{_surname(e['name'])} {e.get('lateMin') or 0} daq" for e in late))
+    else:
+        parts.append("kechikkan yo'q")
+    if absent:
+        parts.append("kelmadi: " + ", ".join(_surname(e["name"]) for e in absent))
+    if leave:
+        parts.append("ruxsatda: " + ", ".join(_surname(e["name"]) for e in leave))
+    if waiting:
+        parts.append("hali vaqti bor: " + ", ".join(_surname(e["name"]) for e in waiting))
+    keep = ("name", "role", "start", "end", "in", "out", "lateMin", "earlyMin", "overtimeMin", "status")
+    return {"ok": True, "sana": d.get("date"), "vaqt": d.get("time"), "xulosa": d.get("summary"),
+            "qisqa": "; ".join(parts) + ".",
+            "kechikkanlar": [{"ism": e["name"], "keldi": e.get("in"), "kechikish_daq": e.get("lateMin") or 0} for e in late],
+            "kelmaganlar": [e["name"] for e in absent], "ketganlar": [e["name"] for e in left],
+            "xodimlar": [{k: e.get(k) for k in keep if e.get(k) not in (None, 0, "")} for e in emps]}
+
+
+def month_brief(d: dict) -> dict:
+    if not d.get("ok"):
+        return d
+    emps = d.get("employees") or []
+    worst = sorted(emps, key=lambda e: -(e.get("lateMin") or 0))[:5]
+    keep = ("name", "role", "workdays", "came", "absent", "lateCount", "lateMin", "earlyMin", "noCheckout",
+            "overtimeMin", "leaveDays", "onTimePct", "days")
+    return {"ok": True, "oy": d.get("ym"), "ish_vaqti": d.get("workTime"), "imtiyoz_daq": d.get("graceMin"),
+            "belgilar": d.get("legend"), "jami": d.get("total"),
+            "eng_kop_kechikkanlar": [f"{_surname(e['name'])}: {e.get('lateCount', 0)} marta, {_hm(e.get('lateMin'))}" for e in worst
+                                     if e.get("lateMin")],
+            "xodimlar": [{k: e.get(k) for k in keep} for e in emps]}
+
+
+# ---------- qulay funksiyalar ----------
+
+async def today() -> dict:
+    return day_brief(await call("today"))
+
+
+async def day(date: str) -> dict:
+    return day_brief(await call("day", {"date": date}))
+
+
+async def month(ym: str) -> dict:
+    return month_brief(await call("month", {"ym": ym}))
+
+
+async def morning_text() -> str | None:
+    """09:30 dagi boshliq xabari uchun matn; HODIM ulanmagan bo'lsa None."""
+    if not enabled():
+        return None
+    d = await today()
+    if not d.get("ok"):
+        return f"🕘 Davomat: {d.get('error')}"
+    return "🕘 *Bugungi davomat*\n" + d["qisqa"]
+
+
+# ---------- MUDIR bazasiga sinxronlash (hisobot/KPI uchun) ----------
+
+_STATUS = {"kelmadi": "kelmadi", "ruxsat": "sababli", "dam": "dam"}
 
 
 async def sync(days: int = 1) -> dict:
     if not enabled():
-        return {"ok": False, "error": "Hodim API sozlanmagan (HODIM_API_URL)"}
-    try:
-        emps = await _get(ENDPOINTS["employees"])
-        for e in emps:
-            row = db.q1("SELECT id FROM employees WHERE hodim_id=?", (str(e["id"]),))
-            if not row:
-                db.ex("INSERT INTO employees(name, phone, hodim_id) VALUES (?,?,?)",
-                      (e.get("name"), e.get("phone"), str(e["id"])))
-        n = 0
-        for d in range(days):
-            day = (db.local_now() - timedelta(days=d)).strftime("%Y-%m-%d")
-            rows = await _get(ENDPOINTS["attendance"], {"date": day})
-            with db.tx() as c:
-                for r in rows:
-                    emp = c.execute("SELECT id FROM employees WHERE hodim_id=?", (str(r["employee_id"]),)).fetchone()
-                    if not emp:
-                        continue
-                    late = _late(r.get("check_in"))
-                    status = r.get("status") or ("kelmadi" if not r.get("check_in") else "kechikdi" if late > 0 else "keldi")
-                    c.execute("""INSERT INTO attendance VALUES (?,?,?,?,?,?) ON CONFLICT(employee_id,date) DO UPDATE SET
-                                 check_in=excluded.check_in, check_out=excluded.check_out,
-                                 late_minutes=excluded.late_minutes, status=excluded.status""",
-                              (emp[0], day, r.get("check_in"), r.get("check_out"), late, status))
-                    n += 1
-        db.kv_set("last_sync_hodim", {"at": db.now(), "rows": n})
-        return {"ok": True, "employees": len(emps), "attendance_rows": n}
-    except Exception as e:  # noqa
-        return {"ok": False, "error": f"Hodim xatosi: {e}"}
+        return _err("HODIM API sozlanmagan (HODIM_API_URL, HODIM_AGENT_KEY)")
+    emps = await call("employees")
+    if not emps.get("ok"):
+        return emps
+    for e in emps.get("employees") or []:
+        row = db.q1("SELECT id FROM employees WHERE hodim_id=?", (str(e["id"]),))
+        if not row:
+            row = db.q1("SELECT id FROM employees WHERE hodim_id IS NULL AND lower(name)=lower(?)", (e.get("name"),))
+            if row:
+                db.ex("UPDATE employees SET hodim_id=? WHERE id=?", (str(e["id"]), row["id"]))
+            else:
+                db.ex("INSERT INTO employees(name, role, hodim_id) VALUES (?,?,?)", (e.get("name"), e.get("role"), str(e["id"])))
+    n = 0
+    for k in range(max(1, days)):
+        date = (db.local_now() - timedelta(days=k)).strftime("%Y-%m-%d")
+        d = await call("day", {"date": date})
+        if not d.get("ok"):
+            return d
+        with db.tx() as c:
+            for r in d.get("employees") or []:
+                st = r.get("status")
+                if st == "hali_vaqt_bor":
+                    continue
+                emp = c.execute("SELECT id FROM employees WHERE hodim_id=?", (str(r["id"]),)).fetchone()
+                if not emp:
+                    continue
+                late = int(r.get("lateMin") or 0)
+                status = _STATUS.get(st) or ("kechikdi" if late > 0 else "keldi")
+                c.execute("""INSERT INTO attendance VALUES (?,?,?,?,?,?) ON CONFLICT(employee_id,date) DO UPDATE SET
+                             check_in=excluded.check_in, check_out=excluded.check_out,
+                             late_minutes=excluded.late_minutes, status=excluded.status""",
+                          (emp[0], date, r.get("in"), r.get("out"), late, status))
+                n += 1
+    db.kv_set("last_sync_hodim", {"at": db.now(), "rows": n})
+    return {"ok": True, "employees": len(emps.get("employees") or []), "attendance_rows": n}

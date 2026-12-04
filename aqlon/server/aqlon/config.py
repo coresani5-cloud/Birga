@@ -65,7 +65,7 @@ class Settings:
     onec_password: str = field(default_factory=lambda: _env("ONEC_PASSWORD"))
 
     hodim_url: str = field(default_factory=lambda: _env("HODIM_API_URL"))
-    hodim_token: str = field(default_factory=lambda: _env("HODIM_API_TOKEN"))
+    hodim_token: str = field(default_factory=lambda: _env("HODIM_AGENT_KEY") or _env("HODIM_API_TOKEN"))
 
     ig_user_id: str = field(default_factory=lambda: _env("INSTAGRAM_USER_ID"))
     ig_token: str = field(default_factory=lambda: _env("INSTAGRAM_ACCESS_TOKEN"))
@@ -74,6 +74,7 @@ class Settings:
     report_daily_time: str = field(default_factory=lambda: _env("REPORT_DAILY_TIME", "19:00"))
     report_weekly_day: str = field(default_factory=lambda: _env("REPORT_WEEKLY_DAY", "mon"))
     attendance_check_time: str = field(default_factory=lambda: _env("ATTENDANCE_CHECK_TIME", "09:15"))
+    hodim_morning_time: str = field(default_factory=lambda: _env("HODIM_MORNING_TIME", "09:30"))
     morning_brief_time: str = field(default_factory=lambda: _env("MORNING_BRIEF_TIME", "08:30"))
 
     # Pilot rejimi: MUDIR faqat o'qiydi va tahlil qiladi; xodimlarga vazifa/buyruq/xabar yubormaydi.

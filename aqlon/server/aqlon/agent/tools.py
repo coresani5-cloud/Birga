@@ -109,6 +109,38 @@ TOOLS = [
     T("valyuta_kurslari", "O'zbekiston Markaziy banki rasmiy valyuta kurslari (USD, EUR, RUB, CNY va boshqalar) — bugungi."
       " Import narxlarini hisoblash uchun.", {"valyutalar": {"type": "string", "description": "masalan 'USD,EUR' (ixtiyoriy)"}}),
     T("ai_xarajat", "AI (Claude) ishlatish xarajati: bugun, oxirgi 30 kun, kunlik limit."),
+    # --- HODIM davomat ilovasi (Agent API) ---
+    T("hodim_today", "HODIM: bugungi davomat — kim keldi, kim kechikdi (necha daqiqa), kim kelmadi, kim ketdi. "
+      "'Bugun kim kechikdi/kelmadi' savollari uchun ASOSIY manba. Natijadagi 'qisqa' matnga tayanib qisqa javob ber."),
+    T("hodim_day", "HODIM: istalgan kun davomati.", {"date": {"type": "string", "description": "YYYY-MM-DD"}}, ["date"]),
+    T("hodim_month", "HODIM: oylik davomat jamlanmasi (har bir xodim: kelgan/kelmagan kun, kechikish soni va daqiqasi, "
+      "o'z vaqtida %).", {"ym": {"type": "string", "description": "YYYY-MM"}}, ["ym"]),
+    T("hodim_employees", "HODIM: xodimlar ro'yxati, lavozim va ish vaqti.", {"with_salary": {"type": "boolean"}}),
+    T("hodim_records", "HODIM: sana oralig'idagi kelish/ketish yozuvlari (92 kungacha).",
+      {"from": {"type": "string", "description": "YYYY-MM-DD"}, "to": {"type": "string", "description": "YYYY-MM-DD"}},
+      ["from", "to"]),
+    T("hodim_requests", "HODIM: ruxsat (lv) va izoh (lx) so'rovlari.",
+      {"status": {"type": "string", "enum": ["pending", "approved", "rejected", "all"]}}),
+    T("hodim_events", "HODIM: so'nggi voqealar (kelish/ketish, shubhali, hududdan tashqari urinish, kirishlar).",
+      {"since": {"type": "integer"}}),
+    T("hodim_notice", "HODIM ilovasida barcha xodimlarga e'lon (yangi qoida/buyruq) chiqarish; bo'sh matn — e'lonni o'chirish. "
+      "FAQAT boshliq tasdiqlagandan keyin: avval matnni ko'rsatib 'Yuboraymi?' deb so'ra.",
+      {"text": {"type": "string"}, "tasdiqlandi": CONFIRM}, ["text"]),
+    T("hodim_telegram", "HODIM orqali kompaniya Telegram guruhi/kanaliga xabar. FAQAT boshliq tasdiqlagandan keyin: "
+      "avval matnni ko'rsatib 'Yuboraymi?' deb so'ra.",
+      {"text": {"type": "string"}, "to": {"type": "string", "enum": ["guruh", "kanal"]}, "tasdiqlandi": CONFIRM}, ["text"]),
+    T("hodim_push", "HODIM: xodimlar telefoniga bildirishnoma (to bo'lmasa — hammaga). FAQAT boshliq tasdiqlagandan keyin: "
+      "avval matnni ko'rsatib 'Yuboraymi?' deb so'ra.",
+      {"title": {"type": "string"}, "text": {"type": "string"},
+       "to": {"type": "array", "items": {"type": "string"}, "description": "xodim ID lari (hodim_employees dan)"},
+       "tasdiqlandi": CONFIRM}, ["text"]),
+    T("hodim_decide", "HODIM: ruxsat/izoh so'rovini tasdiqlash yoki rad etish. FAQAT boshliq aytganda va tasdiqlagandan keyin.",
+      {"type": {"type": "string", "enum": ["lv", "lx"]}, "id": {"type": "string"},
+       "decision": {"type": "string", "enum": ["approve", "reject"]}, "note": {"type": "string"},
+       "tasdiqlandi": CONFIRM}, ["type", "id", "decision"]),
+    T("hodim_report", "HODIM: oylik yoki haftalik davomat hisobot rasmini Telegram kanalga yuborish.",
+      {"kind": {"type": "string", "enum": ["monthly", "weekly"]}, "ym": {"type": "string", "description": "YYYY-MM"}},
+      ["kind"]),
 ]
 
 
@@ -118,6 +150,8 @@ def _confirm_needed(preview: dict) -> dict:
 
 
 async def run_tool(name: str, a: dict) -> dict:
+    if name.startswith("hodim_"):
+        return await _hodim_tool(name, a)
     p = a.get("period") or "bugun"
     if name == "savdo_hisoboti":
         return reports.sales_report(p, a.get("date_from"), a.get("date_to"))
@@ -313,6 +347,50 @@ async def _rates(codes: str | None) -> dict:
                 return {"ok": False, "error": f"Markaziy bank saytiga ulanib bo'lmadi: {e}"}
     want = [c.strip().upper() for c in (codes or "USD,EUR,RUB,CNY,KZT,TRY").split(",") if c.strip()]
     return {"ok": True, "manba": "cbu.uz", "kurslar": [x for x in data if x["kod"] in want]}
+
+
+_HODIM_CONFIRM = {"hodim_notice": "HODIM e'lon", "hodim_telegram": "HODIM Telegram xabar",
+                  "hodim_push": "HODIM bildirishnoma", "hodim_decide": "HODIM so'rov qarori"}
+
+
+async def _hodim_tool(name: str, a: dict) -> dict:
+    """HODIM davomat ilovasi asboblari. O'zgartiruvchi amallar faqat boshliq tasdig'idan keyin."""
+    if name == "hodim_today":
+        return await hodim.today()
+    if name == "hodim_day":
+        return await hodim.day(a["date"])
+    if name == "hodim_month":
+        return await hodim.month(a["ym"])
+    if name == "hodim_employees":
+        return await hodim.call("employees", {"pay": 1 if a.get("with_salary") else None})
+    if name == "hodim_records":
+        return await hodim.call("records", {"from": a["from"], "to": a["to"]})
+    if name == "hodim_requests":
+        return await hodim.call("requests", {"status": a.get("status") or "pending"})
+    if name == "hodim_events":
+        return await hodim.call("events", {"since": a.get("since"), "limit": 30})
+    if name == "hodim_report":
+        body = {"kind": a["kind"], **({"ym": a["ym"]} if a.get("ym") else {})}
+        return await hodim.call("report", data=body)
+    if name in _HODIM_CONFIRM:
+        if name == "hodim_notice":
+            action, body = "notice", {"text": a.get("text") or ""}
+        elif name == "hodim_telegram":
+            action, body = "telegram", {"text": a["text"], "to": a.get("to") or "guruh"}
+        elif name == "hodim_push":
+            action, body = "push", {"title": a.get("title") or settings.company, "text": a["text"],
+                                    **({"to": a["to"]} if a.get("to") else {})}
+        else:
+            action, body = "decide", {k: a[k] for k in ("type", "id", "decision") if k in a}
+            if a.get("note"):
+                body["note"] = a["note"]
+        if not a.get("tasdiqlandi"):
+            return _confirm_needed({"amal": _HODIM_CONFIRM[name], **body})
+        body["by"] = "MUDIR"
+        r = await hodim.call(action, data=body)
+        db.audit("boshliq", name, {**body, "ok": r.get("ok")})
+        return r
+    return {"ok": False, "error": f"Noma'lum asbob: {name}"}
 
 
 def _rasm(ref):

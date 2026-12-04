@@ -325,6 +325,19 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .av-ctrl .av-mic.live:not(.rec){box-shadow:0 0 0 4px rgba(56,189,248,.25),0 0 26px rgba(56,189,248,.7);animation:avPulse 1.6s ease-in-out infinite}
 .mic.live:not(.rec),#tabMic.live:not(.rec){box-shadow:0 0 0 4px rgba(56,189,248,.25),0 0 22px rgba(56,189,248,.6)}
 @keyframes avPulse{50%{box-shadow:0 0 0 9px rgba(56,189,248,.08),0 0 30px rgba(56,189,248,.8)}}
+/* sozlamalar — ixcham */
+.set{max-width:760px;margin:0 auto;font-size:13px}
+.set .card{padding:12px 14px;margin-bottom:10px}
+.set h3{font-size:14px;margin:0 0 8px}
+.set .li{padding:7px 2px;gap:10px}.set .li .t{min-width:0;flex:1}.set .li .dim{font-size:11.5px}
+.set .badge{font-size:11px}
+.set .kvg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 14px}
+.set .kvg div{display:flex;flex-direction:column;min-width:0}.set .kvg span{font-size:11px}.set .kvg b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set details>summary{cursor:pointer;font-weight:600;font-size:14px;list-style:none;display:flex;align-items:center;gap:6px}
+.set details>summary::-webkit-details-marker{display:none}
+.set summary svg,.set h3 svg{width:16px;height:16px;flex:none}.set summary .dim{font-weight:400;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set details>summary::after{content:'▾';margin-left:auto;opacity:.6}.set details[open]>summary::after{content:'▴'}
+.set table{font-size:12px}
 /* chat sahifasida ixcham */
 .avhero.compact{flex-direction:row;gap:14px;max-width:none;margin:0 0 10px;justify-content:center}
 .avhero.compact .av-stage{width:120px;height:120px;overflow:hidden;border-radius:50%;border:1px solid var(--line2);
@@ -1460,30 +1473,35 @@ async function pKompyuter() {
    ===================================================================== */
 async function pSozlama() {
   const el = $('#page-sozlama');
-  if (!el.innerHTML) el.innerHTML = skel(3);
-  const [u, tr] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=15')]);
+  if (!el.innerHTML) el.innerHTML = skel(2);
+  const [u, tr] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), loadStatus()]);
   const s = S.st, pct = Math.min(100, (u.bugun_usd || 0) / (u.kunlik_limit_usd || 1) * 100), k = u.kuzatuv_7_kun || {}, ev = u.oxirgi_baholash;
-  const svc = [['AI (Claude)', s.ai], ['Ovoz (ElevenLabs/Muxlisa)', s.voice], ['Telegram bot', s.telegram], ['1C OData', s.onec_odata], ['Ofis kompyuteri', (s.pc_agents || []).length], ['Hodim', s.hodim], ['Instagram', s.instagram]];
-  el.innerHTML = `<div class="grid g3">
-    <div class="card"><h3>${ic('money')} AI xarajati</h3><div class="row"><b style="font-size:24px">$${(u.bugun_usd || 0).toFixed(3)}</b><span class="muted">/ $${u.kunlik_limit_usd} bugungi limit</span></div>
-      <div class="bar" style="margin:10px 0"><i style="width:${pct}%;${pct > 80 ? 'background:var(--bad)' : ''}"></i></div>
-      <div class="small muted">30 kun jami: $${u['30_kun_jami_usd'] ?? 0}</div>
-      ${(u.kunlar || []).length ? lineChart(u.kunlar.map(x => ({ sana: x.day, usd: x.usd })), [{ key: 'usd', name: 'USD', color: '#38bdf8', area: true }], { h: 160 }) : '<div class="empty">Hali AI ishlatilmagan</div>'}</div>
-    <div class="card"><h3>${ic('shield')} Xizmatlar holati</h3><div class="list">${svc.map(([n, v]) => `<div class="li"><span class="dot ${v ? 'on' : 'off'}"></span><div class="t small">${n}</div><span class="small dim">${v ? 'ulangan' : "yo'q"}</span></div>`).join('')}
-      <div class="li"><span class="dot ${s.pilot ? '' : 'on'}"></span><div class="t small">Rejim</div><span class="small">${s.demo ? 'DEMO · ' : ''}${s.pilot ? 'Pilot' : 'Ishchi'}</span></div></div></div>
-    <div class="card"><h3>${ic('dl')} Zaxira nusxa</h3>
-      <div class="small">Oxirgi lokal: <b>${esc(s.last_backup?.at || '—')}</b> ${s.last_backup ? `(${esc(s.last_backup.file)}, ${s.last_backup.size_kb} KB)` : ''}</div>
-      <div class="small" style="margin-top:4px">Tashqi (S3/R2): <b>${esc(s.last_offsite_backup?.at || 'sozlanmagan')}</b></div>
-      <button class="btn" style="margin-top:12px" id="bkBtn">${ic('dl')} Zaxira olish</button><div id="bkOut" class="small" style="margin-top:8px"></div></div>
-    <div class="card"><h3>${ic('sync')} 1C bilan solishtirish</h3>
-      <div class="small muted">MUDIR hisoblagan summa 1C dagi bilan mosmi — pilotdan chiqishdan oldin 1–2 hafta har kuni tekshiring.</div>
-      <div class="row" style="margin-top:10px"><input class="input" type="date" id="recDate" style="width:auto" value="${iso(new Date(Date.now() - 864e5))}"><button class="btn" id="recBtn">Solishtirish</button></div>
-      <div id="recOut" class="small" style="margin-top:8px"></div>
-      <div class="list" style="margin-top:8px">${(s.reconcile_history || []).slice(-7).reverse().map(h => `<div class="li small"><div class="t">${esc(h.date || h.sana || '')}</div><span class="badge ${h.mos ?? h.ok ? 'b-ok' : 'b-bad'}">${h.mos ?? h.ok ? 'mos' : 'farq'}</span></div>`).join('')}</div></div>
-    <div class="card span2"><h3>${ic('chart')} AI kuzatuvi (7 kun)</h3>
-      <div class="grid g4" style="gap:10px">${[['Savollar', k.savollar], ["O'rtacha vaqt", k.ortacha_ms ? (k.ortacha_ms / 1000).toFixed(1) + ' s' : '—'], ['Xatolar', k.xatolar], ['Kesh ulushi', (k.kesh_ulushi_foiz ?? 0) + '%']].map(([n, v]) => `<div><div class="small dim">${n}</div><b style="font-size:20px">${v ?? '—'}</b></div>`).join('')}</div>
-      ${ev ? `<div class="small" style="margin-top:10px">Oxirgi baholash: <b>${ev.otdi}/${ev.jami} (${ev.foiz}%)</b> · ${esc(ev.vaqt)}</div>` : '<div class="small dim" style="margin-top:10px">Baholash hali o\'tkazilmagan (server: python -m evals.run)</div>'}
-      <div style="margin-top:12px">${table([['ts', 'Vaqt'], ['question', 'Savol', '', r => `<span class="ellip" style="display:inline-block;max-width:260px">${esc(r.question)}</span>`], ['status', 'Holat', '', r => `<span class="badge ${r.status === 'ok' ? 'b-ok' : 'b-bad'}">${esc(r.status)}</span>`], ['latency_ms', 'ms', 'n'], ['tools', 'Asboblar', '', r => esc((r.tools || []).map(t => t.tool).join(', '))], ['cost_usd', 'USD', '', r => '$' + (r.cost_usd || 0).toFixed(4)]], tr.izlar)}</div></div>
+  const ul = s.ulanishlar || [], on = ul.filter(x => x.ulangan).length, t = s.tizim || {}, jd = t.jadval || {};
+  const when = v => v ? esc(String(v).replace('T', ' ').slice(0, 16)) : '';
+  const info = [['Kompaniya', t.kompaniya], ['Rejim', t.rejim], ['Server vaqti', t.vaqt], ['Mintaqa', t.mintaqa], ['Ishlayapti', t.ishlash_vaqti],
+    ['Baza', (t.baza_mb ?? '—') + ' MB'], ['Xodimlar', t.xodimlar], ['Mahsulotlar', t.mahsulotlar], ['AI miya', s.ai_provider || "yo'q"],
+    ['AI bugun', '$' + (u.bugun_usd || 0).toFixed(3) + ' / $' + u.kunlik_limit_usd], ['AI 30 kun', '$' + (u['30_kun_jami_usd'] ?? 0)],
+    ['Brifing', jd.ertalabki_brifing], ['Davomat xulosa', jd.davomat_xulosa], ['Kunlik hisobot', jd.kunlik_hisobot], ['Zaxira', jd.zaxira]];
+  el.innerHTML = `<div class="set">
+    <div class="card"><div class="row" style="justify-content:space-between"><h3>${ic('shield')} Agentga ulangan ilovalar</h3><span class="badge ${on ? 'b-ok' : ''}">${on}/${ul.length} ulangan</span></div>
+      <div class="list">${ul.map(x => `<div class="li"><span class="dot ${x.ulangan ? 'on' : 'off'}"></span>
+        <div class="t"><b>${esc(x.nom)}</b><div class="dim ellip">${esc(x.tafsilot || '')}${x.oxirgi ? ' · oxirgi: ' + when(x.oxirgi) : ''}</div></div>
+        ${x.asboblar ? `<span class="badge">${x.asboblar} asbob</span>` : ''}<span class="small ${x.ulangan ? '' : 'dim'}">${x.ulangan ? 'ulangan' : "yo'q"}</span></div>`).join('')}</div></div>
+    <div class="card"><h3>${ic('gear')} Tizim ma'lumotlari</h3>
+      <div class="kvg">${info.map(([n, v]) => `<div><span class="dim">${n}</span><b>${esc(String(v ?? '—'))}</b></div>`).join('')}</div>
+      <div class="bar" style="margin-top:10px"><i style="width:${pct}%;${pct > 80 ? 'background:var(--bad)' : ''}"></i></div></div>
+    <details class="card"><summary>${ic('dl')} Zaxira nusxa <span class="dim">· ${esc(s.last_backup?.at || '—')}</span></summary>
+      <div class="small" style="margin-top:8px">Oxirgi lokal: <b>${esc(s.last_backup?.at || '—')}</b> ${s.last_backup ? `(${esc(s.last_backup.file)}, ${s.last_backup.size_kb} KB)` : ''}<br>Tashqi (S3/R2): <b>${esc(s.last_offsite_backup?.at || 'sozlanmagan')}</b></div>
+      <button class="btn sm" style="margin-top:8px" id="bkBtn">${ic('dl')} Zaxira olish</button><div id="bkOut" class="small" style="margin-top:6px"></div></details>
+    <details class="card"><summary>${ic('sync')} 1C bilan solishtirish</summary>
+      <div class="small muted" style="margin-top:8px">MUDIR hisoblagan summa 1C dagi bilan mosmi — pilotdan chiqishdan oldin 1–2 hafta har kuni tekshiring.</div>
+      <div class="row" style="margin-top:8px"><input class="input" type="date" id="recDate" style="width:auto;padding:6px 8px" value="${iso(new Date(Date.now() - 864e5))}"><button class="btn sm" id="recBtn">Solishtirish</button></div>
+      <div id="recOut" class="small" style="margin-top:6px"></div>
+      <div class="list">${(s.reconcile_history || []).slice(-7).reverse().map(h => `<div class="li small"><div class="t">${esc(h.date || h.sana || '')}</div><span class="badge ${h.mos ?? h.ok ? 'b-ok' : 'b-bad'}">${h.mos ?? h.ok ? 'mos' : 'farq'}</span></div>`).join('')}</div></details>
+    <details class="card"><summary>${ic('chart')} AI kuzatuvi (7 kun) <span class="dim">· ${k.savollar ?? 0} savol, ${k.xatolar ?? 0} xato</span></summary>
+      <div class="kvg" style="margin-top:8px">${[['Savollar', k.savollar], ["O'rtacha vaqt", k.ortacha_ms ? (k.ortacha_ms / 1000).toFixed(1) + ' s' : '—'], ['Xatolar', k.xatolar], ['Kesh ulushi', (k.kesh_ulushi_foiz ?? 0) + '%'],
+        ['Baholash', ev ? `${ev.otdi}/${ev.jami} (${ev.foiz}%)` : "o'tkazilmagan"]].map(([n, v]) => `<div><span class="dim">${n}</span><b>${esc(String(v ?? '—'))}</b></div>`).join('')}</div>
+      <div style="margin-top:8px;overflow-x:auto">${table([['ts', 'Vaqt'], ['question', 'Savol', '', r => `<span class="ellip" style="display:inline-block;max-width:220px">${esc(r.question)}</span>`], ['status', 'Holat', '', r => `<span class="badge ${r.status === 'ok' ? 'b-ok' : 'b-bad'}">${esc(r.status)}</span>`], ['latency_ms', 'ms', 'n'], ['tools', 'Asboblar', '', r => esc((r.tools || []).map(t => t.tool).join(', '))]], tr.izlar)}</div></details>
   </div>`;
   $('#bkBtn').onclick = async () => { $('#bkOut').textContent = 'Olinmoqda…';
     try { const r = await api('/api/backup', { method: 'POST' }); $('#bkOut').innerHTML = '✅ ' + esc(r.file) + (r.offsite ? ' · tashqariga yuborildi' : '') + (r.error ? ' · ⚠️ ' + esc(r.error) : ''); await loadStatus(); }

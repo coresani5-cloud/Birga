@@ -40,6 +40,16 @@ async def attendance_check():
         await messenger.notify_boss("🕘 *Ishga hali kelmaganlar:*\n" + "\n".join(f"• {n}" for n in absent))
 
 
+async def hodim_morning():
+    """Ish kunlari 09:30 — HODIM dan bugungi davomat (kim kechikdi / kelmadi) boshliqqa."""
+    from .integrations import hodim
+    text = await hodim.morning_text()
+    if text:
+        await messenger.notify_boss(text)
+        db.ex("INSERT OR REPLACE INTO alerts_log(key, ts, text) VALUES (?,?,?)",
+              (f"hodim:{db.today()}", db.local_now().strftime("%Y-%m-%d %H:%M"), text))
+
+
 async def unacked_reminder():
     if settings.pilot_mode:
         return
@@ -137,6 +147,8 @@ def start() -> AsyncIOScheduler:
     s.add_job(monthly_report, "cron", day=1, hour=9, minute=30)
     ah, am = settings.attendance_check_time.split(":")
     s.add_job(attendance_check, "cron", day_of_week="mon-sat", hour=int(ah), minute=int(am))
+    hh, hm_ = settings.hodim_morning_time.split(":")
+    s.add_job(hodim_morning, "cron", day_of_week="mon-sat", hour=int(hh), minute=int(hm_))
     s.add_job(unacked_reminder, "cron", day_of_week="mon-sat", hour=11, minute=0)
     s.add_job(overdue_check, "interval", minutes=30)
     mh, mm = settings.morning_brief_time.split(":")

@@ -125,6 +125,40 @@ async def status():
 _STARTED = time.time()
 
 
+class KeyIn(BaseModel):
+    key: str
+
+
+@app.get("/api/keys", dependencies=[Depends(auth)])
+async def keys_list():
+    from . import connections
+    return {"kalitlar": connections.listing()}
+
+
+@app.post("/api/keys", dependencies=[Depends(auth)])
+async def keys_add(k: KeyIn):
+    from . import connections
+    r = await connections.add(k.key)
+    if not r.get("ok"):
+        raise HTTPException(400, r.get("error"))
+    if r["ulanish"]["app"] == "hodim":
+        import asyncio
+        asyncio.create_task(hodim.sync(30))          # 30 kunlik davomat bazaga (hisobot va KPI uchun)
+    return r
+
+
+@app.post("/api/keys/{app_id}/check", dependencies=[Depends(auth)])
+async def keys_check(app_id: str):
+    from . import connections
+    return await connections.check(app_id)
+
+
+@app.delete("/api/keys/{app_id}", dependencies=[Depends(auth)])
+async def keys_remove(app_id: str):
+    from . import connections
+    return connections.remove(app_id)
+
+
 def _host(url: str) -> str:
     from urllib.parse import urlparse
     return urlparse(url).netloc if url else ""
@@ -142,12 +176,15 @@ def integrations_info() -> list:
     tts = ("ElevenLabs" if settings.eleven_key and settings.eleven_voice else
            f"Edge ({settings.edge_voice})" if voice.tts_enabled() else "")
     pcs = hub.online or []
+    from . import connections
+    hc = connections.get("hodim")
     return [
         {"id": "ai", "nom": "AI miya", "ulangan": bool(provs), "tafsilot": ai or "kalit yo'q (GEMINI_API_KEY)",
          "asboblar": len(names)},
         {"id": "hodim", "nom": "HODIM davomat", "ulangan": hodim.enabled(),
-         "tafsilot": (_host(settings.hodim_url) + f" · har ish kuni {settings.hodim_morning_time} da xulosa")
-         if hodim.enabled() else "HODIM_API_URL / HODIM_AGENT_KEY yo'q", "asboblar": cnt("hodim_"),
+         "tafsilot": ((f"{hc['kompaniya']} · " if hc else "") + ("API kalit (ilovadan)" if hc else ".env kaliti") +
+                      f" · har ish kuni {settings.hodim_morning_time} da xulosa")
+         if hodim.enabled() else "Sozlamalar → API kalitlar ga HODIM kalitini qo'ying", "asboblar": cnt("hodim_"),
          "oxirgi": sync("last_sync_hodim")},
         {"id": "telegram", "nom": "Telegram bot", "ulangan": bool(settings.tg_token),
          "tafsilot": f"boshliq: {len(settings.tg_boss_ids)} ta · guruh: {'bor' if settings.tg_group_id else 'yo‘q'} · "
@@ -391,6 +428,12 @@ async def ws_pc(ws: WebSocket, name: str = "ofis-pc", secret: str = ""):
         await ws.close(code=4401)
         return
     await hub.serve(ws, name)
+
+
+@app.get("/healthz")
+async def healthz():
+    """Uyg'oq ushlab turish (Cloudflare cron har 10 daqiqada) va tez tekshiruv uchun — kalitsiz, yengil."""
+    return {"ok": True, "t": int(time.time())}
 
 
 @app.get("/")

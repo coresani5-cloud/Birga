@@ -18,22 +18,36 @@ TIMEOUT = 15
 UA = "MUDIR-agent/1.0"   # Cloudflare standart Python User-Agent'ini bloklaydi
 
 
+def _creds() -> tuple[str, str]:
+    """Avval ilovadan qo'yilgan kalit (Sozlamalar → API kalitlar), bo'lmasa .env dagi HODIM_API_URL/HODIM_AGENT_KEY."""
+    from .. import connections
+    c = connections.creds("hodim")
+    return c if c else (settings.hodim_url, settings.hodim_token)
+
+
+def source() -> str:
+    from .. import connections
+    return "ilova" if connections.creds("hodim") else (".env" if settings.hodim_url and settings.hodim_token else "")
+
+
 def enabled() -> bool:
-    return bool(settings.hodim_url and settings.hodim_token)
+    u, k = _creds()
+    return bool(u and k)
 
 
 def _err(msg: str) -> dict:
     return {"ok": False, "error": msg}
 
 
-async def call(action: str, params: dict | None = None, data: dict | None = None) -> dict:
+async def call(action: str, params: dict | None = None, data: dict | None = None,
+               url: str | None = None, key: str | None = None) -> dict:
     """HODIM Agent API ga so'rov. data berilsa — POST (JSON), aks holda GET."""
-    if not settings.hodim_url:
-        return _err("HODIM ulanmagan: .env da HODIM_API_URL yo'q")
-    if not settings.hodim_token:
-        return _err("HODIM ulanmagan: .env da HODIM_AGENT_KEY yo'q")
-    url = settings.hodim_url.rstrip("/") + "/" + action.strip("/")
-    headers = {"Authorization": f"Bearer {settings.hodim_token}", "User-Agent": UA, "Accept": "application/json"}
+    if url is None or key is None:
+        url, key = _creds()
+    if not url or not key:
+        return _err("HODIM ulanmagan: Sozlamalar → API kalitlar bo'limiga HODIM ilovasidan olingan kalitni qo'ying.")
+    url = url.rstrip("/") + "/" + action.strip("/")
+    headers = {"Authorization": f"Bearer {key}", "User-Agent": UA, "Accept": "application/json"}
     params = {k: v for k, v in (params or {}).items() if v not in (None, "")}
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT, headers=headers) as c:
@@ -145,7 +159,7 @@ _STATUS = {"kelmadi": "kelmadi", "ruxsat": "sababli", "dam": "dam"}
 
 async def sync(days: int = 1) -> dict:
     if not enabled():
-        return _err("HODIM API sozlanmagan (HODIM_API_URL, HODIM_AGENT_KEY)")
+        return _err("HODIM ulanmagan (Sozlamalar → API kalitlar)")
     emps = await call("employees")
     if not emps.get("ok"):
         return emps
@@ -157,10 +171,13 @@ async def sync(days: int = 1) -> dict:
                 db.ex("UPDATE employees SET hodim_id=? WHERE id=?", (str(e["id"]), row["id"]))
             else:
                 db.ex("INSERT INTO employees(name, role, hodim_id) VALUES (?,?,?)", (e.get("name"), e.get("role"), str(e["id"])))
+    import asyncio
     n = 0
-    for k in range(max(1, days)):
-        date = (db.local_now() - timedelta(days=k)).strftime("%Y-%m-%d")
-        d = await call("day", {"date": date})
+    dates = [(db.local_now() - timedelta(days=k)).strftime("%Y-%m-%d") for k in range(max(1, days))]
+    got = []
+    for i in range(0, len(dates), 6):                     # 6 tadan parallel — 30 kun bir necha soniyada
+        got += await asyncio.gather(*(call("day", {"date": x}) for x in dates[i:i + 6]))
+    for date, d in zip(dates, got):
         if not d.get("ok"):
             return d
         with db.tx() as c:

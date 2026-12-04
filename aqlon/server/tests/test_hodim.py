@@ -10,6 +10,7 @@ from aqlon.agent import tools
 from aqlon.config import settings
 from aqlon.integrations import hodim
 
+CO_KEY = "hodim_main_" + "A" * 43
 TODAY = {"ok": True, "company": "SaniCore", "date": "2026-12-04", "time": "09:25",
          "summary": {"kechikdi": 2, "ishda": 3, "kelmadi": 1},
          "employees": [
@@ -26,9 +27,15 @@ def api(monkeypatch):
 
     def handler(req: httpx.Request):
         seen.append(req)
-        if req.headers.get("authorization") != "Bearer kalit":
+        if req.headers.get("authorization") not in ("Bearer kalit", "Bearer " + CO_KEY):
             return httpx.Response(401, json={"ok": False, "error": "Kalit noto'g'ri"})
         path = req.url.path.rsplit("/", 1)[-1]
+        if path == "info":
+            return httpx.Response(200, json={"ok": True, "app": "HODIM", "version": 1,
+                                             "companies": [{"cid": "main", "name": "SaniCore", "active": True}]})
+        if path == "month":
+            return httpx.Response(200, json={"ok": True, "ym": "2026-12", "total": {"onTimePct": 40, "lateCount": 3, "absent": 1},
+                                             "employees": []})
         if path in ("today", "day"):
             return httpx.Response(200, json=TODAY)
         if path == "employees":
@@ -54,7 +61,7 @@ def run(c):
 def test_not_configured(monkeypatch):
     monkeypatch.setattr(settings, "hodim_url", "")
     r = run(hodim.call("today"))
-    assert r["ok"] is False and "HODIM_API_URL" in r["error"]
+    assert r["ok"] is False and "API kalitlar" in r["error"]
 
 
 def test_today_brief_and_headers(api):
@@ -101,3 +108,37 @@ def test_tools_registered():
     names = {t["name"] for t in tools.TOOLS}
     assert {"hodim_today", "hodim_day", "hodim_month", "hodim_employees", "hodim_records", "hodim_requests",
             "hodim_events", "hodim_notice", "hodim_telegram", "hodim_push", "hodim_decide", "hodim_report"} <= names
+
+
+def test_connection_key_detect_add_mask(api):
+    from aqlon import connections
+    assert connections.detect(CO_KEY) == ("hodim", "main")
+    assert connections.detect("hodim_main_qisqa") is None
+    r = run(connections.add("nimadir"))
+    assert not r["ok"] and "tanilmadi" in r["error"]
+    r = run(connections.add("Bearer " + CO_KEY))
+    assert r["ok"] and r["ulanish"]["kompaniya"] == "SaniCore" and "key" not in r["ulanish"]
+    assert r["ulanish"]["hint"].startswith("hodim_main_") and CO_KEY not in r["ulanish"]["hint"]
+    assert "3 kishi keldi" in r["tahlil"]["bugun"] and r["tahlil"]["oy"]["o'z_vaqtida_foiz"] == 40
+    # endi so'rovlar ilovadan qo'yilgan kalit bilan ketadi
+    run(hodim.call("today"))
+    assert api[-1].headers["authorization"] == "Bearer " + CO_KEY
+    assert hodim.source() == "ilova"
+    assert all("key" not in x for x in connections.listing())
+    connections.remove("hodim")
+    assert hodim.source() == ".env"
+
+
+def test_keys_api_endpoint(api):
+    from fastapi.testclient import TestClient
+    from aqlon import api as apimod
+    apimod._fails.clear()
+    c = TestClient(apimod.app)
+    h = {"Authorization": "Bearer test-token"}
+    assert c.post("/api/keys", json={"key": "xato"}, headers=h).status_code == 400
+    r = c.post("/api/keys", json={"key": CO_KEY}, headers=h)
+    assert r.status_code == 200 and CO_KEY not in r.text
+    lst = c.get("/api/keys", headers=h).json()["kalitlar"]
+    assert lst[0]["ulangan"] and CO_KEY not in str(lst)
+    assert CO_KEY not in c.get("/api/status", headers=h).text
+    assert c.delete("/api/keys/hodim", headers=h).json()["ok"]

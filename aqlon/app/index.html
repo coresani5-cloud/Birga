@@ -325,6 +325,9 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .av-ctrl .av-mic.live:not(.rec){box-shadow:0 0 0 4px rgba(56,189,248,.25),0 0 26px rgba(56,189,248,.7);animation:avPulse 1.6s ease-in-out infinite}
 .mic.live:not(.rec),#tabMic.live:not(.rec){box-shadow:0 0 0 4px rgba(56,189,248,.25),0 0 22px rgba(56,189,248,.6)}
 @keyframes avPulse{50%{box-shadow:0 0 0 9px rgba(56,189,248,.08),0 0 30px rgba(56,189,248,.8)}}
+.wake-bar{position:fixed;left:50%;top:12px;transform:translate(-50%,-140%);z-index:9999;padding:9px 16px;border-radius:12px;font-size:13px;
+  background:rgba(14,26,60,.95);border:1px solid #38bdf8;color:#e0f2fe;box-shadow:0 8px 30px rgba(0,0,0,.4);transition:transform .3s}
+.wake-bar.on{transform:translate(-50%,0)}
 /* sozlamalar — ixcham */
 .set{max-width:760px;margin:0 auto;font-size:13px}
 .set .card{padding:12px 14px;margin-bottom:10px}
@@ -338,6 +341,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .set summary svg,.set h3 svg{width:16px;height:16px;flex:none}.set summary .dim{font-weight:400;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .set details>summary::after{content:'▾';margin-left:auto;opacity:.6}.set details[open]>summary::after{content:'▴'}
 .set table{font-size:12px}
+.set .btn.ghost{background:transparent;border:1px solid var(--line2);color:inherit}
 /* chat sahifasida ixcham */
 .avhero.compact{flex-direction:row;gap:14px;max-width:none;margin:0 0 10px;justify-content:center}
 .avhero.compact .av-stage{width:120px;height:120px;overflow:hidden;border-radius:50%;border:1px solid var(--line2);
@@ -516,14 +520,31 @@ const ic = (n, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none"
    ===================================================================== */
 const S = { server: store.get('server', ''), token: store.get('token', ''), st: {}, page: 'bosh' };
 const base = () => (S.server || location.origin).replace(/\/+$/, '');
+function wakeUi(on) {
+  let el = $('#wakeBar');
+  if (!el) { el = document.createElement('div'); el.id = 'wakeBar'; el.className = 'wake-bar'; el.textContent = "⏳ Server uyg'onmoqda… bir oz kuting"; document.body.appendChild(el); }
+  el.classList.toggle('on', on);
+}
+// ilova ochilganda / qaytib kelganda serverni oldindan uyg'otadi
+function wakePing() { fetch(base() + '/healthz', { cache: 'no-store' }).catch(() => {}); }
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakePing(); });
+wakePing();
 async function api(path, opt = {}) {
   const headers = Object.assign({}, opt.headers || {});
   if (S.token) headers['Authorization'] = 'Bearer ' + S.token;
   let body = opt.body;
   if (body && !(body instanceof FormData) && typeof body !== 'string') { body = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
-  let r;
-  try { r = await fetch(base() + path, { method: opt.method || (body ? 'POST' : 'GET'), headers, body }); }
-  catch (e) { throw new Error('Serverga ulanib bo\'lmadi. Internet yoki server manzilini tekshiring.'); }
+  let r, waking = false;
+  for (let i = 0; i < 9; i++) {           // ~70 s gacha: server uyg'onguncha kutadi
+    try {
+      r = await fetch(base() + path, { method: opt.method || (body ? 'POST' : 'GET'), headers, body });
+      if (![502, 503, 504].includes(r.status) || (r.headers.get('content-type') || '').includes('json')) break;
+    } catch (e) { r = null; if (!navigator.onLine) throw new Error("Internet yo'q. Ulanishni tekshiring."); }
+    if (!waking) { waking = true; wakeUi(true); }
+    await new Promise(res => setTimeout(res, 2500 + i * 1000));
+  }
+  if (waking) wakeUi(false);
+  if (!r) throw new Error('Serverga ulanib bo\'lmadi. Internet yoki server manzilini tekshiring.');
   if (r.status === 401 && !opt.noLogout) { logout(true); throw new Error('Parol noto\'g\'ri yoki o\'zgargan — qayta kiring.'); }
   let data = null;
   try { data = await r.json(); } catch (e) {}
@@ -1474,7 +1495,7 @@ async function pKompyuter() {
 async function pSozlama() {
   const el = $('#page-sozlama');
   if (!el.innerHTML) el.innerHTML = skel(2);
-  const [u, tr] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), loadStatus()]);
+  const [u, tr, kk] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), api('/api/keys'), loadStatus()]);
   const s = S.st, pct = Math.min(100, (u.bugun_usd || 0) / (u.kunlik_limit_usd || 1) * 100), k = u.kuzatuv_7_kun || {}, ev = u.oxirgi_baholash;
   const ul = s.ulanishlar || [], on = ul.filter(x => x.ulangan).length, t = s.tizim || {}, jd = t.jadval || {};
   const when = v => v ? esc(String(v).replace('T', ' ').slice(0, 16)) : '';
@@ -1487,6 +1508,15 @@ async function pSozlama() {
       <div class="list">${ul.map(x => `<div class="li"><span class="dot ${x.ulangan ? 'on' : 'off'}"></span>
         <div class="t"><b>${esc(x.nom)}</b><div class="dim ellip">${esc(x.tafsilot || '')}${x.oxirgi ? ' · oxirgi: ' + when(x.oxirgi) : ''}</div></div>
         ${x.asboblar ? `<span class="badge">${x.asboblar} asbob</span>` : ''}<span class="small ${x.ulangan ? '' : 'dim'}">${x.ulangan ? 'ulangan' : "yo'q"}</span></div>`).join('')}</div></div>
+    <div class="card"><h3>${ic('shield')} API kalitlar</h3>
+      <div class="small dim">Ilovadan olingan kalitni qo'ying — MUDIR ilovani o'zi aniqlaydi, tekshiradi va ma'lumotlarni tahlil qiladi.
+        HODIM: ilovada Admin → Sozlamalar → «🤖 API kalit».</div>
+      <div class="list" style="margin-top:6px">${(kk.kalitlar || []).filter(x => x.ulangan).map(x => `<div class="li"><span class="dot ${x.holat && x.holat !== 'ok' ? 'off' : 'on'}"></span>
+        <div class="t"><b>${esc(x.nom)} · ${esc(x.kompaniya || '')}</b><div class="dim ellip">${esc(x.hint || '')} · tekshirilgan: ${when(x.tekshirilgan)}${x.holat && x.holat !== 'ok' ? ' · ⚠️ ' + esc(x.holat) : ''}</div></div>
+        <button class="btn sm ghost" data-kchk="${esc(x.app)}">Tekshirish</button><button class="btn sm ghost" data-kdel="${esc(x.app)}">O'chirish</button></div>`).join('') || '<div class="small dim">Hali kalit qo\'shilmagan</div>'}</div>
+      <div class="row" style="margin-top:8px;gap:8px"><input class="input" id="kIn" type="password" autocomplete="off" placeholder="hodim_… kalitni shu yerga qo'ying" style="flex:1;min-width:0;padding:7px 10px">
+        <button class="btn sm" id="kAdd">Ulash</button></div>
+      <div id="kOut" class="small" style="margin-top:6px"></div></div>
     <div class="card"><h3>${ic('gear')} Tizim ma'lumotlari</h3>
       <div class="kvg">${info.map(([n, v]) => `<div><span class="dim">${n}</span><b>${esc(String(v ?? '—'))}</b></div>`).join('')}</div>
       <div class="bar" style="margin-top:10px"><i style="width:${pct}%;${pct > 80 ? 'background:var(--bad)' : ''}"></i></div></div>
@@ -1503,6 +1533,24 @@ async function pSozlama() {
         ['Baholash', ev ? `${ev.otdi}/${ev.jami} (${ev.foiz}%)` : "o'tkazilmagan"]].map(([n, v]) => `<div><span class="dim">${n}</span><b>${esc(String(v ?? '—'))}</b></div>`).join('')}</div>
       <div style="margin-top:8px;overflow-x:auto">${table([['ts', 'Vaqt'], ['question', 'Savol', '', r => `<span class="ellip" style="display:inline-block;max-width:220px">${esc(r.question)}</span>`], ['status', 'Holat', '', r => `<span class="badge ${r.status === 'ok' ? 'b-ok' : 'b-bad'}">${esc(r.status)}</span>`], ['latency_ms', 'ms', 'n'], ['tools', 'Asboblar', '', r => esc((r.tools || []).map(t => t.tool).join(', '))]], tr.izlar)}</div></details>
   </div>`;
+  $('#kAdd').onclick = async () => {
+    const key = $('#kIn').value.trim(); if (!key) return $('#kIn').focus();
+    const b = $('#kAdd'); b.disabled = true; $('#kOut').textContent = 'Tekshirilmoqda…';
+    try {
+      const r = await api('/api/keys', { body: { key } }); $('#kIn').value = '';
+      store.set('key_' + r.ulanish.app, key);
+      const t = r.tahlil || {}, oy = t.oy && typeof t.oy === 'object' ? t.oy : null;
+      $('#kOut').innerHTML = `✅ <b>${esc(r.ulanish.nom)}</b> ulandi — ${esc(r.ulanish.kompaniya)}.<br>Bugun: ${esc(t.bugun || '—')}` +
+        (oy ? `<br>Shu oy: o'z vaqtida ${oy["o'z_vaqtida_foiz"] ?? '—'}%, ${oy.kechikishlar ?? 0} kechikish, ${oy.kelmagan_kunlar ?? 0} kelmagan kun.` : '') +
+        '<br><span class="dim">30 kunlik davomat bazaga yuklanmoqda. Endi chatda so\'rang: «bugun kim kechikdi?»</span>';
+      setTimeout(() => S.page === 'sozlama' && pSozlama(), 8000);
+    } catch (e) { $('#kOut').textContent = '⚠️ ' + e.message; }
+    b.disabled = false;
+  };
+  $$('[data-kchk]').forEach(b => b.onclick = async () => { $('#kOut').textContent = 'Tekshirilmoqda…';
+    try { const r = await api('/api/keys/' + b.dataset.kchk + '/check', { method: 'POST' }); $('#kOut').textContent = r.ok ? '✅ Ulanish ishlayapti' : '⚠️ ' + r.error; } catch (e) { $('#kOut').textContent = '⚠️ ' + e.message; } });
+  $$('[data-kdel]').forEach(b => b.onclick = async () => { if (!confirm("Kalit o'chirilsinmi? MUDIR bu ilova ma'lumotlarini ko'ra olmay qoladi.")) return;
+    try { await api('/api/keys/' + b.dataset.kdel, { method: 'DELETE' }); store.del('key_' + b.dataset.kdel); pSozlama(); } catch (e) { $('#kOut').textContent = '⚠️ ' + e.message; } });
   $('#bkBtn').onclick = async () => { $('#bkOut').textContent = 'Olinmoqda…';
     try { const r = await api('/api/backup', { method: 'POST' }); $('#bkOut').innerHTML = '✅ ' + esc(r.file) + (r.offsite ? ' · tashqariga yuborildi' : '') + (r.error ? ' · ⚠️ ' + esc(r.error) : ''); await loadStatus(); }
     catch (e) { $('#bkOut').textContent = '⚠️ ' + e.message; } };
@@ -1515,6 +1563,11 @@ async function pSozlama() {
    ===================================================================== */
 async function loadStatus() {
   S.st = await api('/api/status');
+  // server qayta ishga tushganda (bepul tarifda baza tozalanadi) kalitni o'zi qayta ulaydi
+  for (const x of (S.st.ulanishlar || [])) {
+    const k = !x.ulangan && store.get('key_' + x.id);
+    if (k) { try { await api('/api/keys', { body: { key: k } }); S.st = await api('/api/status'); } catch (e) { if (/tanilmadi|noto/.test(e.message)) store.del('key_' + x.id); } }
+  }
   $('#pilotBar').classList.toggle('hidden', !S.st.pilot);
   $('#demoBadge').classList.toggle('hidden', !S.st.demo);
   const on = (S.st.pc_agents || []).length > 0;

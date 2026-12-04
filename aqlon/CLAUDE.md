@@ -33,6 +33,14 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   `hodim_notice/telegram/push/decide` faqat `tasdiqlandi=true` bilan. `scheduler.hodim_morning` — dush–shan 09:30
   (`HODIM_MORNING_TIME`) boshliqqa bugungi davomat. Worker kodi: `coresani5-cloud/davomat` (`worker/index.js`, `agentApi`).
 - `/api/status` da `ulanishlar` (agentga ulangan ilovalar, kalitsiz) va `tizim`; Sozlamalar sahifasi shularni ixcham ko'rsatadi.
+- **API kalitlar** (`connections.py`, `kv` da `conn:<ilova>`): boshliq Sozlamalar → «API kalitlar» ga ilovadan olingan kalitni qo'yadi;
+  ilova kalit ko'rinishidan aniqlanadi (`hodim_<kompaniya>_<43 belgi>` — HODIM admin panelidagi «🤖 API kalit»), `info` bilan
+  tekshiriladi, birinchi tahlil qaytariladi, 30 kunlik davomat fonda bazaga tortiladi. `GET/POST /api/keys`, `POST /api/keys/{app}/check`,
+  `DELETE /api/keys/{app}`. Kalit tashqariga faqat `hint` (niqoblangan) bo'lib chiqadi. Ilova kalitni telefonda ham saqlaydi va
+  server bazasi tozalansa (Render bepul tarifi) o'zi qayta ulaydi. `.env` dagi `HODIM_AGENT_KEY` — zaxira yo'l.
+- **Uyg'oqlik**: Render bepul tarifi 15 daqiqa so'rovsiz serverni uxlatadi. `deploy/keepalive/` — Cloudflare cron worker
+  `mudir-uygoq` har 10 daqiqada `/healthz` ga so'rov yuboradi. PWA `api()` 502/503/504 yoki tarmoq xatosida ~70 s qayta urinadi va
+  «Server uyg'onmoqda» yozuvini ko'rsatadi; ilova ochilganda `wakePing()`.
 - `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,
@@ -51,7 +59,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (56 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (58 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

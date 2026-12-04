@@ -388,6 +388,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .set summary svg,.set h3 svg{width:16px;height:16px;flex:none}.set summary .dim{font-weight:400;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .set details>summary::after{content:'▾';margin-left:auto;opacity:.6}.set details[open]>summary::after{content:'▴'}
 .set table{font-size:12px}
+.set .tgbox{margin-top:10px;padding:10px;border:1px solid var(--line2);border-radius:12px;background:rgba(56,189,248,.06)}
 .set .btn.ghost{background:transparent;border:1px solid var(--line2);color:inherit}
 /* chat sahifasida ixcham */
 .avhero.compact{flex-direction:row;gap:14px;max-width:none;margin:0 0 10px;justify-content:center}
@@ -448,7 +449,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
       <div class="av-hint" id="avLoop">Mikrofonni bir bosing — suhbat davom etadi, to'xtatish uchun yana bosing</div>
     </div>
     <input type="file" id="fileIn" accept="image/*" multiple hidden>
-    <input type="file" id="docIn" accept=".pdf,.docx,.xlsx,.csv,.txt,application/pdf,text/plain,text/csv" multiple hidden>
+    <input type="file" id="docIn" accept=".pdf,.docx,.xlsx,.csv,.txt,application/pdf,text/plain,text/csv,video/*,audio/*,.mp4,.mov,.mp3,.m4a,.ogg,.wav" multiple hidden>
     <section id="page-bosh" class="page"></section>
     <section id="page-ofis" class="page hidden">
       <div class="of-stage" id="ofStage">
@@ -919,10 +920,12 @@ function attRender() {
 }
 async function attAdd(files) {
   for (const f of files) {
-    const img = /^image\//.test(f.type), doc = /\.(pdf|docx|xlsx|csv|txt)$/i.test(f.name);
-    if (!img && !doc) { toast('Rasm yoki hujjat (PDF, Word, Excel, CSV, TXT) yuboring'); continue; }
+    const img = /^image\//.test(f.type), av = /^(video|audio)\//.test(f.type) || /\.(mp4|mov|webm|mp3|m4a|ogg|wav|aac)$/i.test(f.name),
+      doc = av || /\.(pdf|docx|xlsx|csv|txt)$/i.test(f.name);
+    if (!img && !doc) { toast('Rasm, video, audio yoki hujjat (PDF, Word, Excel, CSV, TXT) yuboring'); continue; }
     if (img && f.size > 8 * 1024 * 1024) { toast('Rasm 8 MB dan katta'); continue; }
-    if (f.size > 15 * 1024 * 1024) { toast('Fayl 15 MB dan katta'); continue; }
+    if (av && f.size > 45 * 1024 * 1024) { toast('Video/audio 45 MB dan katta (Telegram cheklovi)'); continue; }
+    if (!av && f.size > 15 * 1024 * 1024) { toast('Fayl 15 MB dan katta'); continue; }
     try {
       const fd = new FormData(); fd.append('file', f, f.name);
       const r = await api('/api/upload', { body: fd });
@@ -1589,6 +1592,7 @@ async function pSozlama() {
   const el = $('#page-sozlama');
   if (!el.innerHTML) el.innerHTML = skel(2);
   const [u, tr, kk] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), api('/api/keys'), loadStatus()]);
+  const tgc = (kk.kalitlar || []).find(x => x.app === 'telegram' && x.ulangan);
   const s = S.st, pct = Math.min(100, (u.bugun_usd || 0) / (u.kunlik_limit_usd || 1) * 100), k = u.kuzatuv_7_kun || {}, ev = u.oxirgi_baholash;
   const ul = s.ulanishlar || [], on = ul.filter(x => x.ulangan).length, t = s.tizim || {}, jd = t.jadval || {};
   const when = v => v ? esc(String(v).replace('T', ' ').slice(0, 16)) : '';
@@ -1603,11 +1607,19 @@ async function pSozlama() {
         ${x.asboblar ? `<span class="badge">${x.asboblar} asbob</span>` : ''}<span class="small ${x.ulangan ? '' : 'dim'}">${x.ulangan ? 'ulangan' : "yo'q"}</span></div>`).join('')}</div></div>
     <div class="card"><h3>${ic('shield')} API kalitlar</h3>
       <div class="small dim">Ilovadan olingan kalitni qo'ying — MUDIR ilovani o'zi aniqlaydi, tekshiradi va ma'lumotlarni tahlil qiladi.
-        HODIM: ilovada Admin → Sozlamalar → «🤖 API kalit».</div>
+        HODIM: ilovada Admin → Kompaniya → «🤖 API kalit». Telegram bot: @BotFather → /newbot (yoki /mybots → API Token) bergan token.</div>
       <div class="list" style="margin-top:6px">${(kk.kalitlar || []).filter(x => x.ulangan).map(x => `<div class="li"><span class="dot ${x.holat && x.holat !== 'ok' ? 'off' : 'on'}"></span>
         <div class="t"><b>${esc(x.nom)} · ${esc(x.kompaniya || '')}</b><div class="dim ellip">${esc(x.hint || '')} · tekshirilgan: ${when(x.tekshirilgan)}${x.holat && x.holat !== 'ok' ? ' · ⚠️ ' + esc(x.holat) : ''}</div></div>
         <button class="btn sm ghost" data-kchk="${esc(x.app)}">Tekshirish</button><button class="btn sm ghost" data-kdel="${esc(x.app)}">O'chirish</button></div>`).join('') || '<div class="small dim">Hali kalit qo\'shilmagan</div>'}</div>
-      <div class="row" style="margin-top:8px;gap:8px"><input class="input" id="kIn" type="password" autocomplete="off" placeholder="hodim_… kalitni shu yerga qo'ying" style="flex:1;min-width:0;padding:7px 10px">
+      ${tgc ? `<div class="tgbox"><div class="small"><b>✈️ Telegram bot @${esc(tgc.bot || '')}</b> — MUDIR shu bot orqali rasm, video, audio, ovozli xabar va hujjat yuboradi.</div>
+        <div class="small" style="margin-top:6px">1) Boshliq: ${tgc.boshliqlar ? `<span class="badge b-ok">${tgc.boshliqlar} ta ulangan</span>` : '<span class="badge">ulanmagan</span>'}
+          <a class="btn sm" target="_blank" rel="noopener" href="${esc(tgc.boshliq_havola || '#')}">Telegramda ochib Start bosing</a></div>
+        <div class="small" style="margin-top:6px">2) Ishchilar guruhi: ${tgc.guruh ? `<b>${esc(tgc.guruh_nomi || tgc.guruh)}</b>` : '<span class="dim">botni guruhga qo\'shib, guruhda <b>/ulash</b> deb yozing</span>'}</div>
+        <div class="row" style="margin-top:6px;gap:8px"><input class="input" id="tgCh" placeholder="3) Kanal: @kanal_nomi yoki -100…" value="${esc(tgc.kanal_nomi ? (tgc.kanal || '') : '')}" style="flex:1;min-width:0;padding:7px 10px">
+          <button class="btn sm ghost" id="tgChSave">Saqlash</button></div>
+        <div class="small dim" style="margin-top:4px">${tgc.kanal_nomi ? 'Kanal: <b>' + esc(tgc.kanal_nomi) + '</b>' : 'Kanalga botni admin qilib qo\'shing, so\'ng nomini yozing.'}</div>
+        <div id="tgOut" class="small" style="margin-top:4px"></div></div>` : ''}
+      <div class="row" style="margin-top:8px;gap:8px"><input class="input" id="kIn" type="password" autocomplete="off" placeholder="hodim_… kalit yoki Telegram bot tokeni" style="flex:1;min-width:0;padding:7px 10px">
         <button class="btn sm" id="kAdd">Ulash</button></div>
       <div id="kOut" class="small" style="margin-top:6px"></div></div>
     <div class="card"><h3>${ic('gear')} Tizim ma'lumotlari</h3>
@@ -1632,6 +1644,10 @@ async function pSozlama() {
     try {
       const r = await api('/api/keys', { body: { key } }); $('#kIn').value = '';
       store.set('key_' + r.ulanish.app, key);
+      if (r.ulanish.app === 'telegram') {
+        $('#kOut').innerHTML = `✅ <b>Telegram bot @${esc(r.ulanish.bot)}</b> ulandi.<br>Endi <a href="${esc(r.ulanish.boshliq_havola)}" target="_blank" rel="noopener"><b>shu havolani</b></a> oching va Start bosing — MUDIR sizga Telegram orqali rasm, video, hujjat va ovoz yubora oladi.`;
+        setTimeout(() => S.page === 'sozlama' && pSozlama(), 15000); b.disabled = false; return;
+      }
       const t = r.tahlil || {}, oy = t.oy && typeof t.oy === 'object' ? t.oy : null;
       $('#kOut').innerHTML = `✅ <b>${esc(r.ulanish.nom)}</b> ulandi — ${esc(r.ulanish.kompaniya)}.<br>Bugun: ${esc(t.bugun || '—')}` +
         (oy ? `<br>Shu oy: o'z vaqtida ${oy["o'z_vaqtida_foiz"] ?? '—'}%, ${oy.kechikishlar ?? 0} kechikish, ${oy.kelmagan_kunlar ?? 0} kelmagan kun.` : '') +
@@ -1640,6 +1656,10 @@ async function pSozlama() {
     } catch (e) { $('#kOut').textContent = '⚠️ ' + e.message; }
     b.disabled = false;
   };
+  if (tgc) store.set('tgcfg', JSON.stringify({ boss_ids: tgc.boshliq_idlar || [], channel: tgc.kanal || '', group: tgc.guruh || '' }));
+  if ($('#tgChSave')) $('#tgChSave').onclick = async () => { $('#tgOut').textContent = 'Tekshirilmoqda…';
+    try { const r = await api('/api/keys/telegram/config', { body: { channel: $('#tgCh').value.trim() } });
+      $('#tgOut').textContent = r.ok ? '✅ Saqlandi' : '⚠️ ' + r.error; if (r.ok) setTimeout(pSozlama, 800); } catch (e) { $('#tgOut').textContent = '⚠️ ' + e.message; } };
   $$('[data-kchk]').forEach(b => b.onclick = async () => { $('#kOut').textContent = 'Tekshirilmoqda…';
     try { const r = await api('/api/keys/' + b.dataset.kchk + '/check', { method: 'POST' }); $('#kOut').textContent = r.ok ? '✅ Ulanish ishlayapti' : '⚠️ ' + r.error; } catch (e) { $('#kOut').textContent = '⚠️ ' + e.message; } });
   $$('[data-kdel]').forEach(b => b.onclick = async () => { if (!confirm("Kalit o'chirilsinmi? MUDIR bu ilova ma'lumotlarini ko'ra olmay qoladi.")) return;
@@ -1659,7 +1679,10 @@ async function loadStatus() {
   // server qayta ishga tushganda (bepul tarifda baza tozalanadi) kalitni o'zi qayta ulaydi
   for (const x of (S.st.ulanishlar || [])) {
     const k = !x.ulangan && store.get('key_' + x.id);
-    if (k) { try { await api('/api/keys', { body: { key: k } }); S.st = await api('/api/status'); } catch (e) { if (/tanilmadi|noto/.test(e.message)) store.del('key_' + x.id); } }
+    if (k) { try { await api('/api/keys', { body: { key: k } });
+        const cfg = x.id === 'telegram' && store.get('tgcfg');      // boshliq/guruh/kanal ham qayta tiklanadi
+        if (cfg) { try { const c = JSON.parse(cfg); await api('/api/keys/telegram/config', { body: { boss_ids: c.boss_ids, group: c.group || null, channel: c.channel || null } }); } catch (_) {} }
+        S.st = await api('/api/status'); } catch (e) { if (/tanilmadi|noto|ishlamadi/.test(e.message)) store.del('key_' + x.id); } }
   }
   $('#pilotBar').classList.toggle('hidden', !S.st.pilot);
   $('#demoBadge').classList.toggle('hidden', !S.st.demo);

@@ -264,9 +264,18 @@ def kv_get(key: str, default=None):
     return json.loads(r["value"]) if r else default
 
 
-def kv_set(key: str, value) -> None:
+def kv_set(key: str, value, sync: bool = True) -> None:
     ex("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
        (key, json.dumps(value, ensure_ascii=False, default=str)))
+    if sync:
+        from . import vault                       # ulanishlar doimiy omborga ham (Render diski vaqtinchalik)
+        vault.on_set(key, value)
+
+
+def kv_del(key: str) -> None:
+    ex("DELETE FROM kv WHERE key=?", (key,))
+    from . import vault
+    vault.on_del(key)
 
 
 def local_now() -> datetime:

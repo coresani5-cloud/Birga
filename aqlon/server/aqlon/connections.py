@@ -45,7 +45,9 @@ def public(c: dict) -> dict:
 
 
 def listing() -> list:
-    out = []
+    from . import tg_conn
+    t = tg_conn.get()
+    out = [tg_conn.public(t) if t else {"app": "telegram", "nom": "Telegram bot", "ulangan": False}]
     for app, a in APPS.items():
         c = get(app)
         out.append(public(c) if c else {"app": app, "nom": a["nom"], "ulangan": False})
@@ -56,10 +58,13 @@ async def add(key: str) -> dict:
     key = (key or "").strip().strip('"').strip("'")
     if key.lower().startswith("bearer "):
         key = key[7:].strip()
+    from . import tg_conn
+    if tg_conn.TOKEN_RE.match(key):                 # @BotFather tokeni: 123456789:AA...
+        return await tg_conn.add(key)
     found = detect(key)
     if not found:
-        return {"ok": False, "error": "Kalit tanilmadi. HODIM ilovasidagi «🤖 API kalit» bo'limidan olingan kalitni "
-                                      "to'liq nusxalab qo'ying (hodim_... bilan boshlanadi)."}
+        return {"ok": False, "error": "Kalit tanilmadi. HODIM kaliti (hodim_... bilan boshlanadi) yoki Telegram bot tokeni "
+                                      "(@BotFather bergan 123456789:AA... ko'rinishida) ni to'liq nusxalab qo'ying."}
     app, cid = found
     from .integrations import hodim
     url = APPS[app]["url"]
@@ -84,6 +89,9 @@ async def add(key: str) -> dict:
 
 
 async def check(app: str) -> dict:
+    if app == "telegram":
+        from . import tg_conn
+        return await tg_conn.check()
     c = get(app)
     if not c:
         return {"ok": False, "error": "Ulanmagan"}
@@ -95,9 +103,12 @@ async def check(app: str) -> dict:
     return {"ok": bool(info.get("ok")), "ulanish": public(c), **({} if info.get("ok") else {"error": info.get("error")})}
 
 
-def remove(app: str) -> dict:
+async def remove(app: str) -> dict:
+    if app == "telegram":
+        from . import tg_conn
+        return await tg_conn.remove()
     c = get(app)
-    db.ex("DELETE FROM kv WHERE key=?", ("conn:" + app,))
+    db.kv_del("conn:" + app)
     if c:
         db.audit("boshliq", "connection_remove", {"app": app, "cid": c.get("cid")})
     return {"ok": True}

@@ -16,14 +16,19 @@ MIMES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/g
 DOCS = {"application/pdf": "pdf", "text/plain": "txt", "text/csv": "csv",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx"}
-EXT = {v: k for k, v in {**MIMES, **DOCS}.items()} | {"jpeg": "image/jpeg"}
+AV = {"video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "audio/mpeg": "mp3", "audio/ogg": "ogg",
+      "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/wav": "wav", "audio/x-wav": "wav", "audio/webm": "weba",
+      "audio/aac": "aac"}                 # AI ko'rmaydi/eshitmaydi — faqat Telegram orqali yuborish uchun
+AV_MAX = 45 * 1024 * 1024            # Telegram bot 50 MB gacha qabul qiladi
+UPLOAD_MAX = AV_MAX
+EXT = {v: k for k, v in {**MIMES, **DOCS, **AV}.items()} | {"jpeg": "image/jpeg", "m4a": "audio/mp4"}
 TEXT_LIMIT = 60_000
 
 
 def detect(mime: str, name: str) -> str:
     """Brauzer turini aniq bermasa (masalan Windows'da CSV), fayl kengaytmasidan aniqlaymiz."""
     mime = (mime or "").lower().split(";")[0].strip()
-    if mime in MIMES or mime in DOCS:
+    if mime in MIMES or mime in DOCS or mime in AV:
         return mime
     ext = Path(name or "").suffix.lower().lstrip(".")
     return EXT.get(ext, mime)
@@ -41,14 +46,17 @@ def _dir() -> Path:
 
 def save(data: bytes, mime: str, name: str = "rasm", source: str = "boshliq") -> int:
     mime = detect(mime, name)
-    if mime not in MIMES and mime not in DOCS:
-        raise ValueError("Faqat rasm (jpg, png, webp) yoki hujjat (pdf, docx, xlsx, csv, txt) yuklash mumkin")
+    if mime not in MIMES and mime not in DOCS and mime not in AV:
+        raise ValueError("Faqat rasm (jpg, png, webp), video (mp4, mov, webm), audio (mp3, ogg, m4a, wav) yoki "
+                         "hujjat (pdf, docx, xlsx, csv, txt) yuklash mumkin")
     if mime in MIMES and len(data) > IMG_MAX:
         raise ValueError("Rasm 8 MB dan katta")
-    if len(data) > MAX_BYTES:
+    if mime in AV and len(data) > AV_MAX:
+        raise ValueError("Video/audio 45 MB dan katta (Telegram cheklovi)")
+    if mime not in AV and len(data) > MAX_BYTES:
         raise ValueError("Fayl 15 MB dan katta")
     rid = db.ex("INSERT INTO uploads(name, mime, path, source) VALUES (?,?,?,?)", (name[:120], mime, "", source))
-    path = _dir() / f"{rid}.{MIMES.get(mime) or DOCS[mime]}"
+    path = _dir() / f"{rid}.{MIMES.get(mime) or DOCS.get(mime) or AV[mime]}"
     path.write_bytes(data)
     db.ex("UPDATE uploads SET path=? WHERE id=?", (str(path), rid))
     return rid
@@ -138,6 +146,10 @@ def content_block(rid) -> dict | None:
     data, mime, name = g
     if mime in MIMES:
         return image_block(rid)
+    if mime in AV:
+        kind = "Video" if mime.startswith("video") else "Audio"
+        return {"type": "text", "text": f"[{kind}: {name}, {len(data) // 1024} KB, fayl_id={rid}. Mazmunini ko'ra olmaysan, "
+                                        f"lekin telegram_fayl_yubor bilan yubora olasan.]"}
     if mime == "application/pdf":
         return {"type": "document", "title": name[:100],
                 "source": {"type": "base64", "media_type": "application/pdf", "data": base64.b64encode(data).decode()}}
@@ -148,4 +160,6 @@ def describe(rid) -> str:
     g = get(rid)
     if not g:
         return f"fayl={rid} (topilmadi)"
+    if g[1] in AV:
+        return f"{'video' if g[1].startswith('video') else 'audio'} «{g[2]}» (fayl_id={rid})"
     return f"rasm_id={rid}" if g[1] in MIMES else f"hujjat «{g[2]}» (id={rid})"

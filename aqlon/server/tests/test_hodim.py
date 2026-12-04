@@ -125,7 +125,7 @@ def test_connection_key_detect_add_mask(api):
     assert api[-1].headers["authorization"] == "Bearer " + CO_KEY
     assert hodim.source() == "ilova"
     assert all("key" not in x for x in connections.listing())
-    connections.remove("hodim")
+    asyncio.run(connections.remove("hodim"))
     assert hodim.source() == ".env"
 
 
@@ -139,6 +139,6 @@ def test_keys_api_endpoint(api):
     r = c.post("/api/keys", json={"key": CO_KEY}, headers=h)
     assert r.status_code == 200 and CO_KEY not in r.text
     lst = c.get("/api/keys", headers=h).json()["kalitlar"]
-    assert lst[0]["ulangan"] and CO_KEY not in str(lst)
+    assert [x for x in lst if x["app"] == "hodim"][0]["ulangan"] and CO_KEY not in str(lst)
     assert CO_KEY not in c.get("/api/status", headers=h).text
     assert c.delete("/api/keys/hodim", headers=h).json()["ok"]

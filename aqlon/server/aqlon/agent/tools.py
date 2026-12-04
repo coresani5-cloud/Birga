@@ -63,6 +63,13 @@ TOOLS = [
        "rasm": RASM, "tasdiqlandi": CONFIRM}, ["qayerga", "matn"]),
     T("boshliqqa_yuborish", "Boshliqning o'z Telegramiga matn yoki rasm yuborish (masalan hisobot, ekran rasmi, eslatma).",
       {"matn": {"type": "string"}, "rasm": RASM}, ["matn"]),
+    T("telegram_fayl_yubor", "Telegram orqali rasm, video, audio, ovozli xabar yoki hujjat (PDF, Word, Excel) yuborish. "
+      "fayl — biriktirilgan fayl ID (rasm_id / fayl_id / hujjat id), bir nechtasi vergul bilan. "
+      "kimga: 'boshliq' (tasdiqsiz), 'guruh', 'kanal' yoki xodim ismi (bular — avval ko'rsatib tasdiq so'ra).",
+      {"fayl": {"type": "string", "description": "Fayl ID lari, masalan '12' yoki '12,13'"},
+       "kimga": {"type": "string", "description": "boshliq | guruh | kanal | xodim ismi"},
+       "izoh": {"type": "string", "description": "Fayl ostidagi matn (ixtiyoriy)"}, "tasdiqlandi": CONFIRM},
+      ["fayl", "kimga"]),
     T("ijtimoiy_tarmoqlar", "Instagram va Telegram statistikasi (obunachilar o'sishi, reach, ko'rishlar)."),
     T("instagram_postlar", "Oxirgi Instagram postlari va ularning natijalari (like, izoh, reach, saqlash).",
       {"soni": {"type": "integer"}}),
@@ -259,6 +266,8 @@ async def run_tool(name: str, a: dict) -> dict:
         for bid in settings.tg_boss_ids:
             n += await (messenger.send_photo(bid, rasm[0], a["matn"]) if rasm else messenger.send_text(bid, a["matn"]))
         return {"ok": n > 0, "yuborildi": n}
+    if name == "telegram_fayl_yubor":
+        return await _send_files(a)
     if name == "ijtimoiy_tarmoqlar":
         r = reports.social_report(30)
         return {pl: v["xulosa"] for pl, v in r.items()}
@@ -406,3 +415,47 @@ def _rasm(ref):
 def to_json(x) -> str:
     s = json.dumps(x, ensure_ascii=False, default=str)
     return s if len(s) < 60_000 else s[:60_000] + "...(qisqartirildi)"
+
+
+async def _send_files(a: dict) -> dict:
+    """telegram_fayl_yubor: boshliqqa — darhol; guruh/kanal/xodimga — tasdiq va pilot rejimi bilan."""
+    from .. import media
+    ids = [x.strip().lstrip("#") for x in str(a.get("fayl") or "").replace(";", ",").split(",") if x.strip()]
+    files = []
+    for i in ids[:10]:
+        g = media.get(i)
+        if not g:
+            return {"ok": False, "error": f"Fayl topilmadi: {i}. Avval ilovada 📎 bilan biriktiring."}
+        files.append((i, *g))
+    if not files:
+        return {"ok": False, "error": "fayl ID kerak"}
+    if not settings.tg_token:
+        return {"ok": False, "error": "Telegram bot ulanmagan: Sozlamalar → API kalitlar ga @BotFather tokenini qo'ying."}
+    who = (a.get("kimga") or "boshliq").strip()
+    low = who.lower()
+    if low in ("boshliq", "menga", "o'zimga", "men"):
+        chats, label = list(settings.tg_boss_ids), "boshliq"
+        if not chats:
+            return {"ok": False, "error": "Boshliq Telegramga ulanmagan: Sozlamalar → Telegram bot → «boshliq havolasi» ni oching."}
+    elif low in ("guruh", "kanal"):
+        chat = settings.tg_group_id if low == "guruh" else settings.tg_channel_id
+        if not chat:
+            return {"ok": False, "error": f"Telegram {low} ulanmagan (Sozlamalar → Telegram bot)."}
+        chats, label = [chat], low
+    else:
+        e = ops.find_employee(who)
+        if not e or not e.get("tg_id"):
+            return {"ok": False, "error": f"Xodim topilmadi yoki Telegramga ulanmagan: {who}"}
+        chats, label = [e["tg_id"]], e["name"]
+    view = {"kimga": label, "fayllar": [f"{n} ({m})" for _, _, m, n in files], "izoh": a.get("izoh") or ""}
+    if label != "boshliq":
+        if not a.get("tasdiqlandi"):
+            return _confirm_needed(view)
+        if settings.pilot_mode:
+            return ops.pilot_blocked("Telegram fayl", view)
+    res = []
+    for chat in chats:
+        for k, (_, data, mime, name) in enumerate(files):
+            r = await messenger.send_file(chat, data, mime, name, (a.get("izoh") or "") if k == 0 else "")
+            res.append({"fayl": name, "ok": r.get("ok"), **({"xato": r["error"]} if not r.get("ok") else {})})
+    return {"ok": any(x["ok"] for x in res), "kimga": label, "natija": res}

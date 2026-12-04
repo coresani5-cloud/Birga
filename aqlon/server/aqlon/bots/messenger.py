@@ -48,6 +48,32 @@ async def send_photo(chat_id, photo: bytes, caption: str = "", name: str = "rasm
         return False
 
 
+async def send_file(chat_id, data: bytes, mime: str, name: str, caption: str = "") -> dict:
+    """Istalgan faylni turiga mos yuborish: rasm, video, audio (mp3/m4a — pleer), ovozli xabar (ogg), qolgani hujjat."""
+    b = bot()
+    if not b or not chat_id:
+        return {"ok": False, "error": "Telegram bot yoki qabul qiluvchi sozlanmagan"}
+    f, cap = BufferedInputFile(data, name or "fayl"), (caption or "")[:1024] or None
+    try:
+        if mime.startswith("image/") and mime != "image/gif":
+            m = await b.send_photo(chat_id, f, caption=cap)
+        elif mime == "image/gif":
+            m = await b.send_animation(chat_id, f, caption=cap)
+        elif mime.startswith("video/"):
+            m = await b.send_video(chat_id, f, caption=cap, supports_streaming=True)
+        elif mime in ("audio/ogg",):
+            m = await b.send_voice(chat_id, f, caption=cap)
+        elif mime.startswith("audio/"):
+            m = await b.send_audio(chat_id, f, caption=cap)
+        else:
+            m = await b.send_document(chat_id, f, caption=cap)
+        db.audit("boshliq", "tg_file", {"chat": chat_id, "mime": mime, "name": name})
+        return {"ok": True, "message_id": m.message_id}
+    except Exception as e:  # noqa
+        log.warning("Fayl yuborilmadi %s: %s", chat_id, e)
+        return {"ok": False, "error": str(e)[:200]}
+
+
 async def notify_boss(text: str) -> int:
     n = 0
     for bid in settings.tg_boss_ids:

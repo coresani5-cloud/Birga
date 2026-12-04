@@ -159,7 +159,20 @@ async def keys_check(app_id: str):
 @app.delete("/api/keys/{app_id}", dependencies=[Depends(auth)])
 async def keys_remove(app_id: str):
     from . import connections
-    return connections.remove(app_id)
+    return await connections.remove(app_id)
+
+
+class TgCfgIn(BaseModel):
+    group: str | None = None
+    channel: str | None = None
+    boss_ids: list[int] | None = None
+
+
+@app.post("/api/keys/telegram/config", dependencies=[Depends(auth)])
+async def keys_tg_config(b: TgCfgIn):
+    """Telegram guruh/kanalni belgilash; server bazasi tozalanganda ilova boshliq ID larini ham qayta tiklaydi."""
+    from . import tg_conn
+    return await tg_conn.set_config(b.group, b.channel, b.boss_ids)
 
 
 def _host(url: str) -> str:
@@ -191,7 +204,8 @@ def integrations_info() -> list:
          "oxirgi": sync("last_sync_hodim")},
         {"id": "telegram", "nom": "Telegram bot", "ulangan": bool(settings.tg_token),
          "tafsilot": f"boshliq: {len(settings.tg_boss_ids)} ta · guruh: {'bor' if settings.tg_group_id else 'yo‘q'} · "
-                     f"kanal: {'bor' if settings.tg_channel_id else 'yo‘q'}" if settings.tg_token else "TELEGRAM_BOT_TOKEN yo'q"},
+                     f"kanal: {'bor' if settings.tg_channel_id else 'yo‘q'} · rasm, video, hujjat, ovoz"
+                     if settings.tg_token else "Sozlamalar → API kalitlar ga @BotFather tokenini qo'ying"},
         {"id": "onec", "nom": "1C (faqat o'qish)", "ulangan": bool(onec.odata.enabled or pcs),
          "tafsilot": ("OData: " + _host(settings.onec_odata_url) if onec.odata.enabled else
                       "kompyuter orqali (COM)" if pcs else "ONEC_ODATA_URL yoki ofis kompyuteri yo'q"),
@@ -280,7 +294,7 @@ async def chat(body: ChatIn):
 @app.post("/api/upload", dependencies=[Depends(auth)])
 async def upload(file: UploadFile = File(...)):
     """Boshliq rasm yuklaydi -> agent ko'radi va kerak bo'lsa Telegramga yuboradi."""
-    data = await file.read(media.MAX_BYTES + 1)
+    data = await file.read(media.UPLOAD_MAX + 1)
     try:
         rid = media.save(data, (file.content_type or "").lower(), file.filename or "rasm")
     except ValueError as e:

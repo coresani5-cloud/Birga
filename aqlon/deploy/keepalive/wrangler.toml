@@ -4,3 +4,9 @@ compatibility_date = "2026-11-01"
 
 [triggers]
 crons = ["*/10 * * * *"]
+
+# ulanish kalitlarining shifrlangan ombori
+[[d1_databases]]
+binding = "DB"
+database_name = "mudir-ombor"
+database_id = "ada2a603-408e-4643-94e6-e5661d974c43"

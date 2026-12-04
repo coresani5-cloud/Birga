@@ -44,6 +44,12 @@ async def reply_long(m: Message, text: str):
 
 @dp.message(CommandStart())
 async def start(m: Message):
+    from .. import tg_conn
+    code = (m.text or "").split(maxsplit=1)[1].strip() if len((m.text or "").split()) > 1 else ""
+    if code and m.chat.type == "private" and tg_conn.bind_boss(code, m.from_user.id):
+        await m.answer("✅ Ulandingiz! Endi MUDIR sizga shu yerga hisobot, rasm, video, hujjat va ovozli xabar yuboradi. "
+                       "Savolingizni yozing yoki ovoz yuboring.", reply_markup=BOSS_KB)
+        return
     if is_boss(m.from_user.id):
         await m.answer("Assalomu alaykum! Men *MUDIR* — sizning boshqaruv yordamchingizman. "
                        "Savolingizni yozing yoki ovozli xabar yuboring.", reply_markup=BOSS_KB)
@@ -186,6 +192,20 @@ async def ask_hint(m: Message):
     await m.answer("Savolingizni yozing yoki ovozli xabar yuboring (masalan: «Grohe smesitel bormi?»)")
 
 
+@dp.message(Command("ulash"))
+async def bind_group(m: Message):
+    """Boshliq botni guruhga qo'shib /ulash yozadi — MUDIR shu guruhga yubora boshlaydi."""
+    from .. import tg_conn
+    if m.chat.type not in ("group", "supergroup"):
+        await m.answer("Bu buyruqni ishchilar guruhida yozing (avval botni guruhga qo'shing).")
+        return
+    if not is_boss(m.from_user.id):
+        await m.answer("Faqat boshliq guruhni ulay oladi.")
+        return
+    tg_conn.bind_group(m.chat.id, m.chat.title or "")
+    await m.answer("✅ Guruh MUDIR ga ulandi. Endi e'lon, rasm, video va hujjatlar shu yerga yuboriladi.")
+
+
 @dp.message(F.text)
 async def text_msg(m: Message):
     if m.chat.type != "private":
@@ -202,3 +222,23 @@ async def run():
     if not b:
         return
     await dp.start_polling(b, handle_signals=False)
+
+
+_task = None
+
+
+async def restart():
+    """Token ilovadan qo'yilgan/almashtirilgan/o'chirilgan bo'lsa, botni qayta ishga tushiradi (server to'xtamaydi)."""
+    import asyncio
+    global _task
+    if _task and not _task.done():
+        try:
+            await dp.stop_polling()
+        except Exception:  # noqa — hali to'liq ishga tushmagan bo'lishi mumkin
+            pass
+        _task.cancel()
+        try:
+            await _task
+        except BaseException:  # noqa
+            pass
+    _task = asyncio.create_task(run()) if settings.tg_token else None

@@ -29,6 +29,9 @@ class Settings:
     timezone: str = field(default_factory=lambda: _env("AQLON_TIMEZONE", "Asia/Tashkent"))
     db_path: str = field(default_factory=lambda: _env("AQLON_DB_PATH", "./aqlon.db"))
     boss_token: str = field(default_factory=lambda: _env("AQLON_BOSS_TOKEN", "change-me"))
+    # ulanish kalitlarining shifrlangan doimiy ombori (Cloudflare worker); bo'sh = o'chiq
+    vault_url: str = field(default_factory=lambda: _env("AQLON_VAULT_URL", "https://mudir-uygoq.coresani5.workers.dev/ombor"))
+    vault_sync: bool = False   # testlarda True: fon oqimisiz
     pc_secret: str = field(default_factory=lambda: _env("AQLON_PC_SECRET", "change-me-pc"))
     demo_mode: bool = field(default_factory=lambda: _env("AQLON_DEMO_MODE", "true").lower() == "true")
 

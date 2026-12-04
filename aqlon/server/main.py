@@ -23,11 +23,17 @@ async def main():
     scheduler.start()
     server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=int(os.getenv("PORT", "8080")), log_level="info",
                                             proxy_headers=True, forwarded_allow_ips="*"))
+    from aqlon import tg_conn, vault
+    if await vault.restore():                         # Render bazasi tozalangan bo'lsa — kalitlar ombordan qaytadi
+        if db.kv_get("conn:hodim"):
+            from aqlon.integrations import hodim
+            asyncio.create_task(hodim.sync(1))
+    tg_conn.apply()                                   # ilovadan qo'yilgan bot tokeni (bo'lmasa .env)
     tasks = [server.serve()]
     if settings.tg_token:
-        tasks.append(worker_bot.run())
+        await worker_bot.restart()
     else:
-        logging.warning("TELEGRAM_BOT_TOKEN yo'q — bot ishga tushmadi")
+        logging.warning("Telegram bot ulanmagan — Sozlamalar → API kalitlar ga token qo'ying")
     await asyncio.gather(*tasks)
 
 

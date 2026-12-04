@@ -1,0 +1,30 @@
+<!doctype html><html><body style="margin:0;background:#000"><canvas id="c"></canvas>
+<script src="../../app/face_data.js"></script><script>
+function render(out, pad, round) {
+  const size = 1024, c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
+  g.clearRect(0,0,size,size);
+  if (round) { g.beginPath(); g.roundRect(0,0,size,size,size*.22); g.clip(); }
+  // ko'k fon
+  const bg = g.createLinearGradient(0,0,size,size); bg.addColorStop(0,'#3b82f6'); bg.addColorStop(.55,'#1d4ed8'); bg.addColorStop(1,'#0b1f6b');
+  g.fillStyle = bg; g.fillRect(0,0,size,size);
+  const hl = g.createRadialGradient(size*.5,size*.42,0,size*.5,size*.42,size*.55); hl.addColorStop(0,'rgba(147,197,253,.45)'); hl.addColorStop(1,'rgba(147,197,253,0)');
+  g.fillStyle = hl; g.fillRect(0,0,size,size);
+  // zarrachalar
+  const raw = atob(FACE.pts), n = FACE.n, faceN = n - FACE.dust;
+  const avail = size*(1-2*pad), sc = Math.min(avail/FACE.w, avail/FACE.h), ox=(size-FACE.w*sc)/2, oy=(size-FACE.h*sc)/2 + size*.01;
+  const sz = sc*(out<100?1.6:.85);
+  g.globalCompositeOperation='lighter';
+  for (let i=0;i<faceN;i++){
+    const v=((raw.charCodeAt(i*4)<<24)|(raw.charCodeAt(i*4+1)<<16)|(raw.charCodeAt(i*4+2)<<8)|raw.charCodeAt(i*4+3))>>>0;
+    const x=(v>>>20)/4095*FACE.w, y=((v>>>8)&4095)/4095*FACE.h, a=(v&255)/255;
+    g.fillStyle=`rgba(232,242,255,${Math.min(1,a*1.15+.08).toFixed(3)})`; g.fillRect(ox+x*sc, oy+y*sc, sz, sz);
+  }
+  for (const [ex,ey] of FACE.eyes){ const gx=ox+ex*sc, gy=oy+(ey+1)*sc, rr=10*sc;
+    const gr=g.createRadialGradient(gx,gy,0,gx,gy,rr); gr.addColorStop(0,'rgba(240,248,255,.95)'); gr.addColorStop(.4,'rgba(147,197,253,.5)'); gr.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=gr; g.fillRect(gx-rr,gy-rr,rr*2,rr*2); }
+  g.globalCompositeOperation='source-over';
+  const o = document.getElementById('c'); o.width = o.height = out; const og = o.getContext('2d');
+  og.imageSmoothingQuality = 'high'; og.drawImage(c, 0, 0, out, out);
+  return o.toDataURL('image/png');
+}
+</script></body></html>

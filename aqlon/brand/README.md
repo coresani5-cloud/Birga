@@ -19,3 +19,6 @@
 **Jonli yuz:** `face/` — robot-odam yuzi rasmidan zarrachali portret (`make_face_particles.py` → `face_data.js`);
 jonlantirish `app/face_portrait.js` (pirpirash, gapirganda jag' harakati, ko'z nuri, tinglash to'lqinlari, chang).
 Qayta yaratish: `cd mudir && python make_mudir.py`.
+
+**Ilova ikonkasi** (telefon ekrani, favicon): ko'k fonda zarrachali bosh — `face/app_icon_512.png`;
+`app/icons/icon-192.png`, `icon-512.png`, `apple-touch-icon.png`, `favicon-32.png`. Qayta yaratish: `cd face && node make_app_icon.js`.

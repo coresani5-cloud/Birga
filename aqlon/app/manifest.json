@@ -3,7 +3,7 @@
   "short_name": "MUDIR",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#060a22",
+  "background_color": "#1d4ed8",
   "theme_color": "#060a22",
   "orientation": "any",
   "icons": [

@@ -20,6 +20,16 @@ from .sync import sync_all
 APP_DIR = Path(__file__).resolve().parent.parent.parent / "app"
 
 app = FastAPI(title="MUDIR", version="1.0")
+
+
+@app.middleware("http")
+async def no_stale_shell(request: Request, call_next):
+    """Ilova qobig'i (sahifa, skript, sw.js) brauzerda eski holda qotib qolmasin — har safar tekshirilsin."""
+    resp = await call_next(request)
+    p = request.url.path
+    if p == "/" or p.endswith((".html", ".js", ".json", ".svg")) and not p.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

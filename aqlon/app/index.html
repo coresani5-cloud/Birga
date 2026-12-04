@@ -1535,7 +1535,12 @@ $('#loginForm').onsubmit = async e => {
   finally { btn.disabled = false; }
 };
 addEventListener('hashchange', () => { if (S.token) { const id = location.hash.slice(1); if (id !== S.page) go(id); } });
-if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator) {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
+  // yangi versiya faollashsa — sahifa bir marta o'zi yangilanadi
+  let swReload = false; const hadSw = !!navigator.serviceWorker.controller;   // birinchi tashrifda qayta yuklanmaydi
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!swReload && hadSw) { swReload = true; location.reload(); } });
+}
 (async () => {
   if (!S.token) return showLogin();
   try { await showApp(); } catch (e) { showLogin(e.message); }

@@ -20,10 +20,37 @@ def test_rasm_yuklash_va_olish():
     assert media.image_block(rid)["source"]["media_type"] == "image/png"
 
 
-def test_rasm_emas_rad_etiladi():
+def test_notanish_fayl_rad_etiladi():
     api._fails.clear()
-    r = TestClient(api.app).post("/api/upload", files={"file": ("a.txt", b"salom", "text/plain")}, headers=H)
+    r = TestClient(api.app).post("/api/upload", files={"file": ("a.exe", b"MZ..", "application/octet-stream")}, headers=H)
     assert r.status_code == 400
+
+
+def test_hujjatlar_oqiladi():
+    import io
+    import zipfile
+    api._fails.clear()
+    c = TestClient(api.app)
+    r = c.post("/api/upload", files={"file": ("narx.csv", "nom;narx\nkran;120000".encode(), "application/vnd.ms-excel")}, headers=H)
+    assert r.status_code == 200
+    b = media.content_block(r.json()["id"])
+    assert b["type"] == "text" and "kran;120000" in b["text"]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", '<w:document><w:body><w:p><w:r><w:t>Buyruq 5</w:t></w:r></w:p></w:body></w:document>')
+    r = c.post("/api/upload", files={"file": ("b.docx", buf.getvalue(), "")}, headers=H)
+    assert "Buyruq 5" in media.content_block(r.json()["id"])["text"]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("xl/sharedStrings.xml", '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Kran</t></si></sst>')
+        z.writestr("xl/worksheets/sheet1.xml", '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                   '<row><c t="s"><v>0</v></c><c><v>42</v></c></row></sheetData></worksheet>')
+    r = c.post("/api/upload", files={"file": ("q.xlsx", buf.getvalue(), "")}, headers=H)
+    assert "Kran;42" in media.content_block(r.json()["id"])["text"]
+    r = c.post("/api/upload", files={"file": ("h.pdf", b"%PDF-1.4 test", "application/pdf")}, headers=H)
+    assert media.content_block(r.json()["id"])["type"] == "document"
+    out = asyncio.run(tools.run_tool("telegram_post", {"qayerga": "guruh", "matn": "x", "rasm": str(r.json()["id"])}))
+    assert out["ok"] is False and "hujjat" in out["error"]
 
 
 def test_xodimga_rasmli_xabar_pilotda_korinish_qaytaradi():

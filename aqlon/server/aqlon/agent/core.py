@@ -311,9 +311,9 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
     content = text
     if images:
         from .. import media
-        blocks = [b for b in (media.image_block(i) for i in images[:4]) if b]
-        note = "\n[Biriktirilgan rasm(lar): " + ", ".join(f"rasm_id={i}" for i in images[:4]) + "]"
-        text = (text or "Bu rasmni ko'rib chiq.") + note
+        blocks = [b for b in (media.content_block(i) for i in images[:5]) if b]
+        note = "\n[Biriktirilgan fayl(lar): " + ", ".join(media.describe(i) for i in images[:5]) + "]"
+        text = (text or "Biriktirilgan faylni ko'rib chiq va qisqacha xulosa ber.") + note
         content = blocks + [{"type": "text", "text": text}]
     messages = _history(session) + [{"role": "user", "content": content}]
     used, pending = [], []   # pending: tasdiq kutayotgan yoki pilot rejimida to'xtatilgan amallar (ilova kartasi uchun)

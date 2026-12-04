@@ -398,6 +398,8 @@ def _rasm(ref):
     if ref in (None, "", 0):
         return None
     g = media.get(ref)
+    if g and not media.is_image(g[1]):
+        return {"ok": False, "error": f"#{ref} — rasm emas, hujjat. Faqat rasm yuborish mumkin."}
     return g if g else {"ok": False, "error": f"Rasm topilmadi: {ref}"}
 
 

@@ -52,25 +52,32 @@ class PCHub:
         """Yangi qurilma o'z ichki kodini ko'rsatib kutadi; egasi kodni Sozlamalarga kiritgach kalit shu ulanish orqali beriladi."""
         code = self.norm_code(code)
         now = asyncio.get_event_loop().time()
-        self.waiting = {k: v for k, v in self.waiting.items() if now - v["ts"] < 900}
-        if len(code) < 6 or code in self.waiting or len(self.waiting) > 20:
+        old = self.waiting.get(code)
+        if len(code) < 6 or (not old and len(self.waiting) > 50):
             await ws.close(code=4400)
             return
         await ws.accept()
-        self.waiting[code] = {"ws": ws, "turi": "telefon" if turi == "telefon" else "noutbuk", "name": name[:30], "ts": now}
+        if old:                                   # o'sha qurilma qayta ulandi (internet uzilgan edi) — kod o'zgarmaydi
+            try:
+                await old["ws"].close()
+            except Exception:
+                pass
+        entry = {"ws": ws, "turi": "telefon" if turi == "telefon" else "noutbuk", "name": name[:30], "ts": now}
+        self.waiting[code] = entry
         try:
-            while code in self.waiting:
-                await asyncio.wait_for(ws.receive_text(), timeout=900)
+            while self.waiting.get(code) is entry:          # muddatsiz: egasi kodni kiritguncha kutadi
+                await ws.receive_text()
         except Exception:
             pass
         finally:
-            self.waiting.pop(code, None)
+            if self.waiting.get(code) is entry:
+                self.waiting.pop(code, None)
 
     async def pair(self, code: str, make_key) -> dict:
         w = self.waiting.pop(self.norm_code(code), None)
         if not w:
             return {"ok": False, "error": "Bunday ichki kod kutilmayapti. Qurilmada HAMROH agenti ishlab turganini va kod "
-                                          "to'g'ri yozilganini tekshiring (kod 15 daqiqa amal qiladi)."}
+                                          "to'g'ri yozilganini tekshiring."}
         dev = make_key(w["name"], w["turi"])
         try:
             await w["ws"].send_text(json.dumps({"type": "paired", "name": dev["name"], "secret": dev["key"]}))

@@ -139,17 +139,21 @@ async def pair_once(show_code) -> bool:
     """Qurilma 6 belgili ichki kod yaratadi va kutadi; egasi kodni HAMROH Sozlamalariga kiritgach doimiy kalit keladi."""
     import secrets
     abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    code = "".join(secrets.choice(abc) for _ in range(6))
+    code = CFG.get("pair_code") or "".join(secrets.choice(abc) for _ in range(6))
+    if CFG.get("pair_code") != code:          # kod saqlanadi: qayta ishga tushsa ham, internet uzilsa ham o'zgarmaydi
+        CFG["pair_code"] = code
+        _save_cfg()
     shown = code[:3] + "-" + code[3:]
     url = f"{_ws_base(CFG['server_url'])}/ws/pair?code={code}&turi={TURI}&name={CFG.get('name') or TURI}"
     print("⏳ HAMROH serveriga ulanmoqda... (server uxlab qolgan bo'lsa 1 daqiqagacha kuting)", flush=True)
     async with websockets.connect(url, ping_interval=25, open_timeout=90) as ws:
         show_code(shown)
-        raw = await asyncio.wait_for(ws.recv(), timeout=900)
+        raw = await ws.recv()                 # muddatsiz: egasi kodni kiritguncha kutadi
     msg = json.loads(raw)
     if msg.get("type") != "paired":
         return False
     CFG["secret"], CFG["name"] = msg["secret"], msg["name"]
+    CFG.pop("pair_code", None)
     _save_cfg()
     log.info("✅ Akkauntga ulandi: %s. Endi bu qurilma doimiy ulangan.", msg["name"])
     return True
@@ -166,7 +170,7 @@ def setup_server_url():
 
 def _show(code):
     line = "=" * 40
-    print(f"\n{line}\n  HAMROH ICHKI KODI:  {code}\n  HAMROH ilovasi → Telefon va noutbuk →\n  «Qurilma ulash» ga kiriting (15 daqiqa).\n{line}\n", flush=True)
+    print(f"\n{line}\n  HAMROH ICHKI KODI:  {code}\n  HAMROH ilovasi → Telefon va noutbuk →\n  «Qurilma ulash» ga kiriting.\n{line}\n", flush=True)
     try:
         sh("termux-notification", "--title", "HAMROH ichki kodi", "--content", code, "--id", "hamroh-pair", timeout=5)
     except Exception:  # noqa

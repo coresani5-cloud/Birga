@@ -121,3 +121,18 @@ def test_windows_bat_installer():
     r = c.get("/o/windows.bat")
     assert r.status_code == 200 and "__SAYT__" not in r.text and 'set "SAYT=http://testserver"' in r.text and "/o/agent.zip?turi=noutbuk" in r.text
     assert "\r\n" in r.text and "--pair-only" in r.text
+
+
+def test_pair_code_no_expiry_and_reconnect():
+    """Kod muddatsiz; qurilma qayta ulansa o'sha kod bilan kutishda davom etadi."""
+    import json as _j
+    from fastapi.testclient import TestClient
+    from aqlon.pc_hub import hub
+    c = TestClient(__import__("aqlon.api", fromlist=["app"]).app)
+    with c.websocket_connect("/ws/pair?code=ABCDEF&turi=telefon&name=telefon"):
+        pass                                             # internet uzildi
+    with c.websocket_connect("/ws/pair?code=ABCDEF&turi=telefon&name=telefon") as ws:
+        hub.waiting["ABCDEF"]["ts"] -= 10 ** 6         # "eskirgan" bo'lsa ham kutishda qoladi
+        r = c.post("/api/devices/pair", json={"code": "ABC-DEF"}, headers={"Authorization": "Bearer test-token"})
+        assert r.status_code == 200 and r.json()["ok"], r.text
+        assert _j.loads(ws.receive_text())["type"] == "paired"

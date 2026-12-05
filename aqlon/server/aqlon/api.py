@@ -141,8 +141,13 @@ async def keys_list():
 
 @app.post("/api/keys", dependencies=[Depends(auth)])
 async def keys_add(k: KeyIn):
-    from . import connections
+    from . import connections, ulanish
     r = await connections.add(k.key)
+    if not r.get("ok") and ulanish.looks_windsor((k.key or "").strip()):   # «API kalitlar» ga Windsor.ai kaliti qo'yilsa
+        w = await ulanish.windsor_add(k.key)
+        if w.get("ok"):
+            return w
+        r = {"ok": False, "error": r.get("error", "") + " Windsor.ai sifatida ham tekshirildi: " + w["error"]}
     if not r.get("ok"):
         raise HTTPException(400, r.get("error"))
     if r["ulanish"]["app"] == "hodim":

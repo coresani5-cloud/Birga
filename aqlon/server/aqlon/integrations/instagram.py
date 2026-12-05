@@ -60,7 +60,7 @@ async def recent_posts(limit: int = 10) -> dict:
         if windsor.enabled():
             return await windsor.recent_posts(limit)
     if not enabled():
-        return {"ok": False, "error": "Instagram sozlanmagan. .env da INSTAGRAM_USER_ID va INSTAGRAM_ACCESS_TOKEN ni kiriting."}
+        return {"ok": False, "error": "Instagram ulanmagan: Sozlamalar → Ulanishlar markazi → Instagram ga Windsor.ai API kalitini qo'ying."}
     try:
         media = await _get(f"{settings.ig_user_id}/media",
                            fields="id,caption,media_type,timestamp,like_count,comments_count,permalink", limit=limit)

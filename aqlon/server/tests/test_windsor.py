@@ -80,3 +80,16 @@ def test_not_connected_message(monkeypatch):
     monkeypatch.setattr(settings, "windsor_key", "")
     r = run(windsor.analyze())
     assert not r["ok"] and "Windsor.ai" in r["error"]
+
+
+def test_windsor_key_in_any_field(ws):
+    from fastapi.testclient import TestClient
+    from aqlon import api as apimod
+    r = run(ulanish.instagram_add(KEY))                         # eski «Instagram token» maydoniga qo'yilsa ham
+    assert r["ok"] and r["ulanish"]["app"] == "windsor"
+    db.kv_del("conn:windsor")
+    apimod._fails.clear()
+    c, h = TestClient(apimod.app), {"Authorization": "Bearer test-token"}
+    j = c.post("/api/keys", json={"key": KEY}, headers=h).json()  # «API kalitlar» maydoniga qo'yilsa ham
+    assert j["ok"] and j["ulanish"]["username"] == "sanicore_uz"
+    assert not ulanish.looks_windsor("IGAA" + "x" * 30) and not ulanish.looks_windsor("123:abc")

@@ -74,8 +74,15 @@ IG_HELP = ("Instagram Professional (Business/Creator) akkaunt kerak. Meta for De
            "«API setup with Instagram login» → Generate token (IGAA… bilan boshlanadi).")
 
 
+def looks_windsor(key: str) -> bool:
+    """Windsor.ai kaliti qisqa (16–128) harf-raqam; Meta tokenlari (IGAA…/EAA…) ancha uzun."""
+    return bool(re.fullmatch(r"[A-Za-z0-9_\-]{16,128}", key or "")) and not key.startswith(("IGAA", "IGQ", "EAA"))
+
+
 async def instagram_add(token: str) -> dict:
     token = (token or "").strip()
+    if looks_windsor(token):                  # Instagram maydoniga Windsor.ai kaliti qo'yilsa ham — o'zi taniydi
+        return await windsor_add(token)
     if not re.fullmatch(r"[A-Za-z0-9_\-|.]{40,600}", token):
         return {"ok": False, "error": "Token noto'g'ri ko'rinishda. " + IG_HELP}
     if token.startswith("EAA"):

@@ -275,6 +275,11 @@ NEW_TOOLS = [
       "call_log (soni), sms_send (raqam,text — tasdiq), call (raqam — tasdiq).",
       {"amal": {"type": "string"}, "params": {"type": "object"}, "qurilma": QURILMA, "tasdiqlandi": CONFIRM}, ["amal"]),
     T("qurilmalar", "Qaysi qurilmalar (noutbuk, telefon) hozir HAMROH ga ulangan."),
+    T("youtube", "YouTube: kanalning oxirgi videosini topish (amal=kanal_oxirgi, q=kanal nomi yoki @handle) yoki video "
+      "qidirish (amal=qidir, q=so'rov). Natijadagi url ni egasining qurilmasida ochish uchun keyin telefon yoki kompyuter "
+      "asbobida open_url (params.url) ni chaqir — 'YouTube ga kir, X kanalining oxirgi videosini och' kabi buyruqlarda.",
+      {"amal": {"type": "string", "enum": ["kanal_oxirgi", "qidir"]}, "q": {"type": "string"},
+       "soni": {"type": "integer"}}, ["amal", "q"]),
     T("telegram_shaxsiy", "Egasining O'Z shaxsiy Telegram akkaunti (bot emas). Amallar: oqilmagan (o'qilmagan suhbatlar), "
       "dialoglar (oxirgi suhbatlar), xabarlar (chat — ism, @username yoki raqam; soni; oqildi=true bo'lsa o'qilgan deb "
       "belgilaydi), qidir (q — barcha chatlardan qidirish), yubor (chat, matn — egasi nomidan yuboriladi, AVVAL tasdiq so'ra). "
@@ -688,6 +693,10 @@ async def _personal_tool(name: str, a: dict):
         if a.get("amal") == "yubor" and not a.get("tasdiqlandi"):
             return _confirm_needed({"qayerga": a.get("chat"), "matn": a.get("matn"), "kimdan": "sizning Telegram akkauntingiz"})
         return await tg_user.run(a.get("amal", "oqilmagan"), a)
+    if name == "youtube":
+        from .. import youtube
+        n = int(a.get("soni") or 5)
+        return await (youtube.channel_latest(a.get("q", ""), n) if a.get("amal") == "kanal_oxirgi" else youtube.search(a.get("q", ""), n))
     if name == "qurilmalar":
         return {"ulangan": [{"nomi": n, "turi": hub.kind(n), "info": hub.info.get(n, {})} for n in hub.online],
                 "oxirgi_uzilish": hub.last_seen or db.kv_get("pc_last_seen")}

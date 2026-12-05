@@ -1540,8 +1540,8 @@ async function pQurilmalar() {
           Termux'ni ochib, shu qatorni nusxalab qo'ying va Enter bosing — kod o'zi chiqadi:</div>
         <div class="row" style="gap:8px;margin:6px 0 12px"><code class="cmd" id="cmdTel">curl -sL ${esc(location.origin)}/o/telefon | bash</code>
           <button class="btn sm" data-copy="cmdTel">📋 Nusxa</button></div>
-        <div class="small"><b>💻 Kompyuter (Windows):</b> Pusk → <b>PowerShell</b> ni oching, shu qatorni qo'ying va Enter bosing (Python bo'lmasa o'zi o'rnatadi):</div>
-        <div class="row" style="gap:8px;margin:6px 0 4px"><code class="cmd" id="cmdWin">irm ${esc(location.origin)}/o/windows | iex</code>
+        <div class="small"><b>💻 Kompyuter (Windows):</b> Pusk → <b>cmd</b> yoki <b>PowerShell</b> ni oching, shu qatorni qo'ying va Enter bosing (Python bo'lmasa o'zi o'rnatadi):</div>
+        <div class="row" style="gap:8px;margin:6px 0 4px"><code class="cmd" id="cmdWin">powershell -ExecutionPolicy Bypass -Command "irm ${esc(location.origin)}/o/windows | iex"</code>
           <button class="btn sm" data-copy="cmdWin">📋 Nusxa</button></div>
         <div class="small dim">Chiqqan 6 belgili kodni yuqoridagi «Kod» maydoniga yozib «Ulash» ni bosing. Shundan keyin qurilma doim ulangan bo'ladi.</div>
       </div></div>

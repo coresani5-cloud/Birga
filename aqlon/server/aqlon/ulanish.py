@@ -30,7 +30,8 @@ def get(app: str) -> dict | None:
 def apply() -> None:
     """Saqlangan ulanishlarni `settings` ga qo'llaydi (.env qiymatlari — zaxira)."""
     if not _ENV:
-        _ENV.update(ig_token=settings.ig_token, ig_user_id=settings.ig_user_id, onec_odata_url=settings.onec_odata_url,
+        _ENV.update(pilot=settings.pilot_mode,
+                    ig_token=settings.ig_token, ig_user_id=settings.ig_user_id, onec_odata_url=settings.onec_odata_url,
                     onec_user=settings.onec_user, onec_password=settings.onec_password)
     ig, oc = get("instagram") or {}, get("onec") or {}
     settings.ig_token = ig.get("key") or _ENV["ig_token"]
@@ -38,6 +39,26 @@ def apply() -> None:
     settings.onec_odata_url = oc.get("url") or _ENV["onec_odata_url"]
     settings.onec_user = oc.get("user") if oc else _ENV["onec_user"]
     settings.onec_password = oc.get("key") if oc else _ENV["onec_password"]
+    sz = get("sozlama") or {}
+    settings.pilot_mode = bool(sz["pilot"]) if isinstance(sz.get("pilot"), bool) else _ENV["pilot"]
+    settings.auto_send_files = bool(sz.get("avto_fayl"))
+
+
+def sozlama() -> dict:
+    return {"pilot": settings.pilot_mode, "avto_fayl": settings.auto_send_files}
+
+
+def set_sozlama(pilot: bool | None = None, avto_fayl: bool | None = None) -> dict:
+    """Boshliq ilovadan: pilot rejimi va fayllarni tasdiqsiz yuborish (doimiy omborda ham saqlanadi)."""
+    sz = get("sozlama") or {"app": "sozlama"}
+    if pilot is not None:
+        sz["pilot"] = bool(pilot)
+    if avto_fayl is not None:
+        sz["avto_fayl"] = bool(avto_fayl)
+    db.kv_set("conn:sozlama", sz)
+    db.audit("boshliq", "sozlama", {k: v for k, v in sz.items() if k != "app"})
+    apply()
+    return {"ok": True, **sozlama()}
 
 
 def remove(app: str) -> dict:
@@ -180,7 +201,7 @@ def pc_remove(name: str) -> dict:
 def listing() -> dict:
     from .pc_hub import hub
     ig, oc = get("instagram"), get("onec")
-    return {"instagram": instagram_public(ig) if ig else {"app": "instagram", "ulangan": False, "yordam": IG_HELP},
+    return {"sozlama": sozlama(), "instagram": instagram_public(ig) if ig else {"app": "instagram", "ulangan": False, "yordam": IG_HELP},
             "onec": onec_public(oc) if oc else {"app": "onec", "ulangan": False, "yordam": ONEC_HELP,
                                                 "env": bool(_ENV.get("onec_odata_url"))},
             "pc": {"app": "pc", "qurilmalar": [{"name": d["name"], "qoshilgan": d.get("qoshilgan"),

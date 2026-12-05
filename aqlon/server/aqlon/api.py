@@ -227,6 +227,17 @@ async def pc_agent_zip():
                     headers={"Content-Disposition": 'attachment; filename="mudir_pc_agent.zip"'})
 
 
+class SozlamaIn(BaseModel):
+    pilot: bool | None = None
+    avto_fayl: bool | None = None
+
+
+@app.post("/api/sozlama", dependencies=[Depends(auth)])
+async def sozlama_set(b: SozlamaIn):
+    from . import ulanish
+    return ulanish.set_sozlama(b.pilot, b.avto_fayl)
+
+
 @app.get("/api/telegram/tahlil", dependencies=[Depends(auth)])
 async def telegram_tahlil(kim: str = "hammasi", kunlar: int = 7):
     from . import tg_tahlil

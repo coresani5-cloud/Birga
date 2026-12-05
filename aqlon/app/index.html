@@ -393,6 +393,9 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .set table{font-size:12px}
 .set .ubox{margin-top:10px;padding:8px 10px;border:1px solid var(--line2);border-radius:12px;background:rgba(255,255,255,.02)}
 .set .ubox summary{cursor:pointer;font-weight:600;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.set .tgsw{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.set .tgsw label{display:block;padding:8px 10px;border-radius:10px;background:rgba(56,189,248,.06);cursor:pointer}
+.set .tgsw input{accent-color:#2563eb;transform:scale(1.15);margin-right:6px}
 .set .tgbox{margin-top:10px;padding:10px;border:1px solid var(--line2);border-radius:12px;background:rgba(56,189,248,.06)}
 .set .btn.ghost{background:transparent;border:1px solid var(--line2);color:inherit}
 /* chat sahifasida ixcham */
@@ -1615,7 +1618,7 @@ async function pSozlama() {
   if (!el.innerHTML) el.innerHTML = skel(2);
   const [u, tr, kk, ux] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), api('/api/keys'),
     api('/api/ulanish').catch(() => ({})), loadStatus()]);
-  const ig = ux.instagram || {}, oc = ux.onec || {}, pc = ux.pc || { qurilmalar: [] };
+  const ig = ux.instagram || {}, oc = ux.onec || {}, pc = ux.pc || { qurilmalar: [] }, sz = ux.sozlama || {};
   const tgc = (kk.kalitlar || []).find(x => x.app === 'telegram' && x.ulangan);
   const s = S.st, pct = Math.min(100, (u.bugun_usd || 0) / (u.kunlik_limit_usd || 1) * 100), k = u.kuzatuv_7_kun || {}, ev = u.oxirgi_baholash;
   const ul = s.ulanishlar || [], on = ul.filter(x => x.ulangan).length, t = s.tizim || {}, jd = t.jadval || {};
@@ -1658,7 +1661,12 @@ async function pSozlama() {
           (masalan: «buni guruhga yubor»). MUDIR ham bot orqali sizga va guruh/kanalga rasm, video, hujjat, ovoz yuboradi.`
           : `1) Telegramda <b>@BotFather</b> → /newbot → nom bering → u bergan tokenni nusxalang.<br>2) Yuqoridagi «API kalitlar» ga qo'yib «Ulash» bosing.<br>
           3) Chiqqan havolani ochib Start bosing. 4) Botni ishchilar guruhiga qo'shib, guruhda <b>/ulash</b> yozing.
-          5) Botni kanalga admin qilib, kanal nomini yozing. 6) Guruh xabarlarini tahlil qilishi uchun @BotFather → /setprivacy → Disable.`}</div></details>
+          5) Botni kanalga admin qilib, kanal nomini yozing. 6) Guruh xabarlarini tahlil qilishi uchun @BotFather → /setprivacy → Disable.`}</div>
+        <div class="tgsw"><label><input type="checkbox" id="swAvto" ${sz.avto_fayl ? 'checked' : ''}> <b>Aytgan joyimga darhol yuborsin</b>
+          <div class="small dim">Ilova yoki botda «guruhga / kanalga / Akbarga yubor» desangiz, rasm, video, audio va fayllar tasdiq so'ramasdan bot orqali ketadi.</div></label>
+        <label><input type="checkbox" id="swPilot" ${sz.pilot ? '' : 'checked'}> <b>Haqiqiy yuborish (pilot rejimi o'chiq)</b>
+          <div class="small dim">${sz.pilot ? "Hozir pilot rejimi: MUDIR guruh, kanal va xodimlarga hech narsa yubormaydi, faqat nima yuborilishini ko'rsatadi." : "Yoqilgan: xabar, vazifa va fayllar haqiqatan yuboriladi."}</div></label>
+        <div class="small" id="swOut"></div></div></details>
       <details class="ubox"><summary>📸 Instagram <span class="badge ${ig.ulangan ? 'b-ok' : ''}">${ig.ulangan ? '@' + esc(ig.username || '') : 'ulanmagan'}</span></summary>
         ${ig.ulangan ? `<div class="small" style="margin-top:6px">@${esc(ig.username)} · ${esc(String(ig.obunachilar ?? '—'))} obunachi · ${esc(String(ig.postlar ?? '—'))} post · kalit ${esc(ig.hint || '')}</div>
           <div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button class="btn sm" data-askq="Instagram sahifamizni tahlil qil: obunachilar o'sishi, qamrov, eng yaxshi va eng yomon postlar, nimani yaxshilash kerak?">📊 Tahlil qilish</button>
@@ -1713,6 +1721,12 @@ async function pSozlama() {
   </div>`;
 
   const dl = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  const swSave = async body => { $('#swOut').textContent = 'Saqlanmoqda…';
+    try { await api('/api/sozlama', { body }); $('#swOut').textContent = '✅ Saqlandi'; S.st = await api('/api/status'); setTimeout(pSozlama, 700); }
+    catch (e) { $('#swOut').textContent = '⚠️ ' + e.message; } };
+  if ($('#swAvto')) $('#swAvto').onchange = e => swSave({ avto_fayl: e.target.checked });
+  if ($('#swPilot')) $('#swPilot').onchange = e => { if (e.target.checked && !confirm("Pilot rejimi o'chirilsinmi? Shundan keyin MUDIR xodimlar, guruh va kanalga haqiqatan yuboradi.")) { e.target.checked = false; return; }
+    swSave({ pilot: !e.target.checked }); };
   $$('[data-askq]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendMsg(b.dataset.askq), 350); });
   $$('[data-uadd]').forEach(b => b.onclick = async () => {
     const id = b.dataset.uadd, out = $(`[data-uout="${id}"]`);

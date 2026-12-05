@@ -511,7 +511,7 @@ async def _send_files(a: dict) -> dict:
         chats, label = [e["tg_id"]], e["name"]
     view = {"kimga": label, "fayllar": [f"{n} ({m})" for _, _, m, n in files], "izoh": a.get("izoh") or ""}
     if label != "boshliq":
-        if not a.get("tasdiqlandi"):
+        if not a.get("tasdiqlandi") and not settings.auto_send_files:   # Sozlamalarda «tasdiqsiz yuborish» yoqilmagan
             return _confirm_needed(view)
         if settings.pilot_mode:
             return ops.pilot_blocked("Telegram fayl", view)

@@ -103,3 +103,32 @@ def test_tools_deliver_to_telegram_chat(net, monkeypatch):
     monkeypatch.setattr(settings, "tg_token", "1:x")
     r = run(tools.run_tool("grafik_yasash", {"belgilar": ["a"], "qatorlar": [{"qiymatlar": [1]}], "yuborish": "kanal"}))
     assert r["ok"] and isinstance(r["yuborildi"], dict) and len(sent) == 1         # kanal — tasdiqsiz yuborilmaydi
+
+
+def test_auto_send_setting(net, monkeypatch):
+    from fastapi.testclient import TestClient
+    from aqlon import api as apimod, db, ulanish
+    sent = []
+
+    async def fake_send(chat, data, mime, name, caption=""):
+        sent.append(chat)
+        return {"ok": True}
+    monkeypatch.setattr(messenger, "send_file", fake_send)
+    monkeypatch.setattr(settings, "tg_token", "1:x")
+    monkeypatch.setattr(settings, "tg_group_id", "-100777")
+    apimod._fails.clear()
+    c, h = TestClient(apimod.app), {"Authorization": "Bearer test-token"}
+    pilot0 = settings.pilot_mode
+    try:
+        assert c.post("/api/sozlama", json={"avto_fayl": True, "pilot": False}, headers=h).json() == \
+            {"ok": True, "pilot": False, "avto_fayl": True}
+        r = run(tools.run_tool("grafik_yasash", {"belgilar": ["a"], "qatorlar": [{"qiymatlar": [1]}], "yuborish": "guruh"}))
+        assert r["yuborildi"]["ok"] and sent == ["-100777"]                       # tasdiqsiz guruhga ketdi
+        assert c.get("/api/ulanish", headers=h).json()["sozlama"]["avto_fayl"] is True
+        c.post("/api/sozlama", json={"avto_fayl": False}, headers=h)
+        r = run(tools.run_tool("grafik_yasash", {"belgilar": ["a"], "qatorlar": [{"qiymatlar": [1]}], "yuborish": "guruh"}))
+        assert r["yuborildi"].get("tasdiq_kerak") and len(sent) == 1
+    finally:
+        db.kv_del("conn:sozlama")
+        ulanish.apply()
+        settings.pilot_mode = pilot0

@@ -367,6 +367,37 @@ async def install_windows_bat(request: Request):
     return Response(bat.replace("\r\n", "\n").replace("\n", "\r\n"), media_type="text/plain; charset=utf-8")
 
 
+class KalitIn(BaseModel):
+    id: str
+    qiymat: str = ""
+
+
+class KalitTiklashIn(BaseModel):
+    items: dict = {}
+
+
+@app.get("/api/kalitlar", dependencies=[Depends(auth)])
+async def kalitlar_list():
+    """AI va xizmat kalitlari (Gemini, fal.ai, email ...) — faqat bor/yo'qligi va oxirgi 4 belgisi."""
+    from . import kalitlar
+    return {"kalitlar": kalitlar.listing()}
+
+
+@app.post("/api/kalitlar", dependencies=[Depends(auth)])
+async def kalitlar_set(b: KalitIn):
+    from . import kalitlar
+    r = await kalitlar.set_key(b.id, b.qiymat)
+    if not r.get("ok"):
+        raise HTTPException(400, r.get("error"))
+    return r
+
+
+@app.post("/api/kalitlar/tiklash", dependencies=[Depends(auth)])
+async def kalitlar_restore(b: KalitTiklashIn):
+    from . import kalitlar
+    return {"tiklandi": await kalitlar.restore(b.items)}
+
+
 class SozlamaIn(BaseModel):
     pilot: bool | None = None
     avto_fayl: bool | None = None

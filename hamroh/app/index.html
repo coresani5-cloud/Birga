@@ -1591,8 +1591,8 @@ async function pQurilmalar() {
 async function pSozlama() {
   const el = $('#page-sozlama');
   if (!el.innerHTML) el.innerHTML = skel(2);
-  const [u, tr, kk, ux, acc] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), api('/api/keys'),
-    api('/api/ulanish').catch(() => ({})), api('/api/account').catch(() => ({})), loadStatus()]);
+  const [u, tr, kk, ux, acc, ak] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), api('/api/keys'),
+    api('/api/ulanish').catch(() => ({})), api('/api/account').catch(() => ({})), api('/api/kalitlar').catch(() => ({})), loadStatus()]);
   const ig = ux.instagram || {}, pc = ux.pc || { qurilmalar: [] }, sz = ux.sozlama || {}, ws = ux.windsor || {};
   const tgc = (kk.kalitlar || []).find(x => x.app === 'telegram' && x.ulangan);
   const s = S.st, pct = Math.min(100, (u.bugun_usd || 0) / (u.kunlik_limit_usd || 1) * 100), k = u.kuzatuv_7_kun || {}, ev = u.oxirgi_baholash;
@@ -1612,6 +1612,18 @@ async function pSozlama() {
         <input class="input" name="password" type="password" required minlength="8" placeholder="${acc.bor ? 'Yangi parol' : 'Parol (kamida 8 belgi)'}" autocomplete="new-password" style="flex:1;min-width:160px;padding:7px 10px">
         <button class="btn sm primary">${acc.bor ? 'Yangilash' : 'Ulash'}</button></form>
       <div id="accOut" class="small" style="margin-top:4px"></div></div>
+    <div class="card" id="kalitCard"><h3>🔑 AI va xizmat kalitlari <span class="badge ${(ak.kalitlar || []).some(x => x.muhim && !x.bor) ? 'b-bad' : 'b-ok'}">${(ak.kalitlar || []).filter(x => x.bor).length}/${(ak.kalitlar || []).length} qo'yilgan</span></h3>
+      <div class="small dim">Kalitni shu yerga qo'ying — darhol ishlaydi, Render'ga kirish shart emas. Kalit serverda saqlanadi, ekranda faqat oxirgi 4 belgisi
+        ko'rinadi. «Kalitni olish» — kalit olinadigan sayt.</div>
+      <div class="list" style="margin-top:6px">${(ak.kalitlar || []).map(x => `<div class="li" style="flex-wrap:wrap;align-items:flex-start">
+        <span class="dot ${x.bor ? 'on' : 'off'}" style="margin-top:6px"></span>
+        <div class="t" style="flex:1;min-width:200px"><b>${esc(x.nom)}</b>${x.muhim ? ' <span class="badge">asosiy</span>' : ''}
+          <span class="small ${x.bor ? '' : 'dim'}"> · ${x.bor ? 'qo‘yilgan ' + esc(x.korinish) + (x.manba === 'render' ? ' (Render)' : '') : 'qo‘yilmagan'}</span>
+          <div class="dim small">${esc(x.tavsif)}${x.havola ? ` <a href="${esc(x.havola)}" target="_blank" rel="noopener">Kalitni olish ↗</a>` : ''}</div>
+          <div class="row" style="margin-top:6px;gap:6px"><input class="input" data-kin="${esc(x.id)}" type="${x.maxfiy ? 'password' : 'text'}" autocomplete="off"
+            placeholder="${esc(x.namuna || 'kalit')}" style="flex:1;min-width:0;padding:6px 9px">
+            <button class="btn sm" data-ksave="${esc(x.id)}">Saqlash</button>${x.manba === 'ilova' ? `<button class="btn sm ghost" data-kclr="${esc(x.id)}">O'chirish</button>` : ''}</div>
+          <div class="small" data-kout="${esc(x.id)}"></div></div></div>`).join('')}</div></div>
     <div class="card"><h3>${ic('tg')} Shaxsiy Telegram akkaunti <span class="badge ${tu.ulangan ? 'b-ok' : ''}">${tu.ulangan ? '@' + esc(tu.username || tu.ism || '') : 'ulanmagan'}</span></h3>
       ${tu.ulangan ? `<div class="small">${esc(tu.ism || '')} · ${esc(tu.telefon || '')} — HAMROH o'qilmagan xabarlaringizni o'qiydi, xulosa qiladi, qidiradi va siz tasdiqlagach nomingizdan javob yozadi.</div>
         <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn sm" data-askq="Telegramda o'qilmagan xabarlarimni ko'rib, muhimlarini qisqa ayt">📨 O'qilmaganlar xulosasi</button><button class="btn sm ghost" id="tuOff">Uzish</button></div>`
@@ -1706,6 +1718,18 @@ async function pSozlama() {
   if ($('#swAvto')) $('#swAvto').onchange = e => swSave({ avto_fayl: e.target.checked });
   if ($('#swPilot')) $('#swPilot').onchange = e => { if (e.target.checked && !confirm("Pilot rejimi o'chirilsinmi? Shundan keyin HAMROH guruh va kanalga haqiqatan yuboradi.")) { e.target.checked = false; return; }
     swSave({ pilot: !e.target.checked }); };
+  const akSet = async (id, qiymat, out) => {
+    out.textContent = qiymat ? 'Tekshirilmoqda…' : 'O‘chirilmoqda…';
+    try {
+      await api('/api/kalitlar', { body: { id, qiymat } });
+      const m = JSON.parse(store.get('akeys') || '{}');            // server tozalansa ilova qayta yuboradi
+      if (qiymat) m[id] = qiymat; else m[id] = undefined;
+      store.set('akeys', JSON.stringify(m));
+      out.textContent = qiymat ? '✅ Saqlandi va ishga tushdi' : '✅ O‘chirildi'; S.st = await api('/api/status'); setTimeout(pSozlama, 900);
+    } catch (e) { out.textContent = '⚠️ ' + e.message; } };
+  $$('[data-ksave]').forEach(b => b.onclick = () => { const id = b.dataset.ksave, v = $(`[data-kin="${id}"]`).value.trim();
+    if (!v) return toast('Kalitni maydonga qo‘ying'); akSet(id, v, $(`[data-kout="${id}"]`)); });
+  $$('[data-kclr]').forEach(b => b.onclick = () => { if (confirm('Kalit o‘chirilsinmi?')) akSet(b.dataset.kclr, '', $(`[data-kout="${b.dataset.kclr}"]`)); });
   $$('[data-askq]').forEach(b => b.onclick = () => { go('ofis'); setTimeout(() => sendMsg(b.dataset.askq), 350); });
   $$('[data-uadd]').forEach(b => b.onclick = async () => {
     const id = b.dataset.uadd, out = $(`[data-uout="${id}"]`);
@@ -1801,6 +1825,9 @@ async function loadStatus() {
         if (cfg) { try { const c = JSON.parse(cfg); await api('/api/keys/telegram/config', { body: { boss_ids: c.boss_ids, group: c.group || null, channel: c.channel || null } }); } catch (_) {} }
         S.st = await api('/api/status'); } catch (e) { if (/tanilmadi|noto|ishlamadi/.test(e.message)) store.del('key_' + x.id); } }
   }
+  const ak = store.get('akeys');                                     // AI va xizmat kalitlari ham qayta tiklanadi
+  if (ak && ak !== '{}' && !S.akDone) { S.akDone = true;
+    try { const r = await api('/api/kalitlar/tiklash', { body: { items: JSON.parse(ak) } }); if ((r.tiklandi || []).length) S.st = await api('/api/status'); } catch (_) {} }
   $('#pilotBar').classList.toggle('hidden', !S.st.pilot);
   $('#demoBadge').classList.toggle('hidden', !S.st.demo);
   const on = (S.st.pc_agents || []).length > 0;

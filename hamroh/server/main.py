@@ -23,7 +23,8 @@ async def main():
                                             proxy_headers=True, forwarded_allow_ips="*"))
     from aqlon import tg_conn, vault
     await vault.restore()                             # sozlangan bo'lsa: akkaunt, qurilmalar va kalitlar ombordan qaytadi
-    from aqlon import ulanish
+    from aqlon import kalitlar, ulanish
+    kalitlar.load()                                   # ilovadan kiritilgan AI va xizmat kalitlari (Gemini, fal.ai, email ...)
     ulanish.apply()                                   # ilovadan ulangan Instagram / Windsor
     tg_conn.apply()                                   # ilovadan qo'yilgan bot tokeni (bo'lmasa .env)
     tasks = [server.serve()]

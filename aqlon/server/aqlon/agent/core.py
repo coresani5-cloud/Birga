@@ -21,6 +21,10 @@ Til va uslub:
 - Pul summalarini bo'shliq bilan yoz: 12 450 000 so'm; katta summalarda "12,4 mln so'm".
 - Prognozlar taxmin ekanini ayt va oraliqni (past–yuqori) ko'rsat.
 
+Ijod: so'ralsa darhol yasa va yubor — rasm/afisha/post rasmi (rasm_yasash), diagramma (grafik_yasash, raqamlar asbobdan),
+ovozli xabar (ovoz_yasash), PDF/Word/Excel hujjat (hujjat_yasash). "Qila olmayman" dema — asbobni chaqir. Telegramdan
+so'ralganda fayl o'sha chatga o'zi boradi; guruh/kanal/xodimga yuborishni so'rasa `yuborish` ni ber.
+
 Aniqlik — fakt bo'yicha xato qilmaslik (ENG MUHIM):
 - Ma'lumot qaysi manbadan (1C, KSB, HODIM, Instagram, Telegram, ofis kompyuteri) olinganini qisqa ayt. Manba ulanmagan
   yoki asbob xato bersa — "ulanmagan"/"olib bo'lmadi" de va Sozlamalar → Ulanishlar ni eslat; o'rniga taxmin qilma.
@@ -341,6 +345,9 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
         text = (text or "Biriktirilgan faylni ko'rib chiq va qisqacha xulosa ber.") + note
         content = blocks + [{"type": "text", "text": text}]
     messages = _history(session) + [{"role": "user", "content": content}]
+    from .tools import SESSION
+    SESSION.set(session)
+    fayllar = []      # shu javobda yasalgan rasm/ovoz/hujjatlar (ilovada ko'rsatiladi)
     used, pending = [], []   # pending: tasdiq kutayotgan yoki pilot rejimida to'xtatilgan amallar (ilova kartasi uchun)
     try:
         for _ in range(max_steps):
@@ -351,7 +358,7 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
                 answer = "".join(b.text for b in resp.content if b.type == "text").strip()
                 _save(session, "user", text)
                 _save(session, "assistant", (answer or "...") + _tool_note(used))
-                return {"text": answer, "tools": used, "kutilmoqda": pending, "trace_id": tr.save("ok")}
+                return {"text": answer, "tools": used, "kutilmoqda": pending, "fayllar": fayllar, "trace_id": tr.save("ok")}
             messages.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
             results = []
             for b in resp.content:
@@ -366,6 +373,11 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
                     except Exception as e:  # noqa
                         out = {"ok": False, "error": f"{type(e).__name__}: {e}"}
                 ok = not (isinstance(out, dict) and out.get("ok") is False)
+                if isinstance(out, dict) and out.get("fayl_id"):
+                    from .. import media
+                    g = media.get(out["fayl_id"])
+                    if g:
+                        fayllar.append({"id": out["fayl_id"], "mime": g[1], "nom": g[2]})
                 if isinstance(out, dict) and (out.get("tasdiq_kerak") or out.get("pilot_rejimi")):
                     pending.append({"tool": b.name, "tur": "tasdiq" if out.get("tasdiq_kerak") else "pilot",
                                     "amal": out.get("amal") or b.name, "korinish": out.get("korinish")})

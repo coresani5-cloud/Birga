@@ -360,6 +360,9 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .attprev .th button{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(5,8,26,.8);color:#fff;cursor:pointer;font-size:12px;line-height:20px}
 .composer .attach{flex:none;width:40px;height:40px;border-radius:12px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
 .composer .attach svg{width:20px;height:20px}
+.mfiles{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.mfile img{display:block;max-width:100%;max-height:360px;border-radius:12px;cursor:zoom-in;margin-bottom:4px}
+.mfile audio{width:100%;max-width:320px;display:block;margin-bottom:4px}
 .msg.me img.mimg{display:block;max-width:180px;max-height:160px;border-radius:10px;margin-bottom:6px}
 .av-ctrl.solo{justify-content:center}
 .av-ctrl.solo .av-mic{width:64px;height:64px}
@@ -867,6 +870,22 @@ function welcome() {
 function scrollMsgs() { const m = $('#msgs'); m.scrollTop = m.scrollHeight; }
 const TOOL_UZ = { telegram_post: 'Telegram post', buyruq_elon_qilish: 'Buyruq e\'lon qilish', xodimga_xabar: 'Xodimga xabar', vazifa_berish: 'Vazifa berish', kompyuter: 'Kompyuterda amal' };
 function kv(o) { if (!o || typeof o !== 'object') return esc(o ?? ''); return Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => `<div><span class="dim">${esc(k)}:</span> ${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</div>`).join(''); }
+// MUDIR yasagan rasm, ovoz va hujjatlar (token bilan yuklab, joyida ko'rsatiladi)
+function filesBox(list) {
+  const box = document.createElement('div'); box.className = 'mfiles';
+  list.forEach(f => {
+    const w = document.createElement('div'); w.className = 'mfile'; w.textContent = '⏳ ' + (f.nom || 'fayl'); box.appendChild(w);
+    fetch(base() + '/api/file/' + f.id, { headers: { Authorization: 'Bearer ' + S.token } }).then(r => r.ok ? r.blob() : Promise.reject(r.status)).then(b => {
+      const u = URL.createObjectURL(b); w.textContent = '';
+      const a = document.createElement('a'); a.href = u; a.download = f.nom || 'fayl'; a.className = 'small';
+      if (/^image\//.test(f.mime)) { const im = document.createElement('img'); im.src = u; im.alt = f.nom; im.onclick = () => window.open(u); w.appendChild(im); a.textContent = '⬇️ Yuklab olish'; }
+      else if (/^audio\//.test(f.mime)) { const au = document.createElement('audio'); au.controls = true; au.src = u; w.appendChild(au); a.textContent = '⬇️ ' + f.nom; }
+      else a.textContent = '📄 ' + f.nom + ' — yuklab olish';
+      w.appendChild(a);
+    }).catch(() => { w.textContent = '⚠️ ' + (f.nom || 'fayl') + " (server qayta ishga tushgan — fayl o'chgan bo'lishi mumkin)"; });
+  });
+  return box;
+}
 function addMsg(who, text, extra = {}, scroll = true) {
   $('#welcome')?.remove();
   const d = document.createElement('div');
@@ -889,6 +908,7 @@ function addMsg(who, text, extra = {}, scroll = true) {
       }
       d.appendChild(c);
     });
+    if ((extra.fayllar || []).length) d.appendChild(filesBox(extra.fayllar));
   }
   $('#msgs').appendChild(d);
   if (scroll) scrollMsgs();
@@ -904,7 +924,7 @@ async function ask(text, speakIt, images) {
     const r = await api('/api/chat', { body: { text, session: SESSION, images: images || [], speak: voiceOn && !!(S.st.tts || S.st.voice) } });
     await ofEnd(r);
     t.remove();
-    const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [] };
+    const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [], fayllar: r.fayllar || [] };
     addMsg('ai', r.text || '…', extra); histPush({ who: 'ai', text: r.text || '…', extra });
     avBubble(r.text || '…'); ofAnswer(r.text || '…');
     if (voiceOn) speak(r.speech || r.text, r.audio_b64); else avSet('idle');
@@ -1093,7 +1113,7 @@ async function onRecStop() {
     await ofEnd(r);
     t.remove();
     me.textContent = '🎤 ' + (r.transcript || ''); histPush({ who: 'me', text: '🎤 ' + (r.transcript || '') });
-    const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [] };
+    const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [], fayllar: r.fayllar || [] };
     addMsg('ai', r.text, extra); histPush({ who: 'ai', text: r.text, extra });
     avBubble(r.text); ofAnswer(r.text); speak(r.speech || r.text, r.audio_b64);
   } catch (e) { t.remove(); OF.o?.cancel(); me.textContent = '🎤 (tanilmadi)'; addMsg('ai', '⚠️ ' + e.message); ofAnswer('⚠️ ' + e.message); avSet('idle'); }

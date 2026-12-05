@@ -52,6 +52,11 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   Telegram tahlili `tg_tahlil.py` (`telegram_tahlil` asbobi, `GET /api/telegram/tahlil`): kanal postlari `tg_posts`
   (`channel_post`), a'zolar soni kunlik `social_stats` (21:05). Boshliq botga rasm/video/fayl/audio yuborsa — agent ko'radi
   va izohdagi buyruqni bajaradi (`worker_bot.boss_media`).
+- **Ijod asboblari** (`aqlon/creative.py`): `rasm_yasash` (Gemini rasm modeli -> zaxira Pollinations, kalitsiz; tavsif inglizcha),
+  `grafik_yasash` (QuickChart PNG), `ovoz_yasash` (`voice.tts` MP3), `hujjat_yasash` (pdf/docx/xlsx/csv/txt — kutubxonasiz).
+  Natija `media.save` -> `fayl_id`; `tools._deliver`: Telegram sessiyasidan (`tg:<uid>`, `tools.SESSION` ContextVar) so'ralsa
+  o'sha chatga o'zi yuboriladi, `yuborish` = boshliq/guruh/kanal/xodim (guruh/kanal/xodim — tasdiq va pilot bilan).
+  `core.ask` javobida `fayllar` -> ilova chatida rasm/audio/yuklab olish (`GET /api/file/{id}`).
 - **Uyg'oqlik**: Render bepul tarifi 15 daqiqa so'rovsiz serverni uxlatadi. `deploy/keepalive/` — Cloudflare cron worker
   `mudir-uygoq` har 10 daqiqada `/healthz` ga so'rov yuboradi. PWA `api()` 502/503/504 yoki tarmoq xatosida ~70 s qayta urinadi va
   «Server uyg'onmoqda» yozuvini ko'rsatadi; ilova ochilganda `wakePing()`. Zaxira: `scheduler.self_ping` har 9 daqiqada `RENDER_EXTERNAL_URL/healthz`.
@@ -76,7 +81,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (76 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (85 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

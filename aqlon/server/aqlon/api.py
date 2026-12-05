@@ -367,6 +367,18 @@ async def upload(file: UploadFile = File(...)):
     return {"id": rid, "name": file.filename}
 
 
+@app.get("/api/file/{rid}", dependencies=[Depends(auth)])
+async def file_get(rid: int):
+    """MUDIR yasagan yoki yuklangan fayl (ilovada ko'rsatish/yuklab olish uchun)."""
+    g = media.get(rid)
+    if not g:
+        raise HTTPException(404, "Fayl topilmadi")
+    data, mime, name = g
+    from urllib.parse import quote
+    return Response(data, media_type=mime, headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(name)}",
+                                                    "Cache-Control": "private, max-age=86400"})
+
+
 @app.post("/api/tts", dependencies=[Depends(auth)])
 async def tts(body: TtsIn):
     """Matnni o'zbekcha ovozga aylantirish (avatar salomi va qayta o'qish uchun)."""

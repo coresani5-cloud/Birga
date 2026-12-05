@@ -1,5 +1,6 @@
 """MUDIR agentining "qo'llari" — Claude chaqira oladigan asboblar."""
 import base64
+import contextvars
 import json
 import re
 
@@ -21,6 +22,12 @@ def T(name, desc, props=None, req=None):
     return {"name": name, "description": desc,
             "input_schema": {"type": "object", "properties": props or {}, "required": req or []}}
 
+
+SEND = {  # yasalgan faylni yetkazish (rasm/grafik/ovoz/hujjat asboblari uchun umumiy)
+    "yuborish": {"type": "string", "description": "Kimga yuborish: boshliq | guruh | kanal | xodim ismi | yo'q. Telegramdan "
+                 "so'ralgan bo'lsa bo'sh qoldir — o'sha chatga o'zi yuboriladi; ilovada so'ralsa — ilovada ko'rinadi."},
+    "izoh": {"type": "string", "description": "Fayl bilan yuboriladigan qisqa izoh (caption)"},
+    "tasdiqlandi": {"type": "boolean"}}
 
 TOOLS = [
     T("savdo_hisoboti", "Savdo hisoboti: tushum, foyda, marja, o'rtacha chek, oldingi davr bilan solishtirish, "
@@ -102,6 +109,24 @@ TOOLS = [
       {"id": {"type": "integer"}}, ["id"]),
     T("ogohlantirishlar", "Oxirgi avtomatik ogohlantirishlar (savdo tushishi, katta chegirma, tungi hujjat, PC uzilishi va h.k.).",
       {"soni": {"type": "integer"}}),
+    T("rasm_yasash", "AI bilan rasm/grafik dizayn yasash (afisha, post rasmi, reklama, logo g'oyasi, illyustratsiya). "
+      "tavsif — INGLIZCHA, batafsil (mavzu, uslub, rang, kompozitsiya); rasmdagi yozuvlar qisqa bo'lsin.",
+      {"tavsif": {"type": "string"}, "shakl": {"type": "string", "enum": ["kvadrat", "vertikal", "gorizontal"]}, **SEND},
+      ["tavsif"]),
+    T("grafik_yasash", "Raqamlardan diagramma (PNG): ustunli, chiziqli, doiraviy. Raqamlarni avval tegishli asbobdan ol — "
+      "o'ylab topma.",
+      {"turi": {"type": "string", "enum": ["bar", "horizontalBar", "line", "pie", "doughnut"]}, "sarlavha": {"type": "string"},
+       "belgilar": {"type": "array", "items": {"type": "string"}, "description": "X o'qi yoki bo'laklar nomlari"},
+       "qatorlar": {"type": "array", "items": {"type": "object", "properties": {
+           "nomi": {"type": "string"}, "qiymatlar": {"type": "array", "items": {"type": "number"}}}}}, **SEND},
+      ["belgilar", "qatorlar"]),
+    T("ovoz_yasash", "Matnni o'zbekcha ovozli xabarga (MP3) aylantirish — e'lon, tabrik, eslatma, ko'rsatma.",
+      {"matn": {"type": "string"}, "nom": {"type": "string"}, **SEND}, ["matn"]),
+    T("hujjat_yasash", "Hujjat yasash: pdf (faqat lotin yozuvi), docx (Word), xlsx (Excel), csv, txt. Hisobot, buyruq, "
+      "xat, ro'yxat, jadval. jadval — birinchi qator sarlavha.",
+      {"turi": {"type": "string", "enum": ["pdf", "docx", "xlsx", "csv", "txt"]}, "sarlavha": {"type": "string"},
+       "matn": {"type": "string"}, "jadval": {"type": "array", "items": {"type": "array", "items": {}}}, **SEND},
+      ["turi", "sarlavha"]),
     T("telegram_tahlil", "Telegram kanal (obunachilar, o'sish, postlar soni/turi) va ishchilar guruhi (a'zolar, xabarlar, "
       "eng faollar, faol soat, savollar) tahlili — haqiqiy Telegram ma'lumoti. Ko'rishlar soni yo'q.",
       {"kim": {"type": "string", "enum": ["kanal", "guruh", "hammasi"]}, "kunlar": {"type": "integer"}}),
@@ -313,6 +338,19 @@ async def run_tool(name: str, a: dict) -> dict:
     if name == "ogohlantirishlar":
         return {"ogohlantirishlar": db.q("SELECT ts, text FROM alerts_log WHERE key NOT LIKE 'budget:%' "
                                          "ORDER BY ts DESC LIMIT ?", (int(a.get("soni") or 15),))}
+    if name in ("rasm_yasash", "grafik_yasash", "ovoz_yasash", "hujjat_yasash"):
+        from .. import creative
+        if name == "rasm_yasash":
+            r = await creative.image(a.get("tavsif", ""), a.get("shakl") or "kvadrat")
+        elif name == "grafik_yasash":
+            r = await creative.chart(a.get("turi") or "bar", a.get("sarlavha") or "", a.get("belgilar") or [], a.get("qatorlar") or [])
+        elif name == "ovoz_yasash":
+            r = await creative.audio(a.get("matn", ""), a.get("nom") or "")
+        else:
+            r = creative.document(a.get("turi") or "pdf", a.get("sarlavha") or "", a.get("matn") or "", a.get("jadval"))
+        if r.get("ok"):
+            r["yuborildi"] = await _deliver(r["fayl_id"], a)
+        return r
     if name == "telegram_tahlil":
         from .. import tg_tahlil
         return await tg_tahlil.analyze(a.get("kim") or "hammasi", int(a.get("kunlar") or 7))
@@ -421,6 +459,24 @@ def _rasm(ref):
 def to_json(x) -> str:
     s = json.dumps(x, ensure_ascii=False, default=str)
     return s if len(s) < 60_000 else s[:60_000] + "...(qisqartirildi)"
+
+
+SESSION = contextvars.ContextVar("mudir_session", default="")
+
+
+async def _deliver(rid: int, a: dict):
+    """Yasalgan faylni yetkazish: Telegramdan so'ralgan bo'lsa — o'sha chatga; `yuborish` berilsa — o'shanga."""
+    who = (a.get("yuborish") or "").strip()
+    if who.lower() in ("yo'q", "yoq", "ilova", "-"):
+        return "ilovada"
+    ses = SESSION.get()
+    if not who and ses.startswith("tg:"):
+        data, mime, nm = media.get(rid)
+        r = await messenger.send_file(int(ses[3:]), data, mime, nm, a.get("izoh") or "")
+        return "shu Telegram chatga yuborildi" if r.get("ok") else {"xato": r.get("error")}
+    if not who:
+        return "ilovada ko'rsatildi"
+    return await _send_files({"fayl": str(rid), "kimga": who, "izoh": a.get("izoh"), "tasdiqlandi": a.get("tasdiqlandi")})
 
 
 async def _send_files(a: dict) -> dict:

@@ -1,0 +1,105 @@
+"""Ijodiy asboblar: rasm, grafik, ovoz, hujjat yasash va yetkazish (tarmoqsiz)."""
+import asyncio
+import base64
+import io
+import zipfile
+
+import httpx
+import pytest
+
+from aqlon import creative, media, voice
+from aqlon.agent import tools
+from aqlon.bots import messenger
+from aqlon.config import settings
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 2000
+
+
+@pytest.fixture
+def net(monkeypatch):
+    calls = []
+
+    def handler(req: httpx.Request):
+        calls.append(str(req.url))
+        if "generativelanguage" in str(req.url):
+            if "flash-image" in str(req.url):
+                return httpx.Response(429, json={"error": {"message": "quota"}})
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [
+                {"text": "ok"}, {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(PNG).decode()}}]}}]})
+        if "pollinations" in str(req.url):
+            return httpx.Response(200, content=b"\xff\xd8\xff" + b"1" * 3000, headers={"content-type": "image/jpeg"})
+        if "quickchart" in str(req.url):
+            return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
+        return httpx.Response(404)
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(creative.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    return calls
+
+
+def run(c):
+    return asyncio.run(c)
+
+
+def test_image_gemini_then_fallback(net, monkeypatch):
+    monkeypatch.setattr(settings, "gemini_key", "k")
+    r = run(creative.image("A modern bathroom faucet poster, blue tones"))
+    assert r["ok"] and r["manba"] == "Gemini" and media.get(r["fayl_id"])[1] == "image/png"
+    monkeypatch.setattr(settings, "gemini_key", "")
+    r = run(creative.image("faucet", "vertikal"))
+    assert r["ok"] and r["manba"] == "Pollinations" and "height=1600" in net[-1]
+    assert not run(creative.image(""))["ok"]
+
+
+def test_chart(net):
+    r = run(creative.chart("bar", "Haftalik savdo", ["Du", "Se"], [{"nomi": "So'm", "qiymatlar": [12, "15"]}]))
+    assert r["ok"] and media.get(r["fayl_id"])[0][:4] == b"\x89PNG"
+    assert not run(creative.chart("bar", "x", [], []))["ok"]
+
+
+def test_audio(monkeypatch):
+    async def fake_tts(text, human=False):
+        return b"ID3" + b"a" * 100
+    monkeypatch.setattr(voice, "tts", fake_tts)
+    r = run(creative.audio("Ertaga soat 9 da yig'ilish", "eslatma"))
+    data, mime, name = media.get(r["fayl_id"])
+    assert mime == "audio/mpeg" and name == "eslatma.mp3"
+
+
+@pytest.mark.parametrize("turi", ["pdf", "docx", "xlsx", "csv", "txt"])
+def test_documents_open(turi):
+    r = creative.document(turi, "Oylik hisobot — dekabr", "Savdo o'sdi.\nQarzlar kamaydi.",
+                          [["Mahsulot", "Soni", "Summa"], ["Smesitel", "12", "1 250 000"], ["Rakovina", 3, 900000.5]])
+    data, mime, name = media.get(r["fayl_id"])
+    assert name.endswith("." + turi)
+    if turi == "pdf":
+        assert data.startswith(b"%PDF") and b"Oylik hisobot - dekabr" in data and data.rstrip().endswith(b"%%EOF")
+    elif turi in ("docx", "xlsx"):
+        text = media.doc_text(data, mime)
+        assert "Smesitel" in text and ("Savdo" in text if turi == "docx" else True)
+        assert zipfile.ZipFile(io.BytesIO(data)).testzip() is None
+    else:
+        assert "Smesitel" in data.decode("utf-8") or turi == "txt"
+
+
+def test_tools_deliver_to_telegram_chat(net, monkeypatch):
+    sent = []
+
+    async def fake_send(chat, data, mime, name, caption=""):
+        sent.append((chat, mime, name, caption))
+        return {"ok": True}
+    monkeypatch.setattr(messenger, "send_file", fake_send)
+    names = {t["name"] for t in tools.TOOLS}
+    assert {"rasm_yasash", "grafik_yasash", "ovoz_yasash", "hujjat_yasash"} <= names
+    tok = tools.SESSION.set("tg:555")
+    try:
+        r = run(tools.run_tool("hujjat_yasash", {"turi": "xlsx", "sarlavha": "Qoldiq", "jadval": [["a", "b"], [1, 2]],
+                                                 "izoh": "Mana"}))
+    finally:
+        tools.SESSION.reset(tok)
+    assert r["ok"] and "Telegram" in r["yuborildi"] and sent[-1][0] == 555 and sent[-1][3] == "Mana"
+    r = run(tools.run_tool("grafik_yasash", {"belgilar": ["a"], "qatorlar": [{"qiymatlar": [1]}]}))
+    assert r["ok"] and "ilovada" in r["yuborildi"] and len(sent) == 1               # ilovadan — Telegramga yubormaydi
+    monkeypatch.setattr(settings, "tg_token", "1:x")
+    r = run(tools.run_tool("grafik_yasash", {"belgilar": ["a"], "qatorlar": [{"qiymatlar": [1]}], "yuborish": "kanal"}))
+    assert r["ok"] and isinstance(r["yuborildi"], dict) and len(sent) == 1         # kanal — tasdiqsiz yuborilmaydi

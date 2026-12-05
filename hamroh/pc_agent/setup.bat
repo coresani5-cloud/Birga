@@ -23,6 +23,7 @@ echo 1/4 Python tayyor: %PY%
 for %%F in ("%PY%") do set "PYW=%%~dpFpythonw.exe"
 
 rem eski HAMROH agentini to'xtatish (boshqa python dasturlariga tegmaydi)
+wmic process where "name='wscript.exe' and commandline like '%%HAMROH.vbs%%'" call terminate >nul 2>&1
 wmic process where "name='pythonw.exe' and commandline like '%%hamroh_agent%%'" call terminate >nul 2>&1
 
 set "OLD="
@@ -47,13 +48,16 @@ echo 3/4 Kutubxonalar o'rnatildi
 set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
 > "%STARTUP%\HAMROH.vbs" echo Set s = CreateObject("WScript.Shell")
 >> "%STARTUP%\HAMROH.vbs" echo s.CurrentDirectory = "%DIR%"
->> "%STARTUP%\HAMROH.vbs" echo s.Run """%PYW%"" ""%DIR%\hamroh_agent.py""", 0, False
+>> "%STARTUP%\HAMROH.vbs" echo Do
+>> "%STARTUP%\HAMROH.vbs" echo   s.Run """%PYW%"" ""%DIR%\hamroh_agent.py""", 0, True
+>> "%STARTUP%\HAMROH.vbs" echo   WScript.Sleep 5000
+>> "%STARTUP%\HAMROH.vbs" echo Loop
 echo 4/4 Kompyuter yoqilganda o'zi ishga tushadigan qilindi
 echo.
 
 cd /d "%DIR%"
 "%PY%" hamroh_agent.py --pair-only
-start "" "%PYW%" "%DIR%\hamroh_agent.py"
+start "" wscript "%STARTUP%\HAMROH.vbs"
 echo.
 echo ======================================
 echo   TAYYOR! Kompyuter HAMROH ga ulandi.

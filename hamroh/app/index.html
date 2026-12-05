@@ -1532,6 +1532,7 @@ async function pQurilmalar() {
         <input class="input" name="name" placeholder="Nomi (ixtiyoriy): mening telefonim" style="flex:1;min-width:160px">
         <button class="btn primary">Ulash</button></form>
       <div id="pairOut" class="small" style="margin-top:6px"></div>
+      <div id="waitBox"></div>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
         <button class="btn sm ghost" data-zip="telefon">⬇️ Telefon agenti (Android)</button>
         <button class="btn sm ghost" data-zip="noutbuk">⬇️ Noutbuk agenti (Windows / macOS / Linux)</button></div>
@@ -1562,6 +1563,18 @@ async function pQurilmalar() {
     try { const r = await api('/api/devices/pair', { body: { code: f.get('code'), name: f.get('name') } });
       o.innerHTML = `✅ <b>${esc(r.name)}</b> (${esc(r.turi)}) ulandi — endi doimiy ulangan.`; e.target.reset(); setTimeout(pQurilmalar, 1500); }
     catch (er) { o.textContent = '⚠️ ' + er.message; } };
+  const waitLoad = async () => {                      // kodni yozmasdan: ulanishni kutayotgan qurilmani bir bosishda ulash
+    if (S.page !== 'qurilmalar' || !$('#waitBox')) return;
+    try { const w = (await api('/api/devices/waiting')).kutmoqda || [];
+      $('#waitBox').innerHTML = w.length ? `<div class="list" style="margin-top:10px"><div class="small"><b>Ulanishni kutayotgan qurilmalar:</b></div>${w.map(x => `<div class="li">
+        <span class="dot on"></span><div class="t"><b>${x.turi === 'telefon' ? '📱' : '💻'} ${esc(x.nomi)}</b><div class="dim">kod: ${esc(x.kod)}${x.daqiqa ? ' · ' + x.daqiqa + ' daqiqadan beri' : ''}</div></div>
+        <button class="btn sm primary" data-wpair="${esc(x.kod)}">Ulash</button></div>`).join('')}</div>` : '';
+      $$('[data-wpair]').forEach(b => b.onclick = async () => { if (!confirm(b.dataset.wpair + ' kodli qurilma sizniki ekaniga ishonchingiz komilmi? Ulansinmi?')) return;
+        try { const r = await api('/api/devices/pair', { body: { code: b.dataset.wpair } }); toast('✅ ' + r.name + ' ulandi'); setTimeout(pQurilmalar, 1200); }
+        catch (er) { toast('⚠️ ' + er.message); } });
+    } catch (_) {}
+    clearTimeout(S.waitT); S.waitT = setTimeout(waitLoad, 5000); };
+  waitLoad();
   $$('[data-copy]', el).forEach(b => b.onclick = async () => {
     const t = $('#' + b.dataset.copy).textContent;
     try { await navigator.clipboard.writeText(t); toast('✅ Nusxa olindi'); } catch (e) { prompt('Nusxa oling:', t); } });

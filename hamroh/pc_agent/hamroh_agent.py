@@ -371,17 +371,43 @@ def make_wake():
     return Wake(mic_listen, play_audio)
 
 
-async def main():
-    setup_server_url()
+def _rejected(e) -> bool:
+    """Server kalitni rad etdimi (403/401) — server uxlab yotgani (502/503) yoki internet uzilishidan farqli."""
+    st = getattr(getattr(e, "response", None), "status_code", None) or getattr(e, "status_code", None)
+    return st in (401, 403)
+
+
+async def pair_loop():
     while not CFG.get("secret") or "Sozlamalar" in CFG.get("secret", ""):
         try:
             await pair_once(_show)
         except Exception as e:  # noqa
             log.warning("Serverga ulanib bo'lmadi (%s). Internetni tekshiring. 10 soniyadan keyin yana urinaman...", e)
             await asyncio.sleep(10)
+
+
+def _agent_url() -> str:
+    return f"{_ws_base(CFG['server_url'])}/ws/pc?name={CFG.get('name', TURI)}&secret={CFG['secret']}"
+
+
+def keep_awake():
+    """Kompyuter uyquga ketib HAMROH uzilib qolmasligi uchun (ekran o'chishi mumkin). O'chirish: config "uyqusiz": false."""
+    if OS != "Windows" or CFG.get("uyqusiz") is False:
+        return
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+    except Exception as e:  # noqa
+        log.warning("Uyqusiz rejim yoqilmadi: %s", e)
+
+
+async def main():
+    setup_server_url()
+    keep_awake()
+    await pair_loop()
     if "--pair-only" in sys.argv:          # install.bat: faqat ulash (kod ekranda ko'rinadi), keyin fon rejimida ishlaydi
         return
-    url = f"{_ws_base(CFG['server_url'])}/ws/pc?name={CFG.get('name', platform.node())}&secret={CFG['secret']}"
+    url = _agent_url()
     wake = make_wake()
     if wake:
         wake.start()
@@ -409,6 +435,13 @@ async def main():
                         res = {"type": "result", "id": msg["id"], "ok": False, "error": f"{type(e).__name__}: {e}"}
                     await ws.send(json.dumps(res, ensure_ascii=False, default=str))
         except Exception as e:  # noqa
+            if _rejected(e):                      # kalit bekor qilingan / yaroqsiz — qayta ulash kodi chiqadi
+                log.warning("Server bu qurilma kalitini qabul qilmadi — yangi ulash kodi ko'rsatiladi")
+                CFG["secret"] = ""
+                _save_cfg()
+                await pair_loop()
+                url = _agent_url()
+                continue
             log.warning("Ulanish uzildi (%s). 10 soniyadan keyin qayta urinish...", e)
             await asyncio.sleep(10)
         finally:

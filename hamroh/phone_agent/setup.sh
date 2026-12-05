@@ -24,16 +24,35 @@ mkdir -p "$HOME/.termux/boot"
 cat > "$HOME/.termux/boot/hamroh.sh" <<BOOT
 #!/data/data/com.termux/files/usr/bin/sh
 termux-wake-lock
-cd "$DIR" && python hamroh_phone.py >> agent.log 2>&1 &
+cd "$DIR" && (while true; do python hamroh_phone.py >> agent.log 2>&1; sleep 5; done) &
 BOOT
 chmod +x "$HOME/.termux/boot/hamroh.sh"
 echo "4/4 Telefon yoqilganda o'zi ishga tushadigan qilindi (Termux:Boot ilovasi bo'lsa)"
+# Ekrandagi "HAMROH" tugmasi (Termux:Widget): bosing -> gapiring -> HAMROH bajaradi (ilovani ochmasdan)
+mkdir -p "$HOME/.shortcuts"
+cat > "$HOME/.shortcuts/HAMROH" <<'WIDGET'
+#!/data/data/com.termux/files/usr/bin/sh
+termux-vibrate -d 60 2>/dev/null
+T=$(termux-speech-to-text 2>/dev/null)
+[ -n "$T" ] && printf '%s' "$T" > "$HOME/hamroh_agent/buyruq.txt"
+pgrep -f "python hamroh_phone.py" >/dev/null || (cd "$HOME/hamroh_agent" && nohup python hamroh_phone.py >> agent.log 2>&1 &)
+WIDGET
+chmod +x "$HOME/.shortcuts/HAMROH"
+# Uxlab qolmasligi va boshqa ilovalarni ocha olishi uchun ruxsatlar
+echo ""
+echo ">>> 2 ta ruxsat oynasi ochiladi (bir marta):"
+echo "    1) 'Boshqa ilovalar ustida ko'rsatish' -> Termux -> YOQING (YouTube va boshqalarni ochishi uchun)"
+echo "    2) 'Batareya cheklovi' -> Termux -> 'Cheklanmagan' (uxlab qolmasligi uchun)"
+am start -a android.settings.action.MANAGE_OVERLAY_PERMISSION -d package:com.termux >/dev/null 2>&1
+sleep 8
+am start -a android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS -d package:com.termux >/dev/null 2>&1 || \
+  am start -a android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS >/dev/null 2>&1
 echo ""
 cd "$DIR"
 python hamroh_phone.py --pair-only </dev/null
-pkill -f "python hamroh_phone.py" 2>/dev/null
+pkill -f "hamroh_phone.py" 2>/dev/null
 termux-wake-lock 2>/dev/null
-nohup python hamroh_phone.py >> agent.log 2>&1 &
+nohup sh -c 'while true; do python hamroh_phone.py >> agent.log 2>&1; sleep 5; done' >/dev/null 2>&1 &
 echo ""
 echo "======================================"
 echo "  TAYYOR! Telefon HAMROH ga ulandi."

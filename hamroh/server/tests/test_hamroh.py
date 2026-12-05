@@ -138,7 +138,7 @@ async def test_device_pairing_with_code():
     await asyncio.wait_for(waiter, 2)
     msg = ws.sent[-1]
     assert r == {"ok": True, "name": "Mening-telefonim", "turi": "telefon"} and ws.closed
-    assert msg["type"] == "paired" and msg["secret"].startswith("hamrohpc_") and msg["name"] == "Mening-telefonim"
+    assert msg["type"] == "paired" and msg["secret"].startswith("hs1.") and msg["name"] == "Mening-telefonim"
     assert "K7Q4XZ" not in hub.waiting and not (await hub.pair("K7Q4XZ", ulanish.pc_make))["ok"]   # kod bir martalik
     dev = ulanish.pc_device(msg["secret"])
     assert dev["name"] == "Mening-telefonim" and dev["turi"] == "telefon"

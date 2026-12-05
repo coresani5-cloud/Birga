@@ -19,12 +19,17 @@ SOFT = {"stability": 0.7, "similarity_boost": 0.8, "style": 0.0, "use_speaker_bo
 
 async def stt(audio: bytes, filename: str = "voice.ogg") -> str:
     if settings.eleven_key:
-        async with httpx.AsyncClient(timeout=120) as c:
-            r = await c.post(f"{EL}/speech-to-text", headers={"xi-api-key": settings.eleven_key},
-                             data={"model_id": "scribe_v1", "language_code": "uzb"},
-                             files={"file": (filename, audio)})
-            r.raise_for_status()
-            return r.json().get("text", "").strip()
+        try:
+            async with httpx.AsyncClient(timeout=120) as c:
+                r = await c.post(f"{EL}/speech-to-text", headers={"xi-api-key": settings.eleven_key},
+                                 data={"model_id": "scribe_v1", "language_code": "uzb"},
+                                 files={"file": (filename, audio)})
+                r.raise_for_status()
+                return r.json().get("text", "").strip()
+        except Exception as e:  # noqa  ElevenLabs ishlamasa — Gemini bilan
+            log.warning("ElevenLabs STT ishlamadi (%s)", str(e)[:160])
+            if not (settings.muxlisa_key or settings.gemini_key):
+                raise
     if settings.muxlisa_key:
         async with httpx.AsyncClient(timeout=120) as c:
             r = await c.post("https://service.muxlisa.uz/api/v2/stt", headers={"x-api-key": settings.muxlisa_key},
@@ -153,21 +158,38 @@ async def tts(text: str, human: bool = False) -> bytes | None:
         text = speech_uz.humanize(text)
     if not text:
         return None
-    if not (settings.eleven_key and settings.eleven_voice):
-        if settings.edge_tts and _edge_available():
-            try:
-                return await _edge(text, human)
-            except Exception as e:  # tarmoq yoki xizmat xatosi — ilova jim qolmaydi, brauzer ovoziga o'tadi
-                log.warning("Edge TTS xatosi: %s", e)
-        return None
+    if settings.eleven_key and settings.eleven_voice:
+        try:
+            return await _eleven(text)
+        except Exception as e:  # noqa  kalit noto'g'ri / krediti tugagan — Edge ovoziga o'tadi, javob to'xtamaydi
+            log.warning("ElevenLabs TTS ishlamadi (%s) — Edge ovozi ishlatiladi", str(e)[:160])
+            _note_fail("ElevenLabs", e)
+    if settings.edge_tts and _edge_available():
+        try:
+            return await _edge(text, human)
+        except Exception as e:  # tarmoq yoki xizmat xatosi — ilova jim qolmaydi, brauzer ovoziga o'tadi
+            log.warning("Edge TTS xatosi: %s", e)
+    return None
+
+
+async def _eleven(text: str) -> bytes:
     async with httpx.AsyncClient(timeout=120) as c:
         r = await c.post(f"{EL}/text-to-speech/{settings.eleven_voice}",
                          headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},
                          json={"text": text[:2500], "model_id": settings.eleven_tts_model, "language_code": "uz",
-                                   "voice_settings": SOFT})
-        if r.status_code >= 400:  # ba'zi modellar language_code qabul qilmaydi
+                               "voice_settings": SOFT})
+        if r.status_code >= 400 and r.status_code not in (401, 402, 403):  # ba'zi modellar language_code qabul qilmaydi
             r = await c.post(f"{EL}/text-to-speech/{settings.eleven_voice}",
                              headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},
                              json={"text": text[:2500], "model_id": settings.eleven_tts_model})
         r.raise_for_status()
         return r.content
+
+
+def _note_fail(name: str, e: Exception):
+    """Ishlamayotgan ovoz kaliti haqida bir marta yozib qo'yadi (Sozlamalarda ko'rinadi)."""
+    try:
+        from . import db
+        db.kv_set("ovoz:xato", {"xizmat": name, "xato": str(e)[:200], "vaqt": db.now()}, sync=False)
+    except Exception:  # noqa
+        pass

@@ -25,6 +25,7 @@ $PyW = Join-Path (Split-Path $Py) "pythonw.exe"
 
 $Old = $null
 if (Test-Path "$Dir\config.json") { $c = Get-Content "$Dir\config.json" -Raw | ConvertFrom-Json; if ($c.secret) { $Old = Get-Content "$Dir\config.json" -Raw } }
+Get-CimInstance Win32_Process -Filter "name='wscript.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like "*HAMROH.vbs*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $PyW } | Stop-Process -Force -ErrorAction SilentlyContinue
 $Zip = Join-Path $env:TEMP "hamroh_agent.zip"
 try { Invoke-WebRequest "$Sayt/o/agent.zip?turi=noutbuk" -OutFile $Zip -UseBasicParsing }
@@ -40,14 +41,16 @@ Write-Host "3/4 Kutubxonalar o'rnatildi"
 
 # Avtomatik ishga tushish: "Startup" papkasi (administrator huquqi kerak emas), oynasiz
 $Startup = [Environment]::GetFolderPath("Startup")
-$Vbs = "Set s = CreateObject(""WScript.Shell"")`r`ns.CurrentDirectory = ""$Dir""`r`ns.Run """"""$PyW"""" """"$Dir\hamroh_agent.py"""""", 0, False"
-Set-Content (Join-Path $Startup "HAMROH.vbs") $Vbs -Encoding Unicode
+# Do ... Loop: dastur biror sabab bilan to'xtasa 5 soniyada o'zi qayta ishga tushadi
+$Vbs = "Set s = CreateObject(""WScript.Shell"")`r`ns.CurrentDirectory = ""$Dir""`r`nDo`r`n  s.Run """"""$PyW"""" """"$Dir\hamroh_agent.py"""""", 0, True`r`n  WScript.Sleep 5000`r`nLoop"
+$VbsPath = Join-Path $Startup "HAMROH.vbs"
+Set-Content $VbsPath $Vbs -Encoding Unicode
 Write-Host "4/4 Kompyuter yoqilganda o'zi ishga tushadigan qilindi`n"
 
 Push-Location $Dir
 & $Py hamroh_agent.py --pair-only
 Pop-Location
-Start-Process $PyW -ArgumentList "`"$Dir\hamroh_agent.py`"" -WorkingDirectory $Dir
+Start-Process wscript.exe -ArgumentList "`"$VbsPath`""
 Write-Host "`n======================================" -ForegroundColor Green
 Write-Host "  TAYYOR! Kompyuter HAMROH ga ulandi." -ForegroundColor Green
 Write-Host "  Bu oynani yopishingiz mumkin." -ForegroundColor Green

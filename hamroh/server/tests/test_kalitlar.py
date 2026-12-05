@@ -34,3 +34,23 @@ def test_set_list_restore(monkeypatch):
     settings.gemini_key = old
     db.kv_set(kalitlar.KV, {}, sync=False)
     assert c.get("/api/kalitlar").status_code == 401
+
+
+def test_tts_falls_back_when_elevenlabs_fails(monkeypatch):
+    """ElevenLabs kaliti ishlamasa (401) — javob 500 bo'lmaydi, Edge ovozi ishlatiladi."""
+    import asyncio
+
+    from aqlon import voice
+
+    async def bad(text):
+        raise RuntimeError("401 Unauthorized")
+
+    async def edge(text, human=False):
+        return b"EDGE"
+    monkeypatch.setattr(settings, "eleven_key", "x")
+    monkeypatch.setattr(settings, "eleven_voice", "v")
+    monkeypatch.setattr(settings, "edge_tts", True)
+    monkeypatch.setattr(voice, "_eleven", bad)
+    monkeypatch.setattr(voice, "_edge", edge)
+    monkeypatch.setattr(voice, "_edge_available", lambda: True)
+    assert asyncio.run(voice.tts("Salom")) == b"EDGE"

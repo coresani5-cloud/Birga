@@ -230,6 +230,33 @@ def pc_auth(secret: str) -> bool:
     return pc_device(secret) is not None
 
 
+def _sign_root() -> bytes:
+    import hashlib
+    return hashlib.sha256(("hamroh-qurilma|" + settings.boss_token + "|" + settings.pc_secret).encode()).digest()
+
+
+def signed_key(name: str, turi: str) -> str:
+    """Imzolangan qurilma kaliti: server bazasi tozalansa ham (Render bepul tarifi) qurilma o'zi qayta kira oladi."""
+    import base64
+    body = base64.urlsafe_b64encode(f"{name}|{turi}|{secrets.token_hex(4)}".encode()).decode().rstrip("=")
+    sig = hmac.new(_sign_root(), body.encode(), "sha256").hexdigest()[:40]
+    return f"hs1.{body}.{sig}"
+
+
+def _verify_signed(secret: str) -> dict | None:
+    import base64
+    try:
+        _, body, sig = secret.split(".")
+        if not hmac.compare_digest(sig, hmac.new(_sign_root(), body.encode(), "sha256").hexdigest()[:40]):
+            return None
+        name, turi, _n = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode().split("|")
+    except Exception:  # noqa
+        return None
+    if secret in (db.kv_get("conn:pc_bekor") or []):           # egasi uzgan qurilma
+        return None
+    return {"name": name, "key": secret, "turi": turi}
+
+
 def pc_device(secret: str) -> dict | None:
     """Kalit egasi: qurilma yozuvi ({"name", "turi"}) yoki .env umumiy kaliti uchun {} ; noto'g'ri bo'lsa None."""
     found = None
@@ -238,6 +265,12 @@ def pc_device(secret: str) -> dict | None:
             found = d
     if found:
         return found
+    if (secret or "").startswith("hs1."):
+        d = _verify_signed(secret)
+        if d:                                                    # baza tozalangan — qurilma ro'yxatga qaytadi
+            db.kv_set("conn:pc", {"app": "pc", "qurilmalar": [x for x in pc_keys() if x.get("name") != d["name"]] +
+                                  [{**d, "qoshilgan": db.now()}]})
+            return d
     if secret and settings.pc_secret and hmac.compare_digest(secret, settings.pc_secret):
         return {}
     return None
@@ -250,7 +283,7 @@ def pc_make(name: str, turi: str) -> dict:
     nm, i = base, 2
     while nm in names:
         nm, i = f"{base}-{i}", i + 1
-    key = "hamrohpc_" + secrets.token_urlsafe(32)
+    key = signed_key(nm, turi)
     db.kv_set("conn:pc", {"app": "pc", "qurilmalar": pc_keys() + [{"name": nm, "key": key, "turi": turi, "qoshilgan": db.now()}]})
     db.audit("egasi", "pc_pair", {"name": nm, "turi": turi})
     return {"name": nm, "key": key, "turi": turi}
@@ -275,6 +308,9 @@ def pc_new(name: str, server_url: str, turi: str = "noutbuk") -> dict:
 
 
 def pc_remove(name: str) -> dict:
+    gone = [d.get("key") for d in pc_keys() if d.get("name") == name and str(d.get("key", "")).startswith("hs1.")]
+    if gone:
+        db.kv_set("conn:pc_bekor", (db.kv_get("conn:pc_bekor") or []) + gone)
     db.kv_set("conn:pc", {"app": "pc", "qurilmalar": [d for d in pc_keys() if d.get("name") != name]})
     db.audit("boshliq", "pc_key_remove", {"name": name})
     return {"ok": True}

@@ -76,8 +76,9 @@ class Wake:
     def start(self):
         self.loop = asyncio.get_running_loop()
         self.queue = asyncio.Queue()
-        threading.Thread(target=self._mic, daemon=True).start()
-        log.info("Ovoz rejimi yoqildi: 'HAMROH, ...' deb buyruq bering")
+        if self.listen:
+            threading.Thread(target=self._mic, daemon=True).start()
+            log.info("Ovoz rejimi yoqildi: 'HAMROH, ...' deb buyruq bering")
 
     # ---- WebSocket bilan (har ulanishda)
     async def sender(self, ws):

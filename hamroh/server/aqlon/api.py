@@ -28,6 +28,15 @@ APP_DIR = Path(__file__).resolve().parent.parent.parent / "app"
 app = FastAPI(title="HAMROH", version="1.0")
 
 
+@app.exception_handler(Exception)
+async def _any_error(request: Request, exc: Exception):
+    """Kutilmagan xato — ilovaga xom 500 emas, tushunarli o'zbekcha matn (va jurnalga to'liq iz)."""
+    from fastapi.responses import JSONResponse
+    log.exception("Kutilmagan xato: %s %s", request.method, request.url.path)
+    return JSONResponse({"detail": "Kechirasiz, serverda kutilmagan xato bo'ldi. Qayta urinib ko'ring.",
+                         "xato": f"{type(exc).__name__}: {str(exc)[:200]}"}, status_code=500)
+
+
 @app.middleware("http")
 async def no_stale_shell(request: Request, call_next):
     """Ilova qobig'i (sahifa, skript, sw.js) brauzerda eski holda qotib qolmasin — har safar tekshirilsin."""
@@ -171,6 +180,14 @@ async def device_pair(b: PairIn):
     if not r.get("ok"):
         raise HTTPException(400, r["error"])
     return r
+
+
+@app.get("/api/devices/waiting", dependencies=[Depends(auth)])
+async def devices_waiting():
+    """Ulanishni kutayotgan qurilmalar (kodni yozmasdan bir bosishda ulash uchun)."""
+    now = __import__("asyncio").get_event_loop().time()
+    return {"kutmoqda": [{"kod": k[:3] + "-" + k[3:], "nomi": v["name"], "turi": v["turi"], "daqiqa": int((now - v["ts"]) // 60)}
+                         for k, v in hub.waiting.items()]}
 
 
 @app.websocket("/ws/pair")

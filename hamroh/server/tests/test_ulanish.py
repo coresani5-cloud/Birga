@@ -136,3 +136,15 @@ def test_pair_code_no_expiry_and_reconnect():
         r = c.post("/api/devices/pair", json={"code": "ABC-DEF"}, headers={"Authorization": "Bearer test-token"})
         assert r.status_code == 200 and r.json()["ok"], r.text
         assert _j.loads(ws.receive_text())["type"] == "paired"
+
+
+def test_signed_device_key_survives_db_wipe():
+    """Render bepul tarifida baza tozalansa ham qurilma kaliti ishlayveradi; uzilgan qurilma kira olmaydi."""
+    from aqlon import db, ulanish
+    d = ulanish.pc_make("Noutbuk", "noutbuk")
+    db.kv_set("conn:pc", {"app": "pc", "qurilmalar": []}, sync=False)      # server tozalandi
+    got = ulanish.pc_device(d["key"])
+    assert got and got["name"] == d["name"] and any(x["name"] == d["name"] for x in ulanish.pc_keys())
+    assert ulanish.pc_device(d["key"][:-2] + "00") is None
+    ulanish.pc_remove(d["name"])
+    assert ulanish.pc_device(d["key"]) is None

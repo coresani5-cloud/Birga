@@ -58,6 +58,78 @@ def photo():
     return {"image_b64": data, "mime": "image/jpeg"}
 
 
+# Mashhur ilovalar: nomi -> (paket, ochish havolasi yoki tizim amali)
+APPS = {
+    "youtube": ("com.google.android.youtube", "https://www.youtube.com"),
+    "telegram": ("org.telegram.messenger", "tg://"), "instagram": ("com.instagram.android", "https://www.instagram.com"),
+    "whatsapp": ("com.whatsapp", "whatsapp://"), "tiktok": ("com.zhiliaoapp.musically", "https://www.tiktok.com"),
+    "facebook": ("com.facebook.katana", "https://www.facebook.com"), "chrome": ("com.android.chrome", "https://www.google.com"),
+    "google": ("com.google.android.googlequicksearchbox", "https://www.google.com"),
+    "xarita": ("com.google.android.apps.maps", "geo:0,0?q="), "maps": ("com.google.android.apps.maps", "geo:0,0?q="),
+    "yandex": ("ru.yandex.yandexmaps", "yandexmaps://"), "gmail": ("com.google.android.gm", "mailto:"),
+    "play market": ("com.android.vending", "market://search?q=a"), "spotify": ("com.spotify.music", "spotify:"),
+    "kamera": ("", "#android.media.action.STILL_IMAGE_CAMERA"), "camera": ("", "#android.media.action.STILL_IMAGE_CAMERA"),
+    "sozlamalar": ("", "#android.settings.SETTINGS"), "settings": ("", "#android.settings.SETTINGS"),
+    "qo'ng'iroq": ("", "#android.intent.action.DIAL"), "telefon": ("", "#android.intent.action.DIAL"),
+    "galereya": ("", "content://media/external/images/media"), "kalkulyator": ("com.google.android.calculator", ""),
+    "click": ("air.com.ssdsoftwaresolutions.clickuz", ""), "payme": ("uz.dida.payme", ""),
+}
+BG_HINT = (" Android orqa fondan oyna ochishni bloklagan bo'lishi mumkin: Sozlamalar → Ilovalar → Termux → "
+           "«Boshqa ilovalar ustida ko'rsatish» (Display over other apps) ni yoqing.")
+
+
+def _am(*args: str) -> str:
+    out = sh("am", "start", *args, timeout=20)
+    if "Error" in out or "not found" in out.lower():
+        raise RuntimeError(out[:300])
+    return out
+
+
+def open_url(url: str):
+    url = url.strip()
+    if not url:
+        raise ValueError("url kerak")
+    if "://" not in url and not url.startswith(("geo:", "tel:", "mailto:", "market:")):
+        url = "https://" + url
+    errs = []
+    for fn in (lambda: _am("-a", "android.intent.action.VIEW", "-d", url), lambda: sh("termux-open-url", url)):
+        try:
+            fn()
+            return {"opened": url}
+        except Exception as e:  # noqa
+            errs.append(str(e)[:200])
+    raise RuntimeError("Ochilmadi: " + "; ".join(errs) + BG_HINT)
+
+
+def open_app(name: str):
+    key = name.strip().lower()
+    pkg, link = APPS.get(key, (name.strip(), ""))
+    for k, v in APPS.items():                 # "YouTube ilovasi", "telegramni och" kabi
+        if not link and k in key:
+            pkg, link = v
+    if link.startswith("#"):
+        _am("-a", link[1:])
+        return {"opened": key}
+    errs = []
+    if pkg and "." in pkg:
+        try:
+            if "/" in pkg:
+                _am("-n", pkg)
+            else:
+                _am("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", pkg)
+            return {"opened": pkg}
+        except Exception as e:  # noqa
+            errs.append(str(e)[:200])
+    if link:
+        try:
+            return {**open_url(link), "ilova": key}
+        except Exception as e:  # noqa
+            errs.append(str(e)[:200])
+    if not errs:
+        raise ValueError(f"'{name}' ilovasi topilmadi — paket nomini ayting (masalan com.google.android.youtube)")
+    raise RuntimeError("Ilova ochilmadi: " + "; ".join(errs) + BG_HINT)
+
+
 def handle(action: str, p: dict):
     if action == "ping":
         return "pong"
@@ -70,12 +142,9 @@ def handle(action: str, p: dict):
            "--priority", "high", "--id", "hamroh")
         return {"shown": True}
     if action == "open_url":
-        sh("termux-open-url", p["url"])
-        return {"opened": p["url"]}
+        return open_url(p.get("url") or p.get("link") or "")
     if action == "open_app":
-        pkg = p.get("package") or p.get("name", "")
-        sh("am", "start", "--user", "0", "-n", pkg) if "/" in pkg else sh("monkey", "-p", pkg, "1")
-        return {"opened": pkg}
+        return open_app(p.get("package") or p.get("name") or p.get("nomi") or "")
     if action == "clipboard_get":
         return {"text": sh("termux-clipboard-get")[:5000]}
     if action == "clipboard_set":
@@ -200,31 +269,63 @@ def play_audio(audio: bytes | None, text: str):
         sh("termux-tts-speak", text, timeout=90)
 
 
+BUYRUQ = BASE / "buyruq.txt"       # Termux:Widget tugmasi ("HAMROH") aytilgan gapni shu faylga yozadi
+
+
 def make_wake():
-    if not ("--ovoz" in sys.argv or CFG.get("ovoz") is True):
-        return None
+    """Doimiy tinglash (config "ovoz": true) ixtiyoriy; ekrandagi HAMROH tugmasi (widget) doim ishlaydi."""
     from hamroh_ovoz import Wake
-    return Wake(mic_listen, play_audio)
+    listen = mic_listen if ("--ovoz" in sys.argv or CFG.get("ovoz") is True) else None
+    return Wake(listen, play_audio)
 
 
-async def main():
-    setup_server_url()
+async def watch_widget(wake):
+    while True:
+        await asyncio.sleep(0.5)
+        if BUYRUQ.exists():
+            try:
+                text = BUYRUQ.read_text(encoding="utf-8").strip()
+                BUYRUQ.unlink()
+            except Exception:  # noqa
+                continue
+            if text:
+                log.info("Tugma orqali buyruq: %s", text)
+                from hamroh_ovoz import split_wake
+                wake.queue.put_nowait(split_wake(text) or text)
+
+
+def _rejected(e) -> bool:
+    """Server kalitni rad etdimi (403/401) — server uxlab yotgani (502/503) yoki internet uzilishidan farqli."""
+    st = getattr(getattr(e, "response", None), "status_code", None) or getattr(e, "status_code", None)
+    return st in (401, 403)
+
+
+async def pair_loop():
     while not CFG.get("secret") or "Sozlamalar" in CFG.get("secret", ""):
         try:
             await pair_once(_show)
         except Exception as e:  # noqa
             log.warning("Serverga ulanib bo'lmadi (%s). Internetni tekshiring. 10 soniyadan keyin yana urinaman...", e)
             await asyncio.sleep(10)
+
+
+def _agent_url() -> str:
+    return f"{_ws_base(CFG['server_url'])}/ws/pc?name={CFG.get('name', TURI)}&secret={CFG['secret']}"
+
+
+async def main():
+    setup_server_url()
+    await pair_loop()
     if "--pair-only" in sys.argv:          # setup.sh: faqat ulash, keyin fon rejimida ishga tushiriladi
         return
-    url = f"{_ws_base(CFG['server_url'])}/ws/pc?name={CFG.get('name', 'telefon')}&secret={CFG['secret']}"
+    url = _agent_url()
     try:
         sh("termux-wake-lock", timeout=5)          # Android uxlatib qo'ymasligi uchun
     except Exception:  # noqa
         pass
     wake = make_wake()
-    if wake:
-        wake.start()
+    wake.start()
+    asyncio.create_task(watch_widget(wake))
     while True:
         sender = None
         try:
@@ -249,6 +350,13 @@ async def main():
                         res = {"type": "result", "id": msg["id"], "ok": False, "error": f"{type(e).__name__}: {e}"}
                     await ws.send(json.dumps(res, ensure_ascii=False, default=str))
         except Exception as e:  # noqa
+            if _rejected(e):                      # kalit bekor qilingan / yaroqsiz — qayta ulash kodi chiqadi
+                log.warning("Server bu qurilma kalitini qabul qilmadi — yangi ulash kodi ko'rsatiladi")
+                CFG["secret"] = ""
+                _save_cfg()
+                await pair_loop()
+                url = _agent_url()
+                continue
             log.warning("Ulanish uzildi (%s). 15 soniyadan keyin qayta urinish...", e)
             await asyncio.sleep(15)
         finally:

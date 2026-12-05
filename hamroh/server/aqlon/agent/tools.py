@@ -272,7 +272,10 @@ NEW_TOOLS = [
     T("ob_havo", "Ob-havo: hozirgi holat va 3 kunlik prognoz (Open-Meteo). Shahar aytilmasa — egasining shahri.",
       {"shahar": {"type": "string"}}),
     T("telefon", "Egasining Android telefonida amal (HAMROH telefon agenti, Termux orqali). Amallar: battery (batareya), "
-      "location (joylashuv), notify (title,text — telefonga bildirishnoma), open_url (url), open_app (package), "
+      "location (joylashuv), notify (title,text — telefonga bildirishnoma), open_url (params.url — sayt, YouTube video/kanal "
+      "havolasi, xaritada joy 'geo:0,0?q=Chorsu bozori', yo'l ko'rsatish 'google.navigation:q=Manzil'), open_app (params.name — "
+      "ilova nomi: youtube, telegram, instagram, whatsapp, tiktok, chrome, xarita, yandex, kamera, sozlamalar, galereya, click, "
+      "payme ... yoki paket nomi), "
       "clipboard_get, clipboard_set (text), torch (on: true/false), volume (level 0-15), vibrate, tts (text — telefon "
       "ovoz bilan aytadi), photo (orqa kamera rasmi), wifi_info, contacts (qidiruv: q), sms_list (soni), "
       "call_log (soni), sms_send (raqam,text — tasdiq), call (raqam — tasdiq).",

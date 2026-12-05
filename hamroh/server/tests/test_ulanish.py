@@ -119,5 +119,5 @@ def test_windows_bat_installer():
     from fastapi.testclient import TestClient
     c = TestClient(__import__("aqlon.api", fromlist=["app"]).app)
     r = c.get("/o/windows.bat")
-    assert r.status_code == 200 and "__SAYT__" not in r.text and "http://testserver/o/agent.zip?turi=noutbuk" in r.text
+    assert r.status_code == 200 and "__SAYT__" not in r.text and 'set "SAYT=http://testserver"' in r.text and "/o/agent.zip?turi=noutbuk" in r.text
     assert "\r\n" in r.text and "--pair-only" in r.text

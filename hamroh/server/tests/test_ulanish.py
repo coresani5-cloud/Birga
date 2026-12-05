@@ -1,6 +1,7 @@
 """Ulanishlar markazi: Instagram, 1C OData, ofis kompyuteri kaliti, Telegram tahlili (tarmoqsiz, MockTransport)."""
 import asyncio
 import io
+import json
 import zipfile
 
 import httpx
@@ -87,7 +88,9 @@ def test_pc_key_and_ws_auth(net):
     assert lst["pc"]["qurilmalar"][0]["name"] == "mening-noutbukim" and cfg["secret"] not in str(lst)
     for turi, fayl in (("noutbuk", "hamroh_agent.py"), ("telefon", "hamroh_phone.py")):
         z = zipfile.ZipFile(io.BytesIO(c.get("/api/pc-agent.zip?turi=" + turi, headers=H).content))
-        assert any(n.endswith(fayl) for n in z.namelist()) and not any(n.endswith("config.json") for n in z.namelist())
+        assert any(n.endswith(fayl) for n in z.namelist())
+        zc = json.loads(z.read("hamroh_agent/config.json"))        # sayt manzili tayyor, kalit yo'q (ichki kod bilan ulanadi)
+        assert zc["secret"] == "" and zc["server_url"].startswith("http://testserver")
     c.delete("/api/ulanish/pc?name=mening-noutbukim", headers=H)
     assert not ulanish.pc_auth(cfg["secret"])
 

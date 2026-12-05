@@ -1,6 +1,7 @@
 """Boshliq ilovasi (noutbuk + telefon PWA) uchun API."""
 import base64
 import hmac
+import json
 import logging
 import time
 from datetime import timedelta
@@ -310,16 +311,22 @@ async def ulanish_remove(app_id: str, name: str = ""):
 
 
 @app.get("/api/pc-agent.zip", dependencies=[Depends(auth)])
-async def pc_agent_zip(turi: str = "noutbuk"):
-    """Noutbuk yoki telefon uchun agent dasturi (config.json siz — u Sozlamalarda alohida yaratiladi)."""
+async def pc_agent_zip(request: Request, turi: str = "noutbuk"):
+    """Noutbuk yoki telefon uchun agent dasturi. config.json da sayt manzili tayyor, kalit bo'sh —
+    agent birinchi ishga tushganda ichki kod ko'rsatadi, egasi uni «Qurilma ulash» ga kiritadi."""
     import io
     import zipfile
     src = APP_DIR.parent / ("phone_agent" if turi == "telefon" else "pc_agent")
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    cfg = json.loads((src / "config.json").read_text(encoding="utf-8"))
+    cfg.update({"server_url": f"{proto}://{host}", "secret": ""})
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(src.glob("*")):
-            if f.is_file() and f.name != "config.json":
+            if f.is_file() and f.name != "config.json" and f.suffix not in (".log",):
                 z.write(f, "hamroh_agent/" + f.name)
+        z.writestr("hamroh_agent/config.json", json.dumps(cfg, ensure_ascii=False, indent=2))
     return Response(buf.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="hamroh_agent.zip"'})
 

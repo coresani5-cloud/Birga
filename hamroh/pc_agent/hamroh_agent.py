@@ -297,6 +297,8 @@ async def main():
         except Exception as e:  # noqa
             log.warning("Ichki kod bilan ulanishda xato (%s). Yangi kod 10 soniyadan keyin...", e)
             await asyncio.sleep(10)
+    if "--pair-only" in sys.argv:          # install.bat: faqat ulash (kod ekranda ko'rinadi), keyin fon rejimida ishlaydi
+        return
     url = f"{_ws_base(CFG['server_url'])}/ws/pc?name={CFG.get('name', platform.node())}&secret={CFG['secret']}"
     while True:
         try:

@@ -2,6 +2,7 @@
 import base64
 import logging
 import time
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile, WebSocket
@@ -313,6 +314,18 @@ def system_info() -> dict:
             "jadval": {"ertalabki_brifing": settings.morning_brief_time, "davomat_xulosa": settings.hodim_morning_time,
                        "kunlik_hisobot": settings.report_daily_time, "zaxira": "23:30"},
             "ai_limit_usd": settings.daily_budget_usd}
+
+
+@app.get("/api/office", dependencies=[Depends(auth)])
+async def office_state():
+    """MUDIR ofisi uchun yengil holat: savdo rejasi, kechikkan vazifalar, PC, ogohlantirishlar, kam qolgan tovar."""
+    overdue = db.q1("""SELECT COUNT(*) n FROM tasks WHERE status='kechikdi'
+                       OR (status NOT IN ('bajarildi','rad') AND deadline IS NOT NULL AND deadline<?)""", (db.now(),))["n"]
+    since = (db.local_now() - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+    alerts = db.q1("SELECT COUNT(*) n FROM alerts_log WHERE ts>=? AND key NOT LIKE 'budget:%'", (since,))["n"]
+    low = db.q1("SELECT COUNT(*) n FROM products WHERE stock>0 AND stock<min_stock")["n"]
+    return {"reja": forecast.sales_plan(), "kechikkan_vazifalar": overdue, "pc_online": hub.online,
+            "ogohlantirishlar_24s": alerts, "kam_qolgan": low}
 
 
 @app.get("/api/dashboard", dependencies=[Depends(auth)])

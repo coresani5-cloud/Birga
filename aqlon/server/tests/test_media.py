@@ -110,3 +110,15 @@ def test_ai_error_text():
     from aqlon.api import ai_error_text
     assert "kredit" in ai_error_text(Exception("Your credit balance is too low to access the Anthropic API"))
     assert "kalit" in ai_error_text(Exception("authentication_error: invalid x-api-key"))
+
+
+def test_ofis_holati_va_savdo_rejasi():
+    api._fails.clear()
+    c = TestClient(api.app)
+    r = c.get("/api/office", headers=H).json()
+    assert {"reja", "kechikkan_vazifalar", "pc_online", "ogohlantirishlar_24s", "kam_qolgan"} <= set(r)
+    out = asyncio.run(tools.run_tool("savdo_rejasi", {"summa": 1000}))
+    assert out["ok"] and out["manba"] == "boshliq" and out["reja"] == 1000
+    assert c.get("/api/office", headers=H).json()["reja"]["bajarildi_foiz"] is not None
+    out = asyncio.run(tools.run_tool("savdo_rejasi", {"summa": 0}))
+    assert out["manba"] == "prognoz"

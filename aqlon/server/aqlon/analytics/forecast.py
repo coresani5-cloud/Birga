@@ -106,3 +106,22 @@ def reorder_plan(limit: int = 30, category: str | None = None) -> dict:
     return {"sozlama": {**cfg, "izoh": "lead_days — yetkazib berish muddati, safety_days — zaxira kunlar"},
             "jami_pozitsiya": len(rows), "jami_summa": sum(r["taxminiy_summa"] for r in rows),
             "shoshilinch_soni": sum(1 for r in rows if r["shoshilinch"]), "tovarlar": rows}
+
+
+def sales_plan() -> dict:
+    """Kunlik savdo rejasi: boshliq qo'ygan summa, bo'lmasa bugungi prognoz. Bajarilish foizi bilan."""
+    from . import reports
+    manual = db.kv_get("kunlik_reja")
+    if manual and float(manual) > 0:
+        plan, src = float(manual), "boshliq"
+    else:
+        fc = sales_forecast(1)
+        plan, src = (fc["prognoz"][0]["tushum"] if fc.get("ok") else 0), "prognoz"
+    fact = reports.sales_report("bugun")["jami"]["revenue"]
+    return {"reja": round(plan, -3), "manba": src, "bugun": round(fact, -3),
+            "bajarildi_foiz": round(fact / plan * 100, 1) if plan else None}
+
+
+def set_sales_plan(summa: float) -> dict:
+    db.kv_set("kunlik_reja", str(max(0.0, float(summa or 0))))
+    return {"ok": True, **sales_plan()}

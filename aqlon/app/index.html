@@ -983,7 +983,10 @@ const OF = { o: null, face: null };
 function ofInit() {
   if (OF.o || !window.MudirOffice) return;
   OF.o = MudirOffice($('#ofCv'), { reserve: (w) => w < 700 ? { right: 0, top: 150 } : { right: .33, top: 0 } });
-  OF.o.onTeam(list => { $('#ofTeam').innerHTML = list.map(a => `<div class="who ${a.act !== 'idle' ? 'busy' : ''}"><i style="background:${a.col}"></i>${esc(a.name)}<span class="dim">&nbsp;${a.act === 'idle' ? '' : a.act === 'return' ? '✓' : '…'}</span></div>`).join(''); });
+  OF.o.onTeam(list => { const busy = list.filter(a => a.act !== 'idle' && a.act !== 'leisure');
+    $('#ofTeam').innerHTML = busy.length ? busy.map(a => `<div class="who busy"><i style="background:${a.col}"></i>${esc(a.name)}</div>`).join('')
+      : `<div class="who"><span class="dim">${list.length} ta xodim ofisda</span></div>`; });
+  ofMetrics(); setInterval(() => { if (S.page === 'ofis' && !document.hidden) ofMetrics(); }, 120000);
   if (window.FacePortrait) {
     OF.face = FacePortrait($('#ofFace'));
     OF.face.setMouth?.(() => (AV.an && curAudio && !curAudio.paused) ? Math.min(1, AV.shape.open * 1.25) : null);
@@ -993,6 +996,12 @@ function ofInit() {
   $('#ofHistBtn').onclick = () => { const l = $('#ofLog'); l.classList.toggle('hidden'); if (!l.classList.contains('hidden')) l.scrollTop = l.scrollHeight; };
 }
 const ofOn = () => S.page === 'ofis' && OF.o;
+/* Ofis natijalari: savdo rejasi (konfetti), kechikkan vazifalar (qizil doska), PC holati, ogohlantirishlar, kam qolgan tovar */
+async function ofMetrics() {
+  try { const m = await api('/api/office');
+    OF.o?.setMetrics({ planPct: m.reja?.bajarildi_foiz, overdue: m.kechikkan_vazifalar, pcOnline: m.pc_online, alerts: m.ogohlantirishlar_24s, lowStock: m.kam_qolgan });
+  } catch (e) {}
+}
 function ofBegin(text, files) {
   if (!ofOn()) return;
   OF.t0 = performance.now(); OF.o.start(text || '', { files });
@@ -1001,6 +1010,7 @@ function ofBegin(text, files) {
 async function ofEnd(r) {
   if (!ofOn()) return;
   OF.who = await OF.o.finish(r.tools || []);
+  if ((r.tools || []).some(x => /savdo|vazifa|reja/.test(x.tool || x))) ofMetrics();
 }
 function ofAnswer(text) {
   if (!$('#ofAns')) return;

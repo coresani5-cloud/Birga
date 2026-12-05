@@ -97,6 +97,9 @@ TOOLS = [
       {"amal": {"type": "string"}, "params": {"type": "object"}, "tasdiqlandi": CONFIRM}, ["amal"]),
     T("savdo_prognozi", "Keyingi N kun (7 yoki 30) savdo tushumi prognozi: kunlik qiymat, oraliq, trend, kuchli/kuchsiz kunlar.",
       {"kunlar": {"type": "integer", "description": "1-60, odatda 7 yoki 30"}}),
+    T("savdo_rejasi", "Kunlik savdo rejasi: ko'rish yoki o'rnatish ('kunlik rejani 900 mln qil'). summa=0 — rejani prognozga qaytaradi. "
+      "Bugungi bajarilish foizini ham qaytaradi.",
+      {"summa": {"type": "number", "description": "so'mda; berilmasa faqat ko'rsatadi"}}),
     T("buyurtma_tavsiyasi", "Qaysi tovarni qancha buyurtma qilish kerak: sotuv tezligi, necha kunga yetadi, miqdor va summa. "
       "Yetkazib berish muddati (lead_days) va zaxira kunlarni (safety_days) ham shu yerda o'zgartirish mumkin.",
       {"kategoriya": {"type": "string"}, "soni": {"type": "integer"},
@@ -321,6 +324,8 @@ async def run_tool(name: str, a: dict) -> dict:
         fn = {"1c": onec.sync, "ksb": ksb.sync, "hodim": hodim.sync, "instagram": instagram.sync,
               "telegram": messenger.chat_stats}[m]
         return await fn()
+    if name == "savdo_rejasi":
+        return forecast.set_sales_plan(a["summa"]) if a.get("summa") is not None else forecast.sales_plan()
     if name == "savdo_prognozi":
         return forecast.sales_forecast(max(1, min(60, int(a.get("kunlar") or 7))))
     if name == "buyurtma_tavsiyasi":

@@ -101,6 +101,44 @@ async def directive_cb(c: CallbackQuery):
     await c.answer()
 
 
+@dp.channel_post()
+async def channel_post(m: Message):
+    """Bot kanalda admin bo'lsa, har bir post tahlil uchun yoziladi (tg_tahlil)."""
+    if settings.tg_channel_id and str(m.chat.id) == str(settings.tg_channel_id):
+        from .. import tg_tahlil
+        kind = next((k for k in ("photo", "video", "animation", "audio", "voice", "document", "poll") if getattr(m, k, None)), "matn")
+        tg_tahlil.log_post(m.chat.id, m.message_id, kind, m.text or m.caption or "")
+
+
+BOSS_MEDIA = F.chat.type == "private"
+
+
+@dp.message(BOSS_MEDIA, F.photo | F.video | F.document | F.audio | F.animation | F.video_note,
+            F.from_user.func(lambda u: is_boss(u.id)), F.func(lambda m: m.from_user.id not in _waiting_proof))
+async def boss_media(m: Message):
+    """Boshliq botga rasm/video/fayl/audio yuboradi -> MUDIR ko'radi/o'qiydi va izohdagi buyruqni bajaradi
+    (masalan: «buni guruhga yubor», «shu hisobotni tahlil qil»)."""
+    from .. import media
+    obj = (m.photo[-1] if m.photo else m.video or m.document or m.audio or m.animation or m.video_note)
+    name = getattr(obj, "file_name", None) or ("rasm.jpg" if m.photo else "video.mp4" if (m.video or m.video_note or m.animation)
+                                               else "audio.mp3" if m.audio else "fayl")
+    mime = getattr(obj, "mime_type", None) or ("image/jpeg" if m.photo else "video/mp4" if (m.video or m.video_note) else "")
+    if (getattr(obj, "file_size", 0) or 0) > 20 * 1024 * 1024:
+        await m.answer("Fayl 20 MB dan katta — Telegram botlari bunday faylni yuklab ololmaydi. Ilova orqali yuboring.")
+        return
+    await m.bot.send_chat_action(m.chat.id, "typing")
+    try:
+        f = await m.bot.get_file(obj.file_id)
+        data = (await m.bot.download_file(f.file_path)).read()
+        rid = media.save(data, mime, name, source="boshliq-tg")
+    except Exception as e:  # noqa
+        await m.answer(f"Faylni qabul qilib bo'lmadi: {e}")
+        return
+    cap = (m.caption or "").strip() or "Shu faylni ko'rib chiq va qisqa xulosa ber."
+    res = await core.ask(cap, session=f"tg:{m.from_user.id}", images=[rid])   # rasm ko'riladi, hujjat o'qiladi
+    await reply_long(m, res["text"])
+
+
 @dp.message(F.photo)
 async def photo(m: Message):
     tid = _waiting_proof.pop(m.from_user.id, None)
@@ -221,7 +259,7 @@ async def run():
     b = messenger.bot()
     if not b:
         return
-    await dp.start_polling(b, handle_signals=False)
+    await dp.start_polling(b, handle_signals=False, allowed_updates=dp.resolve_used_update_types())
 
 
 _task = None

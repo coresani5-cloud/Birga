@@ -45,6 +45,13 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - **Telegram bot ilovadan** (`aqlon/tg_conn.py`): @BotFather tokeni «API kalitlar» ga qo'yiladi → getMe; boshliq
   `t.me/<bot>?start=<kod>` havolasi bilan bog'lanadi; guruhda `/ulash`; kanal Sozlamalarda. Asbob `telegram_fayl_yubor`
   (rasm/video/audio/hujjat; boshliqdan boshqaga — tasdiq bilan). Ilovaga video/audio yuklash 45 MB gacha.
+- **Ulanishlar markazi** (Sozlamalar; `aqlon/ulanish.py`, `GET/POST/DELETE /api/ulanish/{instagram|onec|pc}`): Instagram tokeni
+  (IGAA…, `/me` bilan tekshiriladi), 1C OData (URL+login+parol, ichki IP rad etiladi — kompyuter orqali), ofis kompyuteri:
+  har biriga `mudirpc_…` kalit + `config.json` (1C COM, KSB papka) brauzerda yuklab olinadi, 1C paroli serverda saqlanmaydi;
+  `/ws/pc` shu kalitlarni yoki `AQLON_PC_SECRET` ni qabul qiladi; `GET /api/pc-agent.zip`. `ulanish.apply()` -> `settings`.
+  Telegram tahlili `tg_tahlil.py` (`telegram_tahlil` asbobi, `GET /api/telegram/tahlil`): kanal postlari `tg_posts`
+  (`channel_post`), a'zolar soni kunlik `social_stats` (21:05). Boshliq botga rasm/video/fayl/audio yuborsa — agent ko'radi
+  va izohdagi buyruqni bajaradi (`worker_bot.boss_media`).
 - **Uyg'oqlik**: Render bepul tarifi 15 daqiqa so'rovsiz serverni uxlatadi. `deploy/keepalive/` — Cloudflare cron worker
   `mudir-uygoq` har 10 daqiqada `/healthz` ga so'rov yuboradi. PWA `api()` 502/503/504 yoki tarmoq xatosida ~70 s qayta urinadi va
   «Server uyg'onmoqda» yozuvini ko'rsatadi; ilova ochilganda `wakePing()`. Zaxira: `scheduler.self_ping` har 9 daqiqada `RENDER_EXTERNAL_URL/healthz`.
@@ -69,7 +76,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (71 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (76 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

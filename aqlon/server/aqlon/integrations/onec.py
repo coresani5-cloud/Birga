@@ -58,9 +58,14 @@ def mapping() -> dict:
 
 
 class ODataClient:
-    def __init__(self):
-        self.base = settings.onec_odata_url.rstrip("/")
-        self.auth = (settings.onec_user, settings.onec_password)
+    # sozlama ilovadan o'zgarishi mumkin (ulanish.apply) — har safar settings dan o'qiladi
+    @property
+    def base(self) -> str:
+        return (settings.onec_odata_url or "").rstrip("/")
+
+    @property
+    def auth(self) -> tuple:
+        return (settings.onec_user or "", settings.onec_password or "")
 
     @property
     def enabled(self) -> bool:

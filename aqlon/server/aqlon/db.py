@@ -164,6 +164,9 @@ CREATE TABLE IF NOT EXISTS ai_usage (
     output_tokens INTEGER,
     cost_usd REAL
 );
+CREATE TABLE IF NOT EXISTS tg_posts (
+    chat_id TEXT, msg_id INTEGER, ts TEXT, kind TEXT, text TEXT, PRIMARY KEY(chat_id, msg_id)
+);
 CREATE TABLE IF NOT EXISTS group_messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     chat_id INTEGER,

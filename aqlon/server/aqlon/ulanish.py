@@ -1,0 +1,188 @@
+"""Sozlamalar → «Ulanishlar markazi»: Instagram, 1C (OData), ofis kompyuteri (1C COM + KSB) ni ilovadan ulash.
+
+Har biri `kv` da `conn:<ilova>` sifatida saqlanadi (shifrlangan doimiy omborga ham — `vault`), `apply()` esa saqlangan
+qiymatlarni ishlayotgan `settings` ga qo'yadi: mavjud integratsiya kodlari o'zgarishsiz ishlayveradi.
+Tashqariga hech qachon to'liq kalit/parol chiqmaydi — faqat niqoblangan ko'rinish.
+1C faqat O'QISH uchun ulanadi.
+"""
+import hmac
+import ipaddress
+import re
+import secrets
+from urllib.parse import urlparse
+
+import httpx
+
+from . import db
+from .config import settings
+
+_ENV: dict = {}
+
+
+def _mask(s: str) -> str:
+    return (s[:4] + "…" + s[-4:]) if s and len(s) > 10 else ("•••" if s else "")
+
+
+def get(app: str) -> dict | None:
+    return db.kv_get("conn:" + app)
+
+
+def apply() -> None:
+    """Saqlangan ulanishlarni `settings` ga qo'llaydi (.env qiymatlari — zaxira)."""
+    if not _ENV:
+        _ENV.update(ig_token=settings.ig_token, ig_user_id=settings.ig_user_id, onec_odata_url=settings.onec_odata_url,
+                    onec_user=settings.onec_user, onec_password=settings.onec_password)
+    ig, oc = get("instagram") or {}, get("onec") or {}
+    settings.ig_token = ig.get("key") or _ENV["ig_token"]
+    settings.ig_user_id = str(ig.get("user_id") or "") or _ENV["ig_user_id"]
+    settings.onec_odata_url = oc.get("url") or _ENV["onec_odata_url"]
+    settings.onec_user = oc.get("user") if oc else _ENV["onec_user"]
+    settings.onec_password = oc.get("key") if oc else _ENV["onec_password"]
+
+
+def remove(app: str) -> dict:
+    db.kv_del("conn:" + app)
+    db.audit("boshliq", "connection_remove", {"app": app})
+    apply()
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ Instagram
+IG_HELP = ("Instagram Professional (Business/Creator) akkaunt kerak. Meta for Developers → ilova → Instagram → "
+           "«API setup with Instagram login» → Generate token (IGAA… bilan boshlanadi).")
+
+
+async def instagram_add(token: str) -> dict:
+    token = (token or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_\-|.]{40,600}", token):
+        return {"ok": False, "error": "Token noto'g'ri ko'rinishda. " + IG_HELP}
+    if token.startswith("EAA"):
+        return {"ok": False, "error": "Bu Facebook tokeni. Instagram login tokeni (IGAA…) kerak. " + IG_HELP}
+    try:
+        async with httpx.AsyncClient(timeout=20) as c:
+            r = await c.get(f"https://graph.instagram.com/{settings.ig_version}/me",
+                            params={"fields": "user_id,username,followers_count,media_count,account_type",
+                                    "access_token": token})
+        d = r.json()
+    except Exception as e:  # noqa
+        return {"ok": False, "error": f"Instagram serveriga ulanib bo'lmadi ({type(e).__name__})"}
+    if r.status_code != 200 or not d.get("username"):
+        msg = (d.get("error") or {}).get("message") or "token ishlamadi"
+        return {"ok": False, "error": f"Instagram: {msg}. " + IG_HELP}
+    c = {"app": "instagram", "key": token, "user_id": d.get("user_id") or d.get("id"), "username": d["username"],
+         "turi": d.get("account_type"), "obunachilar": d.get("followers_count"), "postlar": d.get("media_count"),
+         "qoshilgan": db.now(), "tekshirilgan": db.now()}
+    db.kv_set("conn:instagram", c)
+    db.audit("boshliq", "connection_add", {"app": "instagram", "username": c["username"]})
+    apply()
+    from .integrations import instagram
+    s = await instagram.sync()
+    return {"ok": True, "ulanish": instagram_public(c),
+            "tahlil": f"@{c['username']}: {c['obunachilar'] or 0} obunachi, {c['postlar'] or 0} post."
+                      + ("" if s.get("ok") else " Statistikani olishda: " + str(s.get("error")))}
+
+
+def instagram_public(c: dict) -> dict:
+    return {"app": "instagram", "nom": "Instagram", "ulangan": True, "hint": _mask(c.get("key", "")),
+            "username": c.get("username"), "obunachilar": c.get("obunachilar"), "postlar": c.get("postlar"),
+            "qoshilgan": c.get("qoshilgan")}
+
+
+# ------------------------------------------------------------------ 1C OData (faqat o'qish)
+ONEC_HELP = ("1C Konfigurator → Administrirovanie → «Publikaciya na veb-servere» → «Publikovat standartniy "
+             "interfeys OData» belgilang. Manzil: https://<server>/<baza>/odata/standard.odata. Faqat o'qish huquqli "
+             "alohida foydalanuvchi oching.")
+
+
+def _private(host: str) -> bool:
+    if host in ("localhost",) or host.endswith(".local") or host.endswith(".lan"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return False
+
+
+async def onec_add(url: str, user: str, password: str) -> dict:
+    url = (url or "").strip().rstrip("/")
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        return {"ok": False, "error": "Manzil http(s)://… ko'rinishida bo'lsin. " + ONEC_HELP}
+    if _private(u.hostname):
+        return {"ok": False, "error": "Bu ichki tarmoq manzili — internetdagi server unga yeta olmaydi. Bunday holda "
+                                      "«Ofis kompyuteri» bo'limi orqali ulang (1C shu kompyuterdan o'qiladi)."}
+    if not url.lower().endswith("standard.odata"):
+        url += "/odata/standard.odata" if "/odata" not in url.lower() else ""
+    try:
+        async with httpx.AsyncClient(auth=(user or "", password or ""), timeout=25) as c:
+            r = await c.get(url + "/", params={"$format": "json"})
+    except Exception as e:  # noqa
+        return {"ok": False, "error": f"1C serveriga ulanib bo'lmadi ({type(e).__name__}). " + ONEC_HELP}
+    if r.status_code == 401:
+        return {"ok": False, "error": "1C: login yoki parol noto'g'ri"}
+    try:
+        sets = [x.get("name") or x.get("url") for x in r.json().get("value", [])]
+    except Exception:  # noqa
+        sets = None
+    if r.status_code != 200 or sets is None:
+        return {"ok": False, "error": f"1C OData javob bermadi (HTTP {r.status_code}). " + ONEC_HELP}
+    c = {"app": "onec", "key": password or "", "user": user or "", "url": url, "jadvallar": len(sets),
+         "qoshilgan": db.now(), "tekshirilgan": db.now()}
+    db.kv_set("conn:onec", c)
+    db.audit("boshliq", "connection_add", {"app": "onec", "host": u.hostname})
+    apply()
+    kat = [s for s in sets if str(s).startswith(("Catalog_", "Document_", "AccumulationRegister_"))]
+    return {"ok": True, "ulanish": onec_public(c),
+            "tahlil": f"1C ga ulandi: {len(sets)} ta jadval ({len(kat)} ta katalog/hujjat/registr). Faqat o'qish rejimi."}
+
+
+def onec_public(c: dict) -> dict:
+    return {"app": "onec", "nom": "1C (OData)", "ulangan": True, "host": urlparse(c.get("url", "")).hostname,
+            "user": c.get("user"), "hint": _mask(c.get("key", "")), "jadvallar": c.get("jadvallar"),
+            "qoshilgan": c.get("qoshilgan")}
+
+
+# ------------------------------------------------------------------ Ofis kompyuteri (PC agent: 1C COM, KSB, fayllar)
+def pc_keys() -> list[dict]:
+    return (get("pc") or {}).get("qurilmalar") or []
+
+
+def pc_auth(secret: str) -> bool:
+    ok = bool(secret) and hmac.compare_digest(secret, settings.pc_secret)
+    for d in pc_keys():
+        ok = hmac.compare_digest(secret or "", d.get("key", "")) or ok
+    return ok
+
+
+def pc_new(name: str, server_url: str, onec_path: str = "", onec_user: str = "", onec_password: str = "",
+           ksb_dir: str = "") -> dict:
+    name = re.sub(r"[^A-Za-z0-9_-]", "-", (name or "ofis-pc").strip())[:30] or "ofis-pc"
+    key = "mudirpc_" + secrets.token_urlsafe(32)
+    devs = [d for d in pc_keys() if d.get("name") != name] + [{"name": name, "key": key, "qoshilgan": db.now()}]
+    db.kv_set("conn:pc", {"app": "pc", "qurilmalar": devs})
+    db.audit("boshliq", "pc_key_new", {"name": name})
+    cfg = {"server_url": server_url, "name": name, "secret": key,
+           "onec": {"com_progid": "V83.COMConnector",
+                    "connection_string": (f'File="{onec_path}";Usr="{onec_user}";Pwd="{onec_password}"' if onec_path else "")},
+           "ksb_export_dir": ksb_dir or "", "events_dir": "C:\\MUDIR\\events",
+           "allowed_dirs": [d for d in [ksb_dir, "C:\\Users\\Public\\Documents"] if d],
+           "apps": {"1c": "C:\\Program Files\\1cv8\\common\\1cestart.exe", "excel": "excel", "chrome": "chrome"},
+           "allow_commands": False}
+    return {"ok": True, "name": name, "config": cfg}
+
+
+def pc_remove(name: str) -> dict:
+    db.kv_set("conn:pc", {"app": "pc", "qurilmalar": [d for d in pc_keys() if d.get("name") != name]})
+    db.audit("boshliq", "pc_key_remove", {"name": name})
+    return {"ok": True}
+
+
+def listing() -> dict:
+    from .pc_hub import hub
+    ig, oc = get("instagram"), get("onec")
+    return {"instagram": instagram_public(ig) if ig else {"app": "instagram", "ulangan": False, "yordam": IG_HELP},
+            "onec": onec_public(oc) if oc else {"app": "onec", "ulangan": False, "yordam": ONEC_HELP,
+                                                "env": bool(_ENV.get("onec_odata_url"))},
+            "pc": {"app": "pc", "qurilmalar": [{"name": d["name"], "qoshilgan": d.get("qoshilgan"),
+                                                "online": d["name"] in hub.online} for d in pc_keys()],
+                   "online": hub.online, "oxirgi": hub.last_seen or db.kv_get("pc_last_seen")}}

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -166,6 +166,71 @@ class TgCfgIn(BaseModel):
     group: str | None = None
     channel: str | None = None
     boss_ids: list[int] | None = None
+
+
+class UlanishIn(BaseModel):
+    token: str | None = None          # instagram
+    url: str | None = None            # 1C OData
+    user: str | None = None
+    password: str | None = None
+    name: str | None = None           # kompyuter
+    onec_path: str | None = None
+    ksb_dir: str | None = None
+
+
+@app.get("/api/ulanish", dependencies=[Depends(auth)])
+async def ulanish_list():
+    from . import ulanish
+    return ulanish.listing()
+
+
+@app.post("/api/ulanish/{app_id}", dependencies=[Depends(auth)])
+async def ulanish_add(app_id: str, b: UlanishIn, request: Request):
+    from . import ulanish
+    if app_id == "instagram":
+        r = await ulanish.instagram_add(b.token or "")
+    elif app_id == "onec":
+        r = await ulanish.onec_add(b.url or "", b.user or "", b.password or "")
+    elif app_id == "pc":
+        host = request.headers.get("x-forwarded-host") or request.url.netloc
+        r = ulanish.pc_new(b.name or "ofis-pc", f"wss://{host}/ws/pc", b.onec_path or "", b.user or "", b.password or "",
+                           b.ksb_dir or "")
+    else:
+        raise HTTPException(404, "Noma'lum ulanish")
+    if not r.get("ok"):
+        raise HTTPException(400, r.get("error"))
+    return r
+
+
+@app.delete("/api/ulanish/{app_id}", dependencies=[Depends(auth)])
+async def ulanish_remove(app_id: str, name: str = ""):
+    from . import ulanish
+    if app_id == "pc":
+        return ulanish.pc_remove(name)
+    if app_id not in ("instagram", "onec"):
+        raise HTTPException(404, "Noma'lum ulanish")
+    return ulanish.remove(app_id)
+
+
+@app.get("/api/pc-agent.zip", dependencies=[Depends(auth)])
+async def pc_agent_zip():
+    """Ofis kompyuteri uchun agent dasturi (config.json siz — u Sozlamalarda alohida yaratiladi)."""
+    import io
+    import zipfile
+    src = APP_DIR.parent / "pc_agent"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(src.glob("*")):
+            if f.is_file() and f.name != "config.json":
+                z.write(f, "mudir_pc_agent/" + f.name)
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="mudir_pc_agent.zip"'})
+
+
+@app.get("/api/telegram/tahlil", dependencies=[Depends(auth)])
+async def telegram_tahlil(kim: str = "hammasi", kunlar: int = 7):
+    from . import tg_tahlil
+    return await tg_tahlil.analyze(kim, kunlar)
 
 
 @app.post("/api/keys/telegram/config", dependencies=[Depends(auth)])
@@ -454,7 +519,8 @@ async def pc_action(action: str, params: dict | None = None):
 
 @app.websocket("/ws/pc")
 async def ws_pc(ws: WebSocket, name: str = "ofis-pc", secret: str = ""):
-    if secret != settings.pc_secret:
+    from . import ulanish
+    if not ulanish.pc_auth(secret):                   # .env dagi AQLON_PC_SECRET yoki ilovada yaratilgan kompyuter kaliti
         await ws.close(code=4401)
         return
     await hub.serve(ws, name)

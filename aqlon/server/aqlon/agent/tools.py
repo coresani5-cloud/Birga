@@ -102,6 +102,9 @@ TOOLS = [
       {"id": {"type": "integer"}}, ["id"]),
     T("ogohlantirishlar", "Oxirgi avtomatik ogohlantirishlar (savdo tushishi, katta chegirma, tungi hujjat, PC uzilishi va h.k.).",
       {"soni": {"type": "integer"}}),
+    T("telegram_tahlil", "Telegram kanal (obunachilar, o'sish, postlar soni/turi) va ishchilar guruhi (a'zolar, xabarlar, "
+      "eng faollar, faol soat, savollar) tahlili — haqiqiy Telegram ma'lumoti. Ko'rishlar soni yo'q.",
+      {"kim": {"type": "string", "enum": ["kanal", "guruh", "hammasi"]}, "kunlar": {"type": "integer"}}),
     T("guruh_tahlili", "Ishchilar Telegram guruhidagi yozishmalar xulosasi: savollar, shikoyatlar, hal qilinmagan masalalar.",
       {"kunlar": {"type": "integer"}}),
     T("solishtirish_1c", "Pilot tekshiruvi: MUDIR bazasidagi kunlik savdo summasini 1C dagi bilan solishtiradi.",
@@ -310,6 +313,9 @@ async def run_tool(name: str, a: dict) -> dict:
     if name == "ogohlantirishlar":
         return {"ogohlantirishlar": db.q("SELECT ts, text FROM alerts_log WHERE key NOT LIKE 'budget:%' "
                                          "ORDER BY ts DESC LIMIT ?", (int(a.get("soni") or 15),))}
+    if name == "telegram_tahlil":
+        from .. import tg_tahlil
+        return await tg_tahlil.analyze(a.get("kim") or "hammasi", int(a.get("kunlar") or 7))
     if name == "guruh_tahlili":
         from ..group_insights import weekly_digest
         return {"xulosa": await weekly_digest(int(a.get("kunlar") or 7), send=False)}

@@ -388,6 +388,8 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .set summary svg,.set h3 svg{width:16px;height:16px;flex:none}.set summary .dim{font-weight:400;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .set details>summary::after{content:'▾';margin-left:auto;opacity:.6}.set details[open]>summary::after{content:'▴'}
 .set table{font-size:12px}
+.set .ubox{margin-top:10px;padding:8px 10px;border:1px solid var(--line2);border-radius:12px;background:rgba(255,255,255,.02)}
+.set .ubox summary{cursor:pointer;font-weight:600;display:flex;gap:8px;align-items:center;justify-content:space-between}
 .set .tgbox{margin-top:10px;padding:10px;border:1px solid var(--line2);border-radius:12px;background:rgba(56,189,248,.06)}
 .set .btn.ghost{background:transparent;border:1px solid var(--line2);color:inherit}
 /* chat sahifasida ixcham */
@@ -1591,7 +1593,9 @@ async function pKompyuter() {
 async function pSozlama() {
   const el = $('#page-sozlama');
   if (!el.innerHTML) el.innerHTML = skel(2);
-  const [u, tr, kk] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), api('/api/keys'), loadStatus()]);
+  const [u, tr, kk, ux] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), api('/api/keys'),
+    api('/api/ulanish').catch(() => ({})), loadStatus()]);
+  const ig = ux.instagram || {}, oc = ux.onec || {}, pc = ux.pc || { qurilmalar: [] };
   const tgc = (kk.kalitlar || []).find(x => x.app === 'telegram' && x.ulangan);
   const s = S.st, pct = Math.min(100, (u.bugun_usd || 0) / (u.kunlik_limit_usd || 1) * 100), k = u.kuzatuv_7_kun || {}, ev = u.oxirgi_baholash;
   const ul = s.ulanishlar || [], on = ul.filter(x => x.ulangan).length, t = s.tizim || {}, jd = t.jadval || {};
@@ -1618,10 +1622,59 @@ async function pSozlama() {
         <div class="row" style="margin-top:6px;gap:8px"><input class="input" id="tgCh" placeholder="3) Kanal: @kanal_nomi yoki -100…" value="${esc(tgc.kanal_nomi ? (tgc.kanal || '') : '')}" style="flex:1;min-width:0;padding:7px 10px">
           <button class="btn sm ghost" id="tgChSave">Saqlash</button></div>
         <div class="small dim" style="margin-top:4px">${tgc.kanal_nomi ? 'Kanal: <b>' + esc(tgc.kanal_nomi) + '</b>' : 'Kanalga botni admin qilib qo\'shing, so\'ng nomini yozing.'}</div>
-        <div id="tgOut" class="small" style="margin-top:4px"></div></div>` : ''}
+        <div id="tgOut" class="small" style="margin-top:4px"></div>
+        <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="tgTah">📊 Kanal va guruhni tahlil qilish</button>
+          <button class="btn sm ghost" data-askq="Telegram kanal va guruhimizni tahlil qil: o'sish, faollik, nimani yaxshilash kerak?">🤖 MUDIR xulosasi</button></div>
+        <div id="tgTahOut" class="small" style="margin-top:6px"></div></div>` : ''}
       <div class="row" style="margin-top:8px;gap:8px"><input class="input" id="kIn" type="password" autocomplete="off" placeholder="hodim_… kalit yoki Telegram bot tokeni" style="flex:1;min-width:0;padding:7px 10px">
         <button class="btn sm" id="kAdd">Ulash</button></div>
       <div id="kOut" class="small" style="margin-top:6px"></div></div>
+    <div class="card"><h3>${ic('sync')} Ulanishlar markazi</h3>
+      <div class="small dim">Bu yerda ulangan manbalardan MUDIR ma'lumotni o'zi oladi, tekshiradi va tahlil qiladi. Parol va kalitlar
+        shifrlangan holda saqlanadi, ekranga faqat niqoblangan ko'rinishi chiqadi. 1C faqat o'qish rejimida ulanadi.</div>
+      <details class="ubox"${tgc ? '' : ' open'}><summary>✈️ Telegram bot, kanal va guruh <span class="badge ${tgc ? 'b-ok' : ''}">${tgc ? '@' + esc(tgc.bot || '') : 'ulanmagan'}</span></summary>
+        <div class="small" style="margin-top:6px">${tgc ? `Bot ulangan. Boshliq havolasi, guruh (/ulash), kanal va tahlil — yuqoridagi «API kalitlar» bo'limida.
+          Botga rasm, video, fayl yoki ovozli xabar yuborsangiz MUDIR ko'radi va izohingizdagi buyruqni bajaradi
+          (masalan: «buni guruhga yubor»). MUDIR ham bot orqali sizga va guruh/kanalga rasm, video, hujjat, ovoz yuboradi.`
+          : `1) Telegramda <b>@BotFather</b> → /newbot → nom bering → u bergan tokenni nusxalang.<br>2) Yuqoridagi «API kalitlar» ga qo'yib «Ulash» bosing.<br>
+          3) Chiqqan havolani ochib Start bosing. 4) Botni ishchilar guruhiga qo'shib, guruhda <b>/ulash</b> yozing.
+          5) Botni kanalga admin qilib, kanal nomini yozing. 6) Guruh xabarlarini tahlil qilishi uchun @BotFather → /setprivacy → Disable.`}</div></details>
+      <details class="ubox"><summary>📸 Instagram <span class="badge ${ig.ulangan ? 'b-ok' : ''}">${ig.ulangan ? '@' + esc(ig.username || '') : 'ulanmagan'}</span></summary>
+        ${ig.ulangan ? `<div class="small" style="margin-top:6px">@${esc(ig.username)} · ${esc(String(ig.obunachilar ?? '—'))} obunachi · ${esc(String(ig.postlar ?? '—'))} post · kalit ${esc(ig.hint || '')}</div>
+          <div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button class="btn sm" data-askq="Instagram sahifamizni tahlil qil: obunachilar o'sishi, qamrov, eng yaxshi va eng yomon postlar, nimani yaxshilash kerak?">📊 Tahlil qilish</button>
+          <button class="btn sm ghost" data-udel="instagram">O'chirish</button></div>`
+        : `<div class="small dim" style="margin-top:6px">${esc(ig.yordam || '')}</div>
+          <div class="row" style="margin-top:6px;gap:8px"><input class="input" id="igTok" type="password" autocomplete="off" placeholder="Instagram access token (IGAA…)" style="flex:1;min-width:0;padding:7px 10px">
+          <button class="btn sm" data-uadd="instagram">Ulash</button></div>`}
+        <div class="small" data-uout="instagram" style="margin-top:4px"></div></details>
+      <details class="ubox"><summary>🧾 1C (internet orqali, OData) <span class="badge ${oc.ulangan ? 'b-ok' : ''}">${oc.ulangan ? esc(oc.host || '') : oc.env ? '.env' : 'ulanmagan'}</span></summary>
+        ${oc.ulangan ? `<div class="small" style="margin-top:6px">${esc(oc.host)} · foydalanuvchi ${esc(oc.user || '—')} · ${esc(String(oc.jadvallar ?? '—'))} jadval · faqat o'qish</div>
+          <div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button class="btn sm" data-askq="1C dan bugungi savdo, ombor qoldig'i va qarzdorlikni olib tahlil qil">📊 Tahlil qilish</button>
+          <button class="btn sm ghost" data-udel="onec">O'chirish</button></div>`
+        : `<div class="small dim" style="margin-top:6px">${esc(oc.yordam || '')} 1C faqat ofis ichida bo'lsa — pastdagi «Ofis kompyuteri» orqali ulang.</div>
+          <input class="input" id="ocUrl" placeholder="https://server/baza/odata/standard.odata" style="margin-top:6px;padding:7px 10px">
+          <div class="row" style="margin-top:6px;gap:8px"><input class="input" id="ocUser" placeholder="1C login (faqat o'qish)" autocomplete="off" style="flex:1;min-width:0;padding:7px 10px">
+          <input class="input" id="ocPass" type="password" placeholder="parol" autocomplete="new-password" style="flex:1;min-width:0;padding:7px 10px"></div>
+          <button class="btn sm" style="margin-top:6px" data-uadd="onec">Ulash va tekshirish</button>`}
+        <div class="small" data-uout="onec" style="margin-top:4px"></div></details>
+      <details class="ubox"><summary>💻 Ofis kompyuteri · 1C · KSB <span class="badge ${(pc.online || []).length ? 'b-ok' : ''}">${(pc.online || []).length ? (pc.online || []).length + ' ta onlayn' : 'onlayn emas'}</span></summary>
+        <div class="small dim" style="margin-top:6px">Kompyuterga MUDIR agenti o'rnatiladi: u 1C bazasini (COM, faqat o'qish), KSB eksport papkasini va ruxsat berilgan
+          papkalardagi fayllarni o'qib serverga yuboradi. Router/port sozlash shart emas.</div>
+        <div class="list" style="margin-top:6px">${(pc.qurilmalar || []).map(d => `<div class="li"><span class="dot ${d.online ? 'on' : 'off'}"></span>
+          <div class="t"><b>${esc(d.name)}</b><div class="dim">${d.online ? 'onlayn' : 'onlayn emas'} · qo'shilgan: ${when(d.qoshilgan)}</div></div>
+          <button class="btn sm ghost" data-pcdel="${esc(d.name)}">O'chirish</button></div>`).join('') || '<div class="small dim">Hali kompyuter qo\'shilmagan</div>'}</div>
+        <div class="row" style="margin-top:6px;gap:8px"><input class="input" id="pcName" placeholder="Kompyuter nomi (masalan ofis-1c)" style="flex:1;min-width:0;padding:7px 10px">
+          <input class="input" id="pcKsb" placeholder="KSB eksport papkasi, D:\\KSB\\export" style="flex:1;min-width:0;padding:7px 10px"></div>
+        <input class="input" id="pcOnec" placeholder="1C baza papkasi, D:\\1C\\SaniCore (bo'sh bo'lsa 1C ulanmaydi)" style="margin-top:6px;padding:7px 10px">
+        <div class="row" style="margin-top:6px;gap:8px"><input class="input" id="pcUser" placeholder="1C login" autocomplete="off" style="flex:1;min-width:0;padding:7px 10px">
+          <input class="input" id="pcPass" type="password" placeholder="1C parol" autocomplete="new-password" style="flex:1;min-width:0;padding:7px 10px"></div>
+        <div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="pcNew">🔑 Kalit va config.json yaratish</button>
+          <button class="btn sm ghost" id="pcZip">⬇️ Agent dasturini yuklab olish</button>
+          ${(pc.online || []).length ? `<button class="btn sm ghost" data-askq="Ofis kompyuteri orqali 1C va KSB dan ma'lumotlarni yangilab, bugungi holatni tahlil qil">📊 Ma'lumotni olish</button>` : ''}</div>
+        <div class="small" id="pcOut" style="margin-top:6px"></div>
+        <div class="small dim" style="margin-top:6px">O'rnatish: 1) «Agent dasturi»ni yuklab, kompyuterda arxivdan chiqaring. 2) Yaratilgan <b>config.json</b> ni shu papkaga qo'ying.
+          3) Python 3.11+ o'rnating, <b>install.bat</b> ni ishga tushiring — agent Windows yoqilganda o'zi ishga tushadi. Bir necha soniyada bu yerda «onlayn» bo'ladi.</div></details>
+    </div>
     <div class="card"><h3>${ic('gear')} Tizim ma'lumotlari</h3>
       <div class="kvg">${info.map(([n, v]) => `<div><span class="dim">${n}</span><b>${esc(String(v ?? '—'))}</b></div>`).join('')}</div>
       <div class="bar" style="margin-top:10px"><i style="width:${pct}%;${pct > 80 ? 'background:var(--bad)' : ''}"></i></div></div>
@@ -1638,6 +1691,38 @@ async function pSozlama() {
         ['Baholash', ev ? `${ev.otdi}/${ev.jami} (${ev.foiz}%)` : "o'tkazilmagan"]].map(([n, v]) => `<div><span class="dim">${n}</span><b>${esc(String(v ?? '—'))}</b></div>`).join('')}</div>
       <div style="margin-top:8px;overflow-x:auto">${table([['ts', 'Vaqt'], ['question', 'Savol', '', r => `<span class="ellip" style="display:inline-block;max-width:220px">${esc(r.question)}</span>`], ['status', 'Holat', '', r => `<span class="badge ${r.status === 'ok' ? 'b-ok' : 'b-bad'}">${esc(r.status)}</span>`], ['latency_ms', 'ms', 'n'], ['tools', 'Asboblar', '', r => esc((r.tools || []).map(t => t.tool).join(', '))]], tr.izlar)}</div></details>
   </div>`;
+
+  const dl = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  $$('[data-askq]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendMsg(b.dataset.askq), 350); });
+  $$('[data-uadd]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.uadd, out = $(`[data-uout="${id}"]`);
+    const body = id === 'instagram' ? { token: $('#igTok').value.trim() } : { url: $('#ocUrl').value.trim(), user: $('#ocUser').value.trim(), password: $('#ocPass').value };
+    if (id === 'instagram' ? !body.token : !body.url) return toast("Maydonni to'ldiring");
+    b.disabled = true; out.textContent = 'Tekshirilmoqda…';
+    try { const r = await api('/api/ulanish/' + id, { body }); out.textContent = '✅ ' + (r.tahlil || 'Ulandi'); setTimeout(pSozlama, 2500); }
+    catch (e) { out.textContent = '⚠️ ' + e.message; } b.disabled = false; });
+  $$('[data-udel]').forEach(b => b.onclick = async () => { if (!confirm("Ulanish o'chirilsinmi?")) return;
+    await api('/api/ulanish/' + b.dataset.udel, { method: 'DELETE' }); pSozlama(); });
+  $$('[data-pcdel]').forEach(b => b.onclick = async () => { if (!confirm(b.dataset.pcdel + " kompyuteri kaliti o'chirilsinmi? Agent uzildi.")) return;
+    await api('/api/ulanish/pc?name=' + encodeURIComponent(b.dataset.pcdel), { method: 'DELETE' }); pSozlama(); });
+  $('#pcNew').onclick = async () => {
+    const body = { name: $('#pcName').value.trim() || 'ofis-pc', ksb_dir: $('#pcKsb').value.trim(), onec_path: $('#pcOnec').value.trim(),
+      user: $('#pcUser').value.trim(), password: $('#pcPass').value };
+    try { const r = await api('/api/ulanish/pc', { body });
+      dl(new Blob([JSON.stringify(r.config, null, 2)], { type: 'application/json' }), 'config.json');
+      $('#pcOut').innerHTML = `✅ <b>${esc(r.name)}</b> uchun kalit yaratildi va <b>config.json</b> yuklab olindi. Uni agent papkasiga qo'ying (faylni hech kimga bermang).`;
+      $('#pcPass').value = ''; } catch (e) { $('#pcOut').textContent = '⚠️ ' + e.message; } };
+  $('#pcZip').onclick = async () => {
+    try { const r = await fetch(base() + '/api/pc-agent.zip', { headers: { Authorization: 'Bearer ' + S.token } });
+      if (!r.ok) throw new Error('HTTP ' + r.status); dl(await r.blob(), 'mudir_pc_agent.zip'); } catch (e) { $('#pcOut').textContent = '⚠️ ' + e.message; } };
+  if ($('#tgTah')) $('#tgTah').onclick = async () => { const o = $('#tgTahOut'); o.textContent = 'Tahlil qilinmoqda…';
+    try { const r = await api('/api/telegram/tahlil?kunlar=7'); const k = r.kanal || {}, g = r.guruh || {};
+      const gr = x => x && Object.keys(x).length ? ' (' + Object.entries(x).map(([d, v]) => (v >= 0 ? '+' : '') + v + ' / ' + d.replace('_', ' ')).join(', ') + ')' : '';
+      o.innerHTML = (k.ulangan === false ? '📢 ' + esc(k.izoh) : `📢 <b>${esc(k.nomi || 'Kanal')}</b>: ${esc(String(k.obunachilar ?? '—'))} obunachi${esc(gr(k.osish))} · 7 kunda ${k.postlar_soni} post`) + '<br>' +
+        (g.ulangan === false ? '👥 ' + esc(g.izoh) : `👥 <b>${esc(g.nomi || 'Guruh')}</b>: ${esc(String(g.azolar ?? '—'))} a'zo${esc(gr(g.osish))} · 7 kunda ${g.xabarlar_soni} xabar, ${g.faol_azolar} faol a'zo` +
+          (g.eng_faollar && g.eng_faollar.length ? '<br>Eng faollar: ' + g.eng_faollar.map(x => esc(x.ism) + ' (' + x.xabar + ')').join(', ') : '')) +
+        '<div class="dim" style="margin-top:4px">' + esc(k.izoh || '') + '</div>';
+    } catch (e) { o.textContent = '⚠️ ' + e.message; } };
   $('#kAdd').onclick = async () => {
     const key = $('#kIn').value.trim(); if (!key) return $('#kIn').focus();
     const b = $('#kAdd'); b.disabled = true; $('#kOut').textContent = 'Tekshirilmoqda…';

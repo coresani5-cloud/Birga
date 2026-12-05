@@ -153,6 +153,15 @@ async def self_ping():
         pass
 
 
+
+async def tg_record():
+    """Telegram kanal/guruh a'zolari soni — kunlik (o'sish tahlili uchun)."""
+    from . import tg_tahlil
+    try:
+        await tg_tahlil.record()
+    except Exception:  # noqa
+        pass
+
 def start() -> AsyncIOScheduler:
     s = AsyncIOScheduler(timezone=settings.timezone)
     h, m = settings.report_daily_time.split(":")
@@ -170,6 +179,7 @@ def start() -> AsyncIOScheduler:
     s.add_job(alerts_job, "interval", minutes=20)
     s.add_job(reminders_job, "interval", minutes=1)
     s.add_job(self_ping, "interval", minutes=9)
+    s.add_job(tg_record, "cron", hour=21, minute=5)
     s.add_job(debt_collection, "cron", day_of_week="mon", hour=10, minute=0)
     s.add_job(backup.daily_backup, "cron", hour=23, minute=30)
     s.add_job(weekly_housekeeping, "cron", day_of_week="sat", hour=18, minute=30)

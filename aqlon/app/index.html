@@ -2,7 +2,9 @@
 <html lang="uz">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="MUDIR">
+<meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#05081a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -27,9 +29,16 @@
   --font:Sora,Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   --side:248px; --tab:72px;
   --safe-b:env(safe-area-inset-bottom,0px);
+  --safe-t:env(safe-area-inset-top,0px);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
+/* Ilovadek: barmoq bilan kattalashtirish, ikki marta bosib zoom, iPhone'da yozuvga bosganda o'zi yaqinlashishi yo'q */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation;overscroll-behavior:none}
+body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;padding-top:var(--safe-t)}
+button,a,.nav,.tabbar,.chip,.btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+canvas,img{-webkit-touch-callout:none;-webkit-user-drag:none}
+@media (pointer:coarse){input,textarea,select{font-size:16px!important}}
 body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14.5px;line-height:1.5;
   -webkit-font-smoothing:antialiased;overflow-x:hidden}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
@@ -278,7 +287,7 @@ tr:hover td{background:rgba(148,163,184,.05)}
   .g2,.g3{grid-template-columns:1fr} .span2,.span3{grid-column:auto}
   .g4{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .stat .val{font-size:20px} .stat .ic{display:none} .card{padding:14px}
-  #page-ofis{height:calc(100dvh - 80px - var(--tab) - var(--safe-b))}
+  #page-ofis{height:calc(100dvh - 80px - var(--tab) - var(--safe-b) - var(--safe-t))}
   .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:45;height:calc(var(--tab) + var(--safe-b));
     padding:6px 6px var(--safe-b);background:rgba(8,12,36,.92);backdrop-filter:blur(18px);border-top:1px solid var(--line);
     justify-content:space-around;align-items:center}
@@ -1062,7 +1071,8 @@ function recUi(on) {
 }
 async function startRec() {
   if (!S.st.voice) {
-    if (!SR) return toast("Ovoz xizmati ulanmagan va bu brauzer nutqni taniy olmaydi. Chrome'da sinab ko'ring.");
+    if (!SR) { S.st = await api('/api/status').catch(() => S.st);      // server endi tanishi mumkin — qayta tekshiramiz
+      if (!S.st.voice) return toast("Serverda ovoz tanish ulanmagan (Gemini kaliti kerak). Hozircha yozib yuboring."); return startRec(); }
     const r = new SR(); R.sr = r; r.lang = 'uz-UZ'; r.interimResults = true; r.maxAlternatives = 1;
     let final = '';
     r.continuous = true;   // o'zimiz to'xtatamiz: gap tugab ~1.3 s jimlikdan keyin avtomatik yuboradi
@@ -1083,7 +1093,8 @@ async function startRec() {
   if (!navigator.mediaDevices || !window.MediaRecorder) return toast('Bu brauzer ovoz yozishni qo\'llab-quvvatlamaydi');
   try { R.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
   catch (e) { return toast('Mikrofonga ruxsat berilmadi'); }
-  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+  const mime = (/iPhone|iPad|Macintosh/.test(navigator.userAgent) && !/Chrome|Android/.test(navigator.userAgent)
+    ? ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm'] : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']).find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
   R.rec = new MediaRecorder(R.stream, mime ? { mimeType: mime } : {});
   R.chunks = []; R.cancel = false;
   R.rec.ondataavailable = e => e.data.size && R.chunks.push(e.data);
@@ -1095,7 +1106,9 @@ function setupAnalyser() {
   R.an = null;
   if (!R.stream) return;
   try { R.ctx = new (window.AudioContext || window.webkitAudioContext)(); R.an = R.ctx.createAnalyser(); R.an.fftSize = 256;
-    R.ctx.createMediaStreamSource(R.stream).connect(R.an); } catch (e) { R.an = null; }
+    R.ctx.createMediaStreamSource(R.stream).connect(R.an); if (R.ctx.state !== 'running') R.ctx.resume().catch(() => {}); }
+  catch (e) { R.an = null; }
+  R.maxM = 0; if (!R.an) R.heard = true;      // tahlil yo'q — gapirgan deb hisoblaymiz, mikrofonni bosganda yuboriladi
 }
 function drawWave() {
   const cv = $('#waveCv'), g = cv.getContext('2d');
@@ -1108,7 +1121,10 @@ function drawWave() {
     if (R.an) R.an.getByteFrequencyData(buf); else for (let i = 0; i < buf.length; i++) buf[i] = 60 + Math.random() * 80;
     if (R.an && R.rec) {            // gap boshlangandan keyin 1.5 s jimlik — avtomatik yuborish
       let m = 0; for (let i = 2; i < 40; i++) m += buf[i]; m /= 38;
-      const now = Date.now();
+      const now = Date.now(); R.maxM = Math.max(R.maxM || 0, m);
+      if (!R.maxM && now - R.t0 > 2500) {          // iPhone: ovoz tahlili jim (0) — avtomatik to'xtatish o'chadi
+        R.an = null; R.heard = true; toast("Gapirib bo'lgach mikrofonni yana bosing — yuboriladi", 5000);
+        R.raf = requestAnimationFrame(loop); return; }
       if (m > 38) { R.heard = true; R.loud = now; }
       if (R.heard && now - R.loud > 1500) { R.heard = false; return stopRec(false); }
       if (!R.heard && now - R.t0 > 15000) {
@@ -1136,13 +1152,14 @@ function stopRec(cancel) {
 async function onRecStop() {
   const rec = R.rec; R.rec = null;
   if (R.cancel || !R.chunks.length) return;
-  const blob = new Blob(R.chunks, { type: rec.mimeType || 'audio/webm' });
+  const blob = new Blob(R.chunks, { type: rec.mimeType || R.chunks[0]?.type || 'audio/mp4' });
   if (blob.size < 2000) return toast('Juda qisqa — qaytadan gapiring');
   const me = addMsg('me', '🎤 Ovozli xabar…');
   const t = typing(); busy = true;
   try {
     const fd = new FormData();
-    fd.append('file', blob, 'ovoz.' + ((rec.mimeType || '').includes('mp4') ? 'm4a' : (rec.mimeType || '').includes('ogg') ? 'ogg' : 'webm'));
+    const mt = rec.mimeType || R.chunks[0]?.type || '';
+    fd.append('file', blob, 'ovoz.' + (/mp4|aac|m4a/.test(mt) ? 'm4a' : mt.includes('ogg') ? 'ogg' : mt.includes('wav') ? 'wav' : /webm/.test(mt) ? 'webm' : 'm4a'));
     ofBegin('', 0);
     const r = await api(`/api/voice?session=${SESSION}&speak=true`, { body: fd });
     await ofEnd(r);
@@ -1881,11 +1898,19 @@ $('#loginForm').onsubmit = async e => {
   finally { btn.disabled = false; }
 };
 addEventListener('hashchange', () => { if (S.token) { const id = location.hash.slice(1); if (id !== S.page) go(id); } });
+/* iPhone Safari viewport cheklovini e'tiborsiz qoldiradi: barmoq bilan kattalashtirish va ikki bosishda zoomni o'zimiz to'xtatamiz */
+['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
   // yangi versiya faollashsa — sahifa bir marta o'zi yangilanadi
   let swReload = false; const hadSw = !!navigator.serviceWorker.controller;   // birinchi tashrifda qayta yuklanmaydi
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!swReload && hadSw) { swReload = true; location.reload(); } });
+  const doReload = () => { if (busy || R.rec || R.sr || (curAudio && !curAudio.paused)) return setTimeout(doReload, 3000); location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!swReload && hadSw) { swReload = true; doReload(); } });
+  // iPhone ilovasi fonda "uxlab" turadi: qaytganda va har 5 daqiqada yangi versiyani tekshiramiz -> yangilik darhol qo'shiladi
+  const swCheck = () => navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { swCheck(); try { AV.ctx?.state !== 'running' && AV.ctx?.resume(); } catch (e) {} } });
+  setInterval(() => !document.hidden && swCheck(), 5 * 60 * 1000);
 }
 (async () => {
   if (!S.token) return showLogin();

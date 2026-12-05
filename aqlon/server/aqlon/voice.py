@@ -65,6 +65,11 @@ async def _gemini_stt(audio: bytes, filename: str) -> str:
     raise RuntimeError(f"Ovoz tanilmadi (Gemini: {last})")
 
 
+def stt_enabled() -> bool:
+    """Ovozni matnga aylantirish mumkinmi: ElevenLabs, Muxlisa yoki agentning Gemini kaliti."""
+    return bool(settings.eleven_key or settings.muxlisa_key or settings.gemini_key)
+
+
 def to_ogg(mp3: bytes) -> bytes | None:
     """MP3 -> OGG/Opus: Telegram'da haqiqiy «ovozli xabar» (to'lqin chizig'i bilan) bo'lib ko'rinishi uchun."""
     try:

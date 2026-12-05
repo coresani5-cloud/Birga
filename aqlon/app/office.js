@@ -17,27 +17,27 @@ const mix = (c1, c2, t) => { const p = c => [1, 3, 5].map(i => parseInt(c.slice(
 
 /* ---------------- Xodimlar ---------------- */
 const AGENTS = () => ({
-  bux: { name: 'Buxgalter', role: 'Buxgalteriya va qarzlar', col: '#38bdf8', hair: '#2a1d14', skin: '#e9c39f', desk: [2, 3.6],
+  bux: { fem: false, animal: 'owl', name: 'Buxgalter', role: 'Buxgalteriya va qarzlar', col: '#38bdf8', hair: '#2a1d14', skin: '#e9c39f', desk: [2, 3.6],
     spots: { arxiv: [1.0, 2.0] }, skills: ['1C buxgalteriya xatolarini tekshirish', "Qarzdorlar va to'lovlar", '1C bilan solishtirish', "SQL va 1C so'rovlari"] },
-  mas: { name: 'Maslahatchi', role: 'Katalog va bilimlar', col: '#fbbf24', hair: '#3b2a1a', skin: '#efc9a6', desk: [4.7, 2.6],
+  mas: { fem: false, animal: 'fox', name: 'Maslahatchi', role: 'Katalog va bilimlar', col: '#fbbf24', hair: '#3b2a1a', skin: '#efc9a6', desk: [4.7, 2.6],
     spots: { kitob: [3.8, 1.15] }, skills: ['Mahsulot katalogidan qidirish', 'Qoidalar va bilimlar kitobi', 'Umumiy maslahat'] },
-  bosh: { name: 'Boshqaruvchi', role: 'Vazifalar va buyruqlar', col: '#c084fc', hair: '#222', skin: '#e2b48d', desk: [7.4, 2.6],
+  bosh: { fem: false, animal: 'lion', name: 'Boshqaruvchi', role: 'Vazifalar va buyruqlar', col: '#c084fc', hair: '#222', skin: '#e2b48d', desk: [7.4, 2.6],
     spots: { kanban: [6.3, 1.0] }, skills: ['Vazifa berish va nazorat', 'Buyruqlar va ularning ijrosi', 'Muddatlarni kuzatish'] },
-  it: { name: 'IT mutaxassis', role: 'Kompyuter, 1C, zaxira', col: '#2dd4bf', hair: '#1c1917', skin: '#d6a77f', desk: [10.1, 2.6],
+  it: { fem: false, animal: 'raccoon', name: 'IT mutaxassis', role: 'Kompyuter, 1C, zaxira', col: '#2dd4bf', hair: '#1c1917', skin: '#d6a77f', desk: [10.1, 2.6],
     spots: { server: [10.4, 1.15] }, skills: ['Ofis kompyuterini boshqarish', '1C bilan sinxronlash', 'Zaxira nusxalar', 'AI xarajatlari'] },
-  kad: { name: 'Kadrlar', role: 'Davomat va KPI', col: '#34d399', hair: '#111', skin: '#d8a982', desk: [12.6, 2.6],
+  kad: { fem: false, animal: 'bunny', name: 'Kadrlar', role: 'Davomat va KPI', col: '#34d399', hair: '#111', skin: '#d8a982', desk: [12.6, 2.6],
     spots: { terminal: [12.75, 1.15] }, skills: ['Davomat (Hodim terminali)', 'Xodimlar KPI reytingi', "Xodimlar ro'yxati"] },
-  anl: { name: 'Analitik', role: 'Prognoz va reja', col: '#818cf8', hair: '#3f2a1d', skin: '#f0caa6', desk: [2.2, 7.0],
+  anl: { fem: true, animal: 'panda', name: 'Analitik', role: 'Prognoz va reja', col: '#818cf8', hair: '#3f2a1d', skin: '#f0caa6', desk: [2.2, 7.0],
     spots: { doska: [1.0, 6.2] }, skills: ['Savdo prognozi (7/30 kun)', 'Kunlik savdo rejasi', 'Trend va hafta kunlari tahlili'] },
-  kot: { name: 'Kotiba', role: 'Eslatma, xabar, hujjat', col: '#e2e8f0', hair: '#4a2c1a', skin: '#f1cfae', desk: [13.6, 5.6],
+  kot: { fem: false, animal: 'cat', name: 'Kotib', role: 'Eslatma, xabar, hujjat', col: '#e2e8f0', hair: '#4a2c1a', skin: '#f1cfae', desk: [13.6, 5.6],
     spots: {}, skills: ['Eslatmalar', 'Boshliqqa va xodimlarga xabarlar', "Yuborilgan hujjatlarni o'qish"] },
-  omb: { name: 'Omborchi', role: 'Qoldiq va buyurtma', col: '#fb923c', hair: '#27272a', skin: '#cf9e76', desk: [2.6, 10.0],
+  omb: { fem: false, animal: 'bear', name: 'Omborchi', role: 'Qoldiq va buyurtma', col: '#fb923c', hair: '#27272a', skin: '#cf9e76', desk: [2.6, 10.0],
     spots: { ombor: [1.2, 10.3] }, skills: ['Ombor qoldiqlari', 'Tugayotgan tovarlar', 'Buyurtma tavsiyasi'] },
-  smm: { name: 'SMM menejer', role: 'Instagram va Telegram', col: '#f472b6', hair: '#1f1300', skin: '#eec39c', desk: [6.4, 9.6],
+  smm: { fem: false, animal: 'fox', name: 'SMM menejer', role: 'Instagram va Telegram', col: '#f472b6', hair: '#1f1300', skin: '#eec39c', desk: [6.4, 9.6],
     spots: { studio: [8.3, 10.9] }, skills: ['Instagram va Telegram statistikasi', 'Post tayyorlash', 'Guruh yozishmalari tahlili'] },
-  kas: { name: 'Kassir', role: 'Tushum va cheklar', col: '#a3e635', hair: '#2b1b10', skin: '#e5b991', desk: [10.0, 9.6],
+  kas: { fem: false, animal: 'bear', name: 'Kassir', role: 'Tushum va cheklar', col: '#a3e635', hair: '#2b1b10', skin: '#e5b991', desk: [10.0, 9.6],
     spots: {}, skills: ['Kunlik tushum va cheklar', 'Savdo hisobotlari (kun/hafta/oy)', 'Valyuta kurslari'] },
-  naz: { name: 'Nazoratchi', role: 'Ogohlantirishlar', col: '#f87171', hair: '#111827', skin: '#d2a27a', desk: [13.4, 9.4],
+  naz: { fem: false, animal: 'wolf', name: 'Nazoratchi', role: 'Ogohlantirishlar', col: '#f87171', hair: '#111827', skin: '#d2a27a', desk: [13.4, 9.4],
     spots: {}, skills: ['Ogohlantirishlar: zararli sotuv, tungi hujjat', 'Qarz limiti va katta chegirmalar', 'Kompyuter uzilishi'] },
 });
 const MEET = { x: 8.1, y: 6.4, rx: 1.35, ry: .9 };          // majlis stoli (markaz va radius, katakda)
@@ -113,6 +113,7 @@ window.MudirOffice = function (cv, opts = {}) {
   const cx = cv.getContext('2d');
   let W = 0, H = 0, dpr = 1, S = 1, OX = 0, OY = 0, OX0 = 0, AW = 0, alive = true, raf = 0;
   let pan = 0, panT = 0, dragUntil = 0;                       // telefonda: ofis kattaroq, chapga-o'ngga suriladi
+  let style = opts.style || 'klassik';
   const reserve = opts.reserve || (() => ({ right: 0, top: 0 }));
   const hourFn = opts.hour || (() => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; });
   function resize() {
@@ -306,25 +307,13 @@ window.MudirOffice = function (cv, opts = {}) {
     box(a.seat[0] - .25, a.seat[1] - .1, 0, .5, .5, 12, '#1e293b', '#0f172a', '#0b1220', null);
   }
   function drawPerson(a, t) {
-    const [px, py] = iso(a.x, a.y, 0), s = S, walk = a.tx !== null, busy = a.act === 'work' || a.act === 'meet';
-    const bob = walk ? Math.abs(Math.sin(a.step * 9)) * 2.5 * s : 0;
-    cx.fillStyle = 'rgba(0,0,0,.35)'; cx.beginPath(); cx.ellipse(px, py, 11 * s, 5 * s, 0, 0, 7); cx.fill();
-    const sw = walk ? Math.sin(a.step * 9) * 5 * s : 0; cx.strokeStyle = '#1e293b'; cx.lineWidth = 4 * s; cx.lineCap = 'round';
-    cx.beginPath(); cx.moveTo(px - 3 * s, py - 16 * s - bob); cx.lineTo(px - 3 * s + sw, py - 2 * s); cx.moveTo(px + 3 * s, py - 16 * s - bob); cx.lineTo(px + 3 * s - sw, py - 2 * s); cx.stroke();
-    const by = py - 36 * s - bob; cx.fillStyle = a.col; rr(px - 9 * s, by, 18 * s, 22 * s, 7 * s); cx.fill();
-    cx.fillStyle = 'rgba(255,255,255,.18)'; rr(px - 9 * s, by, 18 * s, 6 * s, 5 * s); cx.fill();
-    const arm = busy && !walk ? Math.sin(t * 14) * 3 * s : 0; cx.strokeStyle = a.col; cx.lineWidth = 4 * s;
-    const drink = a.note && a.tx === null;                 // choy yoki suv ichyapti
-    cx.beginPath(); cx.moveTo(px - 8 * s, by + 5 * s); cx.lineTo(px - 11 * s * a.face, by + 16 * s + arm);
-    cx.moveTo(px + 8 * s, by + 5 * s); cx.lineTo(px + (drink ? 5 : 12) * s * a.face, by + (drink ? -2 : 14) * s - arm); cx.stroke();
-    if (drink && a.note !== 'suhbat') { cx.fillStyle = a.note === 'choy' ? '#fff' : '#7dd3fc'; cx.fillRect(px + 4 * s * a.face - 2.5 * s, by - 7 * s, 5 * s, 6 * s); }
-    const hy = by - 9 * s; cx.fillStyle = a.skin; cx.beginPath(); cx.arc(px, hy, 8.5 * s, 0, 7); cx.fill();
-    cx.fillStyle = a.hair; cx.beginPath(); cx.arc(px, hy - 2 * s, 8.8 * s, Math.PI * 1.05, Math.PI * 1.95); cx.fill();
-    cx.fillStyle = '#0f172a'; cx.fillRect(px + 2.5 * s * a.face - s, hy - s, 2 * s, 2 * s);
-    if (busy) { cx.strokeStyle = a.col; cx.globalAlpha = .5 + .4 * Math.sin(t * 5); cx.lineWidth = 2 * s; cx.beginPath(); cx.ellipse(px, hy - 13 * s, 9 * s, 3 * s, 0, 0, 7); cx.stroke(); cx.globalAlpha = 1; }
+    const [px, py] = iso(a.x, a.y, 0), s = S, busy = a.act === 'work' || a.act === 'meet';
+    const top = window.MudirChars ? MudirChars.draw(cx, style, a, px, py, s, { walk: a.tx !== null, step: a.step, busy, face: a.face, t,
+      drink: a.note && a.tx === null ? a.note : '' }) : py - 56 * s;
     if (hover === a) { cx.strokeStyle = 'rgba(255,255,255,.7)'; cx.lineWidth = 1.5; cx.beginPath(); cx.ellipse(px, py, 14 * s, 6.5 * s, 0, 0, 7); cx.stroke(); }
-    a.sx = px; a.sy = hy - 20 * s; a.hit = [px - 13 * s, hy - 12 * s, 26 * s, py - hy + 14 * s];
+    a.sx = px; a.top = top; a.sy = top - 16 * s; a.hit = [px - 13 * s, top, 26 * s, py - top + 4 * s];
   }
+  function drawLabel(a) { if (!window.MudirChars) return; a.sy = MudirChars.label(cx, a.name, a.col, a.sx, a.top - 2, S) - 2; }
   function drawBubble(a) {
     if (!a.bubble) return;
     const fs = Math.max(10.5, Math.min(13.5, 12.5 * S * 1.1)); cx.font = `600 ${fs}px Sora, sans-serif`;
@@ -414,6 +403,7 @@ window.MudirOffice = function (cv, opts = {}) {
       if (a.lines.length) { a.bt += dt * 40; a.bubble = a.full.slice(0, a.bt | 0); a.lt += dt;
         if (a.lt > 1.5 && a.lines.length > 1) { a.li = (a.li + 1) % a.lines.length; a.lt = 0; a.full = a.lines[a.li]; a.bt = 0; } } }
     // pufakchalar: avval ishlayotganlar ustida
+    Object.values(AG).forEach(drawLabel);
     Object.values(AG).sort((p, q) => (p.act === 'work') - (q.act === 'work')).forEach(drawBubble);
     drawConfetti(dt, t);
   }
@@ -485,6 +475,7 @@ window.MudirOffice = function (cv, opts = {}) {
         if (seen !== today || (prev != null && prev < 100)) { confetti(); try { localStorage.setItem('mudir-konfetti', today); } catch (e) {} }
       }
     },
+    setStyle(v) { style = v; }, get style() { return style; },
     confetti, showCard: id => AG[id] && showCard(AG[id]),
     onTeam(f) { onTeam = f; team(); },
     resize,

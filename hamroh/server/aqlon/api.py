@@ -360,6 +360,13 @@ async def install_windows(request: Request):
     return Response(ps, media_type="text/plain; charset=utf-8")
 
 
+@app.get("/o/windows.bat")
+async def install_windows_bat(request: Request):
+    """Faqat cmd (PowerShell bloklangan kompyuterlar uchun): curl -L -o %TEMP%\\hamroh.bat SAYT/o/windows.bat && %TEMP%\\hamroh.bat"""
+    bat = (APP_DIR.parent / "pc_agent" / "setup.bat").read_text(encoding="utf-8").replace("__SAYT__", _site(request))
+    return Response(bat.replace("\r\n", "\n").replace("\n", "\r\n"), media_type="text/plain; charset=utf-8")
+
+
 class SozlamaIn(BaseModel):
     pilot: bool | None = None
     avto_fayl: bool | None = None

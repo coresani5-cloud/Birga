@@ -403,6 +403,14 @@ def system_info() -> dict:
             "ai_limit_usd": settings.daily_budget_usd}
 
 
+@app.get("/api/office", dependencies=[Depends(auth)])
+async def office():
+    """Ofis sahnasi uchun: muddati o'tgan ishlar, bugungi ishlar foizi, qurilma ulanganmi, oxirgi 24 soat ogohlantirishlar."""
+    from .pc_hub import hub
+    from .shaxsiy import office_metrics
+    return {**office_metrics(), "qurilma_online": bool(hub.online)}
+
+
 @app.get("/api/dashboard", dependencies=[Depends(auth)])
 async def dashboard():
     from . import shaxsiy

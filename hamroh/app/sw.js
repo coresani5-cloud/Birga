@@ -1,9 +1,9 @@
 // HAMROH service worker: ilova qobig'ini keshlaydi (internet uzilsa ham ochiladi).
 // Yangi versiya darhol o'rnatiladi (skipWaiting + clients.claim); sahifa va skriptlar avval internetdan olinadi,
 // faqat internet bo'lmasa keshdan — shuning uchun yangilanish keshda "qotib" qolmaydi.
-const CACHE = "hamroh-v1";
+const CACHE = "hamroh-v2";
 const SHELL = ["/", "/index.html", "/manifest.json", "/icons/logo.png", "/icons/logo-horizontal.png",
-  "/face_data.js", "/face_portrait.js", "/icons/hamroh-192.png", "/fonts/sora-latin-700-normal.woff2"];
+  "/face_data.js", "/face_portrait.js", "/characters.js", "/office.js", "/icons/hamroh-192.png", "/fonts/sora-latin-700-normal.woff2"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); });
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

@@ -182,7 +182,7 @@ th{position:sticky;top:0;background:#0b1335;color:var(--muted);font-weight:600;f
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 tr:hover td{background:rgba(148,163,184,.05)}
 
-/* Suhbat sahnasi (zarrachali yuz) + chat */
+/* HAMROH ofisi (5 ta shaxsiy yordamchi) + zarrachali yuz + chat */
 #page-ofis{display:flex;flex-direction:column;height:calc(100vh - 110px)}
 .of-stage{position:relative;flex:1;min-height:320px;border-radius:22px;overflow:hidden;border:1px solid var(--line);
   background:radial-gradient(80% 90% at 35% 45%,#073b3a,#03161b)}
@@ -192,9 +192,7 @@ tr:hover td{background:rgba(148,163,184,.05)}
   background:rgba(3,22,27,.7);font-size:11.5px;white-space:nowrap}
 .of-team .who i{width:14px;height:14px;border-radius:50%}
 .of-team .who.busy{border-color:#5eead4;box-shadow:0 0 10px rgba(94,234,212,.35)}
-.of-mudir{position:absolute;inset:12px 12px 48px;display:flex;flex-direction:row;align-items:stretch;gap:16px;z-index:2}
-.of-mudir .of-face{width:38%;height:auto;max-width:420px}
-.of-mudir .of-state{position:absolute;left:12px;bottom:-34px}
+.of-mudir{position:absolute;right:12px;top:12px;bottom:12px;width:31%;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:2}
 .of-face{position:relative;width:100%;flex:0 0 auto;height:min(48%,330px);cursor:pointer}
 .of-face canvas{position:absolute;inset:0;width:100%;height:100%}
 .of-state{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
@@ -211,8 +209,7 @@ tr:hover td{background:rgba(148,163,184,.05)}
 .of-log{max-height:38vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:16px;padding:6px}
 .of-log .msgs{overflow:visible}
 @media(max-width:860px){
-  .of-mudir{inset:8px 8px 44px;flex-direction:column;gap:8px}
-  .of-mudir .of-face{width:100%;max-width:none;height:150px;flex:none}
+  .of-mudir{left:8px;right:8px;top:8px;bottom:auto;width:auto;height:136px;flex-direction:row-reverse;align-items:stretch}
   .of-face{width:112px;height:136px;flex:none}
   .of-state{display:none}
   .of-ans{font-size:13px;padding:9px 11px}
@@ -488,10 +485,12 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
     <section id="page-bosh" class="page"></section>
     <section id="page-ofis" class="page hidden">
       <div class="of-stage" id="ofStage">
+        <canvas id="ofCv" aria-label="HAMROH ofisi: 5 ta shaxsiy yordamchi"></canvas>
+        <div class="of-team" id="ofTeam"></div>
         <div class="of-mudir" id="ofMudir">
           <div class="of-face" id="ofFaceBox" title="HAMROH"><canvas id="ofFace" aria-label="HAMROH"></canvas></div>
           <div class="of-state"><span class="dot"></span><span id="ofState">Tayyor</span></div>
-          <div class="of-ans" id="ofAns" aria-live="polite">Savol bering yoki topshiriq ayting — reja tuzaman, eslataman, xarajatni yozaman, telefon va noutbukda bajaraman.</div>
+          <div class="of-ans" id="ofAns" aria-live="polite">Topshiriq bering — kerakli yordamchi darhol ish joyiga boradi, men esa natijani aytib beraman.</div>
         </div>
         <button class="of-hist" id="ofHistBtn" type="button">💬 Suhbat tarixi</button>
       </div>
@@ -528,6 +527,8 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 
 <script src="face_data.js"></script>
 <script src="face_portrait.js"></script>
+<script src="characters.js"></script>
+<script src="office.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -741,7 +742,7 @@ function md(text) {
    ===================================================================== */
 const PAGES = [
   { id: 'bosh', t: 'Bosh sahifa', i: 'home' },
-  { id: 'ofis', t: 'Suhbat', i: 'chat' },
+  { id: 'ofis', t: 'HAMROH ofisi', i: 'office' },
   { id: 'ishlar', t: 'Ishlarim', i: 'tasks' },
   { id: 'xarajat', t: 'Xarajatlar', i: 'money' },
   { id: 'qurilmalar', t: 'Telefon va noutbuk', i: 'pc' },
@@ -756,7 +757,7 @@ function buildNav() {
     <button class="tb" data-go="bosh">${ic('home')}<span>Bosh</span></button>
     <button class="tb" data-go="ishlar">${ic('tasks')}<span>Ishlar</span></button>
     <button class="center" id="tabMic" aria-label="HAMROH bilan gaplashish" title="Gapirib so'rash">${ic('mic')}</button>
-    <button class="tb" data-go="ofis">${ic('chat')}<span>Suhbat</span></button>
+    <button class="tb" data-go="ofis">${ic('office')}<span>Ofis</span></button>
     <button class="tb" id="moreBtn">${ic('more')}<span>Ko'proq</span></button>`;
   $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
   $('#moreBtn').onclick = () => {
@@ -1086,26 +1087,49 @@ async function sendMsg(text, speakIt) {
 }
 
 /* =====================================================================
-   HAMROH suhbat sahnasi: zarrachali yuz + javob (MUDIR dagi AI-xodimlar ofisi bu yerda yo'q).
+   HAMROH ofisi: savolga qarab 5 yordamchidan biri (Kotiba, Izlovchi, Texnik, Moliyachi, Aloqachi) ish joyiga boradi,
+   natija tayyor bo'lgach HAMROH o'ng tomonda (telefonda tepada) zarrachali yuz bilan aytib beradi.
    ===================================================================== */
 const OF = { o: null, face: null };
 function ofInit() {
-  if (OF.face || !window.FacePortrait) return;
-  OF.face = FacePortrait($('#ofFace'));
-  OF.face.setMouth?.(() => (AV.an && curAudio && !curAudio.paused) ? Math.min(1, AV.shape.open * 1.25) : null);
+  if (OF.o) return;
+  if (window.HamrohOffice) {
+    OF.o = HamrohOffice($('#ofCv'), { reserve: (w) => w < 700 ? { right: 0, top: 150 } : { right: .33, top: 0 } });
+    OF.o.onTeam(list => { const busy = list.filter(a => a.act !== 'idle' && a.act !== 'leisure');
+      $('#ofTeam').innerHTML = busy.length ? busy.map(a => `<div class="who busy"><i style="background:${a.col}"></i>${esc(a.name)}</div>`).join('')
+        : `<div class="who"><span class="dim">${list.length} ta yordamchi ofisda</span></div>`; });
+    ofMetrics(); setInterval(() => { if (S.page === 'ofis' && !document.hidden) ofMetrics(); }, 120000);
+  }
+  if (window.FacePortrait && !OF.face) {
+    OF.face = FacePortrait($('#ofFace'));
+    OF.face.setMouth?.(() => (AV.an && curAudio && !curAudio.paused) ? Math.min(1, AV.shape.open * 1.25) : null);
+  }
   $('#ofFaceBox').onclick = () => { avUnlock(); if (AV.pending) { const a = AV.pending; AV.pending = null; a.play().catch(() => {}); return; }
     if (curAudio && !curAudio.paused) curAudio.pause(); };
   $('#ofHistBtn').onclick = () => { const l = $('#ofLog'); l.classList.toggle('hidden'); if (!l.classList.contains('hidden')) l.scrollTop = l.scrollHeight; };
 }
-const ofOn = () => S.page === 'ofis' && $('#ofAns');
-function ofBegin() {
-  if (!ofOn()) return;
-  $('#ofAns').innerHTML = `<div class="by">HAMROH</div><p>🔎 O'ylayapman…</p>`;
+const ofOn = () => S.page === 'ofis' && OF.o;
+/* Ofis holati: muddati o'tgan ishlar (doska qizaradi), bugungi ishlar foizi (100% — konfetti), qurilma ulanganmi */
+async function ofMetrics() {
+  if (!S.token) return;
+  try { const m = await api('/api/office', { noLogout: true });
+    OF.o?.setMetrics({ planPct: m.bugun_foiz, overdue: m.muddati_otgan, pcOnline: m.qurilma_online, alerts: m.ogohlantirishlar_24s });
+  } catch (e) {}
 }
-async function ofEnd() {}
+function ofBegin(text, files) {
+  if (!$('#ofAns')) return;
+  if (ofOn()) { OF.t0 = performance.now(); OF.o.start(text || '', { files }); }
+  $('#ofAns').innerHTML = `<div class="by">HAMROH</div><p>🔎 Yordamchilarga topshirdim — bajarishyapti…</p>`;
+}
+async function ofEnd(r) {
+  if (!ofOn()) return;
+  OF.who = await OF.o.finish(r.tools || []);
+  if ((r.tools || []).some(x => /ish|xarajat|kun_rejasi|qurilma|telefon|kompyuter/.test(x.tool || x))) ofMetrics();
+}
 function ofAnswer(text) {
   if (!$('#ofAns')) return;
-  $('#ofAns').innerHTML = `<div class="by">HAMROH</div>${md(text)}`; $('#ofAns').scrollTop = 0;
+  const who = (OF.who || []).length ? esc(OF.who.join(', ')) + ' → ' : '';
+  $('#ofAns').innerHTML = `<div class="by">${who}HAMROH</div>${md(text)}`; $('#ofAns').scrollTop = 0; OF.who = [];
 }
 
 /* Ovoz: server ovoz xizmati bo'lsa MediaRecorder -> /api/voice; bo'lmasa brauzerning nutqni tanishi (Chrome) */

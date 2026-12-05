@@ -232,6 +232,20 @@ def day_plan() -> dict:
             "ochiq_ishlar_soni": todo_list("ochiq", limit=1)["jami"].get("ochiq", 0)}
 
 
+def office_metrics() -> dict:
+    """Ofis sahnasi: muddati o'tgan ochiq ishlar soni va bugun muddati kelgan ishlarning necha foizi bajarilgani."""
+    today = db.today()
+    overdue = db.q("SELECT COUNT(*) AS n FROM todos WHERE done=0 AND due IS NOT NULL AND substr(due,1,10)<?", (today,))[0]["n"]
+    t = db.q("SELECT COUNT(*) AS n, COALESCE(SUM(done),0) AS d FROM todos WHERE substr(due,1,10)=?", (today,))[0]
+    since = (db.local_now() - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M")
+    try:
+        alerts = db.q("SELECT COUNT(*) AS n FROM alerts_log WHERE ts>=?", (since,))[0]["n"]
+    except Exception:  # noqa
+        alerts = 0
+    return {"muddati_otgan": overdue, "bugun_foiz": round(t["d"] * 100 / t["n"]) if t["n"] else None,
+            "ogohlantirishlar_24s": alerts}
+
+
 def dashboard() -> dict:
     from .pc_hub import hub
     plan = day_plan()

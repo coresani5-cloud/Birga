@@ -117,7 +117,7 @@ window.MudirOffice = function (cv, opts = {}) {
   const reserve = opts.reserve || (() => ({ right: 0, top: 0 }));
   const hourFn = opts.hour || (() => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; });
   function resize() {
-    dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight;
+    dpr = Math.min((navigator.deviceMemory || 4) <= 4 || Math.min(screen.width, screen.height) < 700 ? 1.5 : 2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight;
     cv.width = Math.max(1, W * dpr); cv.height = Math.max(1, H * dpr);
     const rs = reserve(W, H), aw = W * (1 - (rs.right || 0)), top = rs.top || 0, ah = H - top;
     const needW = (RX + RY) * TW / 2, needH = (RX + RY) * TH / 2 + WALL + 20;

@@ -32,7 +32,50 @@ async def stt(audio: bytes, filename: str = "voice.ogg") -> str:
             r.raise_for_status()
             j = r.json()
             return (j.get("text") or j.get("result", {}).get("text", "")).strip()
-    raise RuntimeError("Ovozni tanish uchun ELEVENLABS_API_KEY yoki MUXLISA_API_KEY kiriting")
+    if settings.gemini_key:                      # agentning o'z kaliti (Gemini) bilan — qo'shimcha kalit shart emas
+        return await _gemini_stt(audio, filename)
+    raise RuntimeError("Ovozni tanish uchun GEMINI_API_KEY, ELEVENLABS_API_KEY yoki MUXLISA_API_KEY kerak")
+
+
+STT_PROMPT = ("Bu audio yozuvni so'zma-so'z matnga aylantir. Til odatda o'zbekcha (lotin yozuvida yoz), ba'zan ruscha so'zlar "
+              "aralashadi — ularni eshitilganicha yoz. Faqat aytilgan gapni qaytar: izoh, tarjima, qo'shtirnoq qo'shma. "
+              "Hech narsa eshitilmasa bo'sh qaytar.")
+AUDIO_MIME = {"ogg": "audio/ogg", "oga": "audio/ogg", "mp3": "audio/mpeg", "m4a": "audio/mp4", "mp4": "audio/mp4",
+              "wav": "audio/wav", "webm": "audio/webm", "weba": "audio/webm", "aac": "audio/aac"}
+
+
+async def _gemini_stt(audio: bytes, filename: str) -> str:
+    import base64
+    mime = AUDIO_MIME.get(filename.rsplit(".", 1)[-1].lower(), "audio/ogg")
+    body = {"contents": [{"parts": [{"inline_data": {"mime_type": mime, "data": base64.b64encode(audio).decode()}},
+                                    {"text": STT_PROMPT}]}], "generationConfig": {"temperature": 0}}
+    last = ""
+    async with httpx.AsyncClient(timeout=60) as c:
+        for m in dict.fromkeys([settings.gemini_model, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-lite-latest"]):
+            try:
+                r = await c.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+                                 params={"key": settings.gemini_key}, json=body)
+            except httpx.HTTPError as e:
+                last = type(e).__name__
+                continue
+            if r.status_code == 200:
+                parts = ((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+                return " ".join(p.get("text", "") for p in parts).strip().strip('"')
+            last = f"HTTP {r.status_code}"
+    raise RuntimeError(f"Ovoz tanilmadi (Gemini: {last})")
+
+
+def to_ogg(mp3: bytes) -> bytes | None:
+    """MP3 -> OGG/Opus: Telegram'da haqiqiy «ovozli xabar» (to'lqin chizig'i bilan) bo'lib ko'rinishi uchun."""
+    try:
+        import subprocess
+        import imageio_ffmpeg
+        p = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-c:a", "libopus",
+                            "-b:a", "40k", "-application", "voip", "-f", "ogg", "pipe:1"], input=mp3, capture_output=True, timeout=60)
+        return p.stdout if p.returncode == 0 and p.stdout[:4] == b"OggS" else None
+    except Exception as e:  # noqa
+        log.warning("OGG ga o'girib bo'lmadi: %s", e)
+        return None
 
 
 def tts_enabled() -> bool:

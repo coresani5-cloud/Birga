@@ -51,7 +51,10 @@ def api(monkeypatch):
                         lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
     monkeypatch.setattr(settings, "hodim_url", "https://h.test/api/agent/")
     monkeypatch.setattr(settings, "hodim_token", "kalit")
-    return seen
+    before = db.q("SELECT id, active FROM employees")
+    yield seen
+    for r in before:                                     # boshqa testlar uchun demo xodimlar faolligini tiklaymiz
+        db.ex("UPDATE employees SET active=? WHERE id=?", (r["active"], r["id"]))
 
 
 def run(c):
@@ -102,6 +105,16 @@ def test_sync_and_morning(api):
                 "WHERE e.hodim_id='e1' AND a.date=?", (db.today(),))
     assert row["status"] == "kechikdi" and row["late_minutes"] == 74
     assert "Bugungi davomat" in run(hodim.morning_text())
+
+
+def test_sync_keeps_only_hodim_employees(api):
+    db.ex("INSERT INTO employees(name, role) VALUES ('Eski Demo Xodim', 'sotuvchi')")
+    assert run(hodim.sync(1))["ok"]
+    act = {r["name"] for r in db.q("SELECT name FROM employees WHERE active=1")}
+    assert act == {e["name"] for e in TODAY["employees"]}
+    assert db.q1("SELECT active FROM employees WHERE name='Eski Demo Xodim'")["active"] == 0
+    from aqlon import ops
+    assert ops.find_employee("Eski Demo") is None and ops.find_employee("Hayitboyev")
 
 
 def test_tools_registered():

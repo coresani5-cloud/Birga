@@ -1,5 +1,6 @@
 """MUDIR Telegram boti: ishchilar vazifa oladi/topshiradi, buyruqlar bilan tanishadi;
 boshliq esa shu botda ham agent bilan (matn yoki ovoz) gaplasha oladi."""
+import logging
 import re
 
 from aiogram import Dispatcher, F
@@ -13,6 +14,7 @@ from ..config import settings
 from . import messenger
 
 dp = Dispatcher()
+log = logging.getLogger("aqlon.bot")
 _waiting_proof: dict[int, int] = {}   # tg_id -> task_id
 
 WORKER_KB = ReplyKeyboardMarkup(resize_keyboard=True, keyboard=[
@@ -195,33 +197,60 @@ QUICK = {"📊 Bugungi hisobot": "Bugungi savdo hisobotini qisqa ayt",
 
 
 async def _answer(m: Message, text: str, as_voice: bool = False):
+    """Javob: matn bilan yozilsa — matn; ovoz bilan gapirilsa — ilovadagidek jonli ovozli xabar (+ matni)."""
     uid = m.from_user.id
-    await m.bot.send_chat_action(m.chat.id, "typing")
-    if is_boss(uid):
-        res = await core.ask(QUICK.get(text, text), session=f"tg:{uid}")
-    else:
-        w = worker(uid)
-        if not w:
-            await m.answer("Avval /start bosib ro'yxatdan o'ting.")
-            return
-        res = await core.ask(text, session=f"tgw:{uid}", worker=w)
-    await reply_long(m, res["text"])
-    if as_voice and is_boss(uid):
-        audio = await voice.tts(res["text"], human=True)
-        if audio:
-            await m.answer_voice(BufferedInputFile(audio, "aqlon.mp3"))
-
-
-@dp.message(F.voice)
-async def voice_msg(m: Message):
-    f = await m.bot.get_file(m.voice.file_id)
-    data = await m.bot.download_file(f.file_path)
+    await m.bot.send_chat_action(m.chat.id, "record_voice" if as_voice else "typing")
     try:
-        text = await voice.stt(data.read(), "voice.ogg")
-    except Exception as e:  # noqa
-        await m.answer(f"Ovozni tanib bo'lmadi: {e}")
+        if is_boss(uid):
+            res = await core.ask(QUICK.get(text, text), session=f"tg:{uid}")
+        else:
+            w = worker(uid)
+            if not w:
+                await m.answer("Avval /start bosib ro'yxatdan o'ting.")
+                return
+            res = await core.ask(text, session=f"tgw:{uid}", worker=w)
+    except Exception as e:  # noqa — AI band bo'lsa ham bot jim qolmaydi
+        from ..api import ai_error_text
+        res = {"text": ai_error_text(e)}
+    answer = res.get("text") or "…"
+    if not as_voice:
+        await reply_long(m, answer)
         return
-    await m.answer(f"🎙 _{text}_")
+    mp3 = await voice.tts(answer, human=True)
+    if not mp3:
+        await reply_long(m, answer)
+        return
+    ogg = voice.to_ogg(mp3)
+    cap = answer if len(answer) <= 1000 else None
+    try:
+        if ogg:
+            await m.answer_voice(BufferedInputFile(ogg, "mudir.ogg"), caption=cap)
+        else:
+            await m.answer_audio(BufferedInputFile(mp3, "MUDIR.mp3"), caption=cap, title="MUDIR", performer="MUDIR")
+    except Exception:  # noqa — masalan, caption formati
+        await (m.answer_voice(BufferedInputFile(ogg, "mudir.ogg")) if ogg else m.answer_audio(BufferedInputFile(mp3, "MUDIR.mp3")))
+        cap = None
+    if cap is None:
+        await reply_long(m, answer)
+
+
+@dp.message(F.voice | F.audio.func(lambda a: (a.duration or 0) <= 300) & F.chat.type.in_({"private"}) & ~F.caption)
+async def voice_msg(m: Message):
+    """Ovozli xabar -> agent kaliti (Gemini) bilan matnga -> javob ovoz bilan, xuddi ilovadagidek."""
+    obj = m.voice or m.audio
+    await m.bot.send_chat_action(m.chat.id, "record_voice")
+    try:
+        f = await m.bot.get_file(obj.file_id)
+        data = await m.bot.download_file(f.file_path)
+        text = await voice.stt(data.read(), "voice.ogg" if m.voice else (getattr(obj, "file_name", None) or "audio.mp3"))
+    except Exception as e:  # noqa
+        log.warning("Bot STT: %s", e)
+        await m.answer("Ovozni tanib bo'lmadi 😔 Yana bir bor, sekinroq va aniqroq aytib ko'ring yoki yozib yuboring.")
+        return
+    if not text:
+        await m.answer("Hech narsa eshitilmadi — yana bir bor gapirib ko'ring 🎙")
+        return
+    await m.answer(f"🎙 _{text[:300]}_")
     await _answer(m, text, as_voice=True)
 
 

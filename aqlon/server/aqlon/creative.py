@@ -21,7 +21,29 @@ from . import media, voice
 from .config import settings
 
 IMAGE_MODELS = ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]
-SIZES = {"kvadrat": (1024, 1024), "vertikal": (896, 1600), "gorizontal": (1600, 896)}
+# Formatlar (ijtimoiy tarmoq o'lchamlari): kvadrat 1:1, post 4:5 (Instagram lenta), vertikal 9:16 (story/reels),
+# gorizontal 16:9 (YouTube/taqdimot), banner 3:1 (sayt/Telegram sarlavha)
+SIZES = {"kvadrat": (1024, 1024), "post": (1080, 1350), "vertikal": (900, 1600), "gorizontal": (1600, 900),
+         "banner": (1500, 500)}
+RATIO = {"kvadrat": "1:1", "post": "4:5", "vertikal": "9:16", "gorizontal": "16:9", "banner": "21:9"}
+STYLES = {
+    "realistik": "photorealistic, professional commercial photography, soft natural lighting, sharp focus, rich detail",
+    "mahsulot": "premium product photography on a clean seamless background, studio softbox lighting, subtle reflections, "
+                "e-commerce catalog quality, centered hero composition",
+    "reklama": "bold advertising poster design, strong focal point, clear visual hierarchy, professional marketing visual, "
+               "space for a short headline",
+    "3d": "high-end 3D render, soft global illumination, smooth physically based materials, modern clean look",
+    "minimalist": "minimalist modern design, clean composition, generous negative space, refined brand aesthetic",
+    "kinematografik": "cinematic still, dramatic lighting, shallow depth of field, film color grading, anamorphic look",
+    "illyustratsiya": "detailed digital illustration, vibrant harmonious colors, clean confident line work",
+    "neon": "futuristic neon glow on a deep dark-blue background, blue and cyan light accents, high contrast",
+}
+QUALITY = "high quality, well composed, no watermark, no distorted text"
+
+
+def _today() -> str:
+    from . import db
+    return db.local_now().strftime("%d.%m.%Y")
 
 
 def _fname(title: str, ext: str) -> str:
@@ -29,49 +51,100 @@ def _fname(title: str, ext: str) -> str:
     return f"{base}.{ext}"
 
 
-# ------------------------------------------------------------------ rasm
-async def image(prompt: str, shakl: str = "kvadrat") -> dict:
-    prompt = (prompt or "").strip()
-    if len(prompt) < 3:
-        return {"ok": False, "error": "Rasm tavsifi kerak"}
-    w, h = SIZES.get(shakl, SIZES["kvadrat"])
-    errs = []
-    if settings.gemini_key:
-        for m in IMAGE_MODELS:
-            try:
-                async with httpx.AsyncClient(timeout=90) as c:
-                    r = await c.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
-                                     params={"key": settings.gemini_key},
-                                     json={"contents": [{"parts": [{"text": prompt + (
-                                         "" if shakl == "kvadrat" else f". Aspect ratio {w}:{h}.")}]}],
-                                           "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}})
-                if r.status_code == 200:
-                    for p in (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts", []):
-                        d = p.get("inlineData") or p.get("inline_data")
-                        if d and d.get("data"):
-                            mime = d.get("mimeType") or d.get("mime_type") or "image/png"
-                            rid = media.save(base64.b64decode(d["data"]), mime, _fname(prompt[:30], media.MIMES.get(mime, "png")),
-                                             source="mudir-ai")
-                            return {"ok": True, "fayl_id": rid, "manba": "Gemini"}
-                errs.append(f"{m}: HTTP {r.status_code}")
-            except Exception as e:  # noqa
-                errs.append(f"{m}: {type(e).__name__}")
-    try:                                                  # zaxira: kalitsiz
+def _style_prompt(prompt: str, uslub: str, shakl: str) -> str:
+    p = prompt.rstrip(". ")
+    if uslub in STYLES:
+        p += ". Style: " + STYLES[uslub]
+    w, h = SIZES[shakl]
+    return f"{p}. {QUALITY}. Aspect ratio {RATIO[shakl]} ({w}x{h})."
+
+
+async def _gemini_image(prompt: str, shakl: str, ref: tuple | None, errs: list):
+    for m in IMAGE_MODELS:
+        parts = [{"text": prompt}]
+        if ref:
+            parts.append({"inlineData": {"mimeType": ref[1], "data": base64.b64encode(ref[0]).decode()}})
+        cfg = {"responseModalities": ["TEXT", "IMAGE"]}
+        if m.startswith("gemini-2.5"):
+            cfg["imageConfig"] = {"aspectRatio": RATIO[shakl]}
+        try:
+            async with httpx.AsyncClient(timeout=90) as c:
+                r = await c.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+                                 params={"key": settings.gemini_key},
+                                 json={"contents": [{"parts": parts}], "generationConfig": cfg})
+            if r.status_code == 200:
+                for p in (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts", []):
+                    d = p.get("inlineData") or p.get("inline_data")
+                    if d and d.get("data"):
+                        return base64.b64decode(d["data"]), d.get("mimeType") or d.get("mime_type") or "image/png"
+            errs.append(f"{m}: HTTP {r.status_code}")
+        except Exception as e:  # noqa
+            errs.append(f"{m}: {type(e).__name__}")
+    return None
+
+
+async def _pollinations(prompt: str, shakl: str, seed: int, errs: list):
+    w, h = SIZES[shakl]
+    try:
         async with httpx.AsyncClient(timeout=120, follow_redirects=True) as c:
-            r = await c.get("https://image.pollinations.ai/prompt/" + quote(prompt[:900]),
-                            params={"width": w, "height": h, "nologo": "true", "model": "flux"})
+            r = await c.get("https://image.pollinations.ai/prompt/" + quote(prompt[:1200]),
+                            params={"width": w, "height": h, "nologo": "true", "model": "flux", "enhance": "true",
+                                    "seed": seed})
         mime = (r.headers.get("content-type") or "").split(";")[0]
         if r.status_code == 200 and mime.startswith("image/") and len(r.content) > 1000:
-            rid = media.save(r.content, mime, _fname(prompt[:30], media.MIMES.get(mime, "jpg")), source="mudir-ai")
-            return {"ok": True, "fayl_id": rid, "manba": "Pollinations"}
+            return r.content, mime
         errs.append(f"pollinations: HTTP {r.status_code}")
     except Exception as e:  # noqa
         errs.append(f"pollinations: {type(e).__name__}")
-    return {"ok": False, "error": "Rasm yasab bo'lmadi (" + "; ".join(errs) + "). Birozdan keyin qayta urinib ko'ring."}
+    return None
+
+
+async def image(prompt: str, shakl: str = "kvadrat", uslub: str = "", soni: int = 1, manba_rasm=None) -> dict:
+    """AI rasm: format (kvadrat/post/vertikal/gorizontal/banner), uslub, 1–4 variant, ixtiyoriy manba rasm (tahrir)."""
+    import asyncio
+    import random
+    prompt = (prompt or "").strip()
+    if len(prompt) < 3:
+        return {"ok": False, "error": "Rasm tavsifi kerak"}
+    shakl = shakl if shakl in SIZES else "kvadrat"
+    uslub = (uslub or "").lower()
+    soni = max(1, min(int(soni or 1), 4))
+    ref = None
+    if manba_rasm:
+        g = media.get(str(manba_rasm).lstrip("#"))
+        if not g or not str(g[1]).startswith("image/"):
+            return {"ok": False, "error": f"Manba rasm topilmadi: {manba_rasm}"}
+        ref = (g[0], g[1])
+    full = _style_prompt(prompt, uslub, shakl)
+    errs: list = []
+
+    async def one(i):
+        got, src = None, ""
+        if settings.gemini_key:
+            got = await _gemini_image(full + (f" Variation {i + 1}." if i else ""), shakl, ref, errs)
+            src = "Gemini"
+        if not got:
+            got = await _pollinations(full, shakl, random.randint(1, 10 ** 9), errs)
+            src = "Pollinations"
+        if not got:
+            return None
+        nm = _fname(prompt[:30] + (f"_{i + 1}" if soni > 1 else ""), media.MIMES.get(got[1], "png"))
+        return media.save(got[0], got[1], nm, source="mudir-ai"), src
+
+    res = [x for x in await asyncio.gather(*(one(i) for i in range(soni))) if x]
+    if not res:
+        return {"ok": False, "error": "Rasm yasab bo'lmadi (" + "; ".join(errs[:4]) + "). Birozdan keyin qayta urinib ko'ring."}
+    out = {"ok": True, "fayl_id": res[0][0], "manba": res[0][1], "shakl": shakl, "olcham": "x".join(map(str, SIZES[shakl])),
+           "uslub": uslub or "erkin"}
+    if len(res) > 1:
+        out["fayl_idlar"] = [r[0] for r in res]
+    if ref and all(r[1] != "Gemini" for r in res):
+        out["izoh"] = "Manba rasm bilan tahrir uchun Gemini rasm modeli kerak edi — rasm tavsif asosida yangidan chizildi."
+    return out
 
 
 # ------------------------------------------------------------------ grafik
-COLORS = ["#2563eb", "#38bdf8", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6"]
+COLORS = ["#2563eb", "#38bdf8", "#1e40af", "#f59e0b", "#10b981", "#8b5cf6", "#ef4444", "#14b8a6"]
 
 
 async def chart(turi: str, sarlavha: str, belgilar: list, qatorlar: list) -> dict:
@@ -84,14 +157,29 @@ async def chart(turi: str, sarlavha: str, belgilar: list, qatorlar: list) -> dic
                 for v in (q.get("qiymatlar") or [])]
         col = COLORS if turi in ("pie", "doughnut") else COLORS[i % len(COLORS)]
         ds.append({"label": q.get("nomi") or f"{i + 1}", "data": vals, "backgroundColor": col,
-                   "borderColor": col, "fill": False, "borderWidth": 2})
+                   "borderColor": "#ffffff" if turi in ("pie", "doughnut") else col, "fill": False,
+                   "borderWidth": 2, "borderRadius": 8 if turi in ("bar", "horizontalBar") else 0,
+                   "tension": 0.35, "pointRadius": 4})
+    round_ = turi in ("pie", "doughnut")
+    grid = {"color": "#e2e8f0"}
     cfg = {"type": "bar" if turi == "horizontalBar" else turi, "data": {"labels": [str(x) for x in belgilar], "datasets": ds},
            "options": {"indexAxis": "y" if turi == "horizontalBar" else "x",
-                       "plugins": {"title": {"display": bool(sarlavha), "text": sarlavha, "font": {"size": 18}},
-                                   "legend": {"display": len(ds) > 1 or turi in ("pie", "doughnut")}}}}
+                       "layout": {"padding": 24},
+                       "scales": {} if round_ else {"x": {"grid": grid, "ticks": {"color": "#334155"}},
+                                                    "y": {"grid": grid, "ticks": {"color": "#334155"}, "beginAtZero": True}},
+                       "plugins": {"title": {"display": bool(sarlavha), "text": sarlavha, "color": "#0f172a",
+                                             "font": {"size": 24, "weight": "bold"}, "padding": {"bottom": 4}},
+                                   "subtitle": {"display": True, "text": f"{settings.company} · MUDIR · {_today()}",
+                                                "color": "#64748b", "font": {"size": 13}, "padding": {"bottom": 16}},
+                                   "legend": {"display": len(ds) > 1 or round_, "position": "bottom",
+                                              "labels": {"usePointStyle": True, "color": "#334155"}},
+                                   "datalabels": {"display": len(belgilar) <= 16, "color": "#ffffff" if round_ else "#0f172a",
+                                                  "anchor": "center" if round_ else "end",
+                                                  "align": "center" if round_ else "end",
+                                                  "font": {"weight": "bold", "size": 12}}}}}
     try:
         async with httpx.AsyncClient(timeout=40) as c:
-            r = await c.post("https://quickchart.io/chart", json={"chart": cfg, "width": 1000, "height": 600,
+            r = await c.post("https://quickchart.io/chart", json={"chart": cfg, "width": 1200, "height": 720, "devicePixelRatio": 2,
                                                                   "backgroundColor": "white", "format": "png",
                                                                   "version": "4"})
         if r.status_code == 200 and r.content[:4] == b"\x89PNG":
@@ -132,26 +220,86 @@ def _wrap(line: str, n: int) -> list[str]:
     return out
 
 
-def pdf(title: str, text: str) -> bytes:
-    """Oddiy A4 PDF (Helvetica, lotin yozuvi), ko'p sahifali."""
-    lines = [("B", x) for x in _wrap(_latin1(title), 60)] + [("", "")] if title else []
+def _show(v) -> str:
+    """Ko'rinish uchun raqam: 1250000.5 -> "1 250 000,50", 12 -> "12"."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return str(v)
+    if isinstance(v, float) and v != int(v):
+        return f"{v:,.2f}".replace(",", " ").replace(".", ",")
+    return f"{int(v):,}".replace(",", " ")
+
+
+def _esc(s: str) -> str:
+    return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def pdf(title: str, text: str, rows: list | None = None) -> bytes:
+    """Brendlangan A4 PDF: ko'k sarlavha tasmasi, matn, chiziqli jadval (sarlavha qatori ko'k), pastda sahifa raqami."""
+    items = []                                            # (turi, qiymat, balandlik)
     for para in _latin1(text or "").split("\n"):
-        lines += [("", x) for x in _wrap(para, 92)]
-    pages, per = [], 54
-    for i in range(0, max(len(lines), 1), per):
-        pages.append(lines[i:i + per])
+        if para.strip().startswith(("#", "##")):
+            items.append(("H", para.strip("# ").strip(), 22))
+        else:
+            items += [("P", x, 14) for x in _wrap(para, 95)]
+    if rows:
+        ncol = max(len(r) for r in rows)
+        cw = 495 / max(ncol, 1)
+        items.append(("P", "", 10))
+        for i, r in enumerate(rows):
+            cells = [_latin1(_show(c)) for c in r] + [""] * (ncol - len(r))
+            items.append(("T", (cells, i == 0, i, cw), 20))
+    pages, cur, y0 = [], [], 712
+    y, hdr_item = y0, None
+    for it in items:
+        if it[0] == "T" and it[1][1]:
+            hdr_item = it
+        if y - it[2] < 70:
+            pages.append(cur); cur, y = [], 790
+            if it[0] == "T" and not it[1][1] and hdr_item:     # jadval sarlavhasi har sahifada takrorlanadi
+                cur.append(hdr_item); y -= hdr_item[2]
+        cur.append(it); y -= it[2]
+    pages.append(cur)
+    n = len(pages)
     objs = ["<< /Type /Catalog /Pages 2 0 R >>", None,
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"]
     kids = []
-    for pg in pages:
-        y, ops = 790, ["BT"]
-        for style, ln in pg:
-            size = 15 if style == "B" else 10.5
-            ln = ln.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-            ops.append(f"/{'F2' if style == 'B' else 'F1'} {size} Tf 1 0 0 1 50 {y} Tm ({ln}) Tj")
-            y -= 20 if style == "B" else 13.5
-        ops.append("ET")
+    head = _latin1(f"{settings.company} - MUDIR - {_today()}")
+    for pi, pg in enumerate(pages):
+        ops = []
+        if pi == 0:
+            ops += ["0.020 0.031 0.102 rg 0 752 595 90 re f", "0.145 0.388 0.922 rg 0 752 595 5 re f"]
+            tl = _wrap(_latin1(title or "Hujjat"), 46)[:2]
+            ty = 805 if len(tl) == 1 else 812
+            for k, ln in enumerate(tl):
+                ops.append(f"BT 1 1 1 rg /F2 20 Tf 50 {ty - k * 22} Td ({_esc(ln)}) Tj ET")
+            ops.append(f"BT 0.576 0.773 0.992 rg /F1 9.5 Tf 50 {768 if len(tl) == 1 else 762} Td ({_esc(head)}) Tj ET")
+            y = y0
+        else:
+            ops += ["0.145 0.388 0.922 RG 1 w 50 815 m 545 815 l S",
+                    f"BT 0.4 0.45 0.55 rg /F1 8.5 Tf 50 822 Td ({_esc(_latin1(title or ''))[:90]}) Tj ET"]
+            y = 790
+        for kind, val, hgt in pg:
+            if kind == "H":
+                ops.append(f"BT 0.118 0.251 0.686 rg /F2 13 Tf 50 {y - 15} Td ({_esc(val)}) Tj ET")
+            elif kind == "P":
+                ops.append(f"BT 0.06 0.09 0.16 rg /F1 10.5 Tf 50 {y - 11} Td ({_esc(val)}) Tj ET")
+            else:
+                cells, hdr, idx, cw = val
+                if hdr:
+                    ops.append(f"0.145 0.388 0.922 rg 50 {y - hgt} 495 {hgt} re f")
+                elif idx % 2 == 0:
+                    ops.append(f"0.937 0.965 1 rg 50 {y - hgt} 495 {hgt} re f")
+                ops.append(f"0.8 0.85 0.92 RG 0.5 w 50 {y - hgt} m 545 {y - hgt} l S")
+                maxc = max(int(cw / 5.6), 3)
+                for ci, c in enumerate(cells):
+                    t = c if len(c) <= maxc else c[:maxc - 2] + ".."
+                    col = "1 1 1" if hdr else "0.06 0.09 0.16"
+                    ops.append(f"BT {col} rg /{'F2' if hdr else 'F1'} 9.5 Tf {54 + ci * cw:.1f} {y - 13.5} Td ({_esc(t)}) Tj ET")
+            y -= hgt
+        ops += ["0.8 0.85 0.92 RG 0.5 w 50 48 m 545 48 l S",
+                f"BT 0.4 0.45 0.55 rg /F1 8.5 Tf 50 34 Td ({_esc(head)}) Tj ET",
+                f"BT 0.4 0.45 0.55 rg /F1 8.5 Tf 490 34 Td (Sahifa {pi + 1} / {n}) Tj ET"]
         stream = "\n".join(ops).encode("latin-1")
         objs.append(f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"\nendstream")
         cid = len(objs)
@@ -178,17 +326,24 @@ def _zip(files: dict) -> bytes:
 
 
 def docx(title: str, text: str, rows: list | None = None) -> bytes:
-    def p(t, bold=False, size=None):
-        rpr = ("<w:b/>" if bold else "") + (f'<w:sz w:val="{size}"/>' if size else "")
-        return f'<w:p><w:r>{f"<w:rPr>{rpr}</w:rPr>" if rpr else ""}<w:t xml:space="preserve">{escape(t)}</w:t></w:r></w:p>'
-    body = (p(title, True, 32) if title else "") + "".join(p(x) for x in (text or "").split("\n"))
+    def p(t, bold=False, size=None, color=None, after=None):
+        rpr = ("<w:b/>" if bold else "") + (f'<w:color w:val="{color}"/>' if color else "") + (f'<w:sz w:val="{size}"/>' if size else "")
+        ppr = f'<w:pPr><w:spacing w:after="{after}"/></w:pPr>' if after is not None else ""
+        return f'<w:p>{ppr}<w:r>{f"<w:rPr>{rpr}</w:rPr>" if rpr else ""}<w:t xml:space="preserve">{escape(t)}</w:t></w:r></w:p>'
+    body = (p(title, True, 40, "1E40AF", 60) + p(f"{settings.company} · MUDIR · {_today()}", False, 18, "64748B", 240)
+            if title else "")
+    for x in (text or "").split("\n"):
+        body += p(x.strip("# ").strip(), True, 26, "2563EB") if x.strip().startswith("#") else p(x)
     if rows:
-        tr = lambda r, h: "<w:tr>" + "".join(  # noqa: E731
-            f'<w:tc><w:p><w:r>{"<w:rPr><w:b/></w:rPr>" if h else ""}<w:t xml:space="preserve">{escape(str(c))}</w:t></w:r></w:p></w:tc>'
-            for c in r) + "</w:tr>"
+        def tc(c, h, i):
+            fill = "2563EB" if h else ("EFF6FF" if i % 2 == 0 else "FFFFFF")
+            rpr = '<w:rPr><w:b/><w:color w:val="FFFFFF"/></w:rPr>' if h else ""
+            return (f'<w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="{fill}"/></w:tcPr>'
+                    f'<w:p><w:r>{rpr}<w:t xml:space="preserve">{escape(_show(c))}</w:t></w:r></w:p></w:tc>')
+        tr = lambda r, h, i: "<w:tr>" + "".join(tc(c, h, i) for c in r) + "</w:tr>"  # noqa: E731
         body += ('<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/><w:tblBorders>'
-                 + "".join(f'<w:{s} w:val="single" w:sz="4" w:color="999999"/>' for s in ("top", "left", "bottom", "right", "insideH", "insideV"))
-                 + "</w:tblBorders></w:tblPr>" + "".join(tr(r, i == 0) for i, r in enumerate(rows)) + "</w:tbl>")
+                 + "".join(f'<w:{s} w:val="single" w:sz="4" w:color="CBD5E1"/>' for s in ("top", "left", "bottom", "right", "insideH", "insideV"))
+                 + "</w:tblBorders></w:tblPr>" + "".join(tr(r, i == 0, i) for i, r in enumerate(rows)) + "</w:tbl>")
     W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
     return _zip({
         "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -208,10 +363,14 @@ def xlsx(title: str, rows: list) -> bytes:
         return s
 
     def cell(v, ref, bold):
-        st = ' s="1"' if bold else ""
         if isinstance(v, (int, float)) and not isinstance(v, bool):
+            st = ' s="1"' if bold else (' s="3"' if isinstance(v, float) and v != int(v) else ' s="2"')
             return f'<c r="{ref}"{st}><v>{v}</v></c>'
+        st = ' s="1"' if bold else ' s="4"'
         return f'<c r="{ref}" t="inlineStr"{st}><is><t xml:space="preserve">{escape(str(v))}</t></is></c>'
+    ncol = max((len(r) for r in rows), default=1)
+    widths = [min(max([len(str(r[j])) if j < len(r) else 0 for r in rows] + [6]) + 3, 60) for j in range(ncol)]
+    cols = "<cols>" + "".join(f'<col min="{j + 1}" max="{j + 1}" width="{w}" customWidth="1"/>' for j, w in enumerate(widths)) + "</cols>"
     data = "".join(f'<row r="{i + 1}">' + "".join(cell(v, f"{col(j)}{i + 1}", i == 0) for j, v in enumerate(r)) + "</row>"
                    for i, r in enumerate(rows))
     name = escape(re.sub(r"[\[\]:*?/\\]", " ", title or "Varaq")[:31] or "Varaq")
@@ -229,12 +388,21 @@ def xlsx(title: str, rows: list) -> bytes:
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
         '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
         "xl/styles.xml": '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
-        '<fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders>'
-        '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0"/><xf fontId="1" applyFont="1"/></cellXfs>'
+        '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>'
+        '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
+        '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+        '<fill><patternFill patternType="solid"><fgColor rgb="FF2563EB"/><bgColor indexed="64"/></patternFill></fill></fills>'
+        '<borders count="2"><border/><border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right>'
+        '<top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border></borders>'
+        '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf fontId="0"/>'
+        '<xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/>'
+        '<xf fontId="0" numFmtId="3" borderId="1" applyNumberFormat="1" applyBorder="1"/>'
+        '<xf fontId="0" numFmtId="164" borderId="1" applyNumberFormat="1" applyBorder="1"/>'
+        '<xf fontId="0" borderId="1" applyBorder="1"/></cellXfs>'
         '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
         "xl/worksheets/sheet1.xml": '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        f'<sheetData>{data}</sheetData></worksheet>'})
+        '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+        f'</sheetView></sheetViews>{cols}<sheetData>{data}</sheetData></worksheet>'})
 
 
 def _num(v):
@@ -249,8 +417,7 @@ def document(turi: str, sarlavha: str, matn: str = "", jadval: list | None = Non
     if not (matn or "").strip() and not rows:
         return {"ok": False, "error": "Hujjat uchun matn yoki jadval kerak"}
     if turi == "pdf":
-        body = (matn or "") + ("\n\n" + "\n".join(" | ".join(str(c) for c in r) for r in rows) if rows else "")
-        data, mime = pdf(sarlavha, body), "application/pdf"
+        data, mime = pdf(sarlavha, matn or "", rows), "application/pdf"
     elif turi in ("docx", "word"):
         turi, data, mime = "docx", docx(sarlavha, matn, rows), media.EXT["docx"]
     elif turi in ("xlsx", "excel"):

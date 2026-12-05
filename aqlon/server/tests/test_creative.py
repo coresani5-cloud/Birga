@@ -132,3 +132,57 @@ def test_auto_send_setting(net, monkeypatch):
         db.kv_del("conn:sozlama")
         ulanish.apply()
         settings.pilot_mode = pilot0
+
+
+def test_image_formats_styles_variants(net, monkeypatch):
+    monkeypatch.setattr(settings, "gemini_key", "")
+    r = run(creative.image("Chrome faucet on marble", "post", "mahsulot", 3))
+    assert r["ok"] and len(r["fayl_idlar"]) == 3 and r["olcham"] == "1080x1350"
+    poll = [u for u in net if "pollinations" in u][-3:]
+    assert all("enhance=true" in u and "seed=" in u and "studio" in u for u in poll)
+    assert len({u.split("seed=")[1].split("&")[0] for u in poll}) == 3          # har variant boshqa seed
+    r = run(creative.image("x faucet", "yoq_format", "", 9))
+    assert r["shakl"] == "kvadrat" and len(r.get("fayl_idlar") or [1]) == 4      # ko'pi bilan 4
+    assert not run(creative.image("faucet", manba_rasm="999999"))["ok"]
+
+
+def test_image_edit_with_reference(net, monkeypatch):
+    monkeypatch.setattr(settings, "gemini_key", "k")
+    src = media.save(PNG, "image/png", "src.png")
+    r = run(creative.image("Replace background with blue studio", "kvadrat", manba_rasm=str(src)))
+    assert r["ok"] and r["manba"] == "Gemini" and "izoh" not in r
+
+
+def test_variants_delivered_to_telegram(net, monkeypatch):
+    sent = []
+
+    async def fake_send(chat, data, mime, name, caption=""):
+        sent.append((chat, name, caption))
+        return {"ok": True}
+    monkeypatch.setattr(messenger, "send_file", fake_send)
+    monkeypatch.setattr(settings, "gemini_key", "")
+    tok = tools.SESSION.set("tg:777")
+    try:
+        r = run(tools.run_tool("rasm_yasash", {"tavsif": "neon sale poster", "uslub": "neon", "soni": 2, "izoh": "Variantlar"}))
+    finally:
+        tools.SESSION.reset(tok)
+    assert r["ok"] and len(sent) == 2 and sent[0][2] == "Variantlar" and sent[1][2] == ""
+
+
+def test_gemini_stt_and_ogg(monkeypatch):
+    seen = []
+
+    def handler(req):
+        seen.append(str(req.url))
+        if "gemini-bad" in str(req.url):
+            return httpx.Response(429)
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "Bugun kim kelmadi?"}]}}]})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(voice.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(settings, "eleven_key", "")
+    monkeypatch.setattr(settings, "muxlisa_key", "")
+    monkeypatch.setattr(settings, "gemini_key", "k")
+    monkeypatch.setattr(settings, "gemini_model", "gemini-bad")
+    assert run(voice.stt(b"OggS" + b"0" * 100, "voice.ogg")) == "Bugun kim kelmadi?"
+    assert "gemini-bad" in seen[0] and "gemini-2.5-flash" in seen[1]               # band model -> keyingisi
+    assert voice.to_ogg(b"not an mp3") is None                                  # buzuq kirish — yiqilmaydi

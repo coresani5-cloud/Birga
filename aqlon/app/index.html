@@ -361,8 +361,16 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .composer .attach{flex:none;width:40px;height:40px;border-radius:12px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
 .composer .attach svg{width:20px;height:20px}
 .mfiles{display:flex;flex-direction:column;gap:8px;margin-top:8px}
-.mfile img{display:block;max-width:100%;max-height:360px;border-radius:12px;cursor:zoom-in;margin-bottom:4px}
-.mfile audio{width:100%;max-width:320px;display:block;margin-bottom:4px}
+.mfiles.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.mfile{position:relative;border-radius:14px;background:rgba(56,189,248,.06);border:1px solid rgba(56,189,248,.18);padding:6px;overflow:hidden}
+.mfile img{display:block;width:100%;max-height:360px;object-fit:cover;border-radius:10px;cursor:zoom-in}
+.mfile .vbadge{position:absolute;top:12px;left:12px;background:rgba(5,8,26,.75);color:#e0f2fe;font-size:11px;padding:2px 8px;border-radius:999px}
+.mfile .facts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.mfile .facts a{flex:1;text-align:center;padding:6px 8px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#1e40af);color:#fff;text-decoration:none;font-size:12px;white-space:nowrap}
+.mfile .doc{display:flex;align-items:center;gap:10px;padding:4px}
+.mfile .doc b{display:grid;place-items:center;width:42px;height:42px;border-radius:10px;color:#fff;font-size:11px;flex:none}
+.mfile .doc span{font-size:13px;word-break:break-all}
+.mfile audio{width:100%;display:block}
 .msg.me img.mimg{display:block;max-width:180px;max-height:160px;border-radius:10px;margin-bottom:6px}
 .av-ctrl.solo{justify-content:center}
 .av-ctrl.solo .av-mic{width:64px;height:64px}
@@ -877,15 +885,26 @@ function kv(o) { if (!o || typeof o !== 'object') return esc(o ?? ''); return Ob
 // MUDIR yasagan rasm, ovoz va hujjatlar (token bilan yuklab, joyida ko'rsatiladi)
 function filesBox(list) {
   const box = document.createElement('div'); box.className = 'mfiles';
+  const imgs = list.filter(f => /^image\//.test(f.mime));
+  if (imgs.length > 1) box.classList.add('grid');
+  const KIND = { pdf: ['PDF', '#dc2626'], docx: ['DOC', '#2563eb'], xlsx: ['XLS', '#059669'], csv: ['CSV', '#0d9488'], txt: ['TXT', '#64748b'] };
   list.forEach(f => {
     const w = document.createElement('div'); w.className = 'mfile'; w.textContent = '⏳ ' + (f.nom || 'fayl'); box.appendChild(w);
     fetch(base() + '/api/file/' + f.id, { headers: { Authorization: 'Bearer ' + S.token } }).then(r => r.ok ? r.blob() : Promise.reject(r.status)).then(b => {
       const u = URL.createObjectURL(b); w.textContent = '';
-      const a = document.createElement('a'); a.href = u; a.download = f.nom || 'fayl'; a.className = 'small';
-      if (/^image\//.test(f.mime)) { const im = document.createElement('img'); im.src = u; im.alt = f.nom; im.onclick = () => window.open(u); w.appendChild(im); a.textContent = '⬇️ Yuklab olish'; }
-      else if (/^audio\//.test(f.mime)) { const au = document.createElement('audio'); au.controls = true; au.src = u; w.appendChild(au); a.textContent = '⬇️ ' + f.nom; }
-      else a.textContent = '📄 ' + f.nom + ' — yuklab olish';
-      w.appendChild(a);
+      const acts = document.createElement('div'); acts.className = 'facts';
+      const a = document.createElement('a'); a.href = u; a.download = f.nom || 'fayl'; a.textContent = '⬇️ Yuklab olish'; acts.appendChild(a);
+      const kb = b.size > 1048576 ? (b.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b.size / 1024)) + ' KB';
+      if (/^image\//.test(f.mime)) {
+        const im = document.createElement('img'); im.src = u; im.alt = f.nom; im.onclick = () => window.open(u); w.appendChild(im);
+        if (imgs.length > 1) { const v = document.createElement('span'); v.className = 'vbadge'; v.textContent = (imgs.indexOf(f) + 1) + '-variant'; w.appendChild(v); }
+        if (navigator.share && window.File) { const sh = document.createElement('a'); sh.href = '#'; sh.textContent = '📤 Ulashish';
+          sh.onclick = e => { e.preventDefault(); navigator.share({ files: [new File([b], f.nom || 'rasm.png', { type: f.mime })] }).catch(() => {}); }; acts.appendChild(sh); }
+      } else if (/^audio\//.test(f.mime)) { const au = document.createElement('audio'); au.controls = true; au.src = u; w.appendChild(au); }
+      else { const ext = (f.nom || '').split('.').pop().toLowerCase(), k = KIND[ext] || ['FAYL', '#475569'];
+        const d = document.createElement('div'); d.className = 'doc'; d.innerHTML = `<b style="background:${k[1]}">${k[0]}</b><span></span>`;
+        d.querySelector('span').textContent = (f.nom || 'fayl') + ' · ' + kb; w.appendChild(d); }
+      w.appendChild(acts);
     }).catch(() => { w.textContent = '⚠️ ' + (f.nom || 'fayl') + " (server qayta ishga tushgan — fayl o'chgan bo'lishi mumkin)"; });
   });
   return box;
@@ -915,6 +934,8 @@ function addMsg(who, text, extra = {}, scroll = true) {
     if ((extra.fayllar || []).length) d.appendChild(filesBox(extra.fayllar));
   }
   $('#msgs').appendChild(d);
+  const all = $('#msgs').children;
+  while (all.length > 80) { $$('img[src^="blob:"],audio[src^="blob:"]', all[0]).forEach(x => URL.revokeObjectURL(x.src)); all[0].remove(); }
   if (scroll) scrollMsgs();
   return d;
 }
@@ -1133,14 +1154,20 @@ async function onRecStop() {
   } catch (e) { t.remove(); OF.o?.cancel(); me.textContent = '🎤 (tanilmadi)'; addMsg('ai', '⚠️ ' + e.message); ofAnswer('⚠️ ' + e.message); avSet('idle'); }
   finally { busy = false; }
 }
-let curAudio = null;
+let curAudio = null, lastAudioUrl = null;
+function audioUrl(b64) {               // base64 -> Blob URL; oldingisini bo'shatadi (telefon xotirasi to'lmasin)
+  try { const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    if (lastAudioUrl) URL.revokeObjectURL(lastAudioUrl);
+    return (lastAudioUrl = URL.createObjectURL(new Blob([u8], { type: 'audio/mpeg' }))); }
+  catch (e) { return 'data:audio/mpeg;base64,' + b64; }
+}
 function speak(text, b64) {
   try { curAudio?.pause(); speechSynthesis?.cancel(); } catch (e) {}
   AV.sim = false;
   if (b64) {
     let a = AV.el;
-    if (a) { a.onended = a.onpause = a.onplaying = null; a.src = 'data:audio/mpeg;base64,' + b64; }
-    else { a = new Audio('data:audio/mpeg;base64,' + b64); avAttach(a); }
+    if (a) { a.onended = a.onpause = a.onplaying = null; a.src = audioUrl(b64); }
+    else { a = new Audio(audioUrl(b64)); avAttach(a); }
     curAudio = a;
     a.onplaying = () => avSet('talking');
     a.onended = () => { if (curAudio === a) { avSet('idle'); avContinue(); } };
@@ -1224,11 +1251,14 @@ function avFx(t) {
     p.y -= (p.v + a * 2.4) * dpr; p.x += Math.sin(t / 700 + p.ph) * .25 * dpr;
     if (p.y < H * .05) { p.y = H * (.8 + Math.random() * .2); p.x = W * (.3 + Math.random() * .4); }
     const al = Math.min(1, (p.y / H)) * (.35 + .65 * a);
-    g.fillStyle = `rgba(125,211,252,${al.toFixed(3)})`; g.shadowColor = '#38bdf8'; g.shadowBlur = 8 * dpr;
+    g.fillStyle = `rgba(125,211,252,${al.toFixed(3)})`;
     g.beginPath(); g.arc(p.x, p.y, p.r * (1 + a * .6), 0, Math.PI * 2); g.fill();
   }
 }
+let avLast = 0;
 function avLoop(t) {
+  if (document.hidden || t - avLast < 32) { requestAnimationFrame(avLoop); return; }
+  avLast = t;
   avAnalyse(t);
   const h = $('#avHero');
   if (h && !h.classList.contains('hidden')) {

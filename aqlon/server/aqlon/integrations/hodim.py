@@ -163,7 +163,8 @@ async def sync(days: int = 1) -> dict:
     emps = await call("employees")
     if not emps.get("ok"):
         return emps
-    for e in emps.get("employees") or []:
+    lst = [e for e in (emps.get("employees") or []) if e.get("id") is not None]
+    for e in lst:
         row = db.q1("SELECT id FROM employees WHERE hodim_id=?", (str(e["id"]),))
         if not row:
             row = db.q1("SELECT id FROM employees WHERE hodim_id IS NULL AND lower(name)=lower(?)", (e.get("name"),))
@@ -171,6 +172,12 @@ async def sync(days: int = 1) -> dict:
                 db.ex("UPDATE employees SET hodim_id=? WHERE id=?", (str(e["id"]), row["id"]))
             else:
                 db.ex("INSERT INTO employees(name, role, hodim_id) VALUES (?,?,?)", (e.get("name"), e.get("role"), str(e["id"])))
+        db.ex("UPDATE employees SET active=1, name=COALESCE(?, name), role=COALESCE(?, role) WHERE hodim_id=?",
+              (e.get("name") or None, e.get("role") or None, str(e["id"])))
+    if lst:
+        # Agent ro'yxati = HODIM ilovasidagi xodimlar: HODIM da yo'qlari (demo/eski) faol emas qilinadi
+        ids = [str(e["id"]) for e in lst]
+        db.ex(f"UPDATE employees SET active=0 WHERE hodim_id IS NULL OR hodim_id NOT IN ({','.join('?' * len(ids))})", ids)
     import asyncio
     n = 0
     dates = [(db.local_now() - timedelta(days=k)).strftime("%Y-%m-%d") for k in range(max(1, days))]

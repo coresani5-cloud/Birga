@@ -52,14 +52,25 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   Telegram tahlili `tg_tahlil.py` (`telegram_tahlil` asbobi, `GET /api/telegram/tahlil`): kanal postlari `tg_posts`
   (`channel_post`), a'zolar soni kunlik `social_stats` (21:05). Boshliq botga rasm/video/fayl/audio yuborsa — agent ko'radi
   va izohdagi buyruqni bajaradi (`worker_bot.boss_media`).
-- **Ijod asboblari** (`aqlon/creative.py`): `rasm_yasash` (Gemini rasm modeli -> zaxira Pollinations, kalitsiz; tavsif inglizcha),
-  `grafik_yasash` (QuickChart PNG), `ovoz_yasash` (`voice.tts` MP3), `hujjat_yasash` (pdf/docx/xlsx/csv/txt — kutubxonasiz).
+- **Ijod asboblari** (`aqlon/creative.py`): `rasm_yasash` (Gemini rasm modeli -> zaxira Pollinations `enhance`+`seed`, kalitsiz;
+  tavsif inglizcha; `shakl` kvadrat/post 4:5/vertikal 9:16/gorizontal 16:9/banner, `uslub` realistik/mahsulot/reklama/3d/
+  minimalist/kinematografik/illyustratsiya/neon, `soni` 1–4 variant -> `fayl_idlar`, `manba_rasm` — rasmni tahrirlash, faqat Gemini),
+  `grafik_yasash` (QuickChart PNG, brend ranglari, qiymat yorliqlari), `ovoz_yasash` (`voice.tts` MP3), `hujjat_yasash`
+  (pdf/docx/xlsx/csv/txt — kutubxonasiz; PDF: ko'k sarlavha tasmasi, jadval har sahifada sarlavhali, sahifa raqami;
+  Word: rangli sarlavha va jadval; Excel: ko'k sarlavha, chegaralar, `#,##0`, ustun kengligi, muzlatilgan 1-qator).
   Natija `media.save` -> `fayl_id`; `tools._deliver`: Telegram sessiyasidan (`tg:<uid>`, `tools.SESSION` ContextVar) so'ralsa
   o'sha chatga o'zi yuboriladi, `yuborish` = boshliq/guruh/kanal/xodim (guruh/kanal/xodim — tasdiq va pilot bilan).
   `core.ask` javobida `fayllar` -> ilova chatida rasm/audio/yuklab olish (`GET /api/file/{id}`).
   Sozlamalar → Telegram: «Aytgan joyimga darhol yuborsin» (`settings.auto_send_files` — fayllar guruh/kanal/xodimga
   tasdiqsiz) va «Haqiqiy yuborish» (pilot rejimini ilovadan o'chirish); `POST /api/sozlama {pilot, avto_fayl}`,
   `kv conn:sozlama` (doimiy omborda), `ulanish.apply()` qo'llaydi (yo'q bo'lsa `.env` dagi `AQLON_PILOT_MODE`).
+- **Haqiqiy rejim** (Render: `AQLON_DEMO_MODE=false`, `AQLON_PILOT_MODE=false`): demo ma'lumot yuklanmaydi, `sync_all` har 15 daq.
+  1C/KSB ulanmagan bo'lsa promptga `NO_DATA_NOTE` (savdo/ombor raqamini to'qimaydi). **Xodimlar = HODIM**: `hodim.sync()`
+  HODIM ro'yxatidagilarni faol qiladi (ism/lavozim yangilanadi), qolganlarini `active=0` (bo'sh ro'yxatda hech kim o'chmaydi).
+- **Bot ovozi**: ovozli xabar `voice.stt` (ElevenLabs/Muxlisa bo'lmasa agentning Gemini kaliti bilan, modellar ketma-ket) ->
+  agent -> javob `voice.tts(human=True)` -> `voice.to_ogg` (imageio-ffmpeg, libopus) -> Telegram «ovozli xabar»; uzun javob matn ham.
+- **Telefon unumdorligi**: zarrachali yuz va avatar ~30 kadr/s, sahifa/yuz ko'rinmasa chizilmaydi, kam xotirali qurilmada
+  `dpr<=1.5`, `shadowBlur` yo'q; ovoz Blob URL (eskisi bo'shatiladi); chatda ko'pi bilan 80 xabar.
 - **Uyg'oqlik**: Render bepul tarifi 15 daqiqa so'rovsiz serverni uxlatadi. `deploy/keepalive/` — Cloudflare cron worker
   `mudir-uygoq` har 10 daqiqada `/healthz` ga so'rov yuboradi. PWA `api()` 502/503/504 yoki tarmoq xatosida ~70 s qayta urinadi va
   «Server uyg'onmoqda» yozuvini ko'rsatadi; ilova ochilganda `wakePing()`. Zaxira: `scheduler.self_ping` har 9 daqiqada `RENDER_EXTERNAL_URL/healthz`.
@@ -84,7 +95,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (86 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (92 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

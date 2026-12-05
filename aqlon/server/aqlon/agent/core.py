@@ -299,10 +299,23 @@ DEMO_NOTE = ("- Savdo, ombor, qarz va buxgalteriya ma'lumotlari hozircha DEMO (s
              "bir marta qisqa eslat: \"bu sinov ma'lumotlari\". HODIM davomati esa haqiqiy.\n")
 
 
+NO_DATA_NOTE = ("- 1C/KSB hali ulanmagan: savdo, ombor, qarz va buxgalteriya bo'yicha bazada haqiqiy ma'lumot yo'q. Bu mavzularda "
+                "raqam to'qima — \"1C ulanmagan, Sozlamalar → Ulanishlar markazidan ulang\" de. Xodimlar va davomat — HODIM dan (haqiqiy).\n")
+
+
+def _data_note() -> str:
+    if settings.demo_mode:
+        return DEMO_NOTE
+    from ..integrations import onec
+    from ..pc_hub import hub
+    has = onec.odata.enabled or hub.online or (db.q1("SELECT COUNT(*) n FROM sales") or {}).get("n")
+    return "" if has else NO_DATA_NOTE
+
+
 def boss_system() -> str:
     n = db.local_now()
     today = f"{n.strftime('%Y-%m-%d')}, {HAFTA[n.weekday()]}, soat {n.strftime('%H:%M')}"
-    return BOSS_PROMPT.format(company=settings.company, today=today, demo=DEMO_NOTE if settings.demo_mode else "",
+    return BOSS_PROMPT.format(company=settings.company, today=today, demo=_data_note(),
                               pilot=PILOT_NOTE if settings.pilot_mode else "", knowledge=knowledge_block())
 
 
@@ -376,9 +389,10 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
                 ok = not (isinstance(out, dict) and out.get("ok") is False)
                 if isinstance(out, dict) and out.get("fayl_id"):
                     from .. import media
-                    g = media.get(out["fayl_id"])
-                    if g:
-                        fayllar.append({"id": out["fayl_id"], "mime": g[1], "nom": g[2]})
+                    for fid in out.get("fayl_idlar") or [out["fayl_id"]]:
+                        g = media.get(fid)
+                        if g:
+                            fayllar.append({"id": fid, "mime": g[1], "nom": g[2]})
                 if isinstance(out, dict) and (out.get("tasdiq_kerak") or out.get("pilot_rejimi")):
                     pending.append({"tool": b.name, "tur": "tasdiq" if out.get("tasdiq_kerak") else "pilot",
                                     "amal": out.get("amal") or b.name, "korinish": out.get("korinish")})

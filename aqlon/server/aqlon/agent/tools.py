@@ -112,9 +112,15 @@ TOOLS = [
       {"id": {"type": "integer"}}, ["id"]),
     T("ogohlantirishlar", "Oxirgi avtomatik ogohlantirishlar (savdo tushishi, katta chegirma, tungi hujjat, PC uzilishi va h.k.).",
       {"soni": {"type": "integer"}}),
-    T("rasm_yasash", "AI bilan rasm/grafik dizayn yasash (afisha, post rasmi, reklama, logo g'oyasi, illyustratsiya). "
-      "tavsif — INGLIZCHA, batafsil (mavzu, uslub, rang, kompozitsiya); rasmdagi yozuvlar qisqa bo'lsin.",
-      {"tavsif": {"type": "string"}, "shakl": {"type": "string", "enum": ["kvadrat", "vertikal", "gorizontal"]}, **SEND},
+    T("rasm_yasash", "AI rasm studiyasi: afisha, post, story, banner, reklama, mahsulot surati, logo g'oyasi, illyustratsiya. "
+      "tavsif — INGLIZCHA, batafsil (mavzu, kompozitsiya, rang, yorug'lik, kayfiyat; brend ranglari ko'k #2563eb va to'q #05081a); "
+      "rasmdagi yozuv 1–3 so'zdan oshmasin. shakl: kvadrat 1:1, post 4:5 (Instagram), vertikal 9:16 (story/reels), "
+      "gorizontal 16:9, banner 3:1. soni — 1–4 variant (tanlash uchun). manba_rasm — boshliq yuborgan rasm ID si: "
+      "shu rasmni tahrirlash/uslubini o'zgartirish/fonini almashtirish uchun.",
+      {"tavsif": {"type": "string"}, "shakl": {"type": "string", "enum": ["kvadrat", "post", "vertikal", "gorizontal", "banner"]},
+       "uslub": {"type": "string", "enum": ["realistik", "mahsulot", "reklama", "3d", "minimalist", "kinematografik",
+                                            "illyustratsiya", "neon"]},
+       "soni": {"type": "integer", "minimum": 1, "maximum": 4}, "manba_rasm": {"type": "string"}, **SEND},
       ["tavsif"]),
     T("grafik_yasash", "Raqamlardan diagramma (PNG): ustunli, chiziqli, doiraviy. Raqamlarni avval tegishli asbobdan ol — "
       "o'ylab topma.",
@@ -346,7 +352,8 @@ async def run_tool(name: str, a: dict) -> dict:
     if name in ("rasm_yasash", "grafik_yasash", "ovoz_yasash", "hujjat_yasash"):
         from .. import creative
         if name == "rasm_yasash":
-            r = await creative.image(a.get("tavsif", ""), a.get("shakl") or "kvadrat")
+            r = await creative.image(a.get("tavsif", ""), a.get("shakl") or "kvadrat", a.get("uslub") or "",
+                                     a.get("soni") or 1, a.get("manba_rasm"))
         elif name == "grafik_yasash":
             r = await creative.chart(a.get("turi") or "bar", a.get("sarlavha") or "", a.get("belgilar") or [], a.get("qatorlar") or [])
         elif name == "ovoz_yasash":
@@ -354,7 +361,7 @@ async def run_tool(name: str, a: dict) -> dict:
         else:
             r = creative.document(a.get("turi") or "pdf", a.get("sarlavha") or "", a.get("matn") or "", a.get("jadval"))
         if r.get("ok"):
-            r["yuborildi"] = await _deliver(r["fayl_id"], a)
+            r["yuborildi"] = await _deliver(r.get("fayl_idlar") or [r["fayl_id"]], a)
         return r
     if name == "telegram_tahlil":
         from .. import tg_tahlil
@@ -469,19 +476,24 @@ def to_json(x) -> str:
 SESSION = contextvars.ContextVar("mudir_session", default="")
 
 
-async def _deliver(rid: int, a: dict):
-    """Yasalgan faylni yetkazish: Telegramdan so'ralgan bo'lsa — o'sha chatga; `yuborish` berilsa — o'shanga."""
+async def _deliver(rids, a: dict):
+    """Yasalgan fayl(lar)ni yetkazish: Telegramdan so'ralgan bo'lsa — o'sha chatga; `yuborish` berilsa — o'shanga."""
+    rids = rids if isinstance(rids, list) else [rids]
     who = (a.get("yuborish") or "").strip()
     if who.lower() in ("yo'q", "yoq", "ilova", "-"):
         return "ilovada"
     ses = SESSION.get()
     if not who and ses.startswith("tg:"):
-        data, mime, nm = media.get(rid)
-        r = await messenger.send_file(int(ses[3:]), data, mime, nm, a.get("izoh") or "")
+        r = {"ok": True}
+        for k, rid in enumerate(rids):
+            data, mime, nm = media.get(rid)
+            r = await messenger.send_file(int(ses[3:]), data, mime, nm, (a.get("izoh") or "") if k == 0 else "")
+            if not r.get("ok"):
+                break
         return "shu Telegram chatga yuborildi" if r.get("ok") else {"xato": r.get("error")}
     if not who:
         return "ilovada ko'rsatildi"
-    return await _send_files({"fayl": str(rid), "kimga": who, "izoh": a.get("izoh"), "tasdiqlandi": a.get("tasdiqlandi")})
+    return await _send_files({"fayl": ",".join(map(str, rids)), "kimga": who, "izoh": a.get("izoh"), "tasdiqlandi": a.get("tasdiqlandi")})
 
 
 async def _send_files(a: dict) -> dict:

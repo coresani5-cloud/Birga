@@ -16,15 +16,20 @@ function FacePortrait(canvas) {
   let W = 0, H = 0, dpr = 1, state = 'idle', open = 0, target = 0, nextSyl = 0, blink = 0, nextBlink = performance.now() + 1800;
   let mouthFn = null, yaw = 0, look = 0, lookT = 0, mouseX = 0, mouseY = 0, stopped = false, spread = 0;
   const t0 = performance.now();
-  const resize = () => { dpr = Math.min(2, devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * dpr; canvas.height = H * dpr; };
+  const LOW = (navigator.deviceMemory || 4) <= 4 || Math.min(screen.width, screen.height) < 700;
+  const resize = () => { dpr = Math.min(LOW ? 1.5 : 2, devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * dpr; canvas.height = H * dpr; };
   const ro = new ResizeObserver(resize); ro.observe(canvas); resize();
   canvas.addEventListener('pointermove', e => { const r = canvas.getBoundingClientRect(); mouseX = (e.clientX - r.left) / r.width - .5; mouseY = (e.clientY - r.top) / r.height - .5; });
   canvas.addEventListener('pointerleave', () => { mouseX = mouseY = 0; });
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const BK = 7, paths = new Array(BK);
 
+  let lastDraw = 0;
   function frame(now) {
     if (stopped) return;
+    // telefon xotirasi tejaladi: sahifa yoki yuz ko'rinmasa chizilmaydi, kadrlar ~30/s
+    if (document.hidden || !canvas.offsetParent || !W || now - lastDraw < 32) { requestAnimationFrame(frame); return; }
+    lastDraw = now;
     const t = (now - t0) / 1000;
     if (now > nextBlink) { blink = 1; nextBlink = now + rnd(2400, 5600) * (Math.random() < .15 ? .25 : 1); }
     blink = Math.max(0, blink - 0.11); const lid = blink > 0 ? Math.sin(blink * Math.PI) : 0;

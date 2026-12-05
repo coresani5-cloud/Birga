@@ -23,6 +23,8 @@ class PCHub:
         self.pending: dict[str, asyncio.Future] = {}
         self.last_seen: str | None = None   # oxirgi marta qachon ulangan edi (uzilish ogohlantirishi uchun)
         self.waiting: dict[str, dict] = {}  # ichki kod -> ulanishni kutayotgan yangi qurilma {"ws", "turi", "name", "ts"}
+        self.on_voice = None                # async (qurilma_nomi, msg) -> dict: qurilmada "HAMROH, ..." deb aytilgan buyruq
+        self._tasks: set = set()
 
     @property
     def online(self) -> list[str]:
@@ -90,6 +92,10 @@ class PCHub:
                     fut = self.pending.pop(msg.get("id"), None)
                     if fut and not fut.done():
                         fut.set_result(msg)
+                elif msg.get("type") in ("voice", "voice_audio") and self.on_voice:
+                    t = asyncio.create_task(self._voice(ws, name, msg))
+                    self._tasks.add(t)
+                    t.add_done_callback(self._tasks.discard)
                 elif msg.get("type") == "event":
                     # masalan: 1C da "Провести и закрыть" bosildi -> yangi buyurtma
                     db.audit("pc:" + name, "event", msg.get("data"))
@@ -102,6 +108,17 @@ class PCHub:
             self.last_seen = db.local_now().isoformat(timespec="seconds")
             db.kv_set("pc_last_seen", self.last_seen)
             db.audit("pc:" + name, "disconnect", "")
+
+    async def _voice(self, ws: WebSocket, name: str, msg: dict):
+        """Qurilmada uyg'otuvchi so'z ("HAMROH, ...") bilan aytilgan buyruq: agent bajaradi, javob ovoz bilan qaytadi."""
+        try:
+            reply = await self.on_voice(name, msg)
+        except Exception as e:  # noqa
+            reply = {"text": f"Kechirasiz, bajarib bo'lmadi: {str(e)[:150]}"}
+        try:
+            await ws.send_text(json.dumps({"type": "say", "id": msg.get("id"), **reply}, ensure_ascii=False))
+        except Exception:
+            pass
 
     async def call(self, action: str, params: dict | None = None, pc: str | None = None,
                    timeout: float = 60) -> dict:

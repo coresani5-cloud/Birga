@@ -665,6 +665,36 @@ async def pc_action(action: str, params: dict | None = None, pc: str | None = No
     return await hub.call(action, params or {}, pc=pc or None)
 
 
+VOICE_NOTE = ("[Bu buyruq egamning {turi}idan ({name}) ovoz bilan, ilovani ochmasdan aytildi: \"HAMROH, ...\". Amalni AYNAN SHU "
+              "qurilmada bajar ({asbob} asbobi, qurilma=\"{name}\"): sayt, video, YouTube — open_url bilan; ilova — open_app. "
+              "Javobing ovoz bilan o'qiladi: 1-2 qisqa jumla, ro'yxatsiz.]\n")
+
+
+async def device_voice(name: str, msg: dict) -> dict:
+    """Qurilmadagi uyg'otuvchi so'z: matn (qurilmaning o'zida tanilgan) yoki audio (serverda tanib olinadi)."""
+    text = (msg.get("text") or "").strip()
+    if not text and msg.get("b64"):
+        try:
+            text = await voice.stt(base64.b64decode(msg["b64"]), msg.get("fayl") or "voice.wav")
+        except Exception as e:  # noqa
+            return {"text": "Gapingizni tushunmadim, yana bir bor ayting.", "xato": str(e)[:200]}
+    if not text:
+        return {"text": "Gapingizni eshitmadim."}
+    turi = hub.kind(name)
+    note = VOICE_NOTE.format(turi="telefon" if turi == "telefon" else "noutbuk", name=name, asbob=turi)
+    res = await safe_ask(note + text, "ovoz:" + name)
+    out = {"text": res.get("text") or "", "transcript": text, "savol": bool(res.get("kutilmoqda")) or (res.get("text") or "").rstrip().endswith("?")}
+    out["speech"] = speech_uz.humanize(voice.clean_for_speech(out["text"]))
+    if msg.get("audio", True):
+        audio = await voice.tts(out["text"], human=True)
+        out["audio_b64"] = base64.b64encode(audio).decode() if audio else None
+    db.audit("pc:" + name, "voice", {"q": text[:200]})
+    return out
+
+
+hub.on_voice = device_voice
+
+
 @app.websocket("/ws/pc")
 async def ws_pc(ws: WebSocket, name: str = "noutbuk", secret: str = ""):
     from . import ulanish

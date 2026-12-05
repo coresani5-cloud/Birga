@@ -15,7 +15,8 @@ IMG_MAX = 8 * 1024 * 1024
 MIMES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
 DOCS = {"application/pdf": "pdf", "text/plain": "txt", "text/csv": "csv",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx"}
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx"}
 AV = {"video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "audio/mpeg": "mp3", "audio/ogg": "ogg",
       "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/wav": "wav", "audio/x-wav": "wav", "audio/webm": "weba",
       "audio/aac": "aac"}                 # AI ko'rmaydi/eshitmaydi — faqat Telegram orqali yuborish uchun

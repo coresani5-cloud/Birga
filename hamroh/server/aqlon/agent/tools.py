@@ -135,9 +135,10 @@ TOOLS = [
       ["belgilar", "qatorlar"]),
     T("ovoz_yasash", "Matnni o'zbekcha ovozli xabarga (MP3) aylantirish — e'lon, tabrik, eslatma, ko'rsatma.",
       {"matn": {"type": "string"}, "nom": {"type": "string"}, **SEND}, ["matn"]),
-    T("hujjat_yasash", "Hujjat yasash: pdf (faqat lotin yozuvi), docx (Word), xlsx (Excel), csv, txt. Hisobot, buyruq, "
-      "xat, ro'yxat, jadval. jadval — birinchi qator sarlavha.",
-      {"turi": {"type": "string", "enum": ["pdf", "docx", "xlsx", "csv", "txt"]}, "sarlavha": {"type": "string"},
+    T("hujjat_yasash", "Hujjat yasash: pdf (faqat lotin yozuvi), docx (Word), xlsx (Excel), pptx (taqdimot), csv, txt. "
+      "Hisobot, buyruq, xat, ro'yxat, jadval, taqdimot. jadval — birinchi qator sarlavha. pptx uchun matnda har slayd "
+      "'## Sarlavha' bilan boshlanadi, keyingi qatorlar — punktlar (slaydga 3-6 ta).",
+      {"turi": {"type": "string", "enum": ["pdf", "docx", "xlsx", "pptx", "csv", "txt"]}, "sarlavha": {"type": "string"},
        "matn": {"type": "string"}, "jadval": {"type": "array", "items": {"type": "array", "items": {}}}, **SEND},
       ["turi", "sarlavha"]),
     T("telegram_tahlil", "Telegram kanal (obunachilar, o'sish, postlar soni/turi) va ishchilar guruhi (a'zolar, xabarlar, "
@@ -293,6 +294,23 @@ NEW_TOOLS = [
        "sekund": {"type": "integer", "description": "5 yoki 10"}, "manba_rasm": {"type": "string"},
        "yumaloq": {"type": "boolean"}, "izoh": {"type": "string", "description": "Telegramdagi izoh (ixtiyoriy)"}}, ["tavsif"]),
     T("video_holati", "Oxirgi AI video holati: tayyormi, xato bo'ldimi, fayl ID."),
+    T("avtomat_qosh", "Takroriy ishni avtomatlashtirish / kuzatuv: belgilangan vaqtda HAMROH buyruqni O'ZI bajaradi (barcha "
+      "asboblar bilan) va natijani Telegramga yuboradi. Misol: 'har kuni 8:00 da kurs va ob-havoni yubor', 'har soatda "
+      "Telegramdagi muhim xabarlarni tekshir', 'har dushanba haftalik xarajat tahlili', 'har kuni 21:00 bajarilmagan ishlar'. "
+      "Oddiy eslatma uchun eslatma_qoy.",
+      {"buyruq": {"type": "string", "description": "vaqti kelganda nima qilish (to'liq buyruq)"},
+       "vaqt": {"type": "string", "description": "HH:MM (takroriy; har_soat uchun faqat daqiqa muhim) yoki YYYY-MM-DD HH:MM"},
+       "takror": {"type": "string", "enum": ["har_kun", "ish_kunlari", "dam_olish", "haftalik", "har_soat", "bir_marta"]},
+       "kun": {"type": "string", "description": "haftalik uchun: dushanba ... yakshanba"}, "nom": {"type": "string"}},
+      ["buyruq", "vaqt"]),
+    T("avtomatlar", "Avtomatik vazifalar ro'yxati: keyingi ishga tushish vaqti, oxirgi natija."),
+    T("avtomat_ozgartir", "Avtomatik vazifani to'xtatish (faol=false), qayta yoqish (faol=true) yoki o'chirish (ID bo'yicha).",
+      {"id": {"type": "integer"}, "faol": {"type": "boolean"}, "ochirish": {"type": "boolean"}}, ["id"]),
+    T("email", "Egasining email pochtasi (Gmail): oqilmagan — o'qilmagan xatlar, oxirgi — oxirgi xatlar, qidir (q), "
+      "yubor (kimga, mavzu, matn — AVVAL ko'rsatib tasdiq so'ra). Xatlarni o'qib qisqa xulosa ber: kimdan, nima kerak.",
+      {"amal": {"type": "string", "enum": ["oqilmagan", "oxirgi", "qidir", "yubor"]}, "q": {"type": "string"},
+       "soni": {"type": "integer"}, "kimga": {"type": "string"}, "mavzu": {"type": "string"}, "matn": {"type": "string"},
+       "tasdiqlandi": CONFIRM}, ["amal"]),
     T("telegram_shaxsiy", "Egasining O'Z shaxsiy Telegram akkaunti (bot emas). Amallar: oqilmagan (o'qilmagan suhbatlar), "
       "dialoglar (oxirgi suhbatlar), xabarlar (chat — ism, @username yoki raqam; soni; oqildi=true bo'lsa o'qilgan deb "
       "belgilaydi), qidir (q — barcha chatlardan qidirish), yubor (chat, matn — egasi nomidan yuboriladi, AVVAL tasdiq so'ra). "
@@ -711,6 +729,20 @@ async def _personal_tool(name: str, a: dict):
         from .. import youtube
         n = int(a.get("soni") or 5)
         return await (youtube.channel_latest(a.get("q", ""), n) if a.get("amal") == "kanal_oxirgi" else youtube.search(a.get("q", ""), n))
+    if name == "avtomat_qosh":
+        from .. import avtomat
+        return avtomat.add(a.get("buyruq", ""), a.get("vaqt", ""), a.get("takror") or "har_kun", a.get("kun"), a.get("nom") or "")
+    if name == "avtomatlar":
+        from .. import avtomat
+        return avtomat.listing()
+    if name == "avtomat_ozgartir":
+        from .. import avtomat
+        return avtomat.update(int(a["id"]), a.get("faol"), bool(a.get("ochirish")))
+    if name == "email":
+        from .. import pochta
+        if a.get("amal") == "yubor" and not a.get("tasdiqlandi"):
+            return _confirm_needed({"kimga": a.get("kimga"), "mavzu": a.get("mavzu"), "matn": a.get("matn")})
+        return await pochta.run(a.get("amal") or "oqilmagan", a)
     if name == "internet_qidir":
         from .. import qidiruv
         return await qidiruv.search(a.get("q", ""))

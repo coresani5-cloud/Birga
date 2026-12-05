@@ -173,6 +173,36 @@ def _show(code):
         pass
 
 
+# ------------------------------------------------------------------ "HAMROH, ..." (uyg'otuvchi so'z, ixtiyoriy)
+def mic_listen() -> str | None:
+    """Android nutq tanish (Termux:API). Har tinglashda tizim oynasi qisqa ko'rinadi."""
+    t = sh("termux-speech-to-text", timeout=40).strip()
+    return t.splitlines()[-1] if t else None
+
+
+def play_audio(audio: bytes | None, text: str):
+    import time
+    if audio:
+        f = BASE / "javob.mp3"
+        f.write_bytes(audio)
+        sh("termux-media-player", "play", str(f), timeout=10)
+        time.sleep(1)
+        for _ in range(240):
+            if "playing" not in sh("termux-media-player", "info", timeout=10).lower():
+                return
+            time.sleep(0.5)
+        return
+    if text:
+        sh("termux-tts-speak", text, timeout=90)
+
+
+def make_wake():
+    if not ("--ovoz" in sys.argv or CFG.get("ovoz") is True):
+        return None
+    from hamroh_ovoz import Wake
+    return Wake(mic_listen, play_audio)
+
+
 async def main():
     setup_server_url()
     while not CFG.get("secret") or "Sozlamalar" in CFG.get("secret", ""):
@@ -188,14 +218,23 @@ async def main():
         sh("termux-wake-lock", timeout=5)          # Android uxlatib qo'ymasligi uchun
     except Exception:  # noqa
         pass
+    wake = make_wake()
+    if wake:
+        wake.start()
     while True:
+        sender = None
         try:
             async with websockets.connect(url, max_size=30 * 1024 * 1024, ping_interval=25) as ws:
                 log.info("Serverga ulandi: %s", CFG["server_url"])
                 await ws.send(json.dumps({"type": "hello", "info": {"turi": "telefon", "os": "Android/Termux",
-                                                                    "model": os.environ.get("HOSTNAME", "")}}))
+                                                                    "model": os.environ.get("HOSTNAME", ""), "ovoz": bool(wake)}}))
+                if wake:
+                    sender = asyncio.create_task(wake.sender(ws))
                 async for raw in ws:
                     msg = json.loads(raw)
+                    if msg.get("type") == "say" and wake:
+                        asyncio.create_task(wake.on_say(msg))
+                        continue
                     if msg.get("type") != "call":
                         continue
                     log.info("Buyruq: %s", msg["action"])
@@ -208,6 +247,9 @@ async def main():
         except Exception as e:  # noqa
             log.warning("Ulanish uzildi (%s). 15 soniyadan keyin qayta urinish...", e)
             await asyncio.sleep(15)
+        finally:
+            if sender:
+                sender.cancel()
 
 
 if __name__ == "__main__":

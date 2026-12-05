@@ -6,6 +6,9 @@ Vazifasi:
     ovoz balandligi, bufer (clipboard), bildirishnoma, ekranni qulflash, o'chirish
   * Xavfli amallar (o'chirish, qulflash, buyruq, klaviatura/sichqoncha) server tomonida egasidan tasdiq so'ralgandan keyin keladi
 
+Ovoz: noutbuk yonida "HAMROH, YouTube'ga kir, ... kanalining oxirgi videosini och" deyilsa — ilovani ochmasdan bajaradi
+(SpeechRecognition + PyAudio; o'chirish: config.json da "ovoz": false yoki --no-voice).
+
 Ishga tushirish:  python hamroh_agent.py   (Windows: install.bat, macOS/Linux: install.sh — avtomatik ishga tushishga qo'shadi)
 """
 import asyncio
@@ -290,6 +293,80 @@ def _show(code):
         pass
 
 
+# ------------------------------------------------------------------ "HAMROH, ..." (uyg'otuvchi so'z)
+_REC = {}
+
+
+def mic_listen() -> str | None:
+    """Mikrofondan bitta gap (Google bepul nutq tanish, o'zbekcha)."""
+    import speech_recognition as sr
+    if not _REC:
+        r = sr.Recognizer()
+        r.dynamic_energy_threshold, r.pause_threshold = True, 0.8
+        m = sr.Microphone()
+        with m as src:
+            r.adjust_for_ambient_noise(src, duration=1)
+        _REC.update(r=r, m=m)
+    r, m = _REC["r"], _REC["m"]
+    with m as src:
+        try:
+            audio = r.listen(src, timeout=None, phrase_time_limit=12)
+        except sr.WaitTimeoutError:
+            return None
+    try:
+        return r.recognize_google(audio, language=CFG.get("ovoz_tili", "uz-UZ"))
+    except sr.UnknownValueError:
+        return None
+    except sr.RequestError as e:
+        log.warning("Nutq tanish xizmati: %s", e)
+        import time
+        time.sleep(5)
+        return None
+
+
+def play_audio(audio: bytes | None, text: str):
+    """Javobni ovoz bilan aytish: server yuborgan MP3 yoki (bo'lmasa) tizim ovozi."""
+    import tempfile
+    if audio:
+        f = Path(tempfile.gettempdir()) / "hamroh_javob.mp3"
+        f.write_bytes(audio)
+        if OS == "Windows":
+            ps = ("Add-Type -AssemblyName PresentationCore; $p=New-Object System.Windows.Media.MediaPlayer; "
+                  f"$p.Open([uri]'{f}'); $p.Play(); Start-Sleep -Milliseconds 700; "
+                  "while(-not $p.NaturalDuration.HasTimeSpan){Start-Sleep -Milliseconds 100}; "
+                  "Start-Sleep -Milliseconds ([int]$p.NaturalDuration.TimeSpan.TotalMilliseconds); $p.Close()")
+            subprocess.run(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps], timeout=180,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return
+        for cmd in (["afplay", str(f)], ["mpg123", "-q", str(f)], ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", str(f)]):
+            if shutil.which(cmd[0]):
+                subprocess.run(cmd, timeout=180)
+                return
+    if text:
+        if OS == "Windows":
+            t = text.replace("'", " ")
+            subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Speech; "
+                            f"(New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{t}')"], timeout=120,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        elif OS == "Darwin":
+            subprocess.run(["say", text], timeout=120)
+        elif shutil.which("espeak"):
+            subprocess.run(["espeak", text], timeout=120)
+
+
+def make_wake():
+    if "--no-voice" in sys.argv or CFG.get("ovoz") is False:
+        return None
+    try:
+        import speech_recognition  # noqa: F401
+        import pyaudio  # noqa: F401
+    except ImportError:
+        log.warning("Ovoz rejimi o'chiq: 'pip install SpeechRecognition PyAudio' kerak")
+        return None
+    from hamroh_ovoz import Wake
+    return Wake(mic_listen, play_audio)
+
+
 async def main():
     setup_server_url()
     while not CFG.get("secret") or "Sozlamalar" in CFG.get("secret", ""):
@@ -301,14 +378,23 @@ async def main():
     if "--pair-only" in sys.argv:          # install.bat: faqat ulash (kod ekranda ko'rinadi), keyin fon rejimida ishlaydi
         return
     url = f"{_ws_base(CFG['server_url'])}/ws/pc?name={CFG.get('name', platform.node())}&secret={CFG['secret']}"
+    wake = make_wake()
+    if wake:
+        wake.start()
     while True:
+        sender = None
         try:
             async with websockets.connect(url, max_size=50 * 1024 * 1024, ping_interval=25) as ws:
                 log.info("Serverga ulandi: %s", CFG["server_url"])
                 await ws.send(json.dumps({"type": "hello", "info": {"turi": "noutbuk", "host": platform.node(),
-                                                                    "os": OS, "py": sys.version[:6]}}))
+                                                                    "os": OS, "py": sys.version[:6], "ovoz": bool(wake)}}))
+                if wake:
+                    sender = asyncio.create_task(wake.sender(ws))
                 async for raw in ws:
                     msg = json.loads(raw)
+                    if msg.get("type") == "say" and wake:
+                        asyncio.create_task(wake.on_say(msg))
+                        continue
                     if msg.get("type") != "call":
                         continue
                     log.info("Buyruq: %s", msg["action"])
@@ -321,6 +407,9 @@ async def main():
         except Exception as e:  # noqa
             log.warning("Ulanish uzildi (%s). 10 soniyadan keyin qayta urinish...", e)
             await asyncio.sleep(10)
+        finally:
+            if sender:
+                sender.cancel()
 
 
 if __name__ == "__main__":

@@ -59,7 +59,7 @@ const TOOLMAP = {
   telegram_shaxsiy: ['aloq', 'pc', L.tg], telegram_tahlil: ['aloq', 'studio', L.tg], telegram_post: ['aloq', 'pc', ['✈️ Post yuborishga tayyorlayapman…']],
   telegram_fayl_yubor: ['aloq', 'pc', ['📎 Faylni yuboryapman…']], ijtimoiy_tarmoqlar: ['aloq', 'studio', L.ig], instagram_tahlil: ['aloq', 'studio', L.ig],
   instagram_postlar: ['aloq', 'studio', L.ig], sinxronlash: ['aloq', 'studio', L.ig],
-  rasm_yasash: ['aloq', 'studio', L.ijod], video_yasash: ['aloq', 'studio', ['🎬 Video yasayapman…']], video_holati: ['aloq', 'studio', ['🎬 Video holatini tekshiryapman…']], ovoz_yasash: ['aloq', 'studio', L.ijod], hujjat_yasash: ['kot', 'pc', ['📄 Hujjatni yozyapman…']],
+  rasm_yasash: ['aloq', 'studio', L.ijod], avtomat_qosh: ['kot', 'kanban', ['🤖 Avtomatik vazifa qo‘yyapman…']], avtomatlar: ['kot', 'kanban', ['🤖 Avtomatik vazifalarni ko‘ryapman…']], avtomat_ozgartir: ['kot', 'kanban', ['🤖 Vazifani o‘zgartiryapman…']], video_yasash: ['aloq', 'studio', ['🎬 Video yasayapman…']], video_holati: ['aloq', 'studio', ['🎬 Video holatini tekshiryapman…']], ovoz_yasash: ['aloq', 'studio', L.ijod], hujjat_yasash: ['kot', 'pc', ['📄 Hujjatni yozyapman…']],
 };
 const toolInfo = n => TOOLMAP[n] || ['izl', 'kitob', L.qid];
 const GUESS = [

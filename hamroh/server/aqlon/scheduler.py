@@ -139,6 +139,15 @@ async def reminders_job():
         db.ex("UPDATE reminders SET done=1 WHERE id=?", (r["id"],))
 
 
+async def avtomat_job():
+    """Avtomatik vazifalar (takroriy ishlar, kuzatuv) — vaqti kelganlarini agent bajaradi."""
+    from . import avtomat
+    try:
+        await avtomat.run_due()
+    except Exception as e:  # noqa
+        db.audit("server", "avtomat_xato", str(e)[:300])
+
+
 async def self_ping():
     """Zaxira uyg'oqlik: Render bepul tarifi 15 daqiqa so'rovsiz uxlatadi. Asosiysi — Cloudflare cron (deploy/keepalive)."""
     import os
@@ -193,6 +202,7 @@ def start() -> AsyncIOScheduler:
     s.add_job(personal_morning, "cron", hour=int(mh), minute=int(mm))
     s.add_job(evening_check, "cron", hour=21, minute=0)
     s.add_job(reminders_job, "interval", minutes=1)
+    s.add_job(avtomat_job, "interval", minutes=1, max_instances=1, coalesce=True)
     s.add_job(self_ping, "interval", minutes=9)
     s.add_job(tg_record, "cron", hour=21, minute=5)
     s.add_job(backup.daily_backup, "cron", hour=23, minute=30)

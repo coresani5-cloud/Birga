@@ -417,6 +417,67 @@ def _num(v):
     return v
 
 
+def pptx(title: str, text: str, rows: list | None = None) -> bytes:
+    """Taqdimot: matn '## Slayd sarlavhasi' bilan slaydlarga bo'linadi, qatorlar — punktlar; jadval — alohida slayd."""
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.util import Inches, Pt
+    teal, dark, light = RGBColor(0x0F, 0x76, 0x6E), RGBColor(0x0B, 0x1F, 0x24), RGBColor(0xF4, 0xFB, 0xFA)
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    blank = prs.slide_layouts[6]
+
+    def bg(slide, color):
+        f = slide.background.fill
+        f.solid()
+        f.fore_color.rgb = color
+
+    def box(slide, x, y, w, h, txt, size, color, bold=False):
+        tf = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h)).text_frame
+        tf.word_wrap = True
+        for i, line in enumerate(txt if isinstance(txt, list) else [txt]):
+            para = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+            para.text = line
+            para.font.size, para.font.bold, para.font.color.rgb = Pt(size), bold, color
+            para.space_after = Pt(10)
+        return tf
+
+    s0 = prs.slides.add_slide(blank)
+    bg(s0, teal)
+    box(s0, 0.9, 2.6, 11.5, 1.6, title or "Taqdimot", 44, light, True)
+    box(s0, 0.9, 4.3, 11.5, 0.6, f"HAMROH · {_today()}", 18, RGBColor(0xCC, 0xFB, 0xF1))
+    slides, cur = [], None
+    for line in (text or "").splitlines():
+        ln = line.strip()
+        if ln.startswith("#"):
+            cur = [ln.lstrip("#").strip(), []]
+            slides.append(cur)
+        elif ln:
+            if cur is None:
+                cur = [title, []]
+                slides.append(cur)
+            cur[1].append("• " + ln.lstrip("-•* ").strip())
+    for head, items in slides:
+        sl = prs.slides.add_slide(blank)
+        bg(sl, light)
+        sl.shapes.add_shape(1, 0, 0, prs.slide_width, Inches(0.18)).fill.solid()
+        box(sl, 0.8, 0.5, 11.7, 1.0, head, 32, teal, True)
+        box(sl, 0.9, 1.7, 11.5, 5.3, items[:9] or [""], 22 if len(items) <= 5 else 18, dark)
+    if rows:
+        sl = prs.slides.add_slide(blank)
+        bg(sl, light)
+        box(sl, 0.8, 0.5, 11.7, 1.0, "Jadval", 32, teal, True)
+        r, c = min(len(rows), 14), max(len(x) for x in rows[:14])
+        tb = sl.shapes.add_table(r, c, Inches(0.8), Inches(1.6), Inches(11.7), Inches(0.4 * r)).table
+        for i, row in enumerate(rows[:14]):
+            for j in range(c):
+                tb.cell(i, j).text = _show(row[j]) if j < len(row) else ""
+                tb.cell(i, j).text_frame.paragraphs[0].font.size = Pt(14)
+    buf = io.BytesIO()
+    prs.save(buf)
+    return buf.getvalue()
+
+
 def document(turi: str, sarlavha: str, matn: str = "", jadval: list | None = None) -> dict:
     turi = (turi or "pdf").lower().lstrip(".")
     rows = [[_num(c) for c in r] for r in (jadval or []) if isinstance(r, list)]
@@ -430,6 +491,8 @@ def document(turi: str, sarlavha: str, matn: str = "", jadval: list | None = Non
         if not rows:
             rows = [[x] for x in (matn or "").split("\n")]
         turi, data, mime = "xlsx", xlsx(sarlavha, rows), media.EXT["xlsx"]
+    elif turi in ("pptx", "taqdimot", "powerpoint"):
+        turi, data, mime = "pptx", pptx(sarlavha, matn, rows), media.EXT["pptx"]
     elif turi == "csv":
         b = io.StringIO()
         csv.writer(b).writerows(rows or [[x] for x in matn.split("\n")])
@@ -437,5 +500,5 @@ def document(turi: str, sarlavha: str, matn: str = "", jadval: list | None = Non
     elif turi == "txt":
         data, mime = ((sarlavha + "\n\n" if sarlavha else "") + (matn or "")).encode("utf-8"), "text/plain"
     else:
-        return {"ok": False, "error": "Turi: pdf, docx, xlsx, csv yoki txt"}
+        return {"ok": False, "error": "Turi: pdf, docx, xlsx, pptx, csv yoki txt"}
     return {"ok": True, "fayl_id": media.save(data, mime, _fname(sarlavha or "hujjat", turi), source="hamroh-ai")}

@@ -120,7 +120,13 @@ async def image(prompt: str, shakl: str = "kvadrat", uslub: str = "", soni: int 
 
     async def one(i):
         got, src = None, ""
-        if settings.gemini_key:
+        from . import videogen
+        if videogen.fal_key() and not ref:            # eng sifatli: Flux (fal.ai)
+            try:
+                got, src = await videogen.fal_image(full + (f" Variation {i + 1}." if i else ""), shakl), "Flux (fal.ai)"
+            except Exception as e:  # noqa
+                errs.append(f"fal: {e}")
+        if not got and settings.gemini_key:
             got = await _gemini_image(full + (f" Variation {i + 1}." if i else ""), shakl, ref, errs)
             src = "Gemini"
         if not got:

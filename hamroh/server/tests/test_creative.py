@@ -85,7 +85,7 @@ def test_documents_open(turi):
 def test_tools_deliver_to_telegram_chat(net, monkeypatch):
     sent = []
 
-    async def fake_send(chat, data, mime, name, caption=""):
+    async def fake_send(chat, data, mime, name, caption="", korinish=""):
         sent.append((chat, mime, name, caption))
         return {"ok": True}
     monkeypatch.setattr(messenger, "send_file", fake_send)
@@ -110,7 +110,7 @@ def test_auto_send_setting(net, monkeypatch):
     from aqlon import api as apimod, db, ulanish
     sent = []
 
-    async def fake_send(chat, data, mime, name, caption=""):
+    async def fake_send(chat, data, mime, name, caption="", korinish=""):
         sent.append(chat)
         return {"ok": True}
     monkeypatch.setattr(messenger, "send_file", fake_send)
@@ -156,7 +156,7 @@ def test_image_edit_with_reference(net, monkeypatch):
 def test_variants_delivered_to_telegram(net, monkeypatch):
     sent = []
 
-    async def fake_send(chat, data, mime, name, caption=""):
+    async def fake_send(chat, data, mime, name, caption="", korinish=""):
         sent.append((chat, name, caption))
         return {"ok": True}
     monkeypatch.setattr(messenger, "send_file", fake_send)

@@ -48,14 +48,38 @@ async def send_photo(chat_id, photo: bytes, caption: str = "", name: str = "rasm
         return False
 
 
-async def send_file(chat_id, data: bytes, mime: str, name: str, caption: str = "") -> dict:
-    """Istalgan faylni turiga mos yuborish: rasm, video, audio (mp3/m4a — pleer), ovozli xabar (ogg), qolgani hujjat."""
+async def send_file(chat_id, data: bytes, mime: str, name: str, caption: str = "", korinish: str = "") -> dict:
+    """Istalgan faylni turiga mos yuborish: rasm, video, audio (mp3/m4a — pleer), ovozli xabar (ogg), qolgani hujjat.
+    korinish: "yumaloq" — yumaloq video (video yoki rasmdan), "ovozli" — ovozli xabar (audio yoki videoning ovozidan),
+    "hujjat" — o'zgartirmasdan fayl sifatida."""
+    import asyncio
+    from .. import mediaconv
     b = bot()
     if not b or not chat_id:
         return {"ok": False, "error": "Telegram bot yoki qabul qiluvchi sozlanmagan"}
-    f, cap = BufferedInputFile(data, name or "fayl"), (caption or "")[:1024] or None
+    cap = (caption or "")[:1024] or None
     try:
-        if mime.startswith("image/") and mime != "image/gif":
+        if korinish == "yumaloq":
+            if mime.startswith("image/"):
+                vid = await asyncio.to_thread(mediaconv.image_to_round_video, data)
+            elif mime.startswith("video/"):
+                vid = await asyncio.to_thread(mediaconv.round_video, data, 512, mediaconv.ext(mime, name))
+            else:
+                return {"ok": False, "error": "Yumaloq video faqat video yoki rasmdan yasaladi"}
+            m = await b.send_video_note(chat_id, BufferedInputFile(vid, "hamroh.mp4"), length=512)
+            if cap:
+                await b.send_message(chat_id, cap)
+            db.audit("boshliq", "tg_file", {"chat": chat_id, "mime": "video_note", "name": name})
+            return {"ok": True, "message_id": m.message_id, "korinish": "yumaloq video"}
+        if korinish == "ovozli" and (mime.startswith("audio/") or mime.startswith("video/")):
+            ogg = data if mime == "audio/ogg" else await asyncio.to_thread(mediaconv.to_voice, data, mediaconv.ext(mime, name))
+            m = await b.send_voice(chat_id, BufferedInputFile(ogg, "hamroh.ogg"), caption=cap)
+            db.audit("boshliq", "tg_file", {"chat": chat_id, "mime": "voice", "name": name})
+            return {"ok": True, "message_id": m.message_id, "korinish": "ovozli xabar"}
+        f = BufferedInputFile(data, name or "fayl")
+        if korinish == "hujjat":
+            m = await b.send_document(chat_id, f, caption=cap)
+        elif mime.startswith("image/") and mime != "image/gif":
             m = await b.send_photo(chat_id, f, caption=cap)
         elif mime == "image/gif":
             m = await b.send_animation(chat_id, f, caption=cap)

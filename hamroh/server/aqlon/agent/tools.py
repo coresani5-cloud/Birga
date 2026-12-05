@@ -205,10 +205,12 @@ _PERSONAL_DESC = {
     "telegram_post": T("telegram_post", "Egasining shaxsiy Telegram kanali yoki ulangan guruhiga post joylash (avval ko'rsatib "
                        "tasdiq so'ra).", {"qayerga": {"type": "string", "enum": ["kanal", "guruh"]}, "matn": {"type": "string"},
                                        "rasm": RASM, "tasdiqlandi": CONFIRM}, ["qayerga", "matn"]),
-    "telegram_fayl_yubor": T("telegram_fayl_yubor", "Telegram orqali rasm, video, audio yoki hujjat yuborish. fayl — fayl ID "
+    "telegram_fayl_yubor": T("telegram_fayl_yubor", "Telegram orqali rasm, video, audio, ovozli xabar, YUMALOQ VIDEO yoki hujjat "
+                             "yuborish. korinish: oddiy (standart) | yumaloq (video yoki rasmdan yumaloq video) | ovozli (audio yoki "
+                             "videoning ovozidan ovozli xabar) | hujjat (siqmasdan fayl). fayl — fayl ID "
                              "(vergul bilan bir nechta). kimga: 'boshliq' (= egasining o'zi, tasdiqsiz), 'guruh' yoki 'kanal' "
                              "(avval ko'rsatib tasdiq so'ra).",
-                             {"fayl": {"type": "string"}, "kimga": {"type": "string", "enum": ["boshliq", "guruh", "kanal"]},
+                             {"korinish": {"type": "string", "enum": ["oddiy", "yumaloq", "ovozli", "hujjat"]}, "fayl": {"type": "string"}, "kimga": {"type": "string", "enum": ["boshliq", "guruh", "kanal"]},
                               "izoh": {"type": "string"}, "tasdiqlandi": CONFIRM}, ["fayl", "kimga"]),
     "sql_tahlil": T("sql_tahlil", "Murakkab tahlil uchun lokal bazaga FAQAT SELECT so'rov. Jadvallar: todos(id,title,note,due,"
                     "priority,list,done,created,done_at), expenses(id,day,amount,kind[chiqim|kirim],category,note,currency), "
@@ -280,6 +282,17 @@ NEW_TOOLS = [
       "asbobida open_url (params.url) ni chaqir — 'YouTube ga kir, X kanalining oxirgi videosini och' kabi buyruqlarda.",
       {"amal": {"type": "string", "enum": ["kanal_oxirgi", "qidir"]}, "q": {"type": "string"},
        "soni": {"type": "integer"}}, ["amal", "q"]),
+    T("internet_qidir", "Internetdan ANIQ va YANGI ma'lumot topish (Google qidiruv, manbalari bilan): yangiliklar, narxlar, "
+      "kurslar, sport natijalari, odamlar, kompaniyalar, qonunlar, texnik faktlar, 'bu rostmi?' tekshiruvi. Fakt so'ralsa va "
+      "aniq bilmasang yoki ma'lumot eskirgan bo'lishi mumkin bo'lsa — taxmin qilma, shu asbobni chaqir. Javobda manbalarni ko'rsat.",
+      {"q": {"type": "string", "description": "qidiruv so'rovi (aniq, kerak bo'lsa yil bilan)"}}, ["q"]),
+    T("video_yasash", "AI video yasash (Kling / Hailuo / Veo darajasidagi modellar — Higgsfield'dagi kabi): matndan yoki rasmdan "
+      "(manba_rasm = fayl ID) 5–10 soniyali video. Orqa fonda 1–5 daqiqa yasaladi va tayyor bo'lgach egasining Telegramiga "
+      "o'zi yuboriladi (yumaloq=true bo'lsa yumaloq video). Tavsifni INGLIZCHA, batafsil yoz: sahna, harakat, kamera, yorug'lik, uslub.",
+      {"tavsif": {"type": "string"}, "shakl": {"type": "string", "enum": ["vertikal", "gorizontal", "kvadrat"]},
+       "sekund": {"type": "integer", "description": "5 yoki 10"}, "manba_rasm": {"type": "string"},
+       "yumaloq": {"type": "boolean"}, "izoh": {"type": "string", "description": "Telegramdagi izoh (ixtiyoriy)"}}, ["tavsif"]),
+    T("video_holati", "Oxirgi AI video holati: tayyormi, xato bo'ldimi, fayl ID."),
     T("telegram_shaxsiy", "Egasining O'Z shaxsiy Telegram akkaunti (bot emas). Amallar: oqilmagan (o'qilmagan suhbatlar), "
       "dialoglar (oxirgi suhbatlar), xabarlar (chat — ism, @username yoki raqam; soni; oqildi=true bo'lsa o'qilgan deb "
       "belgilaydi), qidir (q — barcha chatlardan qidirish), yubor (chat, matn — egasi nomidan yuboriladi, AVVAL tasdiq so'ra). "
@@ -660,7 +673,8 @@ async def _send_files(a: dict) -> dict:
     res = []
     for chat in chats:
         for k, (_, data, mime, name) in enumerate(files):
-            r = await messenger.send_file(chat, data, mime, name, (a.get("izoh") or "") if k == 0 else "")
+            r = await messenger.send_file(chat, data, mime, name, (a.get("izoh") or "") if k == 0 else "",
+                                          korinish=(a.get("korinish") or "").replace("oddiy", ""))
             res.append({"fayl": name, "ok": r.get("ok"), **({"xato": r["error"]} if not r.get("ok") else {})})
     return {"ok": any(x["ok"] for x in res), "kimga": label, "natija": res}
 
@@ -697,6 +711,16 @@ async def _personal_tool(name: str, a: dict):
         from .. import youtube
         n = int(a.get("soni") or 5)
         return await (youtube.channel_latest(a.get("q", ""), n) if a.get("amal") == "kanal_oxirgi" else youtube.search(a.get("q", ""), n))
+    if name == "internet_qidir":
+        from .. import qidiruv
+        return await qidiruv.search(a.get("q", ""))
+    if name == "video_yasash":
+        from .. import videogen
+        return videogen.start(a.get("tavsif", ""), a.get("shakl") or "vertikal", int(a.get("sekund") or 5),
+                              a.get("manba_rasm"), bool(a.get("yumaloq")), a.get("izoh") or "")
+    if name == "video_holati":
+        from .. import videogen
+        return videogen.status()
     if name == "qurilmalar":
         return {"ulangan": [{"nomi": n, "turi": hub.kind(n), "info": hub.info.get(n, {})} for n in hub.online],
                 "oxirgi_uzilish": hub.last_seen or db.kv_get("pc_last_seen")}

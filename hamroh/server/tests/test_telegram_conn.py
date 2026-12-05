@@ -64,7 +64,7 @@ def test_fayl_yuborish_asbobi(tgmock, monkeypatch):
     aud = media.save(b"\x00" * 2000, "audio/mpeg", "xabar.mp3")
     sent = []
 
-    async def fake(chat, data, mime, name, caption=""):
+    async def fake(chat, data, mime, name, caption="", korinish=""):
         sent.append((chat, mime, name, caption))
         return {"ok": True, "message_id": 1}
     monkeypatch.setattr(messenger, "send_file", fake)

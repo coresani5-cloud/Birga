@@ -34,7 +34,8 @@ Remove-Item $Zip
 if ($Old) { Set-Content "$Dir\config.json" $Old -Encoding UTF8 }      # avval ulangan bo'lsa — kalit saqlanadi
 Write-Host "2/4 HAMROH dasturi yuklandi: $Dir"
 
-& $Py -m pip install -q --disable-pip-version-check -r "$Dir\requirements.txt"
+Write-Host "3/4 Kutubxonalar o'rnatilmoqda (3-5 daqiqa, oynani yopmang)..." -ForegroundColor Yellow
+& $Py -m pip install --disable-pip-version-check --progress-bar on -r "$Dir\requirements.txt"
 Write-Host "3/4 Kutubxonalar o'rnatildi"
 
 # Avtomatik ishga tushish: "Startup" papkasi (administrator huquqi kerak emas), oynasiz

@@ -310,25 +310,54 @@ async def ulanish_remove(app_id: str, name: str = ""):
     return ulanish.remove(app_id)
 
 
-@app.get("/api/pc-agent.zip", dependencies=[Depends(auth)])
-async def pc_agent_zip(request: Request, turi: str = "noutbuk"):
-    """Noutbuk yoki telefon uchun agent dasturi. config.json da sayt manzili tayyor, kalit bo'sh —
-    agent birinchi ishga tushganda ichki kod ko'rsatadi, egasi uni «Qurilma ulash» ga kiritadi."""
+def _site(request: Request) -> str:
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    return f"{proto}://{host}"
+
+
+def _agent_zip(site: str, turi: str) -> bytes:
+    """Agent dasturi. config.json da sayt manzili tayyor, kalit bo'sh — agent birinchi ishga tushganda
+    6 belgili ichki kod ko'rsatadi, egasi uni «Qurilma ulash» ga kiritadi. Ichida maxfiy narsa yo'q."""
     import io
     import zipfile
     src = APP_DIR.parent / ("phone_agent" if turi == "telefon" else "pc_agent")
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
-    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     cfg = json.loads((src / "config.json").read_text(encoding="utf-8"))
-    cfg.update({"server_url": f"{proto}://{host}", "secret": ""})
+    cfg.update({"server_url": site, "secret": ""})
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(src.glob("*")):
             if f.is_file() and f.name != "config.json" and f.suffix not in (".log",):
                 z.write(f, "hamroh_agent/" + f.name)
         z.writestr("hamroh_agent/config.json", json.dumps(cfg, ensure_ascii=False, indent=2))
-    return Response(buf.getvalue(), media_type="application/zip",
+    return buf.getvalue()
+
+
+@app.get("/api/pc-agent.zip", dependencies=[Depends(auth)])
+async def pc_agent_zip(request: Request, turi: str = "noutbuk"):
+    return Response(_agent_zip(_site(request), turi), media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="hamroh_agent.zip"'})
+
+
+# Bir qatorli o'rnatish (kalitsiz: dasturda maxfiy narsa yo'q, qurilma faqat egasi ichki kodni kiritgandagina ulanadi)
+@app.get("/o/agent.zip")
+async def public_agent_zip(request: Request, turi: str = "noutbuk"):
+    return Response(_agent_zip(_site(request), "telefon" if turi == "telefon" else "noutbuk"), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="hamroh_agent.zip"'})
+
+
+@app.get("/o/telefon")
+async def install_phone(request: Request):
+    """Termux: curl -sL SAYT/o/telefon | bash"""
+    sh = (APP_DIR.parent / "phone_agent" / "setup.sh").read_text(encoding="utf-8").replace("__SAYT__", _site(request))
+    return Response(sh, media_type="text/plain; charset=utf-8")
+
+
+@app.get("/o/windows")
+async def install_windows(request: Request):
+    """PowerShell: irm SAYT/o/windows | iex"""
+    ps = (APP_DIR.parent / "pc_agent" / "setup.ps1").read_text(encoding="utf-8").replace("__SAYT__", _site(request))
+    return Response(ps, media_type="text/plain; charset=utf-8")
 
 
 class SozlamaIn(BaseModel):

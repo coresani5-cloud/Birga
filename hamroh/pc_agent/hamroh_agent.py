@@ -259,7 +259,8 @@ async def pair_once(show_code) -> bool:
     code = "".join(secrets.choice(abc) for _ in range(6))
     shown = code[:3] + "-" + code[3:]
     url = f"{_ws_base(CFG['server_url'])}/ws/pair?code={code}&turi={TURI}&name={CFG.get('name') or TURI}"
-    async with websockets.connect(url, ping_interval=25) as ws:
+    print("⏳ HAMROH serveriga ulanmoqda... (server uxlab qolgan bo'lsa 1 daqiqagacha kuting)", flush=True)
+    async with websockets.connect(url, ping_interval=25, open_timeout=90) as ws:
         show_code(shown)
         raw = await asyncio.wait_for(ws.recv(), timeout=900)
     msg = json.loads(raw)
@@ -295,7 +296,7 @@ async def main():
         try:
             await pair_once(_show)
         except Exception as e:  # noqa
-            log.warning("Ichki kod bilan ulanishda xato (%s). Yangi kod 10 soniyadan keyin...", e)
+            log.warning("Serverga ulanib bo'lmadi (%s). Internetni tekshiring. 10 soniyadan keyin yana urinaman...", e)
             await asyncio.sleep(10)
     if "--pair-only" in sys.argv:          # install.bat: faqat ulash (kod ekranda ko'rinadi), keyin fon rejimida ishlaydi
         return

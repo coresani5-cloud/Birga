@@ -1607,7 +1607,7 @@ async function pIjtimoiy() {
       <div class="card"><h3><span class="badge b-pur">Instagram</span> Qamrov va profil ko'rishlari</h3>${lineChart(ser(ig, 'reach').map((r, i) => ({ ...r, p: (ig.seriya?.profile_views || [])[i]?.value })), [{ key: 'v', name: 'Qamrov', color: '#38bdf8', area: true }, { key: 'p', name: 'Profil', color: '#93c5fd' }])}</div>
       <div class="card"><h3><span class="badge b-info">Telegram</span> Obunachilar</h3>${lineChart(ser(tg, 'subscribers'), [{ key: 'v', name: 'Obunachi', color: '#3b82f6', area: true }])}</div>
       <div class="card"><h3><span class="badge b-info">Telegram</span> Ko'rishlar</h3>${lineChart(ser(tg, 'views'), [{ key: 'v', name: "Ko'rish", color: '#38bdf8', area: true }])}</div></div>
-    ${S.st.instagram ? '' : '<div class="small dim" style="margin-top:12px">Instagram hali ulanmagan — demo ma\'lumot. .env da INSTAGRAM_* ni to\'ldiring.</div>'}`;
+    ${S.st.instagram ? '' : '<div class="small dim" style="margin-top:12px">Instagram hali ulanmagan. Sozlamalar → Ulanishlar markazi → Instagram ga Windsor.ai kalitini qo\'ying.</div>'}`;
 }
 
 /* =====================================================================
@@ -1676,7 +1676,7 @@ async function pSozlama() {
   if (!el.innerHTML) el.innerHTML = skel(2);
   const [u, tr, kk, ux] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), api('/api/keys'),
     api('/api/ulanish').catch(() => ({})), loadStatus()]);
-  const ig = ux.instagram || {}, oc = ux.onec || {}, pc = ux.pc || { qurilmalar: [] }, sz = ux.sozlama || {};
+  const ig = ux.instagram || {}, oc = ux.onec || {}, pc = ux.pc || { qurilmalar: [] }, sz = ux.sozlama || {}, ws = ux.windsor || {};
   const tgc = (kk.kalitlar || []).find(x => x.app === 'telegram' && x.ulangan);
   const s = S.st, pct = Math.min(100, (u.bugun_usd || 0) / (u.kunlik_limit_usd || 1) * 100), k = u.kuzatuv_7_kun || {}, ev = u.oxirgi_baholash;
   const ul = s.ulanishlar || [], on = ul.filter(x => x.ulangan).length, t = s.tizim || {}, jd = t.jadval || {};
@@ -1725,13 +1725,24 @@ async function pSozlama() {
         <label><input type="checkbox" id="swPilot" ${sz.pilot ? '' : 'checked'}> <b>Haqiqiy yuborish (pilot rejimi o'chiq)</b>
           <div class="small dim">${sz.pilot ? "Hozir pilot rejimi: MUDIR guruh, kanal va xodimlarga hech narsa yubormaydi, faqat nima yuborilishini ko'rsatadi." : "Yoqilgan: xabar, vazifa va fayllar haqiqatan yuboriladi."}</div></label>
         <div class="small" id="swOut"></div></div></details>
-      <details class="ubox"><summary>📸 Instagram <span class="badge ${ig.ulangan ? 'b-ok' : ''}">${ig.ulangan ? '@' + esc(ig.username || '') : 'ulanmagan'}</span></summary>
-        ${ig.ulangan ? `<div class="small" style="margin-top:6px">@${esc(ig.username)} · ${esc(String(ig.obunachilar ?? '—'))} obunachi · ${esc(String(ig.postlar ?? '—'))} post · kalit ${esc(ig.hint || '')}</div>
+      <details class="ubox"><summary>📸 Instagram <span class="badge ${ws.ulangan || ig.ulangan ? 'b-ok' : ''}">${ws.ulangan ? '@' + esc(ws.username || '') + ' · Windsor' : ig.ulangan ? '@' + esc(ig.username || '') : 'ulanmagan'}</span></summary>
+        ${ws.ulangan ? `<div class="small" style="margin-top:6px">Windsor.ai orqali · @${esc(ws.username)} · ${esc(String(ws.obunachilar ?? '—'))} obunachi · ${esc(String(ws.postlar ?? '—'))} post · kalit ${esc(ws.hint || '')}</div>
+          ${(ws.akkauntlar || []).length > 1 ? `<div class="row" style="margin-top:6px;gap:8px;align-items:center"><span class="small dim">Tahlil qilinadigan akkaunt:</span>
+            <select class="input" id="wsAcc" style="flex:1;min-width:0;padding:6px 8px">${ws.akkauntlar.map(a => `<option ${a === ws.username ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></div>` : ''}
+          <div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button class="btn sm" data-askq="Instagram sahifamizni tahlil qil: obunachilar o'sishi, qamrov, ko'rishlar, eng yaxshi va eng yomon postlar, qaysi post turi yaxshi ishlayapti va nimani yaxshilash kerak?">📊 Tahlil qilish</button>
+          <button class="btn sm ghost" data-udel="windsor">O'chirish</button></div>`
+        : ig.ulangan ? `<div class="small" style="margin-top:6px">Meta orqali · @${esc(ig.username)} · ${esc(String(ig.obunachilar ?? '—'))} obunachi · kalit ${esc(ig.hint || '')}</div>
           <div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button class="btn sm" data-askq="Instagram sahifamizni tahlil qil: obunachilar o'sishi, qamrov, eng yaxshi va eng yomon postlar, nimani yaxshilash kerak?">📊 Tahlil qilish</button>
-          <button class="btn sm ghost" data-udel="instagram">O'chirish</button></div>`
-        : `<div class="small dim" style="margin-top:6px">${esc(ig.yordam || '')}</div>
+          <button class="btn sm ghost" data-udel="instagram">O'chirish</button></div>` : ''}
+        ${ws.ulangan ? '' : `<div class="small" style="margin-top:8px"><b>Windsor.ai orqali</b> (tavsiya — Meta tokeni kerak emas)</div>
+          <div class="small dim">${esc(ws.yordam || '')}</div>
+          <div class="row" style="margin-top:6px;gap:8px"><input class="input" id="wsKey" type="password" autocomplete="off" placeholder="Windsor.ai API key" style="flex:1;min-width:0;padding:7px 10px">
+          <button class="btn sm" data-uadd="windsor">Ulash</button></div>
+          <div class="small" data-uout="windsor" style="margin-top:4px"></div>`}
+        ${ws.ulangan || ig.ulangan ? '' : `<details style="margin-top:8px"><summary class="small dim">yoki Meta tokeni bilan</summary>
+          <div class="small dim" style="margin-top:6px">${esc(ig.yordam || '')}</div>
           <div class="row" style="margin-top:6px;gap:8px"><input class="input" id="igTok" type="password" autocomplete="off" placeholder="Instagram access token (IGAA…)" style="flex:1;min-width:0;padding:7px 10px">
-          <button class="btn sm" data-uadd="instagram">Ulash</button></div>`}
+          <button class="btn sm" data-uadd="instagram">Ulash</button></div></details>`}
         <div class="small" data-uout="instagram" style="margin-top:4px"></div></details>
       <details class="ubox"><summary>🧾 1C (internet orqali, OData) <span class="badge ${oc.ulangan ? 'b-ok' : ''}">${oc.ulangan ? esc(oc.host || '') : oc.env ? '.env' : 'ulanmagan'}</span></summary>
         ${oc.ulangan ? `<div class="small" style="margin-top:6px">${esc(oc.host)} · foydalanuvchi ${esc(oc.user || '—')} · ${esc(String(oc.jadvallar ?? '—'))} jadval · faqat o'qish</div>
@@ -1788,11 +1799,14 @@ async function pSozlama() {
   $$('[data-askq]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendMsg(b.dataset.askq), 350); });
   $$('[data-uadd]').forEach(b => b.onclick = async () => {
     const id = b.dataset.uadd, out = $(`[data-uout="${id}"]`);
-    const body = id === 'instagram' ? { token: $('#igTok').value.trim() } : { url: $('#ocUrl').value.trim(), user: $('#ocUser').value.trim(), password: $('#ocPass').value };
-    if (id === 'instagram' ? !body.token : !body.url) return toast("Maydonni to'ldiring");
+    const body = id === 'windsor' ? { token: $('#wsKey').value.trim() } : id === 'instagram' ? { token: $('#igTok').value.trim() }
+      : { url: $('#ocUrl').value.trim(), user: $('#ocUser').value.trim(), password: $('#ocPass').value };
+    if (id === 'onec' ? !body.url : !body.token) return toast("Maydonni to'ldiring");
     b.disabled = true; out.textContent = 'Tekshirilmoqda…';
     try { const r = await api('/api/ulanish/' + id, { body }); out.textContent = '✅ ' + (r.tahlil || 'Ulandi'); setTimeout(pSozlama, 2500); }
     catch (e) { out.textContent = '⚠️ ' + e.message; } b.disabled = false; });
+  if ($('#wsAcc')) $('#wsAcc').onchange = async e => { try { const r = await api('/api/ulanish/windsor', { body: { akkaunt: e.target.value } });
+    toast(r.tahlil); setTimeout(pSozlama, 600); } catch (x) { toast('⚠️ ' + x.message); } };
   $$('[data-udel]').forEach(b => b.onclick = async () => { if (!confirm("Ulanish o'chirilsinmi?")) return;
     await api('/api/ulanish/' + b.dataset.udel, { method: 'DELETE' }); pSozlama(); });
   $$('[data-pcdel]').forEach(b => b.onclick = async () => { if (!confirm(b.dataset.pcdel + " kompyuteri kaliti o'chirilsinmi? Agent uzildi.")) return;

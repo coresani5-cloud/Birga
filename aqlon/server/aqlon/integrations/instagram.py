@@ -10,8 +10,13 @@ from .. import db
 from ..config import settings
 
 
-def enabled() -> bool:
+def meta_enabled() -> bool:
     return bool(settings.ig_user_id and settings.ig_token)
+
+
+def enabled() -> bool:
+    from . import windsor
+    return meta_enabled() or windsor.enabled()
 
 
 def _base():
@@ -27,6 +32,9 @@ async def _get(path: str, **params):
 
 
 async def sync() -> dict:
+    if not meta_enabled():
+        from . import windsor
+        return await windsor.sync()
     if not enabled():
         return {"ok": False, "error": "Instagram sozlanmagan"}
     try:
@@ -47,6 +55,10 @@ async def sync() -> dict:
 
 
 async def recent_posts(limit: int = 10) -> dict:
+    if not meta_enabled():
+        from . import windsor
+        if windsor.enabled():
+            return await windsor.recent_posts(limit)
     if not enabled():
         return {"ok": False, "error": "Instagram sozlanmagan. .env da INSTAGRAM_USER_ID va INSTAGRAM_ACCESS_TOKEN ni kiriting."}
     try:

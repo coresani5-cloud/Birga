@@ -78,6 +78,10 @@ TOOLS = [
        "izoh": {"type": "string", "description": "Fayl ostidagi matn (ixtiyoriy)"}, "tasdiqlandi": CONFIRM},
       ["fayl", "kimga"]),
     T("ijtimoiy_tarmoqlar", "Instagram va Telegram statistikasi (obunachilar o'sishi, reach, ko'rishlar)."),
+    T("instagram_tahlil", "Instagram profil tahlili (Windsor.ai orqali, haqiqiy): obunachilar, yangi obunachilar, qamrov, "
+      "ko'rishlar, like/izoh/saqlash/ulashish, post turlari bo'yicha o'rtacha qamrov, eng yaxshi va eng past postlar. "
+      "akkaunt — boshqa Instagram akkauntni tahlil qilish uchun (username).",
+      {"kunlar": {"type": "integer", "minimum": 1, "maximum": 90}, "akkaunt": {"type": "string"}}),
     T("instagram_postlar", "Oxirgi Instagram postlari va ularning natijalari (like, izoh, reach, saqlash).",
       {"soni": {"type": "integer"}}),
     T("mahsulot_qidirish", "Mahsulotni nomi yoki kodi bo'yicha qidirish (narx, qoldiq, tannarx).",
@@ -308,6 +312,14 @@ async def run_tool(name: str, a: dict) -> dict:
     if name == "ijtimoiy_tarmoqlar":
         r = reports.social_report(30)
         return {pl: v["xulosa"] for pl, v in r.items()}
+    if name == "instagram_tahlil":
+        from ..integrations import windsor
+        if windsor.enabled():
+            return await windsor.analyze(int(a.get("kunlar") or 30), (a.get("akkaunt") or "").lstrip("@"))
+        if instagram.meta_enabled():
+            return {"ok": True, "manba": "Meta Graph API", "sinxron": await instagram.sync(),
+                    "postlar": await instagram.recent_posts(10)}
+        return await windsor.analyze()
     if name == "instagram_postlar":
         return await instagram.recent_posts(a.get("soni", 10))
     if name == "mahsulot_qidirish":

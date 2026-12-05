@@ -170,7 +170,8 @@ class TgCfgIn(BaseModel):
 
 
 class UlanishIn(BaseModel):
-    token: str | None = None          # instagram
+    token: str | None = None          # instagram / windsor
+    akkaunt: str | None = None        # windsor: qaysi Instagram akkaunt
     url: str | None = None            # 1C OData
     user: str | None = None
     password: str | None = None
@@ -190,6 +191,9 @@ async def ulanish_add(app_id: str, b: UlanishIn, request: Request):
     from . import ulanish
     if app_id == "instagram":
         r = await ulanish.instagram_add(b.token or "")
+    elif app_id == "windsor":
+        r = (ulanish.windsor_set_account(b.akkaunt or "") if not b.token and b.akkaunt
+             else await ulanish.windsor_add(b.token or "", b.akkaunt or ""))
     elif app_id == "onec":
         r = await ulanish.onec_add(b.url or "", b.user or "", b.password or "")
     elif app_id == "pc":
@@ -208,7 +212,7 @@ async def ulanish_remove(app_id: str, name: str = ""):
     from . import ulanish
     if app_id == "pc":
         return ulanish.pc_remove(name)
-    if app_id not in ("instagram", "onec"):
+    if app_id not in ("instagram", "onec", "windsor"):
         raise HTTPException(404, "Noma'lum ulanish")
     return ulanish.remove(app_id)
 
@@ -292,7 +296,8 @@ def integrations_info() -> list:
         {"id": "ksb", "nom": "KSB eksport", "ulangan": bool(pcs), "tafsilot": "kompyuter orqali" if pcs else "kompyuter ulanmagan",
          "oxirgi": sync("last_sync_ksb")},
         {"id": "instagram", "nom": "Instagram", "ulangan": instagram.enabled(),
-         "tafsilot": f"Graph API {settings.ig_version}" if instagram.enabled() else "INSTAGRAM_ACCESS_TOKEN yo'q"},
+         "tafsilot": (f"Graph API {settings.ig_version}" if instagram.meta_enabled() else "Windsor.ai orqali")
+         if instagram.enabled() else "ulanmagan"},
         {"id": "voice", "nom": "Ovoz", "ulangan": bool(tts),
          "tafsilot": (tts or "faqat brauzer ovozi") + (" · nutq tanish: " + ("ElevenLabs" if settings.eleven_key else
                                                        "Muxlisa" if settings.muxlisa_key else "brauzer"))},

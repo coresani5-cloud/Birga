@@ -30,7 +30,7 @@ def get(app: str) -> dict | None:
 def apply() -> None:
     """Saqlangan ulanishlarni `settings` ga qo'llaydi (.env qiymatlari — zaxira)."""
     if not _ENV:
-        _ENV.update(pilot=settings.pilot_mode,
+        _ENV.update(pilot=settings.pilot_mode, windsor_key=settings.windsor_key,
                     ig_token=settings.ig_token, ig_user_id=settings.ig_user_id, onec_odata_url=settings.onec_odata_url,
                     onec_user=settings.onec_user, onec_password=settings.onec_password)
     ig, oc = get("instagram") or {}, get("onec") or {}
@@ -39,6 +39,7 @@ def apply() -> None:
     settings.onec_odata_url = oc.get("url") or _ENV["onec_odata_url"]
     settings.onec_user = oc.get("user") if oc else _ENV["onec_user"]
     settings.onec_password = oc.get("key") if oc else _ENV["onec_password"]
+    settings.windsor_key = (get("windsor") or {}).get("key") or _ENV["windsor_key"]
     sz = get("sozlama") or {}
     settings.pilot_mode = bool(sz["pilot"]) if isinstance(sz.get("pilot"), bool) else _ENV["pilot"]
     settings.auto_send_files = bool(sz.get("avto_fayl"))
@@ -107,6 +108,56 @@ def instagram_public(c: dict) -> dict:
     return {"app": "instagram", "nom": "Instagram", "ulangan": True, "hint": _mask(c.get("key", "")),
             "username": c.get("username"), "obunachilar": c.get("obunachilar"), "postlar": c.get("postlar"),
             "qoshilgan": c.get("qoshilgan")}
+
+
+# ------------------------------------------------------------------ Instagram Windsor.ai orqali
+WINDSOR_HELP = ("windsor.ai → Instagram ulangan bo'lsin → o'ng yuqorida profil → «API key» (yoki onboard.windsor.ai → "
+                "Settings → API key) — kalitni nusxalab shu yerga qo'ying. Meta tokeni kerak emas.")
+
+
+async def windsor_add(key: str, akkaunt: str = "") -> dict:
+    from .integrations import windsor
+    key = (key or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_\-]{16,128}", key):
+        return {"ok": False, "error": "Kalit noto'g'ri ko'rinishda. " + WINDSOR_HELP}
+    try:
+        profs = await windsor.profiles(key)
+    except RuntimeError as e:
+        return {"ok": False, "error": f"{e}. " + WINDSOR_HELP}
+    if not profs:
+        return {"ok": False, "error": "Kalit ishladi, lekin Windsor.ai da Instagram akkaunt topilmadi — avval Windsor'da Instagram'ni ulang."}
+    names = [p["username"] for p in profs]
+    akkaunt = akkaunt.strip().lstrip("@")
+    acc = akkaunt if akkaunt in names else windsor.pick(profs)
+    p = next(x for x in profs if x["username"] == acc)
+    c = {"app": "windsor", "key": key, "akkaunt": acc, "akkauntlar": names, "obunachilar": p["obunachilar"],
+         "postlar": p["postlar"], "qoshilgan": db.now()}
+    db.kv_set("conn:windsor", c)
+    db.audit("boshliq", "connection_add", {"app": "windsor", "username": acc})
+    apply()
+    s = await windsor.sync()
+    return {"ok": True, "ulanish": windsor_public(c),
+            "tahlil": f"Windsor.ai orqali @{acc}: {p['obunachilar']} obunachi, {p['postlar']} post."
+                      + (f" Boshqa akkauntlar: {', '.join('@' + n for n in names if n != acc)}." if len(names) > 1 else "")
+                      + ("" if s.get("ok") else " Statistika: " + str(s.get("error")))}
+
+
+def windsor_set_account(akkaunt: str) -> dict:
+    c = get("windsor")
+    if not c:
+        return {"ok": False, "error": "Windsor.ai ulanmagan"}
+    akkaunt = (akkaunt or "").lstrip("@")
+    if akkaunt not in (c.get("akkauntlar") or []):
+        return {"ok": False, "error": "Bunday akkaunt Windsor.ai da yo'q"}
+    c["akkaunt"] = akkaunt
+    db.kv_set("conn:windsor", c)
+    return {"ok": True, "ulanish": windsor_public(c), "tahlil": f"Endi @{akkaunt} tahlil qilinadi."}
+
+
+def windsor_public(c: dict) -> dict:
+    return {"app": "windsor", "nom": "Instagram (Windsor.ai)", "ulangan": True, "hint": _mask(c.get("key", "")),
+            "username": c.get("akkaunt"), "akkauntlar": c.get("akkauntlar") or [], "obunachilar": c.get("obunachilar"),
+            "postlar": c.get("postlar"), "qoshilgan": c.get("qoshilgan")}
 
 
 # ------------------------------------------------------------------ 1C OData (faqat o'qish)
@@ -200,8 +251,9 @@ def pc_remove(name: str) -> dict:
 
 def listing() -> dict:
     from .pc_hub import hub
-    ig, oc = get("instagram"), get("onec")
-    return {"sozlama": sozlama(), "instagram": instagram_public(ig) if ig else {"app": "instagram", "ulangan": False, "yordam": IG_HELP},
+    ig, oc, ws = get("instagram"), get("onec"), get("windsor")
+    return {"sozlama": sozlama(),
+            "windsor": windsor_public(ws) if ws else {"app": "windsor", "ulangan": False, "yordam": WINDSOR_HELP}, "instagram": instagram_public(ig) if ig else {"app": "instagram", "ulangan": False, "yordam": IG_HELP},
             "onec": onec_public(oc) if oc else {"app": "onec", "ulangan": False, "yordam": ONEC_HELP,
                                                 "env": bool(_ENV.get("onec_odata_url"))},
             "pc": {"app": "pc", "qurilmalar": [{"name": d["name"], "qoshilgan": d.get("qoshilgan"),

@@ -64,6 +64,11 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   Sozlamalar → Telegram: «Aytgan joyimga darhol yuborsin» (`settings.auto_send_files` — fayllar guruh/kanal/xodimga
   tasdiqsiz) va «Haqiqiy yuborish» (pilot rejimini ilovadan o'chirish); `POST /api/sozlama {pilot, avto_fayl}`,
   `kv conn:sozlama` (doimiy omborda), `ulanish.apply()` qo'llaydi (yo'q bo'lsa `.env` dagi `AQLON_PILOT_MODE`).
+- **Instagram Windsor.ai orqali** (`integrations/windsor.py`, Meta tokeni shart emas): Sozlamalar → Ulanishlar markazi → Instagram ga
+  Windsor.ai API kaliti (`POST /api/ulanish/windsor {token}`, `kv conn:windsor`, `settings.windsor_key`, env `WINDSOR_API_KEY`).
+  `GET connectors.windsor.ai/instagram?api_key&fields&date_preset`. Bir kalitda bir nechta akkaunt — kompaniya nomli akkaunt
+  avtomatik tanlanadi, Sozlamalarda almashtiriladi (`{akkaunt}`). Asbob `instagram_tahlil` (obunachi, qamrov, ko'rish, faollik,
+  post turlari, eng yaxshi/past postlar); `instagram.sync/recent_posts` Meta bo'lmasa Windsor'ga o'tadi (`social_stats`).
 - **Haqiqiy rejim** (Render: `AQLON_DEMO_MODE=false`, `AQLON_PILOT_MODE=false`): demo ma'lumot yuklanmaydi, `sync_all` har 15 daq.
   1C/KSB ulanmagan bo'lsa promptga `NO_DATA_NOTE` (savdo/ombor raqamini to'qimaydi). **Xodimlar = HODIM**: `hodim.sync()`
   HODIM ro'yxatidagilarni faol qiladi (ism/lavozim yangilanadi), qolganlarini `active=0` (bo'sh ro'yxatda hech kim o'chmaydi).
@@ -95,7 +100,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (92 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (95 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

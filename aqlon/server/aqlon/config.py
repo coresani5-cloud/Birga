@@ -74,6 +74,7 @@ class Settings:
     ig_user_id: str = field(default_factory=lambda: _env("INSTAGRAM_USER_ID"))
     ig_token: str = field(default_factory=lambda: _env("INSTAGRAM_ACCESS_TOKEN"))
     ig_version: str = field(default_factory=lambda: _env("INSTAGRAM_API_VERSION", "v25.0"))
+    windsor_key: str = field(default_factory=lambda: _env("WINDSOR_API_KEY"))   # Instagram Windsor.ai orqali
 
     report_daily_time: str = field(default_factory=lambda: _env("REPORT_DAILY_TIME", "19:00"))
     report_weekly_day: str = field(default_factory=lambda: _env("REPORT_WEEKLY_DAY", "mon"))

@@ -1,0 +1,324 @@
+"""HAMROH noutbuk agenti — egasining shaxsiy noutbuki/kompyuterida ishlaydi (Windows, macOS, Linux).
+
+Vazifasi:
+  * Serverga xavfsiz WebSocket orqali ulanadi (routerda port ochish kerak emas)
+  * Egasi buyrug'i bilan: ekran rasmi, tizim holati, dastur/sayt ochish, ruxsat berilgan papkalarda fayl topish va o'qish,
+    ovoz balandligi, bufer (clipboard), bildirishnoma, ekranni qulflash, o'chirish
+  * Xavfli amallar (o'chirish, qulflash, buyruq, klaviatura/sichqoncha) server tomonida egasidan tasdiq so'ralgandan keyin keladi
+
+Ishga tushirish:  python hamroh_agent.py   (Windows: install.bat, macOS/Linux: install.sh — avtomatik ishga tushishga qo'shadi)
+"""
+import asyncio
+import base64
+import glob
+import io
+import json
+import logging
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import webbrowser
+from datetime import datetime
+from pathlib import Path
+
+import websockets
+
+BASE = Path(__file__).resolve().parent
+CFG = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
+OS = platform.system()          # Windows | Darwin | Linux
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
+                    handlers=[logging.FileHandler(BASE / "agent.log", encoding="utf-8"), logging.StreamHandler()])
+TURI = "noutbuk"
+log = logging.getLogger("hamroh-pc")
+
+
+def _roots() -> list[Path]:
+    return [Path(r).expanduser().resolve() for r in CFG.get("allowed_dirs", [])]
+
+
+def _allowed_path(p: str) -> Path:
+    path = Path(p).expanduser().resolve()
+    for root in _roots():
+        try:
+            path.relative_to(root)
+            return path
+        except ValueError:
+            continue
+    raise PermissionError(f"Bu papkaga ruxsat yo'q: {path}. config.json -> allowed_dirs ga qo'shing")
+
+
+def _run(cmd: list[str], timeout: int = 20) -> str:
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "xato").strip()[:500])
+    return r.stdout.strip()
+
+
+# ------------------------------------------------------------------ amallar
+def screenshot(max_width: int = 1600):
+    import mss
+    from PIL import Image
+    with mss.mss() as s:
+        shot = s.grab(s.monitors[0])
+        img = Image.frombytes("RGB", shot.size, shot.rgb)
+    if img.width > max_width:
+        img = img.resize((max_width, int(img.height * max_width / img.width)))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=70)
+    return {"image_b64": base64.b64encode(buf.getvalue()).decode(), "mime": "image/jpeg", "size": img.size}
+
+
+def system_info():
+    import psutil
+    disk = psutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\" if OS == "Windows" else "/")
+    bat = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+    top = sorted(psutil.process_iter(["name", "memory_percent"]), key=lambda p: p.info.get("memory_percent") or 0,
+                 reverse=True)[:12]
+    return {"host": platform.node(), "os": platform.platform(), "cpu_%": psutil.cpu_percent(1),
+            "ram_%": psutil.virtual_memory().percent, "disk_free_gb": round(disk.free / 1e9, 1),
+            "batareya_%": round(bat.percent) if bat else None, "quvvatda": bool(bat.power_plugged) if bat else None,
+            "yoqilgan": datetime.fromtimestamp(psutil.boot_time()).strftime("%Y-%m-%d %H:%M"),
+            "eng_kop_xotira": [p.info["name"] for p in top if p.info.get("name")]}
+
+
+def open_target(target: str):
+    if OS == "Windows":
+        os.startfile(target)  # noqa
+    elif OS == "Darwin":
+        subprocess.Popen(["open", "-a", target] if not os.path.exists(target) else ["open", target])
+    else:
+        subprocess.Popen([target] if shutil.which(target) else ["xdg-open", target])
+    return {"opened": target}
+
+
+def open_app(name: str):
+    return open_target(CFG.get("apps", {}).get(name.lower(), name))
+
+
+def list_files(path: str):
+    p = _allowed_path(path)
+    return [{"name": x.name, "dir": x.is_dir(), "size": x.stat().st_size,
+             "modified": datetime.fromtimestamp(x.stat().st_mtime).strftime("%Y-%m-%d %H:%M")} for x in p.iterdir()][:300]
+
+
+def find_files(pattern: str):
+    res = []
+    for root in _roots():
+        res += glob.glob(os.path.join(str(root), "**", pattern), recursive=True)[:100]
+    return res[:200]
+
+
+def read_file(path: str):
+    p = _allowed_path(path)
+    if p.suffix.lower() == ".xlsx":
+        from openpyxl import load_workbook
+        ws = load_workbook(p, read_only=True, data_only=True).active
+        return {"rows": [list(r) for r in ws.iter_rows(values_only=True)][:300]}
+    return {"text": p.read_text(encoding="utf-8", errors="ignore")[:20000]}
+
+
+def volume(level: int):
+    level = max(0, min(100, int(level)))
+    if OS == "Darwin":
+        _run(["osascript", "-e", f"set volume output volume {level}"])
+    elif OS == "Linux":
+        _run(["amixer", "-D", "pulse", "sset", "Master", f"{level}%"])
+    else:
+        from ctypes import POINTER, cast
+        from comtypes import CLSCTX_ALL
+        from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+        dev = AudioUtilities.GetSpeakers()
+        vol = cast(dev.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None), POINTER(IAudioEndpointVolume))
+        vol.SetMasterVolumeLevelScalar(level / 100, None)
+    return {"volume": level}
+
+
+def clipboard(text: str | None = None):
+    import pyperclip
+    if text is None:
+        return {"text": (pyperclip.paste() or "")[:5000]}
+    pyperclip.copy(text)
+    return {"copied": len(text)}
+
+
+def notify(title: str, text: str):
+    if OS == "Darwin":
+        _run(["osascript", "-e", f'display notification {json.dumps(text)} with title {json.dumps(title)}'])
+    elif OS == "Linux":
+        _run(["notify-send", title, text])
+    else:
+        from plyer import notification
+        notification.notify(title=title, message=text, app_name="HAMROH", timeout=10)
+    return {"shown": True}
+
+
+def lock():
+    if OS == "Windows":
+        import ctypes
+        ctypes.windll.user32.LockWorkStation()
+    elif OS == "Darwin":
+        _run(["pmset", "displaysleepnow"])
+    else:
+        _run(["loginctl", "lock-session"])
+    return {"locked": True}
+
+
+def shutdown(minutes: int = 1):
+    minutes = max(0, int(minutes))
+    if OS == "Windows":
+        _run(["shutdown", "/s", "/t", str(minutes * 60)])
+    else:
+        _run(["shutdown", "-h", f"+{minutes}"])
+    return {"shutdown_in_min": minutes}
+
+
+def run_command(cmd: str):
+    r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=60, errors="ignore")
+    return {"code": r.returncode, "out": r.stdout[-5000:], "err": r.stderr[-2000:]}
+
+
+def gui(action: str, params: dict):
+    import pyautogui
+    if action == "type_text":
+        pyautogui.write(params["text"], interval=0.02)
+    elif action == "hotkey":
+        pyautogui.hotkey(*params["keys"])
+    elif action == "click":
+        pyautogui.click(params["x"], params["y"])
+    return {"done": action}
+
+
+def handle(action: str, p: dict):
+    if action == "ping":
+        return "pong"
+    if action == "screenshot":
+        return screenshot()
+    if action == "system_info":
+        return system_info()
+    if action == "open_app":
+        return open_app(p["name"])
+    if action == "open_url":
+        webbrowser.open(p["url"])
+        return {"opened": p["url"]}
+    if action == "list_files":
+        return list_files(p["path"])
+    if action == "find_files":
+        return find_files(p["pattern"])
+    if action == "read_file":
+        return read_file(p["path"])
+    if action == "print_file":
+        f = str(_allowed_path(p["path"]))
+        if OS == "Windows":
+            os.startfile(f, "print")  # noqa
+        else:
+            _run(["lp", f])
+        return {"printing": p["path"]}
+    if action == "volume":
+        return volume(p.get("level", 50))
+    if action == "clipboard_get":
+        return clipboard()
+    if action == "clipboard_set":
+        return clipboard(p.get("text", ""))
+    if action == "notify":
+        return notify(p.get("title", "HAMROH"), p.get("text", ""))
+    if action == "lock":
+        return lock()
+    if action == "shutdown":
+        return shutdown(p.get("minutes", 1))
+    if action == "run_command":
+        if not CFG.get("allow_commands", False):
+            raise PermissionError("Buyruq bajarish o'chirilgan (config.json -> allow_commands)")
+        return run_command(p["cmd"])
+    if action in ("type_text", "hotkey", "click"):
+        return gui(action, p)
+    raise ValueError(f"Noma'lum amal: {action}")
+
+
+# ------------------------------------------------------------------ ichki kod bilan ulash
+def _ws_base(url: str) -> str:
+    """https://hamroh.onrender.com yoki wss://…/ws/pc — ikkalasi ham bo'ladi."""
+    url = url.strip().rstrip("/")
+    if url.startswith("http"):
+        url = "ws" + url[4:]
+    for tail in ("/ws/pc", "/ws/pair"):
+        if url.endswith(tail):
+            url = url[: -len(tail)]
+    return url
+
+
+def _save_cfg():
+    (BASE / "config.json").write_text(json.dumps(CFG, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+async def pair_once(show_code) -> bool:
+    """Qurilma 6 belgili ichki kod yaratadi va kutadi; egasi kodni HAMROH Sozlamalariga kiritgach doimiy kalit keladi."""
+    import secrets
+    abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    code = "".join(secrets.choice(abc) for _ in range(6))
+    shown = code[:3] + "-" + code[3:]
+    url = f"{_ws_base(CFG['server_url'])}/ws/pair?code={code}&turi={TURI}&name={CFG.get('name') or TURI}"
+    async with websockets.connect(url, ping_interval=25) as ws:
+        show_code(shown)
+        raw = await asyncio.wait_for(ws.recv(), timeout=900)
+    msg = json.loads(raw)
+    if msg.get("type") != "paired":
+        return False
+    CFG["secret"], CFG["name"] = msg["secret"], msg["name"]
+    _save_cfg()
+    log.info("✅ Akkauntga ulandi: %s. Endi bu qurilma doimiy ulangan.", msg["name"])
+    return True
+
+
+def setup_server_url():
+    if len(sys.argv) > 1 and sys.argv[1].startswith(("http", "ws")):
+        CFG["server_url"] = sys.argv[1]
+        _save_cfg()
+    if "SIZNING" in CFG.get("server_url", "SIZNING"):
+        CFG["server_url"] = input("HAMROH sayt manzili (masalan https://hamroh.onrender.com): ").strip()
+        _save_cfg()
+
+
+def _show(code):
+    line = "=" * 46
+    print(f"\n{line}\n  HAMROH ICHKI KODI:   {code}\n  HAMROH → Telefon va noutbuk → «Qurilma ulash» ga kiriting.\n  Kod 15 daqiqa amal qiladi.\n{line}\n", flush=True)
+    try:
+        notify("HAMROH ichki kodi", code)
+    except Exception:  # noqa
+        pass
+
+
+async def main():
+    setup_server_url()
+    while not CFG.get("secret") or "Sozlamalar" in CFG.get("secret", ""):
+        try:
+            await pair_once(_show)
+        except Exception as e:  # noqa
+            log.warning("Ichki kod bilan ulanishda xato (%s). Yangi kod 10 soniyadan keyin...", e)
+            await asyncio.sleep(10)
+    url = f"{_ws_base(CFG['server_url'])}/ws/pc?name={CFG.get('name', platform.node())}&secret={CFG['secret']}"
+    while True:
+        try:
+            async with websockets.connect(url, max_size=50 * 1024 * 1024, ping_interval=25) as ws:
+                log.info("Serverga ulandi: %s", CFG["server_url"])
+                await ws.send(json.dumps({"type": "hello", "info": {"turi": "noutbuk", "host": platform.node(),
+                                                                    "os": OS, "py": sys.version[:6]}}))
+                async for raw in ws:
+                    msg = json.loads(raw)
+                    if msg.get("type") != "call":
+                        continue
+                    log.info("Buyruq: %s", msg["action"])
+                    try:
+                        data = await asyncio.to_thread(handle, msg["action"], msg.get("params") or {})
+                        res = {"type": "result", "id": msg["id"], "ok": True, "data": data}
+                    except Exception as e:  # noqa
+                        res = {"type": "result", "id": msg["id"], "ok": False, "error": f"{type(e).__name__}: {e}"}
+                    await ws.send(json.dumps(res, ensure_ascii=False, default=str))
+        except Exception as e:  # noqa
+            log.warning("Ulanish uzildi (%s). 10 soniyadan keyin qayta urinish...", e)
+            await asyncio.sleep(10)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

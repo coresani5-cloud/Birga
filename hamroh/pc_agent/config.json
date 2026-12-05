@@ -1,0 +1,9 @@
+{
+  "server_url": "https://SIZNING-HAMROH-SAYTINGIZ.onrender.com",
+  "name": "noutbuk",
+  "secret": "",
+  "turi": "noutbuk",
+  "allowed_dirs": ["~/Documents", "~/Downloads", "~/Desktop", "~/Pictures"],
+  "apps": {"chrome": "chrome", "telegram": "telegram", "vscode": "code", "excel": "excel"},
+  "allow_commands": false
+}

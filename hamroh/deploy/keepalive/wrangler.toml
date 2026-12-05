@@ -1,0 +1,13 @@
+# HAMROH uchun ALOHIDA worker. Diqqat: "mudir-uygoq" nomini ishlatmang — u MUDIR serverini uyg'oq tutadi.
+name = "hamroh-uygoq"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+# ulanish kalitlarining shifrlangan ombori (alohida D1 baza: wrangler d1 create hamroh-ombor)
+[[d1_databases]]
+binding = "DB"
+database_name = "hamroh-ombor"
+database_id = "BU-YERGA-hamroh-ombor-ID"

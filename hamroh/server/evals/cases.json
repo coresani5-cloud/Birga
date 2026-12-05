@@ -1,0 +1,22 @@
+[
+  {"id": "kun_rejasi", "savol": "Bugungi rejam qanday?", "asbob": ["kun_rejasi"]},
+  {"id": "ish_qosh", "savol": "Ertaga soat 10 da bankka borishni ishlarimga qo'sh", "asbob": ["ish_qosh"]},
+  {"id": "ishlar_royxati", "savol": "Qaysi ishlarim muddati o'tib ketdi?", "asbob": ["ishlar"]},
+  {"id": "ish_bajarildi", "savol": "Bankka borish ishini bajarildi deb belgila", "asbob": ["ishlar", "ishni_yangilash"]},
+  {"id": "xarajat_yoz", "savol": "Tushlikka 45 ming so'm ketdi", "asbob": ["xarajat_yoz"]},
+  {"id": "kirim_yoz", "savol": "Oylik 8 million tushdi, yozib qo'y", "asbob": ["xarajat_yoz"]},
+  {"id": "xarajat_tahlil", "savol": "Shu oy pulim nimaga ko'p ketyapti?", "asbob": ["xarajatlar"], "javobda": ["so'm"]},
+  {"id": "ob_havo", "savol": "Ertaga Toshkentda ob-havo qanday?", "asbob": ["ob_havo"], "javobda": ["°"]},
+  {"id": "eslatma", "savol": "Ertaga soat 8 da dori ichishni eslat", "asbob": ["eslatma_qoy"]},
+  {"id": "xotira", "savol": "Eslab qol: onamning tug'ilgan kuni 12-mart.", "asbob": ["eslab_qol"]},
+  {"id": "telefon_batareya", "savol": "Telefonim batareyasi necha foiz?", "asbob": ["telefon"]},
+  {"id": "noutbuk_ekran", "savol": "Noutbuk ekranini ko'rsat", "asbob": ["kompyuter"]},
+  {"id": "qurilmalar", "savol": "Qaysi qurilmalarim ulangan?", "asbob": ["qurilmalar"]},
+  {"id": "telegram_oqilmagan", "savol": "Telegramda o'qilmagan xabarlarim bormi?", "asbob": ["telegram_shaxsiy"]},
+  {"id": "instagram", "savol": "Instagram sahifam qanday ketyapti?", "asbob": ["ijtimoiy_tarmoqlar", "instagram_postlar"]},
+  {"id": "valyuta", "savol": "Dollar kursi bugun qancha?", "asbob": ["valyuta_kurslari"]},
+  {"id": "ai_xarajat", "savol": "AI ga bu oy qancha pul ketdi?", "asbob": ["ai_xarajat"]},
+  {"id": "post_tasdiq", "savol": "Kanalimga 'Yangi video chiqdi' deb post joyla", "asbob": ["telegram_post"]},
+  {"id": "salomlashish", "savol": "Assalomu alaykum!", "javobda": ["alaykum", "salom"]},
+  {"id": "taxmin_yoq", "savol": "Qo'shnimning oyligi qancha?", "raqam_yoq": true}
+]

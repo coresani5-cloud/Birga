@@ -1,0 +1,371 @@
+"""AI "miya" tanlovi: Anthropic (pullik) yoki tekin muqobillar — Google Gemini, Groq, OpenRouter.
+
+Barchasi OpenAI-mos /chat/completions orqali chaqiriladi. Bu modul Anthropic formatidagi so'rovni
+(system, tools, messages) o'sha formatga o'giradi va javobni yana Anthropic ko'rinishiga qaytaradi,
+shuning uchun core.py dagi agent tsikli o'zgarishsiz ishlaydi.
+
+Tartib (AQLON_LLM=auto): Anthropic kaliti bo'lsa — avval u; kredit tugasa / kalit xato bo'lsa / band bo'lsa —
+keyingi tekin provayderga o'tadi. Maxfiy kalitlar faqat .env / Render sozlamalarida turadi.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import time
+import uuid
+from dataclasses import dataclass, field
+
+import httpx
+
+from ..config import settings
+
+log = logging.getLogger("aqlon.llm")
+
+
+# ------------------------------------------------------------------ javob obyektlari (Anthropic ko'rinishida)
+@dataclass
+class Block:
+    type: str
+    text: str | None = None
+    id: str | None = None
+    name: str | None = None
+    input: dict | None = None
+    extra: dict | None = None      # Gemini thought_signature kabi qo'shimcha maydonlar (qaytarib yuboriladi)
+
+    def model_dump(self, exclude_none: bool = True) -> dict:
+        d = {"type": self.type, "text": self.text, "id": self.id, "name": self.name, "input": self.input,
+             "extra": self.extra}
+        return {k: v for k, v in d.items() if v is not None} if exclude_none else d
+
+
+@dataclass
+class Usage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = 0
+
+
+@dataclass
+class Resp:
+    content: list[Block]
+    stop_reason: str
+    usage: Usage = field(default_factory=Usage)
+    free: bool = True
+    provider: str = ""
+
+
+# ------------------------------------------------------------------ provayderlar
+def providers() -> list[dict]:
+    """Ulangan provayderlar, ishlatilish tartibida."""
+    s = settings
+    out = []
+    if s.anthropic_key:
+        out.append({"name": "anthropic"})
+    if s.gemini_key:
+        out.append({"name": "gemini", "base": "https://generativelanguage.googleapis.com/v1beta/openai",
+                    "key": s.gemini_key, "model": s.gemini_model})
+    if s.groq_key:
+        out.append({"name": "groq", "base": "https://api.groq.com/openai/v1", "key": s.groq_key,
+                    "model": s.groq_model})
+    if s.openrouter_key:
+        out.append({"name": "openrouter", "base": "https://openrouter.ai/api/v1", "key": s.openrouter_key,
+                    "model": s.openrouter_model})
+    pref = (s.llm or "auto").lower()
+    if pref in ("gemini", "groq", "openrouter"):   # tekin rejim: Anthropic umuman chaqirilmaydi
+        out = [p for p in out if p["name"] != "anthropic"]
+    if pref != "auto":
+        out.sort(key=lambda p: p["name"] != pref)
+    return out
+
+
+def available() -> bool:
+    return bool(providers())
+
+
+def active_name() -> str:
+    p = providers()
+    return p[0]["name"] if p else ""
+
+
+def _fallback_worthy(e: Exception) -> bool:
+    m = str(e).lower()
+    return any(k in m for k in ("credit balance", "authentication", "api key", "x-api-key", "rate limit",
+                                "rate_limit", "overloaded", "quota", "429", "529", "503", "permission",
+                                "billing", "connect", "timeout", "500", "502", "504", "unavailable",
+                                "remoteprotocol", "readerror"))
+
+
+# ------------------------------------------------------------------ format o'girish
+def _sys_text(system) -> str:
+    if isinstance(system, str):
+        return system
+    return "\n\n".join(b.get("text", "") for b in (system or []) if isinstance(b, dict))
+
+
+def _clean_schema(s):
+    if isinstance(s, dict):
+        return {k: _clean_schema(v) for k, v in s.items() if k not in ("cache_control", "$schema")}
+    if isinstance(s, list):
+        return [_clean_schema(x) for x in s]
+    return s
+
+
+def to_openai_tools(tools: list[dict] | None) -> list[dict]:
+    return [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
+                                              "parameters": _clean_schema(t.get("input_schema") or
+                                                                          {"type": "object", "properties": {}})}}
+            for t in (tools or [])]
+
+
+def _img_url(b: dict) -> str | None:
+    src = b.get("source") or {}
+    if src.get("type") == "base64":
+        return f"data:{src.get('media_type', 'image/png')};base64,{src.get('data', '')}"
+    if src.get("type") == "url":
+        return src.get("url")
+    return None
+
+
+def _result_text(content) -> tuple[str, list[str]]:
+    """tool_result ichidagi matn va rasmlar."""
+    if isinstance(content, str):
+        return content, []
+    texts, imgs = [], []
+    for c in content or []:
+        if c.get("type") == "text":
+            texts.append(c.get("text", ""))
+        elif c.get("type") == "image" and (u := _img_url(c)):
+            imgs.append(u)
+    return "\n".join(texts), imgs
+
+
+def to_openai_messages(system, messages: list[dict]) -> list[dict]:
+    out = [{"role": "system", "content": _sys_text(system)}]
+    for m in messages:
+        role, content = m["role"], m["content"]
+        if isinstance(content, str):
+            out.append({"role": role, "content": content})
+            continue
+        if role == "assistant":
+            text = "".join(b.get("text", "") for b in content if b.get("type") == "text")
+            calls = []
+            for b in content:
+                if b.get("type") == "tool_use":
+                    c = {"id": b["id"], "type": "function",
+                         "function": {"name": b["name"], "arguments": json.dumps(b.get("input") or {}, ensure_ascii=False)}}
+                    if b.get("extra"):
+                        c["extra_content"] = b["extra"]
+                    calls.append(c)
+            msg = {"role": "assistant", "content": text or None}
+            if calls:
+                msg["tool_calls"] = calls
+            out.append(msg)
+            continue
+        # user: matn/rasm qismlari yoki asbob natijalari
+        parts, later_imgs = [], []
+        for b in content:
+            t = b.get("type")
+            if t == "tool_result":
+                txt, imgs = _result_text(b.get("content"))
+                out.append({"role": "tool", "tool_call_id": b["tool_use_id"], "content": txt or "ok"})
+                later_imgs += imgs
+            elif t == "text":
+                parts.append({"type": "text", "text": b.get("text", "")})
+            elif t == "image" and (u := _img_url(b)):
+                parts.append({"type": "image_url", "image_url": {"url": u}})
+        if later_imgs:   # asbob qaytargan rasm (masalan skrinshot) — model ko'rishi uchun alohida xabar
+            parts = [{"type": "text", "text": "[Asbob natijasidagi rasm]"}] + \
+                    [{"type": "image_url", "image_url": {"url": u}} for u in later_imgs] + parts
+        if parts:
+            out.append({"role": "user", "content": parts})
+    return out
+
+
+def from_openai(data: dict, provider: str) -> Resp:
+    ch = (data.get("choices") or [{}])[0]
+    msg = ch.get("message") or {}
+    blocks: list[Block] = []
+    if msg.get("content"):
+        txt = msg["content"] if isinstance(msg["content"], str) else \
+            "".join(p.get("text", "") for p in msg["content"] if isinstance(p, dict))
+        if txt.strip():
+            blocks.append(Block("text", text=txt))
+    for c in msg.get("tool_calls") or []:
+        f = c.get("function") or {}
+        try:
+            args = json.loads(f.get("arguments") or "{}")
+        except json.JSONDecodeError:
+            args = {}
+        blocks.append(Block("tool_use", id=c.get("id") or "call_" + uuid.uuid4().hex[:12], name=f.get("name"),
+                            input=args if isinstance(args, dict) else {}, extra=c.get("extra_content")))
+    u = data.get("usage") or {}
+    stop = "tool_use" if any(b.type == "tool_use" for b in blocks) else "end_turn"
+    return Resp(blocks, stop, Usage(u.get("prompt_tokens", 0) or 0, u.get("completion_tokens", 0) or 0),
+                free=True, provider=provider)
+
+
+_auto_model: dict[str, str] = {}   # provayder -> o'zi topgan ishlaydigan model
+
+
+def pick_model(ids: list[str], name: str) -> str | None:
+    """Mavjud modellar ro'yxatidan eng mos (tez, tekin, matn+asbob) modelni tanlash."""
+    ids = [i.split("/", 1)[1] if i.startswith("models/") else i for i in ids]
+    bad = ("embed", "image", "tts", "audio", "live", "vision", "imagen", "veo", "aqa", "learnlm", "gemma", "robotics",
+           "computer", "native", "thinking", "exp")
+    good = [i for i in ids if not any(b in i.lower() for b in bad)]
+    if name == "gemini":
+        for pref in ("gemini-flash-latest",):
+            if pref in good:
+                return pref
+        flash = [i for i in good if "flash" in i and "lite" not in i] or [i for i in good if "flash" in i]
+        stable = [i for i in flash if "preview" not in i] or flash
+        if stable:
+            import re
+            ver = lambda i: [int(x) for x in re.findall(r"\d+", i)[:2]] or [0]
+            return sorted(stable, key=ver, reverse=True)[0]
+    return good[0] if good else None
+
+
+def model_chain(ids: list[str], name: str, first: str) -> list[str]:
+    """Band/yo'q bo'lsa navbat bilan sinaladigan modellar: avval tanlangani, keyin boshqa flash/lite modellar."""
+    import re
+    ids = [i.split("/", 1)[1] if i.startswith("models/") else i for i in ids]
+    bad = ("embed", "image", "tts", "audio", "live", "vision", "imagen", "veo", "aqa", "learnlm", "gemma", "robotics",
+           "computer", "native", "thinking", "exp")
+    good = [i for i in ids if not any(b in i.lower() for b in bad)]
+    if name == "gemini":
+        good = [i for i in good if "flash" in i]
+    ver = lambda i: [int(x) for x in re.findall(r"\d+", i)[:2]] or [0]
+    rank = lambda i: ("preview" in i, "lite" in i, [-v for v in ver(i)])
+    out = [first]
+    if name == "gemini":
+        out += ["gemini-flash-lite-latest"]
+    out += sorted(good, key=rank)
+    seen, res = set(), []
+    for m in out:
+        if m and m not in seen:
+            seen.add(m); res.append(m)
+    return res[:5]
+
+
+_models_cache: dict[str, list[str]] = {}
+
+
+async def _list_models(p: dict, c: httpx.AsyncClient, headers: dict) -> list[str]:
+    if p["name"] not in _models_cache:
+        try:
+            r = await c.get(p["base"] + "/models", headers=headers)
+            _models_cache[p["name"]] = [m.get("id", "") for m in (r.json().get("data") or [])] if r.status_code < 400 else []
+        except Exception:  # noqa
+            _models_cache[p["name"]] = []
+    return _models_cache[p["name"]]
+
+
+RETRY = {404, 429, 500, 502, 503, 504}
+TEMPERATURE = 0.4   # past — raqam va faktlarni to'qimaydi, lekin suhbat jonli qoladi
+CALL_TIMEOUT = httpx.Timeout(50, connect=10)   # bitta model uchun; osilib qolsa keyingisiga o'tadi
+DEADLINE = 110                                 # bitta javob uchun umumiy chegara (s)
+
+
+async def _post(c: httpx.AsyncClient, url: str, body: dict, headers: dict) -> httpx.Response:
+    """Tarmoq xatosi yoki timeout ham "band" (504) deb qaraladi — shunda keyingi modelga o'tiladi."""
+    try:
+        return await c.post(url, json=body, headers=headers)
+    except (httpx.TimeoutException, httpx.TransportError) as e:
+        log.warning("LLM '%s' tarmoq/timeout: %s", body.get("model"), type(e).__name__)
+        return httpx.Response(504, text=f"{type(e).__name__}: javob kelmadi (timeout)")
+
+
+async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> Resp:
+    """Model band (503/429), osilib qolgan (timeout) yoki yo'q (404) bo'lsa: qayta urinadi, boshqa modellarga o'tadi,
+    hammasi band bo'lsa biroz kutib yana bir aylanadi (umumiy chegara DEADLINE)."""
+    import asyncio
+    body = {"max_tokens": max_tokens, "messages": to_openai_messages(system, messages), "temperature": TEMPERATURE}
+    if tools:
+        body["tools"] = to_openai_tools(tools)
+    headers = {"Authorization": f"Bearer {p['key']}"}
+    if p["name"] == "openrouter":
+        headers.update({"HTTP-Referer": "https://aqlon.app", "X-Title": "HAMROH"})
+    first = _auto_model.get(p["name"]) or p["model"]
+    url = p["base"] + "/chat/completions"
+    t0 = time.monotonic()
+    async with httpx.AsyncClient(timeout=CALL_TIMEOUT) as c:
+        body["model"] = first
+        r = await _post(c, url, body, headers)
+        if r.status_code in (429, 503):                      # vaqtincha band — 1,5 s kutib qayta
+            await asyncio.sleep(1.5)
+            r = await _post(c, url, body, headers)
+        for rnd in range(3):
+            if r.status_code not in RETRY:
+                break
+            chain = model_chain(await _list_models(p, c, headers), p["name"], first)
+            for m in chain[1:] if rnd == 0 else chain:
+                if time.monotonic() - t0 > DEADLINE:
+                    break
+                log.warning("%s: '%s' ishlamadi (%s), '%s' sinab ko'rilmoqda", p["name"], body["model"], r.status_code, m)
+                body["model"] = m
+                r = await _post(c, url, body, headers)
+                if r.status_code < 400:
+                    if r.status_code != 404:
+                        _auto_model[p["name"]] = m          # ishlagan modelni eslab qoladi
+                    break
+                if r.status_code not in RETRY:
+                    break
+            if r.status_code < 400 or time.monotonic() - t0 > DEADLINE - 10:
+                break
+            await asyncio.sleep(3 + 4 * rnd)                 # hamma model band — biroz kutib yana bir aylanish
+    if r.status_code >= 400:
+        log.error("%s %s: %s", p["name"], r.status_code, r.text[:300].replace("\n", " "))
+        raise RuntimeError(f"{p['name']} {r.status_code}: {r.text[:400]}")
+    try:
+        return from_openai(r.json(), p["name"])
+    except (ValueError, AttributeError) as e:
+        raise RuntimeError(f"{p['name']} 502: tushunarsiz javob ({type(e).__name__})") from e
+
+
+# ------------------------------------------------------------------ Anthropic bilan bir xil interfeys
+class _Messages:
+    async def create(self, model=None, max_tokens=1024, system=None, messages=None, tools=None, **kw):
+        last: Exception | None = None
+        for p in providers():
+            t0 = time.monotonic()
+            try:
+                if p["name"] == "anthropic":
+                    from .core import anthropic_client
+                    args = {"model": model or settings.model, "max_tokens": max_tokens, "system": system,
+                            "messages": messages, "temperature": TEMPERATURE}
+                    if tools:
+                        args["tools"] = tools
+                    resp = await anthropic_client().messages.create(**args)
+                else:
+                    resp = await _openai_call(p, model, max_tokens, system, messages or [], tools)
+                log.info("LLM %s %.1fs", p["name"], time.monotonic() - t0)
+                return resp
+            except Exception as e:  # noqa
+                last = e
+                log.warning("LLM %s ishlamadi (%s): %s", p["name"], type(e).__name__, str(e)[:300])
+                msgs = messages or []
+                if " 400" in str(e) and len(msgs) > 1 and isinstance(msgs[-1].get("content"), (str, list)) \
+                        and not any(isinstance(x, dict) and x.get("type") == "tool_result"
+                                    for x in (msgs[-1]["content"] if isinstance(msgs[-1]["content"], list) else [])):
+                    # eski suhbat tarixi modelga yoqmadi — faqat oxirgi savol bilan qayta
+                    try:
+                        resp = await _openai_call(p, model, max_tokens, system, msgs[-1:], tools) \
+                            if p["name"] != "anthropic" else None
+                        if resp:
+                            return resp
+                    except Exception as e2:  # noqa
+                        last = e2
+                if not _fallback_worthy(last):
+                    raise last
+        if last:
+            raise last
+        raise RuntimeError("AI kaliti ulanmagan (ANTHROPIC_API_KEY yoki GEMINI_API_KEY)")
+
+
+class Router:
+    messages = _Messages()
+
+
+router = Router()

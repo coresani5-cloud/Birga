@@ -1,0 +1,72 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face{font-family:Sora;font-weight:800;src:url(../../app/fonts/sora-latin-800-normal.woff2)}
+@font-face{font-family:Sora;font-weight:600;src:url(../../app/fonts/sora-latin-600-normal.woff2)}</style></head>
+<body style="margin:0;background:#000"><canvas id="c"></canvas>
+<script src="../../app/face_data.js"></script><script>
+// HAMROH brendi: zarrachalardan yig'ilgan bosh (jonli yuz bilan bir xil zarrachalar), feruza-yalpiz ranglar.
+const PAL = { bg0:'#062a2e', bg1:'#03161b', bg2:'#020b10', glow:'45,212,191', p0:[204,251,241], p1:[94,234,212], p2:[20,184,166], eye:'153,246,228' };
+function rnd(i){ const x=Math.sin(i*12.9898)*43758.5453; return x-Math.floor(x); }
+// headOnly: fon chizilmaydi (logo uchun shaffof)
+function head(g, size, pad, out, headOnly){
+  const raw = atob(FACE.pts), n = FACE.n, faceN = n - FACE.dust;
+  const avail = size*(1-2*pad), sc = Math.min(avail/FACE.w, avail/FACE.h), ox=(size-FACE.w*sc)/2, oy=(size-FACE.h*sc)/2 + size*.015;
+  // orqadagi nur
+  const hl = g.createRadialGradient(size*.5,size*.47,0,size*.5,size*.47,size*.5);
+  hl.addColorStop(0,`rgba(${PAL.glow},${headOnly?.22:.34})`); hl.addColorStop(.55,`rgba(${PAL.glow},${headOnly?.06:.1})`); hl.addColorStop(1,`rgba(${PAL.glow},0)`);
+  g.fillStyle=hl; g.fillRect(0,0,size,size);
+  const small = out < 100, sz = sc*(small?1.7:.9);
+  g.globalCompositeOperation='lighter';
+  for (let i=0;i<faceN;i++){
+    const v=((raw.charCodeAt(i*4)<<24)|(raw.charCodeAt(i*4+1)<<16)|(raw.charCodeAt(i*4+2)<<8)|raw.charCodeAt(i*4+3))>>>0;
+    const x=(v>>>20)/4095*FACE.w, y=((v>>>8)&4095)/4095*FACE.h, a=(v&255)/255;
+    const t = y/FACE.h;                         // tepadan pastga: yalpiz -> feruza -> chuqur feruza
+    const c = t<.5 ? PAL.p0.map((u,k)=>u+(PAL.p1[k]-u)*t*2) : PAL.p1.map((u,k)=>u+(PAL.p2[k]-u)*(t-.5)*2);
+    g.fillStyle=`rgba(${c.map(Math.round).join(',')},${Math.min(1,a*1.2+.1).toFixed(3)})`;
+    g.fillRect(ox+x*sc, oy+y*sc, sz, sz);
+  }
+  // atrofga sochilgan zarrachalar (chang) — "yig'ilayotgan" bosh hissi
+  if (!small) for (let i=0;i<520;i++){
+    const ang=rnd(i)*Math.PI*2, r=(.36+rnd(i+7)*.16)*size, cx=size*.5+Math.cos(ang)*r*.82, cy=size*.5+Math.sin(ang)*r;
+    const s=sc*(.7+rnd(i+3)*1.6), al=.15+rnd(i+5)*.45;
+    g.fillStyle=`rgba(${PAL.p1.join(',')},${al.toFixed(2)})`; g.fillRect(cx,cy,s,s);
+  }
+  for (const [ex,ey] of FACE.eyes){ const gx=ox+ex*sc, gy=oy+(ey+1)*sc, rr=12*sc;
+    const gr=g.createRadialGradient(gx,gy,0,gx,gy,rr); gr.addColorStop(0,'rgba(240,255,252,.98)'); gr.addColorStop(.38,`rgba(${PAL.eye},.6)`); gr.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=gr; g.fillRect(gx-rr,gy-rr,rr*2,rr*2); }
+  g.globalCompositeOperation='source-over';
+}
+function bg(g,size,round){
+  if (round) { g.beginPath(); g.roundRect(0,0,size,size,size*.22); g.clip(); }
+  const b = g.createLinearGradient(0,0,size*.6,size); b.addColorStop(0,PAL.bg0); b.addColorStop(.55,PAL.bg1); b.addColorStop(1,PAL.bg2);
+  g.fillStyle=b; g.fillRect(0,0,size,size);
+}
+function down(c,out){ const o=document.getElementById('c'); o.width=o.height=out; const og=o.getContext('2d'); og.clearRect(0,0,out,out);
+  og.imageSmoothingQuality='high'; og.drawImage(c,0,0,out,out); return o.toDataURL('image/png'); }
+// mode: 'round' (dumaloq burchakli ikonka), 'full' (maskable/telegram — to'liq fon), 'head' (shaffof, faqat bosh)
+function renderIcon(out, pad, mode){
+  const size=1024, c=document.createElement('canvas'); c.width=c.height=size; const g=c.getContext('2d');
+  if (mode!=='head') bg(g,size,mode==='round');
+  head(g,size,pad,out,mode==='head'); return down(c,out);
+}
+// gorizontal logo: bosh + HAMROH yozuvi (+ shior)
+function renderLogo(theme, vertical){
+  const W = vertical? 1000 : 1640, H = vertical? 1100 : 560, c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d');
+  if (theme==='dark'){ const b=g.createLinearGradient(0,0,W,H); b.addColorStop(0,'#04181d'); b.addColorStop(1,'#020b10'); g.fillStyle=b; g.fillRect(0,0,W,H); }
+  if (theme==='light'){ g.fillStyle='#f6fffd'; g.fillRect(0,0,W,H); }
+  const hs = vertical? 720 : 520, hc=document.createElement('canvas'); hc.width=hc.height=1024; const hg=hc.getContext('2d');
+  head(hg,1024,.07,1024,true);
+  if (theme==='light'){ // oq fonda zarrachalar ko'rinsin: to'q feruza soyali qatlam
+    g.save(); g.filter='brightness(.45) saturate(1.6)'; g.drawImage(hc, vertical?(W-hs)/2:30, vertical?30:(H-hs)/2, hs, hs); g.restore();
+  } else g.drawImage(hc, vertical?(W-hs)/2:30, vertical?30:(H-hs)/2, hs, hs);
+  const tx = vertical? W/2 : 560, ty = vertical? 30+hs+150 : H/2+62, fs = vertical? 190 : 200;
+  g.font=`800 ${fs}px Sora`; g.textAlign = vertical?'center':'left'; g.textBaseline='alphabetic';
+  const tw = g.measureText('HAMROH').width, x0 = vertical? tx-tw/2 : tx;
+  const gr=g.createLinearGradient(x0,ty-fs,x0+tw,ty); 
+  if (theme==='light'){ gr.addColorStop(0,'#0d9488'); gr.addColorStop(1,'#115e59'); } else { gr.addColorStop(0,'#ccfbf1'); gr.addColorStop(.5,'#5eead4'); gr.addColorStop(1,'#14b8a6'); }
+  if (theme!=='light'){ g.shadowColor='rgba(45,212,191,.45)'; g.shadowBlur=28; }
+  g.fillStyle=gr; g.fillText('HAMROH', tx, ty); g.shadowBlur=0;
+  g.font=`600 ${Math.round(fs*.2)}px Sora`; g.fillStyle = theme==='light' ? '#4b6b68' : 'rgba(204,251,241,.72)';
+  g.fillText('shaxsiy AI yordamchi', vertical? tx : tx+6, ty + fs*.42);
+  return c.toDataURL('image/png');
+}
+</script></body></html>

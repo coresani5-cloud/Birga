@@ -1,0 +1,30 @@
+# HAMROH — alohida Render servisi (MUDIR ning "aqlon" servisiga tegmaydi).
+# Render → New → Blueprint → shu repo, branch: claude/magical-maxwell-7vquai, fayl: hamroh/render.yaml
+services:
+  - type: web
+    name: hamroh
+    runtime: python
+    plan: free
+    rootDir: hamroh/server
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: AQLON_BOSS_TOKEN        # birinchi kirish kaliti (keyin email bilan kirasiz)
+        generateValue: true
+      - key: AQLON_PC_SECRET
+        generateValue: true
+      - key: HAMROH_OWNER            # sizga qanday murojaat qilsin, masalan: Sanjar
+        sync: false
+      - key: GEMINI_API_KEY          # AI miya (yoki ANTHROPIC_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY)
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN      # ixtiyoriy: ilovadan ham qo'yish mumkin
+        sync: false
+      - key: TELEGRAM_API_ID         # ixtiyoriy: shaxsiy Telegram uchun (my.telegram.org)
+        sync: false
+      - key: TELEGRAM_API_HASH
+        sync: false
+      - key: AQLON_TIMEZONE
+        value: Asia/Tashkent

@@ -1,0 +1,12 @@
+.env
+*.db
+*.db-*
+__pycache__/
+agent.log
+ksb_done/
+events/
+
+# baholash natijalari
+server/evals/natijalar/
+backups/
+server/uploads/

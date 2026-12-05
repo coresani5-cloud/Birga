@@ -1,0 +1,75 @@
+"""Telegram botni ilovadan ulash: token aniqlash, boshliq havolasi, guruh, fayl yuborish."""
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from aqlon import connections, db, media, tg_conn
+from aqlon.agent import tools
+from aqlon.bots import messenger, worker_bot
+from aqlon.config import settings
+
+TOKEN = "123456789:AAH" + "x" * 32
+
+
+@pytest.fixture
+def tgmock(monkeypatch):
+    seen = []
+
+    def handler(req):
+        method = req.url.path.rsplit("/", 1)[-1]
+        seen.append((method, json.loads(req.content or b"{}")))
+        if method == "getMe":
+            return httpx.Response(200, json={"ok": True, "result": {"id": 42, "username": "mudir_test_bot", "first_name": "MUDIR"}})
+        if method == "getChat":
+            return httpx.Response(200, json={"ok": True, "result": {"id": -1001234567890, "title": "SaniCore kanal"}})
+        return httpx.Response(404, json={"ok": False})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(tg_conn.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler)))
+
+    async def norestart():
+        return None
+    monkeypatch.setattr(worker_bot, "restart", norestart)
+    for k in ("tg_token", "tg_boss_ids", "tg_group_id", "tg_channel_id"):
+        monkeypatch.setattr(settings, k, [] if k == "tg_boss_ids" else "")
+    tg_conn._ENV.clear()
+    yield seen
+    db.ex("DELETE FROM kv WHERE key='conn:telegram'")
+    tg_conn._ENV.clear()
+
+
+def test_token_ulash_va_boshliq_havolasi(tgmock):
+    r = asyncio.run(connections.add(TOKEN))
+    assert r["ok"] and r["ulanish"]["bot"] == "mudir_test_bot" and TOKEN not in json.dumps(r)
+    link = r["ulanish"]["boshliq_havola"]
+    assert link.startswith("https://t.me/mudir_test_bot?start=")
+    assert settings.tg_token == TOKEN
+    code = link.split("start=")[1]
+    assert not tg_conn.bind_boss("notogri", 777)             # begona kod — boshliq bo'lmaydi
+    assert tg_conn.bind_boss(code, 777) and settings.tg_boss_ids == [777]
+    r = asyncio.run(tg_conn.set_config(channel="@sanicore"))
+    assert r["ok"] and settings.tg_channel_id == "-1001234567890"
+    tg_conn.bind_group(-100555, "Ishchilar")
+    assert settings.tg_group_id == "-100555"
+    assert all(TOKEN not in json.dumps(x) for x in connections.listing())
+    asyncio.run(connections.remove("telegram"))
+    assert settings.tg_token == "" and settings.tg_boss_ids == []
+
+
+def test_fayl_yuborish_asbobi(tgmock, monkeypatch):
+    asyncio.run(connections.add(TOKEN))
+    tg_conn.bind_boss(tg_conn.get()["code"], 777)
+    vid = media.save(b"\x00" * 3000, "video/mp4", "reklama.mp4")
+    aud = media.save(b"\x00" * 2000, "audio/mpeg", "xabar.mp3")
+    sent = []
+
+    async def fake(chat, data, mime, name, caption=""):
+        sent.append((chat, mime, name, caption))
+        return {"ok": True, "message_id": 1}
+    monkeypatch.setattr(messenger, "send_file", fake)
+    r = asyncio.run(tools.run_tool("telegram_fayl_yubor", {"fayl": f"{vid},{aud}", "kimga": "boshliq", "izoh": "Mana"}))
+    assert r["ok"] and sent == [(777, "video/mp4", "reklama.mp4", "Mana"), (777, "audio/mpeg", "xabar.mp3", "")]
+    r = asyncio.run(tools.run_tool("telegram_fayl_yubor", {"fayl": str(vid), "kimga": "kanal"}))
+    assert not r.get("ok") and ("tasdiq_kerak" in r or "error" in r)       # kanalga — tasdiqsiz yuborilmaydi
+    assert "video «reklama.mp4»" in media.describe(vid)

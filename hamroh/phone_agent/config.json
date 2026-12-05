@@ -1,0 +1,8 @@
+{
+  "server_url": "https://SIZNING-HAMROH-SAYTINGIZ.onrender.com",
+  "name": "telefon",
+  "secret": "",
+  "turi": "telefon",
+  "allow_sms": true,
+  "allow_call": true
+}

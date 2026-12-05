@@ -1,0 +1,646 @@
+"""Boshliq ilovasi (noutbuk + telefon PWA) uchun API."""
+import base64
+import hmac
+import logging
+import time
+from datetime import timedelta
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile, WebSocket
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import account, db, media, speech_uz, tg_user, voice
+from .agent import core, llm
+from .analytics import reports
+from .config import settings
+from .integrations import instagram
+from .pc_hub import hub
+from .sync import sync_all
+
+log = logging.getLogger("aqlon.api")
+
+APP_DIR = Path(__file__).resolve().parent.parent.parent / "app"
+
+app = FastAPI(title="HAMROH", version="1.0")
+
+
+@app.middleware("http")
+async def no_stale_shell(request: Request, call_next):
+    """Ilova qobig'i (sahifa, skript, sw.js) brauzerda eski holda qotib qolmasin — har safar tekshirilsin."""
+    resp = await call_next(request)
+    p = request.url.path
+    if p == "/" or p.endswith((".html", ".js", ".json", ".svg")) and not p.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+_fails: dict[str, list[float]] = {}   # IP -> noto'g'ri urinishlar vaqti
+
+
+def _check_ip(ip: str):
+    now = time.time()
+    _fails[ip] = [t for t in _fails.get(ip, []) if now - t < 600]
+    if len(_fails[ip]) >= 5:
+        raise HTTPException(429, "Juda ko'p noto'g'ri urinish. 10 daqiqadan keyin qayta urining.")
+
+
+def _fail(ip: str):
+    _fails.setdefault(ip, []).append(time.time())
+    db.audit("api", "auth_fail", ip)
+
+
+def _token_ok(tok: str) -> bool:
+    from . import account
+    return bool(tok) and (hmac.compare_digest(tok, settings.boss_token) or account.session_ok(tok))
+
+
+def auth(request: Request, authorization: str = Header(default="")):
+    ip = request.client.host if request.client else "?"
+    _check_ip(ip)
+    if not _token_ok(authorization.replace("Bearer ", "").strip()):
+        _fail(ip)
+        raise HTTPException(401, "Ruxsat yo'q")
+
+
+class ChatIn(BaseModel):
+    text: str
+    session: str = "app"
+    speak: bool = False
+    images: list[int] = []
+
+
+class TtsIn(BaseModel):
+    text: str
+
+
+class TodoIn(BaseModel):
+    title: str
+    due: str | None = None
+    priority: str = "oddiy"
+    list: str = "umumiy"
+    note: str = ""
+
+
+class TodoPatch(BaseModel):
+    done: bool | None = None
+    title: str | None = None
+    due: str | None = None
+    priority: str | None = None
+
+
+class ExpenseIn(BaseModel):
+    amount: float
+    category: str = "boshqa"
+    note: str = ""
+    day: str | None = None
+    kind: str = "chiqim"
+    currency: str = "UZS"
+
+
+class CityIn(BaseModel):
+    city: str
+
+
+@app.post("/api/login")
+async def login(body: dict, request: Request):
+    """Email + parol (doimiy sessiya kaliti qaytadi) yoki kirish kaliti (AQLON_BOSS_TOKEN) bilan kirish."""
+    from . import account
+    ip = request.client.host if request.client else "?"
+    _check_ip(ip)
+    if body.get("email"):
+        if not account.check(body.get("email", ""), body.get("password", "")):
+            _fail(ip)
+            raise HTTPException(401, "Email yoki parol noto'g'ri")
+        tok = account.new_session(request.headers.get("user-agent", ""))
+        return {"ok": True, "token": tok, "email": account.get()["email"], "owner": settings.owner}
+    if not body.get("token") or not hmac.compare_digest(str(body.get("token")), settings.boss_token):
+        _fail(ip)
+        raise HTTPException(401, "Kalit noto'g'ri")
+    return {"ok": True, "token": body["token"], "owner": settings.owner, "akkaunt_bor": bool(account.get())}
+
+
+@app.get("/api/account/info")
+async def account_info():
+    """Kirish ekrani uchun: email bilan kirish yoqilganmi (emailning o'zi ko'rsatilmaydi)."""
+    from . import account
+    return {"email_kirish": bool(account.get())}
+
+
+class AccountIn(BaseModel):
+    email: str
+    password: str
+
+
+@app.get("/api/account", dependencies=[Depends(auth)])
+async def account_get():
+    from . import account
+    return account.public()
+
+
+@app.post("/api/account", dependencies=[Depends(auth)])
+async def account_set(b: AccountIn, request: Request):
+    from . import account
+    r = account.setup(b.email, b.password)
+    if not r.get("ok"):
+        raise HTTPException(400, r["error"])
+    r["token"] = account.new_session(request.headers.get("user-agent", ""))   # shu qurilma kirgan holda qoladi
+    return r
+
+
+@app.delete("/api/account/session/{sid}", dependencies=[Depends(auth)])
+async def account_session_del(sid: str):
+    from . import account
+    return account.revoke(sid)
+
+
+class PairIn(BaseModel):
+    code: str
+    name: str | None = None
+
+
+@app.post("/api/devices/pair", dependencies=[Depends(auth)])
+async def device_pair(b: PairIn):
+    from . import ulanish
+    mk = (lambda n, t: ulanish.pc_make(b.name or n, t))
+    r = await hub.pair(b.code, mk)
+    if not r.get("ok"):
+        raise HTTPException(400, r["error"])
+    return r
+
+
+@app.websocket("/ws/pair")
+async def ws_pair(ws: WebSocket, code: str = "", turi: str = "noutbuk", name: str = ""):
+    await hub.wait_pair(ws, code, turi, name or turi)
+
+
+class TgUserIn(BaseModel):
+    phone: str
+    code: str | None = None
+    password: str | None = None
+    api_id: str | None = None
+    api_hash: str | None = None
+
+
+@app.post("/api/tguser/{step}", dependencies=[Depends(auth)])
+async def tguser(step: str, b: TgUserIn):
+    from . import tg_user
+    if step == "start":
+        r = await tg_user.start(b.phone, b.api_id, b.api_hash)
+    elif step == "code":
+        r = await tg_user.confirm(b.phone, b.code or "", b.password or "")
+    else:
+        raise HTTPException(404)
+    if not r.get("ok") and not r.get("parol_kerak"):
+        raise HTTPException(400, r["error"])
+    return r
+
+
+@app.delete("/api/tguser", dependencies=[Depends(auth)])
+async def tguser_off():
+    from . import tg_user
+    return await tg_user.disconnect()
+
+
+@app.get("/api/status", dependencies=[Depends(auth)])
+async def status():
+    return {
+        "company": settings.company, "demo": settings.demo_mode, "pilot": settings.pilot_mode,
+        "ai": llm.available(), "ai_provider": llm.active_name(), "ai_today_usd": round(core.today_cost(), 3),
+        "ai_daily_budget_usd": settings.daily_budget_usd, "last_backup": db.kv_get("last_backup"),
+        "last_offsite_backup": db.kv_get("last_offsite_backup"),
+        "pc_last_seen": hub.last_seen or db.kv_get("pc_last_seen"),
+        "voice": voice.stt_enabled(), "tts": voice.tts_enabled(), "telegram": bool(settings.tg_token),
+        "owner": settings.owner, "email": (account.get() or {}).get("email"),
+        "tg_shaxsiy": tg_user.enabled(), "pc_agents": hub.online, "pc_info": hub.info,
+        "qurilmalar": [{"nomi": n, "turi": hub.kind(n)} for n in hub.online],
+        "instagram": instagram.enabled(), "shahar": db.kv_get("hamroh:shahar") or "Toshkent",
+        "sync": {k: db.kv_get(k) for k in ("last_sync",)},
+        "ulanishlar": integrations_info(), "tizim": system_info(),
+    }
+
+
+_STARTED = time.time()
+
+
+class KeyIn(BaseModel):
+    key: str
+
+
+@app.get("/api/keys", dependencies=[Depends(auth)])
+async def keys_list():
+    from . import connections
+    return {"kalitlar": connections.listing()}
+
+
+@app.post("/api/keys", dependencies=[Depends(auth)])
+async def keys_add(k: KeyIn):
+    from . import connections, ulanish
+    r = await connections.add(k.key)
+    if not r.get("ok") and ulanish.looks_windsor((k.key or "").strip()):   # «API kalitlar» ga Windsor.ai kaliti qo'yilsa
+        w = await ulanish.windsor_add(k.key)
+        if w.get("ok"):
+            return w
+        r = {"ok": False, "error": r.get("error", "") + " Windsor.ai sifatida ham tekshirildi: " + w["error"]}
+    if not r.get("ok"):
+        raise HTTPException(400, r.get("error"))
+    return r
+
+
+@app.post("/api/keys/{app_id}/check", dependencies=[Depends(auth)])
+async def keys_check(app_id: str):
+    from . import connections
+    return await connections.check(app_id)
+
+
+@app.delete("/api/keys/{app_id}", dependencies=[Depends(auth)])
+async def keys_remove(app_id: str):
+    from . import connections
+    return await connections.remove(app_id)
+
+
+class TgCfgIn(BaseModel):
+    group: str | None = None
+    channel: str | None = None
+    boss_ids: list[int] | None = None
+
+
+class UlanishIn(BaseModel):
+    token: str | None = None          # instagram / windsor
+    akkaunt: str | None = None        # windsor: qaysi Instagram akkaunt
+    name: str | None = None           # qurilma nomi
+    turi: str | None = None           # noutbuk | telefon
+
+
+@app.get("/api/ulanish", dependencies=[Depends(auth)])
+async def ulanish_list():
+    from . import ulanish
+    return {**ulanish.listing(), "tguser": tg_user.public()}
+
+
+@app.post("/api/ulanish/{app_id}", dependencies=[Depends(auth)])
+async def ulanish_add(app_id: str, b: UlanishIn, request: Request):
+    from . import ulanish
+    if app_id == "instagram":
+        r = await ulanish.instagram_add(b.token or "")
+    elif app_id == "windsor":
+        r = (ulanish.windsor_set_account(b.akkaunt or "") if not b.token and b.akkaunt
+             else await ulanish.windsor_add(b.token or "", b.akkaunt or ""))
+    elif app_id == "pc":
+        host = request.headers.get("x-forwarded-host") or request.url.netloc
+        r = ulanish.pc_new(b.name or b.turi or "noutbuk", f"wss://{host}/ws/pc", b.turi or "noutbuk")
+    else:
+        raise HTTPException(404, "Noma'lum ulanish")
+    if not r.get("ok"):
+        raise HTTPException(400, r.get("error"))
+    return r
+
+
+@app.delete("/api/ulanish/{app_id}", dependencies=[Depends(auth)])
+async def ulanish_remove(app_id: str, name: str = ""):
+    from . import ulanish
+    if app_id == "pc":
+        return ulanish.pc_remove(name)
+    if app_id not in ("instagram", "windsor"):
+        raise HTTPException(404, "Noma'lum ulanish")
+    return ulanish.remove(app_id)
+
+
+@app.get("/api/pc-agent.zip", dependencies=[Depends(auth)])
+async def pc_agent_zip(turi: str = "noutbuk"):
+    """Noutbuk yoki telefon uchun agent dasturi (config.json siz — u Sozlamalarda alohida yaratiladi)."""
+    import io
+    import zipfile
+    src = APP_DIR.parent / ("phone_agent" if turi == "telefon" else "pc_agent")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(src.glob("*")):
+            if f.is_file() and f.name != "config.json":
+                z.write(f, "hamroh_agent/" + f.name)
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="hamroh_agent.zip"'})
+
+
+class SozlamaIn(BaseModel):
+    pilot: bool | None = None
+    avto_fayl: bool | None = None
+
+
+@app.post("/api/sozlama", dependencies=[Depends(auth)])
+async def sozlama_set(b: SozlamaIn):
+    from . import ulanish
+    return ulanish.set_sozlama(b.pilot, b.avto_fayl)
+
+
+@app.get("/api/telegram/tahlil", dependencies=[Depends(auth)])
+async def telegram_tahlil(kim: str = "hammasi", kunlar: int = 7):
+    from . import tg_tahlil
+    return await tg_tahlil.analyze(kim, kunlar)
+
+
+@app.post("/api/keys/telegram/config", dependencies=[Depends(auth)])
+async def keys_tg_config(b: TgCfgIn):
+    """Telegram guruh/kanalni belgilash; server bazasi tozalanganda ilova boshliq ID larini ham qayta tiklaydi."""
+    from . import tg_conn
+    return await tg_conn.set_config(b.group, b.channel, b.boss_ids)
+
+
+def _host(url: str) -> str:
+    from urllib.parse import urlparse
+    return urlparse(url).netloc if url else ""
+
+
+def integrations_info() -> list:
+    """Agentga ulangan ilovalar (maxfiy kalitlarsiz): nomi, holati, tafsilot, asboblar soni, oxirgi sinxron."""
+    from . import offsite
+    from .agent.tools import TOOLS
+    names = [t["name"] for t in TOOLS]
+    cnt = lambda pre: sum(n.startswith(pre) for n in names)   # noqa: E731
+    provs = llm.providers()
+    ai = ", ".join(p["name"] + (f" ({p['model']})" if p.get("model") else "") for p in provs)
+    sync = lambda k: (db.kv_get(k) or {}).get("at") if isinstance(db.kv_get(k), dict) else db.kv_get(k)  # noqa: E731
+    tts = ("ElevenLabs" if settings.eleven_key and settings.eleven_voice else
+           f"Edge ({settings.edge_voice})" if voice.tts_enabled() else "")
+    pcs = hub.online or []
+    return [
+        {"id": "ai", "nom": "AI miya", "ulangan": bool(provs), "tafsilot": ai or "kalit yo'q (GEMINI_API_KEY)",
+         "asboblar": len(names)},
+        {"id": "telegram", "nom": "Telegram bot", "ulangan": bool(settings.tg_token),
+         "tafsilot": f"boshliq: {len(settings.tg_boss_ids)} ta · guruh: {'bor' if settings.tg_group_id else 'yo‘q'} · "
+                     f"kanal: {'bor' if settings.tg_channel_id else 'yo‘q'} · rasm, video, hujjat, ovoz"
+                     if settings.tg_token else "Sozlamalar → API kalitlar ga @BotFather tokenini qo'ying"},
+        {"id": "pc", "nom": "Qurilmalar (noutbuk, telefon)", "ulangan": bool(pcs),
+         "tafsilot": ", ".join(f"{n} ({hub.kind(n)})" for n in pcs) if pcs
+         else f"oxirgi: {hub.last_seen or db.kv_get('pc_last_seen') or '—'}"},
+        {"id": "tguser", "nom": "Shaxsiy Telegram (akkaunt)", "ulangan": tg_user.enabled(),
+         "tafsilot": ("@" + (tg_user.public().get("username") or "") + " · o'qish, qidirish, tasdiq bilan yuborish")
+         if tg_user.enabled() else "Sozlamalar → Shaxsiy Telegram: telefon raqam + kod", "asboblar": 1},
+        {"id": "instagram", "nom": "Instagram", "ulangan": instagram.enabled(),
+         "tafsilot": (f"Graph API {settings.ig_version}" if instagram.meta_enabled() else "Windsor.ai orqali")
+         if instagram.enabled() else "ulanmagan"},
+        {"id": "voice", "nom": "Ovoz", "ulangan": bool(tts),
+         "tafsilot": (tts or "faqat brauzer ovozi") + (" · nutq tanish: " + ("ElevenLabs" if settings.eleven_key else
+                                                       "Muxlisa" if settings.muxlisa_key else "brauzer"))},
+        {"id": "backup", "nom": "Tashqi zaxira (S3/R2)", "ulangan": offsite.configured(),
+         "tafsilot": _host(settings.s3_endpoint) if offsite.configured() else "BACKUP_S3_* yo'q",
+         "oxirgi": (db.kv_get("last_offsite_backup") or {}).get("at") if isinstance(db.kv_get("last_offsite_backup"), dict) else None},
+    ]
+
+
+def system_info() -> dict:
+    up = int(time.time() - _STARTED)
+    dbp = Path(settings.db_path)
+    return {"kompaniya": settings.company, "vaqt": db.local_now().strftime("%Y-%m-%d %H:%M"), "mintaqa": settings.timezone,
+            "rejim": ("DEMO · " if settings.demo_mode else "") + ("Pilot" if settings.pilot_mode else "Ishchi"),
+            "ishlash_vaqti": f"{up // 86400} kun {up % 86400 // 3600} soat" if up >= 86400 else f"{up // 3600} soat {up % 3600 // 60} daq",
+            "baza_mb": round(dbp.stat().st_size / 1048576, 1) if dbp.exists() else 0,
+            "ishlar": (db.q1("SELECT COUNT(*) n FROM todos WHERE done=0") or {}).get("n"),
+            "xarajat_yozuvlari": (db.q1("SELECT COUNT(*) n FROM expenses") or {}).get("n"),
+            "jadval": {"ertalabki_brifing": settings.morning_brief_time, "kechki_tekshiruv": "21:00", "zaxira": "23:30"},
+            "ai_limit_usd": settings.daily_budget_usd}
+
+
+@app.get("/api/dashboard", dependencies=[Depends(auth)])
+async def dashboard():
+    from . import shaxsiy
+    d = shaxsiy.dashboard()
+    d["pilot"] = settings.pilot_mode
+    d["ai_xarajat_bugun_usd"] = round(core.today_cost(), 3)
+    return d
+
+
+@app.get("/api/weather", dependencies=[Depends(auth)])
+async def weather(city: str = ""):
+    from . import shaxsiy
+    return await shaxsiy.weather(city)
+
+
+@app.post("/api/weather/city", dependencies=[Depends(auth)])
+async def weather_city(b: CityIn):
+    db.kv_set("hamroh:shahar", b.city.strip()[:60])
+    return {"ok": True, "shahar": b.city.strip()[:60]}
+
+
+@app.get("/api/todos", dependencies=[Depends(auth)])
+async def todos(holat: str = "ochiq", royxat: str | None = None):
+    from . import shaxsiy
+    return shaxsiy.todo_list(holat, royxat, 300)
+
+
+@app.post("/api/todos", dependencies=[Depends(auth)])
+async def todo_new(t: TodoIn):
+    from . import shaxsiy
+    return shaxsiy.todo_add(t.title, t.due, t.priority, t.list, t.note)
+
+
+@app.patch("/api/todos/{tid}", dependencies=[Depends(auth)])
+async def todo_patch(tid: int, p: TodoPatch):
+    from . import shaxsiy
+    return shaxsiy.todo_update(tid, p.done, p.title, p.due, p.priority)
+
+
+@app.delete("/api/todos/{tid}", dependencies=[Depends(auth)])
+async def todo_del(tid: int):
+    from . import shaxsiy
+    return shaxsiy.todo_update(tid, delete=True)
+
+
+@app.get("/api/expenses", dependencies=[Depends(auth)])
+async def expenses(davr: str = "oy", kategoriya: str | None = None):
+    from . import shaxsiy
+    r = shaxsiy.expense_report(davr, kategoriya)
+    r["turlar"] = list(shaxsiy.EXP_CATS)
+    return r
+
+
+@app.post("/api/expenses", dependencies=[Depends(auth)])
+async def expense_new(e: ExpenseIn):
+    from . import shaxsiy
+    return shaxsiy.expense_add(e.amount, e.category, e.note, e.day, e.kind, e.currency)
+
+
+@app.delete("/api/expenses/{eid}", dependencies=[Depends(auth)])
+async def expense_del(eid: int):
+    from . import shaxsiy
+    return shaxsiy.expense_delete(eid)
+
+
+def ai_error_text(e: Exception) -> str:
+    m = str(e).lower()
+    if "credit balance" in m:
+        return ("AI hisobida mablag' tugagan. console.anthropic.com → Plans & Billing bo'limida "
+                "kredit to'ldiring, keyin qayta so'rang.")
+    if "authentication" in m or "api key" in m or "x-api-key" in m or "401" in m:
+        return "ANTHROPIC_API_KEY noto'g'ri yoki o'chirilgan. Render sozlamalarida kalitni tekshiring."
+    if "rate" in m and "limit" in m or "overloaded" in m or "529" in m:
+        return "AI hozir band. Bir daqiqadan keyin qayta urinib ko'ring."
+    if "anthropic_api_key" in m or "not configured" in m:
+        return "AI kaliti ulanmagan (ANTHROPIC_API_KEY)."
+    if any(k in m for k in ("503", "504", "500", "502", "timeout", "unavailable", "high demand", "connect", "quota")):
+        return ("Kechirasiz, AI xizmati (Google) hozir juda band yoki javob bermadi. "
+                "Savolingizni 10–20 soniyadan keyin qayta bering — men tayyorman.")
+    return "Kechirasiz, hozir javob tayyorlay olmadim. Savolni boshqacharoq qilib qayta bering."
+
+
+async def safe_ask(text: str, session: str, images=None) -> dict:
+    """Agentga savol. Xato bo'lsa ham ilova to'xtab qolmaydi: tushunarli o'zbekcha javob qaytadi (ovoz bilan aytiladi)."""
+    if not (text or "").strip() and not images:
+        return {"text": "Gapingizni eshitmadim. Iltimos, yana bir bor ayting.", "tools": [], "xato": True}
+    try:
+        return await core.ask(text, session=session, images=images or None)
+    except Exception as e:  # noqa
+        log.exception("AI javobida xato (session=%s)", session)
+        return {"text": ai_error_text(e), "tools": [], "kutilmoqda": [], "xato": True}
+
+
+@app.post("/api/chat", dependencies=[Depends(auth)])
+async def chat(body: ChatIn):
+    res = await safe_ask(body.text, body.session, body.images)
+    res["speech"] = speech_uz.humanize(voice.clean_for_speech(res.get("text") or ""))
+    if body.speak:
+        audio = await voice.tts(res["text"], human=True)
+        res["audio_b64"] = base64.b64encode(audio).decode() if audio else None
+    return res
+
+
+@app.post("/api/upload", dependencies=[Depends(auth)])
+async def upload(file: UploadFile = File(...)):
+    """Boshliq rasm yuklaydi -> agent ko'radi va kerak bo'lsa Telegramga yuboradi."""
+    data = await file.read(media.UPLOAD_MAX + 1)
+    try:
+        rid = media.save(data, (file.content_type or "").lower(), file.filename or "rasm")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"id": rid, "name": file.filename}
+
+
+@app.get("/api/file/{rid}", dependencies=[Depends(auth)])
+async def file_get(rid: int):
+    """HAMROH yasagan yoki yuklangan fayl (ilovada ko'rsatish/yuklab olish uchun)."""
+    g = media.get(rid)
+    if not g:
+        raise HTTPException(404, "Fayl topilmadi")
+    data, mime, name = g
+    from urllib.parse import quote
+    return Response(data, media_type=mime, headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(name)}",
+                                                    "Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/api/tts", dependencies=[Depends(auth)])
+async def tts(body: TtsIn):
+    """Matnni o'zbekcha ovozga aylantirish (avatar salomi va qayta o'qish uchun)."""
+    audio = await voice.tts(body.text[:2500])
+    return {"audio_b64": base64.b64encode(audio).decode() if audio else None}
+
+
+@app.post("/api/voice", dependencies=[Depends(auth)])
+async def voice_chat(file: UploadFile = File(...), session: str = Query("app"), speak: bool = Query(True)):
+    raw = await file.read()
+    try:
+        text = await voice.stt(raw, file.filename or "voice.webm")
+    except Exception as e:  # noqa
+        raise HTTPException(400, f"Ovozni tanib bo'lmadi: {e}")
+    res = await safe_ask(text, session)
+    res["transcript"] = text
+    res["speech"] = speech_uz.humanize(voice.clean_for_speech(res.get("text") or ""))
+    if speak:
+        audio = await voice.tts(res["text"], human=True)
+        res["audio_b64"] = base64.b64encode(audio).decode() if audio else None
+    return res
+
+
+@app.get("/api/reports/{kind}", dependencies=[Depends(auth)])
+async def report(kind: str, period: str = "bugun", date_from: str | None = None, date_to: str | None = None):
+    fn = {"social": lambda: reports.social_report(30)}.get(kind)
+    if not fn:
+        raise HTTPException(404, "Bunday hisobot yo'q")
+    return fn()
+
+
+class KnowledgeIn(BaseModel):
+    text: str
+    category: str = "umumiy"
+
+
+@app.get("/api/knowledge", dependencies=[Depends(auth)])
+async def knowledge_list():
+    return {"bilimlar": db.q("SELECT id, category, text, created_at FROM knowledge WHERE active=1 ORDER BY id DESC")}
+
+
+@app.post("/api/knowledge", dependencies=[Depends(auth)])
+async def knowledge_add(k: KnowledgeIn):
+    kid = db.ex("INSERT INTO knowledge(category, text, created_at) VALUES (?,?,?)", (k.category, k.text.strip(), db.now()))
+    return {"ok": True, "id": kid}
+
+
+@app.delete("/api/knowledge/{kid}", dependencies=[Depends(auth)])
+async def knowledge_del(kid: int):
+    db.ex("UPDATE knowledge SET active=0 WHERE id=?", (kid,))
+    return {"ok": True}
+
+
+@app.get("/api/alerts", dependencies=[Depends(auth)])
+async def alerts_list(limit: int = 50):
+    return {"ogohlantirishlar": db.q("SELECT key, ts, text FROM alerts_log WHERE key NOT LIKE 'budget:%' "
+                                     "ORDER BY ts DESC LIMIT ?", (limit,))}
+
+
+@app.get("/api/usage", dependencies=[Depends(auth)])
+async def usage(days: int = 30):
+    return core.usage_report(days)
+
+
+@app.post("/api/backup", dependencies=[Depends(auth)])
+async def backup_now():
+    from .backup import daily_backup
+    r = await daily_backup()
+    return {"ok": not r.get("error"), **r}
+
+
+@app.get("/api/traces", dependencies=[Depends(auth)])
+async def traces_list(limit: int = Query(50, ge=1, le=500), session: str | None = None, status: str | None = None):
+    """AI kuzatuvi: har bir savol — qadamlar, asboblar va ularning vaqti, tokenlar, narx, holat."""
+    return {"izlar": core.traces(limit, session, status), "xulosa_7_kun": core.trace_stats(7)}
+
+
+@app.get("/api/evals", dependencies=[Depends(auth)])
+async def evals_last():
+    return db.kv_get("last_eval") or {"izoh": "Hali baholash o'tkazilmagan: cd server && python -m evals.run"}
+
+
+@app.post("/api/sync", dependencies=[Depends(auth)])
+async def sync_now():
+    return await sync_all()
+
+
+@app.post("/api/pc/{action}", dependencies=[Depends(auth)])
+async def pc_action(action: str, params: dict | None = None, pc: str | None = None):
+    return await hub.call(action, params or {}, pc=pc or None)
+
+
+@app.websocket("/ws/pc")
+async def ws_pc(ws: WebSocket, name: str = "noutbuk", secret: str = ""):
+    from . import ulanish
+    dev = ulanish.pc_device(secret)                   # ichki kod bilan ulangan qurilma kaliti yoki .env dagi AQLON_PC_SECRET
+    if dev is None:
+        await ws.close(code=4401)
+        return
+    await hub.serve(ws, dev.get("name") or name)      # qurilma nomi kalitga bog'langan — boshqa nom bilan kira olmaydi
+
+
+@app.get("/healthz")
+async def healthz():
+    """Uyg'oq ushlab turish (Cloudflare cron har 10 daqiqada) va tez tekshiruv uchun — kalitsiz, yengil."""
+    return {"ok": True, "t": int(time.time())}
+
+
+@app.get("/")
+async def index():
+    return FileResponse(APP_DIR / "index.html")
+
+
+if APP_DIR.exists():
+    app.mount("/", StaticFiles(directory=APP_DIR), name="app")

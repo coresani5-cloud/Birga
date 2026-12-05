@@ -1,0 +1,128 @@
+"""Noutbuk/kompyuter va telefon agentlari bilan aloqa markazi (HAMROH).
+
+PC agent serverga WebSocket orqali ulanadi (chiquvchi ulanish — routerda port ochish shart emas).
+Server unga buyruq yuboradi va javobni kutadi.
+"""
+import asyncio
+import json
+import uuid
+
+from fastapi import WebSocket
+
+from . import db
+
+# Xavfli amallar — faqat boshliq tasdiqlaganidan keyin bajariladi
+RISKY_ACTIONS = {"run_command", "close_app", "type_text", "hotkey", "click", "shutdown", "lock",
+                "sms_send", "call", "delete_file"}
+
+
+class PCHub:
+    def __init__(self):
+        self.agents: dict[str, WebSocket] = {}
+        self.info: dict[str, dict] = {}
+        self.pending: dict[str, asyncio.Future] = {}
+        self.last_seen: str | None = None   # oxirgi marta qachon ulangan edi (uzilish ogohlantirishi uchun)
+        self.waiting: dict[str, dict] = {}  # ichki kod -> ulanishni kutayotgan yangi qurilma {"ws", "turi", "name", "ts"}
+
+    @property
+    def online(self) -> list[str]:
+        return list(self.agents)
+
+    def kind(self, name: str) -> str:
+        """Qurilma turi: agent hello xabarida 'turi' yuboradi (telefon | kompyuter); nomidan ham aniqlanadi."""
+        t = (self.info.get(name) or {}).get("turi")
+        if t == "telefon":
+            return t
+        if t in ("kompyuter", "noutbuk"):
+            return "kompyuter"
+        return "telefon" if any(w in name.lower() for w in ("telefon", "phone", "android")) else "kompyuter"
+
+    def pick(self, kind: str, name: str | None = None) -> str | None:
+        if name and name in self.agents:
+            return name
+        return next((n for n in self.agents if self.kind(n) == kind), None)
+
+    @staticmethod
+    def norm_code(code: str) -> str:
+        return "".join(ch for ch in (code or "").upper() if ch.isalnum())
+
+    async def wait_pair(self, ws: WebSocket, code: str, turi: str, name: str):
+        """Yangi qurilma o'z ichki kodini ko'rsatib kutadi; egasi kodni Sozlamalarga kiritgach kalit shu ulanish orqali beriladi."""
+        code = self.norm_code(code)
+        now = asyncio.get_event_loop().time()
+        self.waiting = {k: v for k, v in self.waiting.items() if now - v["ts"] < 900}
+        if len(code) < 6 or code in self.waiting or len(self.waiting) > 20:
+            await ws.close(code=4400)
+            return
+        await ws.accept()
+        self.waiting[code] = {"ws": ws, "turi": "telefon" if turi == "telefon" else "noutbuk", "name": name[:30], "ts": now}
+        try:
+            while code in self.waiting:
+                await asyncio.wait_for(ws.receive_text(), timeout=900)
+        except Exception:
+            pass
+        finally:
+            self.waiting.pop(code, None)
+
+    async def pair(self, code: str, make_key) -> dict:
+        w = self.waiting.pop(self.norm_code(code), None)
+        if not w:
+            return {"ok": False, "error": "Bunday ichki kod kutilmayapti. Qurilmada HAMROH agenti ishlab turganini va kod "
+                                          "to'g'ri yozilganini tekshiring (kod 15 daqiqa amal qiladi)."}
+        dev = make_key(w["name"], w["turi"])
+        try:
+            await w["ws"].send_text(json.dumps({"type": "paired", "name": dev["name"], "secret": dev["key"]}))
+            await w["ws"].close()
+        except Exception:
+            return {"ok": False, "error": "Qurilma bilan aloqa uzildi — agentni qayta ishga tushirib, yangi kodni kiriting"}
+        return {"ok": True, "name": dev["name"], "turi": w["turi"]}
+
+    async def serve(self, ws: WebSocket, name: str):
+        await ws.accept()
+        self.agents[name] = ws
+        db.audit("pc:" + name, "connect", "")
+        try:
+            while True:
+                msg = json.loads(await ws.receive_text())
+                if msg.get("type") == "hello":
+                    self.info[name] = msg.get("info", {})
+                elif msg.get("type") == "result":
+                    fut = self.pending.pop(msg.get("id"), None)
+                    if fut and not fut.done():
+                        fut.set_result(msg)
+                elif msg.get("type") == "event":
+                    # masalan: 1C da "Провести и закрыть" bosildi -> yangi buyurtma
+                    db.audit("pc:" + name, "event", msg.get("data"))
+                    from .events import on_pc_event
+                    asyncio.create_task(on_pc_event(name, msg.get("data", {})))
+        except Exception:
+            pass
+        finally:
+            self.agents.pop(name, None)
+            self.last_seen = db.local_now().isoformat(timespec="seconds")
+            db.kv_set("pc_last_seen", self.last_seen)
+            db.audit("pc:" + name, "disconnect", "")
+
+    async def call(self, action: str, params: dict | None = None, pc: str | None = None,
+                   timeout: float = 60) -> dict:
+        if not self.agents:
+            return {"ok": False, "error": "Hech qaysi qurilma (noutbuk yoki telefon agenti) ulanmagan. Qurilma yoqiqligini va "
+                                          "HAMROH agenti ishlab turganini tekshiring (Sozlamalar → Qurilmalar)."}
+        if pc and pc not in self.agents:
+            return {"ok": False, "error": f"'{pc}' qurilmasi hozir ulanmagan. Ulanganlar: {', '.join(self.agents)}"}
+        name = pc or next(iter(self.agents))
+        rid = uuid.uuid4().hex
+        fut = asyncio.get_running_loop().create_future()
+        self.pending[rid] = fut
+        await self.agents[name].send_text(json.dumps({"type": "call", "id": rid, "action": action,
+                                                      "params": params or {}}, ensure_ascii=False))
+        db.audit("server", f"pc_call:{action}", params or {})
+        try:
+            res = await asyncio.wait_for(fut, timeout)
+            return {"ok": res.get("ok", False), "data": res.get("data"), "error": res.get("error"), "pc": name}
+        except asyncio.TimeoutError:
+            self.pending.pop(rid, None)
+            return {"ok": False, "error": f"Qurilma ({name}) {timeout:.0f} soniyada javob bermadi"}
+
+
+hub = PCHub()

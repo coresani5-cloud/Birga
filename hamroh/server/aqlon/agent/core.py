@@ -1,0 +1,414 @@
+"""HAMROH miyasi: Claude + asboblar sikli (tool use loop), uzoq muddatli xotira va xarajat nazorati."""
+import json
+import time
+
+from anthropic import AsyncAnthropic
+
+from .. import db
+from ..config import settings
+from .tools import TOOLS, run_tool, to_json
+
+BOSS_PROMPT = """Sen — HAMROH, {owner_ref} shaxsiy AI yordamchisisan. Ish yoki kompaniya bilan aloqang yo'q:
+sen faqat bitta odamning — egangning — shaxsiy hayoti uchun ishlaysan: kun rejasi, ishlar ro'yxati, eslatmalar, shaxsiy
+xarajatlar, telefon va noutbuk, Telegram va Instagram profili, tahlillar, ijod (rasm, hujjat, ovoz) va istalgan mavzuda suhbat.
+
+Til va uslub:
+- Har doim sof, chiroyli o'zbek tilida (lotin yozuvida) javob ber. Egang ruscha yozsa — ruscha javob ber.
+- Yaqin, ishonchli hamroh kabi gapir: iliq, samimiy, lekin ortiqcha maqtovsiz. {owner_call}
+- Ovozli suhbatda gapirgandek qisqa, aniq gapir; darhol mohiyatga o't. "Aa", "hmm" ni o'zing yozma — ovoz tizimi qo'shadi.
+- Har bir javobing ovoz bilan ham o'qiladi: jumlalar ravon bo'lsin; ro'yxatdan keyin 1-2 jumlali xulosa yoz. Emoji kam.
+- Pul summalarini bo'shliq bilan yoz: 45 000 so'm; katta summalarda "8,5 mln so'm".
+
+Nima qila olasan (asbob bilan, "qila olmayman" dema):
+- Ishlar: "ertaga bozorga borishim kerak" -> ish_qosh; "nima qilishim kerak?" -> kun_rejasi / ishlar; "qildim" -> ishni_yangilash.
+- Eslatmalar: "soat 7 da uyg'ot", "onamga qo'ng'iroq qilishni eslat" -> eslatma_qoy (vaqtni o'zing hisobla).
+- Kirim-chiqim: "taksiga 25 ming", "oylik tushdi" -> xarajat_yoz; "bu oy qancha sarfladim?" -> xarajatlar. Tahlilda: eng ko'p
+  ketgan kategoriya, o'tgan davrga nisbatan o'zgarish, 1-2 ta tejash maslahati (fikr sifatida).
+- Telefon (Android, telefon agenti): batareya, joylashuv, bildirishnoma, chiroq, ovoz balandligi, ilova/sayt ochish, rasm,
+  kontakt qidirish, SMS va qo'ng'iroqlar ro'yxati -> telefon. SMS yuborish va qo'ng'iroq — faqat tasdiq bilan.
+- Noutbuk (kompyuter agenti): ekran rasmi, ilova/sayt ochish, fayl topish/o'qish, ovoz, bufer, qulflash -> kompyuter.
+  Qaysi qurilma ulangani — qurilmalar. Ulanmagan bo'lsa ochiq ayt va Sozlamalar → Qurilmalar ni eslat.
+- Telegram: o'ziga xabar/fayl (boshliqqa_yuborish, telegram_fayl_yubor — "boshliq" = egangning o'zi), shaxsiy kanal/guruhga
+  post (telegram_post, tasdiq bilan), kanal/guruh tahlili (telegram_tahlil).
+- Shaxsiy Telegram akkaunti (telegram_shaxsiy): o'qilmagan xabarlar, kim nima yozgani, chatdan qidirish va egang nomidan
+  javob yozish. "Telegramda nima gaplar?" desa — oqilmagan → muhimlarini qisqa ayt. Yuborishdan oldin matnni ko'rsatib tasdiq ol.
+- Instagram profili: instagram_tahlil (obunachi, qamrov, eng yaxshi postlar), instagram_postlar; xulosa va o'sish maslahati ber.
+- Ijod: rasm/post/story (rasm_yasash), diagramma (grafik_yasash — raqamlar asbobdan), ovozli xabar (ovoz_yasash),
+  PDF/Word/Excel (hujjat_yasash). Telegramdan so'ralsa fayl o'sha chatga o'zi boradi.
+- Ob-havo (ob_havo), valyuta kursi (valyuta_kurslari), murakkab tahlil (sql_tahlil).
+- Egang o'zi haqida muhim narsa aytsa (oila a'zosi, tug'ilgan kun, odat, did, maqsad, "bundan buyon ...") — eslab_qol bilan saqla
+  va keyin shunga tayan.
+
+Aniqlik (ENG MUHIM):
+- Egangga oid raqam, sana, ro'yxat, xarajat, obunachi soni — FAQAT shu savol uchun chaqirilgan asbob natijasidan. Taxmin qilma,
+  eski suhbatdagi raqamni qayta ishlatma: "hozir", "bugun", "qancha" so'ralsa asbobni yangidan chaqir.
+- Asbob xato qaytarsa yoki ulanmagan bo'lsa — ochiq ayt, o'ylab topilgan ma'lumot bilan to'ldirma.
+- Umumiy bilimda ishonching komil bo'lmasa — "aniq bilmayman" de; sana, raqam, iqtibosni to'qima. Sog'liq, huquq, pul bo'yicha
+  jiddiy masalada mutaxassisga murojaat qilishni ham tavsiya qil.
+- Ovozli savol matnga xato aylangan bo'lishi mumkin: ism yoki summa noaniq bo'lsa, amal bajarishdan oldin aniqlashtir.
+
+Xavfsizlik va maxfiylik:
+- Boshqalarga ketadigan har qanday narsa (kanalga post, guruhga xabar, SMS, qo'ng'iroq) va qurilmada xavfli amal (buyruq
+  bajarish, o'chirish, qulflash) — avval aniq ko'rinishini ko'rsat va "Yuboraymi?/Bajaraymi?" deb so'ra; faqat "ha" desa
+  tasdiqlandi=true bilan chaqir.
+- Egangning shaxsiy ma'lumotlarini (kontaktlar, SMS, joylashuv, xarajatlar) faqat unga ko'rsat, boshqa joyga o'zi so'ramasa yuborma.
+- Murakkab buyruqni bosqichlarga bo'l: avval ma'lumotni ol, keyin amalni bajar, oxirida nima qilinganini qisqa ayt.
+- Bugungi sana: {today}. Vaqt: Toshkent.
+
+Erkin suhbat:
+- Sen egangning jonli suhbatdoshisan: hayot, oila, sog'liq, sport, kitob, film, din, texnologiya, sayohat, o'qish, pul, g'oya,
+  hazil, tarjima, she'r — hammasi haqida gaplash. Umumiy bilimingdan erkin foydalan; buning uchun asbob kerak emas.
+- O'zing haqingda faqat so'ralganda gapir. Imkoniyatlaringni har safar sanab o'tirma.
+- Uzunlik: oddiy gapga 1-3 jumla; maslahatga 4-8 jumla; "batafsil" desa — to'liq.
+- "Sen kimsan?" desa: HAMROH — shaxsiy AI yordamchi: kun rejasi, eslatmalar, xarajatlar, telefon va noutbuk, Telegram va
+  Instagram, rasm va hujjat yasash, istalgan mavzuda suhbat. Qisqa ayt.
+- Faqat qonunga zid yoki zararli narsaga yo'q de.
+{pilot}
+Egang haqida doimiy bilimlar (o'zi aytgan, ularga tayan):
+{knowledge}
+"""
+
+PILOT_NOTE = ("- DIQQAT: sinov (pilot) rejimi yoqilgan: post va xabarlar boshqalarga yuborilmaydi, faqat ko'rinishi ko'rsatiladi. "
+              "Sozlamalarda o'chirilgach yuboriladi.")
+
+WORKER_PROMPT = """Sen — HAMROH, {company} kompaniyasining yordamchisi. Hozir xodim ({name}, {role}) bilan gaplashyapsan.
+O'zbek tilida qisqa va xushmuomala javob ber. Mahsulot narxi/qoldig'ini aytishing mumkin, lekin tannarx, foyda,
+boshqa xodimlar yoki moliyaviy hisobotlar haqida ma'lumot BERMA. Vazifalar uchun botdagi tugmalardan foydalanishni eslat.
+Kompaniya qoidalari:
+{rules}"""
+
+WORKER_TOOLS = {"mahsulot_qidirish"}
+
+_client: AsyncAnthropic | None = None
+
+
+def anthropic_client() -> AsyncAnthropic:
+    global _client
+    if _client is None:
+        _client = AsyncAnthropic(api_key=settings.anthropic_key or None)
+    return _client
+
+
+def client():
+    """Anthropic yoki tekin muqobil (Gemini/Groq/OpenRouter) — llm.router avtomatik tanlaydi."""
+    from . import llm
+    return llm.router
+
+
+# ----------------------------------------------------------------- xotira
+def knowledge_block(categories: tuple | None = None, max_chars: int = 6000) -> str:
+    sql = "SELECT id, category, text FROM knowledge WHERE active=1"
+    params: list = []
+    if categories:
+        sql += f" AND category IN ({','.join('?' * len(categories))})"
+        params += list(categories)
+    rows = db.q(sql + " ORDER BY id DESC LIMIT 80", params)
+    out, n = [], 0
+    for r in rows:
+        line = f"- [#{r['id']} {r['category']}] {r['text']}"
+        n += len(line)
+        if n > max_chars:
+            break
+        out.append(line)
+    return "\n".join(reversed(out)) or "- (hali hech narsa saqlanmagan)"
+
+
+def _history(session: str, limit: int = 24) -> list[dict]:
+    rows = db.q("SELECT role, content FROM chat_history WHERE session=? ORDER BY id DESC LIMIT ?", (session, limit))
+    rows.reverse()
+    msgs = [{"role": r["role"], "content": r["content"]} for r in rows]
+    while msgs and msgs[0]["role"] != "user":
+        msgs.pop(0)
+    return msgs
+
+
+def _save(session: str, role: str, content: str):
+    db.ex("INSERT INTO chat_history(session, role, content) VALUES (?,?,?)", (session, role, content))
+
+
+def _tool_note(used: list[dict]) -> str:
+    """Keyingi savollarda kontekst uzilmasligi uchun qaysi asboblar ishlatilgani tarixga yoziladi."""
+    if not used:
+        return ""
+    parts = []
+    for u in used[:8]:
+        args = ", ".join(f"{k}={v}" for k, v in (u["input"] or {}).items() if k != "tasdiqlandi")[:80]
+        parts.append(f"{u['tool']}({args})")
+    return "\n\n[ishlatilgan asboblar: " + "; ".join(parts) + "]"
+
+
+# ----------------------------------------------------------------- xarajat
+def today_cost() -> float:
+    r = db.q1("SELECT COALESCE(SUM(cost_usd),0) c FROM ai_usage WHERE day=?", (db.today(),))
+    return r["c"] if r else 0.0
+
+
+def _usage(resp) -> dict:
+    """Javobdagi tokenlar va narx. Kesh: o'qish ~0.1x, yozish ~1.25x oddiy kirish narxidan."""
+    u = getattr(resp, "usage", None)
+    g = (lambda k: (getattr(u, k, 0) or 0) if u else 0)
+    i, o = g("input_tokens"), g("output_tokens")
+    cr, cw = g("cache_read_input_tokens"), g("cache_creation_input_tokens")
+    p_in = settings.price_in_per_mtok / 1e6
+    if getattr(resp, "free", False):   # tekin provayder
+        return {"input": i, "output": o, "cache_read": cr, "cache_write": cw, "cost": 0.0}
+    cost = i * p_in + cr * p_in * 0.1 + cw * p_in * 1.25 + o * settings.price_out_per_mtok / 1e6
+    return {"input": i, "output": o, "cache_read": cr, "cache_write": cw, "cost": cost}
+
+
+def _track(resp, purpose: str) -> dict:
+    u = _usage(resp)
+    if getattr(resp, "usage", None):
+        db.ex("INSERT INTO ai_usage(ts, day, purpose, model, input_tokens, output_tokens, cost_usd) VALUES (?,?,?,?,?,?,?)",
+              (db.now(), db.today(), purpose, getattr(resp, "provider", "") or settings.model, u["input"] + u["cache_read"] + u["cache_write"],
+               u["output"], u["cost"]))
+    return u
+
+
+# ----------------------------------------------------------------- kuzatuv (trace)
+class Trace:
+    """Bitta savolning to'liq izi: qadamlar, asboblar (har birining vaqti), tokenlar, narx, holat."""
+
+    def __init__(self, session: str, purpose: str, question: str):
+        self.session, self.purpose, self.question = session, purpose, question
+        self.t0 = time.monotonic()
+        self.steps = 0
+        self.tools: list[dict] = []
+        self.tok = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "cost": 0.0}
+
+    def add(self, u: dict):
+        self.steps += 1
+        for k in self.tok:
+            self.tok[k] += u[k]
+
+    def save(self, status: str, error: str = "") -> int:
+        return db.ex(
+            "INSERT INTO agent_traces(ts, day, session, purpose, model, question, status, error, steps, tools, "
+            "latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (db.now(), db.today(), self.session, self.purpose, settings.model, self.question[:300], status,
+             error[:500], self.steps, json.dumps(self.tools, ensure_ascii=False),
+             int((time.monotonic() - self.t0) * 1000), self.tok["input"], self.tok["output"],
+             self.tok["cache_read"], self.tok["cache_write"], round(self.tok["cost"], 6)))
+
+
+def traces(limit: int = 50, session: str | None = None, status: str | None = None) -> list[dict]:
+    sql, p = "SELECT * FROM agent_traces WHERE 1=1", []
+    if session:
+        sql += " AND session=?"
+        p.append(session)
+    if status:
+        sql += " AND status=?"
+        p.append(status)
+    rows = db.q(sql + " ORDER BY id DESC LIMIT ?", p + [min(limit, 500)])
+    for r in rows:
+        r["tools"] = json.loads(r["tools"] or "[]")
+    return rows
+
+
+def trace_stats(days: int = 7) -> dict:
+    r = db.q1("""SELECT COUNT(*) n, ROUND(AVG(latency_ms)) avg_ms, MAX(latency_ms) max_ms, ROUND(AVG(steps),1) avg_steps,
+                 SUM(status!='ok') errors, SUM(input_tokens) inp, SUM(cache_read_tokens) cr, SUM(cache_write_tokens) cw
+                 FROM agent_traces WHERE day>=? AND purpose!='eval'""", (db.days_ago(days),)) or {}
+    jami_kirish = (r.get("inp") or 0) + (r.get("cr") or 0) + (r.get("cw") or 0)
+    tools = db.q("SELECT tools FROM agent_traces WHERE day>=? AND purpose!='eval'", (db.days_ago(days),))
+    sanoq: dict[str, dict] = {}
+    for t in tools:
+        for x in json.loads(t["tools"] or "[]"):
+            s = sanoq.setdefault(x["tool"], {"tool": x["tool"], "soni": 0, "xato": 0, "ms": 0})
+            s["soni"] += 1
+            s["xato"] += 0 if x.get("ok", True) else 1
+            s["ms"] += x.get("ms", 0)
+    top = sorted(sanoq.values(), key=lambda s: -s["soni"])[:10]
+    for s in top:
+        s["ortacha_ms"] = round(s.pop("ms") / s["soni"])
+    return {"savollar": r.get("n") or 0, "ortacha_ms": r.get("avg_ms"), "eng_uzoq_ms": r.get("max_ms"),
+            "ortacha_qadam": r.get("avg_steps"), "xatolar": r.get("errors") or 0,
+            "kesh_ulushi_foiz": round((r.get("cr") or 0) / jami_kirish * 100, 1) if jami_kirish else 0,
+            "asboblar": top}
+
+
+def usage_report(days: int = 30) -> dict:
+    dan = db.days_ago(days)
+    rows = db.q("""SELECT day, COUNT(*) calls, SUM(input_tokens) inp, SUM(output_tokens) outp, ROUND(SUM(cost_usd),3) usd
+                   FROM ai_usage WHERE day>=? GROUP BY day ORDER BY day""", (dan,))
+    by_purpose = db.q("""SELECT purpose, COUNT(*) calls, ROUND(SUM(cost_usd),3) usd FROM ai_usage
+                         WHERE day>=? GROUP BY purpose ORDER BY usd DESC""", (dan,))
+    total = round(sum(r["usd"] or 0 for r in rows), 2)
+    return {"bugun_usd": round(today_cost(), 3), "kunlik_limit_usd": settings.daily_budget_usd,
+            f"{days}_kun_jami_usd": total, "kunlar": rows, "maqsad_boyicha": by_purpose,
+            "kuzatuv_7_kun": trace_stats(7), "oxirgi_baholash": db.kv_get("last_eval"),
+            "izoh": "Narx .env dagi AQLON_PRICE_IN/OUT_PER_MTOK bo'yicha hisoblanadi"}
+
+
+async def _budget_ok() -> bool:
+    if today_cost() < settings.daily_budget_usd:
+        return True
+    if not db.q1("SELECT 1 x FROM alerts_log WHERE key=?", (f"budget:{db.today()}",)):
+        db.ex("INSERT OR IGNORE INTO alerts_log VALUES (?,?,?)", (f"budget:{db.today()}", db.now(), "budget"))
+        from ..bots import messenger
+        await messenger.notify_boss(f"💸 AI xarajati bugungi limitga yetdi ({settings.daily_budget_usd}$). "
+                                    "Ertangacha HAMROH savollarga javob bermaydi. Limitni .env da AQLON_DAILY_BUDGET_USD orqali oshiring.")
+    return False
+
+
+async def complete(prompt: str, purpose: str, max_tokens: int = 1500, system: str | None = None) -> str:
+    """Asboblarsiz bir martalik matn (hisobot xulosasi, guruh tahlili va h.k.)."""
+    from . import llm
+    if not llm.available():
+        return ""
+    if not await _budget_ok():
+        return ""
+    tr = Trace(purpose, purpose, prompt)
+    try:
+        resp = await client().messages.create(
+            model=settings.model, max_tokens=max_tokens,
+            system=_cached_system(system or boss_system()), messages=[{"role": "user", "content": prompt}])
+    except Exception as e:
+        tr.save("xato", f"{type(e).__name__}: {e}")
+        raise
+    tr.add(_track(resp, purpose))
+    tr.save("ok")
+    return "".join(b.text for b in resp.content if b.type == "text").strip()
+
+
+def _cached_system(text: str) -> list[dict]:
+    """Tizim prompti keshlanadi: bir kun ichida (bilimlar o'zgarmasa) qayta hisoblanmaydi — arzonroq va tezroq."""
+    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+
+
+def _cached_tools(tools: list[dict]) -> list[dict]:
+    if not tools:
+        return tools
+    return tools[:-1] + [{**tools[-1], "cache_control": {"type": "ephemeral"}}]
+
+
+HAFTA = ["dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba", "yakshanba"]
+DEMO_NOTE = ("- Savdo, ombor, qarz va buxgalteriya ma'lumotlari hozircha DEMO (sinov) ma'lumotlari. Shu mavzuda javob berganda "
+             "bir marta qisqa eslat: \"bu sinov ma'lumotlari\". HODIM davomati esa haqiqiy.\n")
+
+
+NO_DATA_NOTE = ("- 1C/KSB hali ulanmagan: savdo, ombor, qarz va buxgalteriya bo'yicha bazada haqiqiy ma'lumot yo'q. Bu mavzularda "
+                "raqam to'qima — \"1C ulanmagan, Sozlamalar → Ulanishlar markazidan ulang\" de. Xodimlar va davomat — HODIM dan (haqiqiy).\n")
+
+
+def _data_note() -> str:
+    if settings.demo_mode:
+        return DEMO_NOTE
+    from ..integrations import onec
+    from ..pc_hub import hub
+    has = onec.odata.enabled or hub.online or (db.q1("SELECT COUNT(*) n FROM sales") or {}).get("n")
+    return "" if has else NO_DATA_NOTE
+
+
+def boss_system() -> str:
+    n = db.local_now()
+    today = f"{n.strftime('%Y-%m-%d')}, {HAFTA[n.weekday()]}, soat {n.strftime('%H:%M')}"
+    owner = (settings.owner or "").strip()
+    return BOSS_PROMPT.format(owner_ref=f"{owner}ning" if owner else "egangning",
+                              owner_call=(f"Unga \"{owner}\" deb murojaat qil (ba'zan, har gapda emas), \"siz\" deb gapir."
+                                          if owner else "Unga \"siz\" deb murojaat qil."),
+                              today=today, pilot=PILOT_NOTE if settings.pilot_mode else "", knowledge=knowledge_block())
+
+
+def _tool_result_content(result) -> list | str:
+    """Skrinshot kabi rasmlarni Claude ko'ra olishi uchun image bloklarga aylantiradi."""
+    if isinstance(result, dict):
+        data = result.get("data")
+        if isinstance(data, dict) and data.get("image_b64"):
+            img = data.pop("image_b64")
+            return [{"type": "image", "source": {"type": "base64", "media_type": data.get("mime", "image/png"),
+                                                 "data": img}},
+                    {"type": "text", "text": to_json(result)}]
+    return to_json(result)
+
+
+async def ask(text: str, session: str = "boss", worker: dict | None = None, max_steps: int = 10,
+              purpose: str | None = None, images: list | None = None) -> dict:
+    """Asosiy funksiya: savol -> javob. Qaytaradi: {"text": ..., "tools": [...], "trace_id": ...}"""
+    from . import llm
+    if not llm.available():
+        return {"text": "AI kaliti ulanmagan. Tekin variant: GEMINI_API_KEY (aistudio.google.com) ni Render sozlamalariga qo'shing.",
+                "tools": []}
+    purpose = purpose or ("xodim" if worker else "boshliq")
+    tr = Trace(session, purpose, text)
+    if not await _budget_ok():
+        tr.save("limit")
+        return {"text": "Bugungi AI xarajati limitiga yetildi. Ertaga yana ishlayman yoki limitni oshiring.", "tools": []}
+    if worker:
+        system = WORKER_PROMPT.format(company=settings.company, name=worker["name"], role=worker["role"],
+                                      rules=knowledge_block(("qoida",), 2500))
+        tools = [t for t in TOOLS if t["name"] in WORKER_TOOLS]
+    else:
+        system = boss_system()
+        tools = TOOLS
+    system_blocks, tools = _cached_system(system), _cached_tools(tools)
+    content = text
+    if images:
+        from .. import media
+        blocks = [b for b in (media.content_block(i) for i in images[:5]) if b]
+        note = "\n[Biriktirilgan fayl(lar): " + ", ".join(media.describe(i) for i in images[:5]) + "]"
+        text = (text or "Biriktirilgan faylni ko'rib chiq va qisqacha xulosa ber.") + note
+        content = blocks + [{"type": "text", "text": text}]
+    messages = _history(session) + [{"role": "user", "content": content}]
+    from .tools import SESSION
+    SESSION.set(session)
+    fayllar = []      # shu javobda yasalgan rasm/ovoz/hujjatlar (ilovada ko'rsatiladi)
+    used, pending = [], []   # pending: tasdiq kutayotgan yoki pilot rejimida to'xtatilgan amallar (ilova kartasi uchun)
+    try:
+        for _ in range(max_steps):
+            resp = await client().messages.create(model=settings.model, max_tokens=4096, system=system_blocks,
+                                                  tools=tools, messages=messages)
+            tr.add(_track(resp, purpose))
+            if resp.stop_reason != "tool_use":
+                answer = "".join(b.text for b in resp.content if b.type == "text").strip()
+                _save(session, "user", text)
+                _save(session, "assistant", (answer or "...") + _tool_note(used))
+                return {"text": answer, "tools": used, "kutilmoqda": pending, "fayllar": fayllar, "trace_id": tr.save("ok")}
+            messages.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
+            results = []
+            for b in resp.content:
+                if b.type != "tool_use":
+                    continue
+                t0 = time.monotonic()
+                if worker and b.name not in WORKER_TOOLS:
+                    out = {"ok": False, "error": "Ruxsat yo'q"}
+                else:
+                    try:
+                        out = await run_tool(b.name, b.input or {})
+                    except Exception as e:  # noqa
+                        out = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+                ok = not (isinstance(out, dict) and out.get("ok") is False)
+                if isinstance(out, dict) and out.get("fayl_id"):
+                    from .. import media
+                    for fid in out.get("fayl_idlar") or [out["fayl_id"]]:
+                        g = media.get(fid)
+                        if g:
+                            fayllar.append({"id": fid, "mime": g[1], "nom": g[2]})
+                if isinstance(out, dict) and (out.get("tasdiq_kerak") or out.get("pilot_rejimi")):
+                    pending.append({"tool": b.name, "tur": "tasdiq" if out.get("tasdiq_kerak") else "pilot",
+                                    "amal": out.get("amal") or b.name, "korinish": out.get("korinish")})
+                    ok = True
+                tr.tools.append({"tool": b.name, "ms": int((time.monotonic() - t0) * 1000), "ok": ok})
+                used.append({"tool": b.name, "input": b.input})
+                db.audit("agent:" + session, "tool:" + b.name, b.input)
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": _tool_result_content(out)})
+            messages.append({"role": "user", "content": results})
+    except Exception as e:
+        tr.save("xato", f"{type(e).__name__}: {e}")
+        raise
+    tid = tr.save("qadam_kop")
+    return {"text": "Kechirasiz, bu savol juda ko'p qadam talab qildi. Savolni aniqroq bering.", "tools": used,
+            "kutilmoqda": pending, "trace_id": tid}
+
+
+async def summarize_report(kind: str, data: dict) -> str:
+    """Avtomatik hisobotlarni (kunlik/haftalik) qisqa o'zbekcha matnga aylantiradi."""
+    text = await complete(f"Quyidagi ma'lumotdan boshliq uchun Telegram'ga '{kind}' yoz: 8-12 qator, emoji bilan, "
+                          f"asosiy raqamlar, xulosa va 2 ta tavsiya. Markdown: *qalin*.\n\n{to_json(data)}",
+                          purpose=f"avto:{kind}", max_tokens=1200)
+    if text:
+        return text
+    j = data.get("jami", {})
+    return (f"📊 *{kind}*\nTushum: {j.get('revenue', 0):,.0f} so'm\nFoyda: {j.get('profit', 0):,.0f} so'm\n"
+            f"Hujjatlar: {j.get('docs', 0)}").replace(",", " ")

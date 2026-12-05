@@ -1,0 +1,211 @@
+"""HAMROH telefon agenti — Android telefonda Termux ichida ishlaydi.
+
+Kerak: Termux va Termux:API ilovalari (F-Droid yoki GitHub dan), `pkg install termux-api python`.
+Telefon serverga xavfsiz WebSocket orqali ulanadi va egasi buyrug'i bilan: batareya, joylashuv, bildirishnoma,
+sayt/ilova ochish, bufer, fonar, ovoz balandligi, tebranish, ovoz bilan aytish, kamera rasmi, Wi-Fi, kontakt qidirish,
+SMS va qo'ng'iroqlar ro'yxati, SMS yuborish va qo'ng'iroq qilish (bu ikkisi server tomonida egasidan tasdiq so'ralgandan keyin).
+
+Ishga tushirish:  python hamroh_phone.py      (yoki: bash install.sh — telefon yoqilganda o'zi ishga tushadi)
+"""
+import asyncio
+import base64
+import json
+import logging
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import websockets
+
+BASE = Path(__file__).resolve().parent
+CFG = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
+                    handlers=[logging.FileHandler(BASE / "agent.log", encoding="utf-8"), logging.StreamHandler()])
+TURI = "telefon"
+log = logging.getLogger("hamroh-tel")
+
+
+def sh(*cmd: str, timeout: int = 40, stdin: str | None = None) -> str:
+    r = subprocess.run(list(cmd), capture_output=True, text=True, timeout=timeout, input=stdin)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or f"{cmd[0]} xato").strip()[:400] +
+                           " (Termux:API ilovasi o'rnatilganmi va ruxsat berilganmi?)")
+    return r.stdout.strip()
+
+
+def js(*cmd: str, timeout: int = 40):
+    out = sh(*cmd, timeout=timeout)
+    try:
+        return json.loads(out) if out else {}
+    except json.JSONDecodeError:
+        return {"text": out}
+
+
+def photo():
+    f = Path(tempfile.gettempdir()) / "hamroh_photo.jpg"
+    sh("termux-camera-photo", "-c", str(CFG.get("camera", 0)), str(f), timeout=30)
+    try:
+        from PIL import Image
+        img = Image.open(f)
+        img.thumbnail((1600, 1600))
+        img.save(f, "JPEG", quality=75)
+    except Exception:  # noqa — Pillow bo'lmasa asl rasm
+        pass
+    data = base64.b64encode(f.read_bytes()).decode()
+    f.unlink(missing_ok=True)
+    return {"image_b64": data, "mime": "image/jpeg"}
+
+
+def handle(action: str, p: dict):
+    if action == "ping":
+        return "pong"
+    if action == "battery":
+        return js("termux-battery-status")
+    if action == "location":
+        return js("termux-location", "-p", p.get("provider", "network"), "-r", "once", timeout=60)
+    if action == "notify":
+        sh("termux-notification", "--title", p.get("title", "HAMROH"), "--content", p.get("text", ""),
+           "--priority", "high", "--id", "hamroh")
+        return {"shown": True}
+    if action == "open_url":
+        sh("termux-open-url", p["url"])
+        return {"opened": p["url"]}
+    if action == "open_app":
+        pkg = p.get("package") or p.get("name", "")
+        sh("am", "start", "--user", "0", "-n", pkg) if "/" in pkg else sh("monkey", "-p", pkg, "1")
+        return {"opened": pkg}
+    if action == "clipboard_get":
+        return {"text": sh("termux-clipboard-get")[:5000]}
+    if action == "clipboard_set":
+        sh("termux-clipboard-set", stdin=p.get("text", ""))
+        return {"copied": True}
+    if action == "torch":
+        sh("termux-torch", "on" if p.get("on", True) else "off")
+        return {"torch": bool(p.get("on", True))}
+    if action == "volume":
+        sh("termux-volume", p.get("stream", "music"), str(max(0, min(15, int(p.get("level", 8))))))
+        return {"volume": p.get("level", 8)}
+    if action == "vibrate":
+        sh("termux-vibrate", "-d", str(int(p.get("ms", 600))))
+        return {"vibrated": True}
+    if action == "tts":
+        sh("termux-tts-speak", p.get("text", ""), timeout=90)
+        return {"spoken": True}
+    if action == "photo":
+        return photo()
+    if action == "wifi_info":
+        return js("termux-wifi-connectioninfo")
+    if action == "contacts":
+        q = (p.get("q") or "").lower()
+        rows = js("termux-contact-list") or []
+        rows = [c for c in rows if not q or q in (c.get("name") or "").lower() or q in (c.get("number") or "")]
+        return rows[:50]
+    if action == "sms_list":
+        return js("termux-sms-list", "-l", str(int(p.get("soni", 10))), "-t", p.get("tur", "inbox"))
+    if action == "call_log":
+        return js("termux-call-log", "-l", str(int(p.get("soni", 10))))
+    if action == "sms_send":
+        if not CFG.get("allow_sms", True):
+            raise PermissionError("SMS yuborish o'chirilgan (config.json -> allow_sms)")
+        sh("termux-sms-send", "-n", str(p["raqam"]), p.get("text", ""))
+        return {"sent_to": p["raqam"]}
+    if action == "call":
+        if not CFG.get("allow_call", True):
+            raise PermissionError("Qo'ng'iroq o'chirilgan (config.json -> allow_call)")
+        sh("termux-telephony-call", str(p["raqam"]))
+        return {"calling": p["raqam"]}
+    raise ValueError(f"Noma'lum amal: {action}")
+
+
+# ------------------------------------------------------------------ ichki kod bilan ulash
+def _ws_base(url: str) -> str:
+    """https://hamroh.onrender.com yoki wss://…/ws/pc — ikkalasi ham bo'ladi."""
+    url = url.strip().rstrip("/")
+    if url.startswith("http"):
+        url = "ws" + url[4:]
+    for tail in ("/ws/pc", "/ws/pair"):
+        if url.endswith(tail):
+            url = url[: -len(tail)]
+    return url
+
+
+def _save_cfg():
+    (BASE / "config.json").write_text(json.dumps(CFG, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+async def pair_once(show_code) -> bool:
+    """Qurilma 6 belgili ichki kod yaratadi va kutadi; egasi kodni HAMROH Sozlamalariga kiritgach doimiy kalit keladi."""
+    import secrets
+    abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    code = "".join(secrets.choice(abc) for _ in range(6))
+    shown = code[:3] + "-" + code[3:]
+    url = f"{_ws_base(CFG['server_url'])}/ws/pair?code={code}&turi={TURI}&name={CFG.get('name') or TURI}"
+    async with websockets.connect(url, ping_interval=25) as ws:
+        show_code(shown)
+        raw = await asyncio.wait_for(ws.recv(), timeout=900)
+    msg = json.loads(raw)
+    if msg.get("type") != "paired":
+        return False
+    CFG["secret"], CFG["name"] = msg["secret"], msg["name"]
+    _save_cfg()
+    log.info("✅ Akkauntga ulandi: %s. Endi bu qurilma doimiy ulangan.", msg["name"])
+    return True
+
+
+def setup_server_url():
+    if len(sys.argv) > 1 and sys.argv[1].startswith(("http", "ws")):
+        CFG["server_url"] = sys.argv[1]
+        _save_cfg()
+    if "SIZNING" in CFG.get("server_url", "SIZNING"):
+        CFG["server_url"] = input("HAMROH sayt manzili (masalan https://hamroh.onrender.com): ").strip()
+        _save_cfg()
+
+
+def _show(code):
+    line = "=" * 40
+    print(f"\n{line}\n  HAMROH ICHKI KODI:  {code}\n  HAMROH ilovasi → Telefon va noutbuk →\n  «Qurilma ulash» ga kiriting (15 daqiqa).\n{line}\n", flush=True)
+    try:
+        sh("termux-notification", "--title", "HAMROH ichki kodi", "--content", code, "--id", "hamroh-pair", timeout=5)
+    except Exception:  # noqa
+        pass
+
+
+async def main():
+    setup_server_url()
+    while not CFG.get("secret") or "Sozlamalar" in CFG.get("secret", ""):
+        try:
+            await pair_once(_show)
+        except Exception as e:  # noqa
+            log.warning("Ichki kod bilan ulanishda xato (%s). Yangi kod 10 soniyadan keyin...", e)
+            await asyncio.sleep(10)
+    url = f"{_ws_base(CFG['server_url'])}/ws/pc?name={CFG.get('name', 'telefon')}&secret={CFG['secret']}"
+    try:
+        sh("termux-wake-lock", timeout=5)          # Android uxlatib qo'ymasligi uchun
+    except Exception:  # noqa
+        pass
+    while True:
+        try:
+            async with websockets.connect(url, max_size=30 * 1024 * 1024, ping_interval=25) as ws:
+                log.info("Serverga ulandi: %s", CFG["server_url"])
+                await ws.send(json.dumps({"type": "hello", "info": {"turi": "telefon", "os": "Android/Termux",
+                                                                    "model": os.environ.get("HOSTNAME", "")}}))
+                async for raw in ws:
+                    msg = json.loads(raw)
+                    if msg.get("type") != "call":
+                        continue
+                    log.info("Buyruq: %s", msg["action"])
+                    try:
+                        data = await asyncio.to_thread(handle, msg["action"], msg.get("params") or {})
+                        res = {"type": "result", "id": msg["id"], "ok": True, "data": data}
+                    except Exception as e:  # noqa
+                        res = {"type": "result", "id": msg["id"], "ok": False, "error": f"{type(e).__name__}: {e}"}
+                    await ws.send(json.dumps(res, ensure_ascii=False, default=str))
+        except Exception as e:  # noqa
+            log.warning("Ulanish uzildi (%s). 15 soniyadan keyin qayta urinish...", e)
+            await asyncio.sleep(15)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

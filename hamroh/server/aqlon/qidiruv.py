@@ -67,14 +67,43 @@ def parse_ddg(page: str, n: int = 6) -> list[dict]:
     return out
 
 
+def parse_rss(xml: str, n: int = 8) -> list[dict]:
+    out = []
+    for it in re.findall(r"<item>(.*?)</item>", xml or "", re.S)[:n]:
+        g = lambda t: _html.unescape(re.sub(r"<!\[CDATA\[|\]\]>|<[^>]+>", "", (re.search(rf"<{t}[^>]*>(.*?)</{t}>", it, re.S) or [None, ""])[1])).strip()  # noqa: E731
+        if g("title"):
+            out.append({"nom": g("title"), "url": g("link"), "parcha": " · ".join(x for x in (g("source"), g("pubDate")[:16]) if x)})
+    return out
+
+
+async def news_rss(q: str, n: int = 8) -> list[dict]:
+    """Kalitsiz yangiliklar: Google News, keyin Bing News RSS (sarlavha, havola, manba, sana)."""
+    urls = [("https://news.google.com/rss/search", {"q": q, "hl": "en-US", "gl": "US", "ceid": "US:en"}),
+            ("https://www.bing.com/news/search", {"q": q, "format": "rss"})]
+    async with httpx.AsyncClient(timeout=15, follow_redirects=True, headers=UA) as c:
+        for u, p in urls:
+            try:
+                r = await c.get(u, params=p)
+                items = parse_rss(r.text, n) if r.status_code < 400 else []
+                if items:
+                    return items
+            except Exception as e:  # noqa
+                log.info("RSS %s: %s", u, type(e).__name__)
+    return []
+
+
 async def _fallback(q: str) -> dict:
     res, wiki = [], None
-    async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=UA) as c:
+    async with httpx.AsyncClient(timeout=12, follow_redirects=True, headers=UA) as c:
         try:
             r = await c.post("https://html.duckduckgo.com/html/", data={"q": q, "kl": "wt-wt"})
             res = parse_ddg(r.text)
         except Exception as e:  # noqa
-            log.info("DDG: %s", e)
+            log.info("DDG: %s", type(e).__name__)
+    if not res:
+        res = await news_rss(q)
+    async with httpx.AsyncClient(timeout=12, follow_redirects=True,
+                                 headers={"User-Agent": "HAMROH/1.0 (personal assistant; python-httpx)"}) as c:
         for lang in ("uz", "ru", "en"):
             try:
                 s = (await c.get(f"https://{lang}.wikipedia.org/w/api.php", params={
@@ -91,7 +120,7 @@ async def _fallback(q: str) -> dict:
                 log.info("Wikipedia %s: %s", lang, e)
     if not res and not wiki:
         return {"ok": False, "error": "Internetdan ma'lumot topilmadi (tarmoq yoki qidiruv xizmati ishlamadi)"}
-    return {"ok": True, "natijalar": res, "wikipedia": wiki, "usul": "DuckDuckGo + Wikipedia",
+    return {"ok": True, "natijalar": res, "wikipedia": wiki, "usul": "DuckDuckGo / Google News + Wikipedia",
             "eslatma": "Faqat shu natijalardagi faktlarni ayt va manbasini ko'rsat; yetmasa — aniq emasligini ochiq ayt."}
 
 

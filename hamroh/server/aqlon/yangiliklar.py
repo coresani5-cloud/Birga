@@ -46,7 +46,17 @@ async def learn(mavzular: list[str] | None = None) -> dict:
             continue
         if not r.get("ok") or not (r.get("javob") or r.get("natijalar")):
             continue
-        matn = r.get("javob") or "\n".join(f"- {x.get('nom')}: {x.get('parcha')}" for x in r.get("natijalar") or [])
+        matn = r.get("javob") or "\n".join(f"- {x.get('nom')} ({x.get('parcha')})" for x in r.get("natijalar") or [])
+        if not r.get("javob"):              # faqat sarlavhalar (Google limiti tugagan) — AI o'zbekcha xulosa qiladi
+            try:
+                from .agent.core import complete
+                xulosa = await complete(f"Quyidagi so'nggi yangilik sarlavhalaridan ({NOMI[key]}) eng muhim 5-7 tasini "
+                                        f"o'zbekcha qisqa sanab ber: har biri — nima bo'ldi va nima uchun muhim (1 jumla). "
+                                        f"Faqat sarlavhalardagi faktlar, o'ylab topma.\n\n{matn}",
+                                        purpose="yangiliklar", max_tokens=900, system="Sen yangiliklar muharririsan.")
+                matn = xulosa or matn
+            except Exception as e:  # noqa
+                log.info("yangilik xulosa xato: %s", e)
         items.append({"sana": sana, "mavzu": key, "matn": matn[:2500],
                       "manbalar": [m.get("url") for m in (r.get("manbalar") or r.get("natijalar") or [])][:6]})
         done.append(key)

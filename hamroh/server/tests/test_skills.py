@@ -44,3 +44,29 @@ def test_news_learn_and_digest(monkeypatch):
     assert "GPT-6" in yangiliklar.digest() and "SO'NGGI YANGILIKLAR" in core.boss_system()
     assert "MUTAXASSIS SKILLARI" in core.boss_system()
     assert asyncio.run(run_tool("yangiliklar", {"amal": "oqi", "mavzu": "ai"}))["yangiliklar"][0]["mavzu"] == "AI olami"
+
+
+def test_news_rss_fallback(monkeypatch):
+    import httpx
+
+    from aqlon import qidiruv
+    rss = ("<rss><channel><item><title>OpenAI releases GPT-6</title><link>https://n.com/a</link>"
+           "<pubDate>Sat, 06 Dec 2026 05:00:00 GMT</pubDate><source url='x'>The Verge</source></item></channel></rss>")
+
+    def handler(req: httpx.Request):
+        if "duckduckgo" in str(req.url):
+            return httpx.Response(403, text="blocked")
+        if "news.google.com" in str(req.url):
+            return httpx.Response(200, text=rss)
+        return httpx.Response(403, text="no")
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(settings_mod().settings, "gemini_key", "")
+    r = asyncio.run(qidiruv.search("uzun savol " * 30, "AI news"))
+    assert r["ok"] and r["natijalar"][0] == {"nom": "OpenAI releases GPT-6", "url": "https://n.com/a",
+                                             "parcha": "The Verge · Sat, 06 Dec 2026"}
+
+
+def settings_mod():
+    from aqlon import config
+    return config

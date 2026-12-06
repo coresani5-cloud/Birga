@@ -362,7 +362,30 @@ def boss_system() -> str:
                                            f"javob boshida yoki o'rinli joyda bir marta yetarli."
                                           if owner else "Unga \"siz\" deb murojaat qil."),
                               today=today, pilot=PILOT_NOTE if settings.pilot_mode else "", knowledge=knowledge_block(),
-                              tasdiq=NO_CONFIRM_NOTE if settings.no_confirm else CONFIRM_NOTE)
+                              tasdiq=NO_CONFIRM_NOTE if settings.no_confirm else CONFIRM_NOTE) + SKILL_NOTE + _news_note()
+
+
+SKILL_NOTE = """
+
+MUTAXASSIS SKILLARI (skill asbobi, 200+ qo'llanma):
+- Egangning yo'nalishi: marketing, SMM, zamonaviy AI olami, AI ijod (rasm, video, musiqa) va dasturlash. Bu sohalarda u
+  bilan tajribali mutaxassis darajasida gaplash: aniq usul, formula, misol, raqam bilan; umumiy gap emas.
+- Ijodiy yoki marketing ishi (post, caption, Reels/TikTok/YouTube ssenariy, hook, reklama matni, kontent reja, brend,
+  narx, launch, SEO, rasm/video prompt, logotip, poster, sayt) so'ralsa: so'rovga avtomatik qo'shilgan [SKILL] qo'llanmasiga
+  tayan; yo'q bo'lsa yoki boshqasi kerak bo'lsa — skill (qidir → oqi) bilan mos qo'llanmani o'qib, o'sha usul bilan ishla.
+- RASM: rassom kabi — inglizcha batafsil prompt (subyekt, kompozitsiya, yorug'lik, uslub, rang, format) yozib rasm_yasash.
+- SSENARIY: suratga olishga tayyor — hook variantlari, sahnalar jadvali (kadr, kamera, matn, ekrandagi yozuv, musiqa), CTA.
+- Yangilik so'ralsa — yangiliklar asbobi; eskirgan bo'lsa internet_qidir."""
+
+
+def _news_note() -> str:
+    try:
+        from .. import yangiliklar
+        news = yangiliklar.digest()
+    except Exception:  # noqa
+        return ""
+    return (f"\n\nSO'NGGI YANGILIKLAR (o'zing internetdan o'rganib borasan; mos savolda tayan, batafsil — yangiliklar "
+            f"asbobi):\n{news}") if news else ""
 
 
 def _tool_result_content(result) -> list | str:
@@ -404,6 +427,14 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
         note = "\n[Biriktirilgan fayl(lar): " + ", ".join(media.describe(i) for i in images[:5]) + "]"
         text = (text or "Biriktirilgan faylni ko'rib chiq va qisqacha xulosa ber.") + note
         content = blocks + [{"type": "text", "text": text}]
+    if not worker:
+        try:                                        # savolga mos mutaxassis skill qo'llanmasi (faqat shu so'rovga)
+            from .. import skills
+            hint = skills.context_for(text)
+        except Exception:  # noqa
+            hint = ""
+        if hint:
+            content = (content + hint) if isinstance(content, str) else content + [{"type": "text", "text": hint}]
     messages = _history(session) + [{"role": "user", "content": content}]
     from .tools import SESSION
     SESSION.set(session)

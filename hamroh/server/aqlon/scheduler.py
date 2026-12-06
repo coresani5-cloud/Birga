@@ -171,6 +171,15 @@ async def tg_record():
     except Exception:  # noqa
         pass
 
+async def news_job():
+    """HAMROH yangiliklarni o'zi o'rganadi: AI olami, marketing/SMM, dasturlash, AI ijod vositalari."""
+    from . import yangiliklar
+    try:
+        await yangiliklar.learn()
+    except Exception as e:  # noqa
+        db.audit("server", "yangilik_xato", str(e)[:300])
+
+
 async def personal_morning():
     """HAMROH ertalabki brifingi: ob-havo, bugungi ishlar, eslatmalar, kecha va oy xarajati."""
     from . import shaxsiy
@@ -180,9 +189,14 @@ async def personal_morning():
     w = await shaxsiy.weather()
     if w.get("ok"):
         data["ob_havo"] = {"shahar": w["shahar"], "hozir": w["hozir"], "bugun": (w["kunlar"] or [{}])[0]}
+    from . import yangiliklar
+    news = yangiliklar.digest(1600)
+    if news:
+        data["soha_yangiliklari"] = news
     await messenger.notify_boss(await summarize_report(
         "Ertalabki shaxsiy brifing: iliq 'xayrli tong' bilan boshla, ob-havo, bugungi ishlar va eslatmalar, "
-        "kechagi xarajat; oxirida bitta foydali maslahat. Qisqa bo'lsin.", data))
+        "kechagi xarajat; soha_yangiliklari bo'lsa — AI/marketing/SMM bo'yicha eng muhim 2-3 tasini bir jumladan; oxirida "
+        "bitta foydali maslahat. Qisqa bo'lsin.", data))
 
 
 async def evening_check():
@@ -201,6 +215,11 @@ def start() -> AsyncIOScheduler:
     mh, mm = settings.morning_brief_time.split(":")
     s.add_job(personal_morning, "cron", hour=int(mh), minute=int(mm))
     s.add_job(evening_check, "cron", hour=21, minute=0)
+    # yangiliklar: ertalabki brifingdan oldin va kechqurun (+ server yangi ishga tushganda bir marta)
+    s.add_job(news_job, "cron", hour=6, minute=40, max_instances=1, coalesce=True)
+    s.add_job(news_job, "cron", hour=18, minute=40, max_instances=1, coalesce=True)
+    from datetime import datetime, timezone
+    s.add_job(news_job, "date", run_date=datetime.now(timezone.utc) + timedelta(minutes=3))
     s.add_job(reminders_job, "interval", minutes=1)
     s.add_job(avtomat_job, "interval", minutes=1, max_instances=1, coalesce=True)
     s.add_job(self_ping, "interval", minutes=9)

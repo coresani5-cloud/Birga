@@ -19,28 +19,35 @@ function FacePortrait(canvas) {
   const LOW = (navigator.deviceMemory || 4) <= 4 || Math.min(screen.width, screen.height) < 700;
   const resize = () => { dpr = Math.min(LOW ? 1.5 : 2, devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * dpr; canvas.height = H * dpr; };
   const ro = new ResizeObserver(resize); ro.observe(canvas); resize();
-  canvas.addEventListener('pointermove', e => { const r = canvas.getBoundingClientRect(); mouseX = (e.clientX - r.left) / r.width - .5; mouseY = (e.clientY - r.top) / r.height - .5; });
+  canvas.addEventListener('pointermove', e => { const r = canvas.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return;
+    mouseX = Math.max(-.5, Math.min(.5, (e.clientX - r.left) / r.width - .5)); mouseY = Math.max(-.5, Math.min(.5, (e.clientY - r.top) / r.height - .5)); });
   canvas.addEventListener('pointerleave', () => { mouseX = mouseY = 0; });
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const BK = 7, paths = new Array(BK);
 
   let lastDraw = 0;
+  // bitta xato (NaN yoki istisno) yuzni butunlay o'chirib qo'ymasin: qiymatlar tiklanadi, chizish davom etadi
+  const fin = v => Number.isFinite(v) ? v : 0;
   function frame(now) {
     if (stopped) return;
+    try { draw(now); } catch (e) { yaw = open = target = spread = mouseX = mouseY = 0; lastDraw = now; }
+    requestAnimationFrame(frame);
+  }
+  function draw(now) {
     // telefon xotirasi tejaladi: sahifa yoki yuz ko'rinmasa chizilmaydi, kadrlar ~30/s
-    if (document.hidden || !canvas.offsetParent || !W || now - lastDraw < 32) { requestAnimationFrame(frame); return; }
+    if (document.hidden || !canvas.offsetParent || !W || !H || now - lastDraw < 32) return;
     lastDraw = now;
     const t = (now - t0) / 1000;
     if (now > nextBlink) { blink = 1; nextBlink = now + rnd(2400, 5600) * (Math.random() < .15 ? .25 : 1); }
     blink = Math.max(0, blink - 0.11); const lid = blink > 0 ? Math.sin(blink * Math.PI) : 0;
     const ext = state === 'speaking' && mouthFn ? mouthFn() : null;
-    if (ext != null) target = Math.max(0, Math.min(1, ext));
+    if (ext != null && Number.isFinite(ext)) target = Math.max(0, Math.min(1, ext));
     else if (state === 'speaking') { if (now > nextSyl) { target = Math.random() < .2 ? 0.05 : rnd(0.3, 1); nextSyl = now + rnd(75, 170); } }
     else target = 0;
-    open += (target - open) * 0.33;
+    open = fin(open + (target - open) * 0.33);
     spread += ((state === 'thinking' ? 1 : 0) - spread) * 0.05;
     if (now > lookT) { look = rnd(-1, 1); lookT = now + rnd(2000, 4500); }
-    yaw += (((reduce ? 0 : 0.10 * Math.sin(t * 0.4) + look * 0.05) + mouseX * 0.35) - yaw) * 0.05;
+    yaw = fin(yaw); yaw += (((reduce ? 0 : 0.10 * Math.sin(t * 0.4) + look * 0.05) + mouseX * 0.35) - yaw) * 0.05;
     const sc = Math.min(W / FACE.w, H / FACE.h) * 0.98, ox = (W - FACE.w * sc) / 2, oy = (H - FACE.h * sc) / 2 + mouseY * 6;
     const sz = Math.max(0.8, sc * 0.62), jit = 0.22 + spread * 1.8 + (state === 'speaking' ? 0.15 : 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
@@ -91,7 +98,6 @@ function FacePortrait(canvas) {
       ctx.fillStyle = gr; ctx.fillRect(gx - rr, gy - rr, rr * 2, rr * 2);
     }
     ctx.globalCompositeOperation = 'source-over';
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
   return { setMouth(fn) { mouthFn = fn; }, setState(s) { state = s; if (s === 'speaking') nextSyl = 0; }, get state() { return state; },

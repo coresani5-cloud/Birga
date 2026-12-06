@@ -316,6 +316,19 @@ NEW_TOOLS = [
        "sekund": {"type": "integer", "description": "5 yoki 10"}, "manba_rasm": {"type": "string"},
        "yumaloq": {"type": "boolean"}, "izoh": {"type": "string", "description": "Telegramdagi izoh (ixtiyoriy)"}}, ["tavsif"]),
     T("video_holati", "Oxirgi AI video holati: tayyormi, xato bo'ldimi, fayl ID."),
+    T("skill", "HAMROH skillari — 200+ mutaxassis qo'llanmasi (GitHub'dagi ochiq skillar): marketing, copywriting, reklama, "
+      "SEO, SMM (Instagram, TikTok, YouTube, Reels, hook, caption, karusel, kontent reja, trend), ssenariy va storyboard, "
+      "rejissyorlik, AI rasm/video/musiqa promptlari (Flux, Nano Banana, Ideogram, GPT Image, Veo, Kling, Runway, Suno), "
+      "dizayn, frontend/dasturlash, taqdimot. Murakkab ijodiy yoki marketing ishidan OLDIN mos skillni o'qib, uning "
+      "usuli bilan ishla. amal: qidir (soz — nima kerakligi), oqi (nom; ixtiyoriy fayl — qo'shimcha references fayli), "
+      "royxat (barcha skillar bo'limlar bo'yicha).",
+      {"amal": {"type": "string", "enum": ["qidir", "oqi", "royxat"]}, "soz": {"type": "string"},
+       "nom": {"type": "string"}, "fayl": {"type": "string"}}, ["amal"]),
+    T("yangiliklar", "HAMROH o'zi kuniga 2 marta o'rganib boradigan so'nggi yangiliklar: AI olami, marketing va SMM, "
+      "dasturlash, AI rasm/video/musiqa vositalari. amal: oqi (saqlangan yangiliklar; mavzu ixtiyoriy) | yangila (hozir "
+      "internetdan qayta yig'ish).",
+      {"amal": {"type": "string", "enum": ["oqi", "yangila"]},
+       "mavzu": {"type": "string", "enum": ["ai", "marketing_smm", "dasturlash", "ai_ijod"]}}, ["amal"]),
     T("video_xabar", "Telegramning o'z YUMALOQ VIDEO XABARINI yuborish (bepul, AI video yasalmaydi, darhol keladi). "
       "'Yumaloq video yubor', 'video xabar yubor', 'krujok yubor' deyilsa — FAQAT shu asbob. fayl berilsa (egasi yuborgan "
       "video yoki rasm ID si) — o'sha yumaloq qilib yuboriladi; fayl bo'lmasa — HAMROH yuzi matnni ovoz bilan aytayotgan "
@@ -837,6 +850,22 @@ async def _personal_tool(name: str, a: dict):
         return videogen.status()
     if name == "video_xabar":
         return await video_xabar(a)
+    if name == "skill":
+        from .. import skills
+        am = a.get("amal") or "qidir"
+        if am == "royxat":
+            return {"ok": True, **skills.catalog()}
+        if am == "oqi":
+            return skills.read(a.get("nom") or a.get("soz") or "", a.get("fayl"))
+        hits = skills.search(a.get("soz") or a.get("nom") or "", 8)
+        return {"ok": bool(hits), "topildi": [{"nom": k, "tavsif": skills.index()[k]["tavsif"][:220]} for _, k in hits],
+                **({} if hits else {"eslatma": "Mos skill yo'q — amal=royxat bilan barchasini ko'r."})}
+    if name == "yangiliklar":
+        from .. import yangiliklar
+        if a.get("amal") == "yangila":
+            r = await yangiliklar.learn([a["mavzu"]] if a.get("mavzu") else None)
+            return {**r, **yangiliklar.latest(a.get("mavzu"))}
+        return yangiliklar.latest(a.get("mavzu"))
     if name == "qurilmalar":
         return {"ulangan": [{"nomi": n, "turi": hub.kind(n), "info": hub.info.get(n, {})} for n in hub.online],
                 "oxirgi_uzilish": hub.last_seen or db.kv_get("pc_last_seen")}

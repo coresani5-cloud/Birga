@@ -1903,7 +1903,11 @@ async function showApp() {
   await loadStatus();
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   buildNav();
-  if (!AV.inited) { AV.inited = true; avInit(); }
+  if (!AV.inited) { AV.inited = true; avInit();
+    // yuz skriptlari kech yuklansa ham (server uyg'onayotgan payt) — yuz o'zi paydo bo'ladi
+    const wd = setInterval(() => { if (AV.face) return clearInterval(wd);
+      ensureLibs(() => { if (window.FacePortrait && !AV.face) { try { AV.face = FacePortrait($('#avCv'));
+        AV.face.setMouth(() => (AV.an && curAudio && !curAudio.paused) ? Math.min(1, AV.shape.open * 1.25) : null); avSet(AV.state); } catch (e) {} } }); }, 6000); }
   go((location.hash || '#bosh').slice(1));
 }
 function logout(silent) {

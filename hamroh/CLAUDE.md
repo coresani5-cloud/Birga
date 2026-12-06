@@ -24,6 +24,8 @@ hamroh/
   server/aqlon/pc_hub.py         qurilmalar markazi: /ws/pc (ulangan), /ws/pair (ichki kod bilan ulash)
   server/aqlon/agent/tools.py    PERSONAL — ruxsat etilgan asboblar; NEW_TOOLS — HAMROH asboblari; _personal_tool()
   server/aqlon/agent/core.py     BOSS_PROMPT — HAMROH shaxsiyati
+  server/aqlon/skills.py         200+ ochiq skill (skills_data/): savolga mos skill so'rovga qo'shiladi, `skill` asbobi
+  server/aqlon/yangiliklar.py    AI/marketing/SMM/dasturlash yangiliklarini kuniga 2 marta o'rganadi (`yangiliklar` asbobi)
   app/index.html                 PWA: bosh, suhbat, ishlar, xarajatlar, telefon va noutbuk, Telegram/Instagram, sozlamalar
   pc_agent/hamroh_agent.py       noutbuk agenti (Windows / macOS / Linux)
   phone_agent/hamroh_phone.py    Android agenti (Termux + Termux:API)

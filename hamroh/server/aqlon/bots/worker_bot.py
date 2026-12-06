@@ -140,8 +140,29 @@ async def boss_media(m: Message):
         await m.answer(f"Faylni qabul qilib bo'lmadi: {e}")
         return
     cap = (m.caption or "").strip() or "Shu faylni ko'rib chiq va qisqa xulosa ber."
-    res = await core.ask(cap, session=f"tg:{m.from_user.id}", images=[rid])   # rasm ko'riladi, hujjat o'qiladi
-    await reply_long(m, res["text"])
+    try:
+        res = await core.ask(cap, session=f"tg:{m.from_user.id}", images=[rid])   # rasm ko'riladi, hujjat o'qiladi
+    except Exception as e:  # noqa
+        from ..api import ai_error_text
+        res = {"text": ai_error_text(e)}
+    await reply_long(m, res.get("text") or "…")
+    await send_made_files(m, res)
+
+
+async def send_made_files(m: Message, res: dict):
+    """Javobda yasalgan rasm, video, ovoz va hujjatlarni ham botga yuboradi — ilovadagidek."""
+    from .. import media
+    for f in (res.get("fayllar") or [])[:10]:
+        try:
+            got = media.get(f.get("id"))
+            if not got:
+                continue
+            data, mime, name = got
+            r = await messenger.send_file(m.chat.id, data, mime or f.get("mime") or "", name or f.get("nom") or "fayl")
+            if not r.get("ok"):
+                await m.answer_document(BufferedInputFile(data, name or "fayl"))
+        except Exception as e:  # noqa
+            log.warning("Bot fayl yuborish: %s", e)
 
 
 @dp.message(F.photo)
@@ -215,10 +236,16 @@ async def _answer(m: Message, text: str, as_voice: bool = False):
     answer = res.get("text") or "…"
     if not as_voice:
         await reply_long(m, answer)
+        await send_made_files(m, res)
         return
-    mp3 = await voice.tts(answer, human=True)
+    try:
+        mp3 = await voice.tts(answer, human=True)
+    except Exception as e:  # noqa
+        log.warning("Bot TTS: %s", e)
+        mp3 = None
     if not mp3:
         await reply_long(m, answer)
+        await send_made_files(m, res)
         return
     ogg = voice.to_ogg(mp3)
     cap = answer if len(answer) <= 1000 else None
@@ -232,6 +259,7 @@ async def _answer(m: Message, text: str, as_voice: bool = False):
         cap = None
     if cap is None:
         await reply_long(m, answer)
+    await send_made_files(m, res)
 
 
 @dp.message(F.voice | F.audio.func(lambda a: (a.duration or 0) <= 300) & F.chat.type.in_({"private"}) & ~F.caption)

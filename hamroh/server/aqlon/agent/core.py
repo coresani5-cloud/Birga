@@ -352,7 +352,9 @@ def boss_system() -> str:
     today = f"{n.strftime('%Y-%m-%d')}, {HAFTA[n.weekday()]}, soat {n.strftime('%H:%M')}"
     owner = (settings.owner or "").strip()
     return BOSS_PROMPT.format(owner_ref=f"{owner}ning" if owner else "egangning",
-                              owner_call=(f"Unga \"{owner}\" deb murojaat qil (ba'zan, har gapda emas), \"siz\" deb gapir."
+                              owner_call=(f"Egang — {owner} janob. Unga doim hurmat bilan \"{owner} janob\" yoki \"janob\" deb murojaat qil va faqat "
+                                           f"\"siz\" deb, sizlab gapir (hech qachon \"sen\" dema). Ismini har jumlada takrorlama — "
+                                           f"javob boshida yoki o'rinli joyda bir marta yetarli."
                                           if owner else "Unga \"siz\" deb murojaat qil."),
                               today=today, pilot=PILOT_NOTE if settings.pilot_mode else "", knowledge=knowledge_block(),
                               tasdiq=NO_CONFIRM_NOTE if settings.no_confirm else CONFIRM_NOTE)

@@ -182,14 +182,36 @@ async def _eleven(text: str) -> bytes:
             r = await c.post(f"{EL}/text-to-speech/{settings.eleven_voice}",
                              headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},
                              json={"text": text[:2500], "model_id": settings.eleven_tts_model})
-        r.raise_for_status()
+        if r.status_code >= 400:
+            raise RuntimeError(el_reason(r))
         return r.content
+
+
+def el_reason(r) -> str:
+    """ElevenLabs xatosini tushunarli o'zbekcha matnga aylantiradi."""
+    try:
+        d = r.json().get("detail") or {}
+    except Exception:  # noqa
+        d = {}
+    st = (d.get("status") or d.get("code") or "") if isinstance(d, dict) else ""
+    msg = (d.get("message") or "") if isinstance(d, dict) else str(d)
+    if st == "missing_permissions" or "permission" in msg.lower():
+        return ("ElevenLabs kalitida «Text to Speech» ruxsati yo'q — elevenlabs.io → API Keys da yangi kalit yarating "
+                "(Text to Speech va Speech to Text: Access) va HAMROH Sozlamalariga qo'ying.")
+    if st in ("invalid_api_key", "api_key_invalid") or r.status_code == 401:
+        return ("ElevenLabs kaliti qabul qilinmadi (noto'g'ri, o'chirilgan yoki oxirigacha nusxalanmagan) — elevenlabs.io → "
+                "API Keys dan yangi kalit yaratib, to'liq nusxalab qo'ying.")
+    if st in ("quota_exceeded",) or r.status_code == 402:
+        return "ElevenLabs kreditlari tugagan yoki bu ovoz bepul tarifda ishlamaydi (kutubxona ovozlari pullik tarif talab qiladi)."
+    if st in ("voice_not_found",) or r.status_code == 404:
+        return "ElevenLabs ovoz ID si topilmadi — ovoz sahifasida «ID» ni nusxalang va ovozni «My Voices» ga qo'shing."
+    return f"ElevenLabs xatosi {r.status_code}: {msg or st}"[:300]
 
 
 def _note_fail(name: str, e: Exception):
     """Ishlamayotgan ovoz kaliti haqida bir marta yozib qo'yadi (Sozlamalarda ko'rinadi)."""
     try:
         from . import db
-        db.kv_set("ovoz:xato", {"xizmat": name, "xato": str(e)[:200], "vaqt": db.now()}, sync=False)
+        db.kv_set("ovoz:xato", {"xizmat": name, "xato": str(e)[:400], "vaqt": db.now()}, sync=False)
     except Exception:  # noqa
         pass

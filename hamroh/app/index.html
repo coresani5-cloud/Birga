@@ -532,6 +532,24 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 <script src="characters.js"></script>
 <script src="office.js"></script>
 <script>
+// Server uyg'onayotganda skriptlar yuklanmay qolsa — qayta yuklash (aks holda yuz va ofis bo'sh ko'rinadi)
+window.ensureLibs = (function () {
+  let busy = null;
+  const need = () => [['face_data.js', () => typeof FACE !== 'undefined'], ['face_portrait.js', () => window.FacePortrait],
+    ['characters.js', () => window.MudirChars], ['office.js', () => window.HamrohOffice]];
+  const load = src => new Promise(ok => { const t = document.createElement('script'); t.src = src + '?r=' + Date.now(); t.onload = t.onerror = () => ok(); document.head.appendChild(t); });
+  return function (cb, tries = 0) {
+    const miss = need().filter(([, f]) => !f()).map(([s]) => s);
+    if (!miss.length) return cb && cb();
+    if (busy) return busy.then(() => cb && cb());
+    busy = miss.reduce((p, s) => p.then(() => load(s)), Promise.resolve()).then(() => { busy = null;
+      if (need().some(([, f]) => !f()) && tries < 6) setTimeout(() => window.ensureLibs(cb, tries + 1), 4000 * (tries + 1));
+      else if (cb) cb(); });
+    return busy;
+  };
+})();
+</script>
+<script>
 'use strict';
 /* =====================================================================
    Yordamchilar
@@ -1094,6 +1112,7 @@ async function sendMsg(text, speakIt) {
    ===================================================================== */
 const OF = { o: null, face: null };
 function ofInit() {
+  if (!window.HamrohOffice || !window.FacePortrait) ensureLibs(() => { if (S.page === 'ofis') ofInit(); });
   if (OF.o) return;
   if (window.HamrohOffice) {
     OF.o = HamrohOffice($('#ofCv'), { reserve: (w) => w < 700 ? { right: 0, top: 150 } : { right: .33, top: 0 } });
@@ -1414,6 +1433,7 @@ function avLoopUi() {
 }
 function avSoundUi() { const b = $('#avSound'); if (!b) return; b.innerHTML = ic(AV.sound ? 'volume' : 'mute'); b.classList.toggle('off', !AV.sound); }
 function avInit() {
+  if (!window.FacePortrait) ensureLibs(() => { if (window.FacePortrait && !AV.face) avInit(); });
   /* HAMROH jonli yuzi (zarrachali portret, brand/face): og'iz haqiqiy ovoz chastotalaridan (viseme) ochiladi */
   if (window.FacePortrait && !AV.face) {
     AV.face = FacePortrait($('#avCv'));

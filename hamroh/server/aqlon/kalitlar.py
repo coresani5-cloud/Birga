@@ -94,6 +94,17 @@ async def check(kid: str, v: str) -> str | None:
                 r = await c.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": v})
             elif kid == "GROQ_API_KEY":
                 r = await c.get("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {v}"})
+            elif kid in ("ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID"):
+                key = v if kid == "ELEVENLABS_API_KEY" else settings.eleven_key
+                voice = v if kid == "ELEVENLABS_VOICE_ID" else settings.eleven_voice
+                if not key or not voice:
+                    return None
+                r = await c.post(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}", headers={"xi-api-key": key},
+                                 json={"text": "Salom", "model_id": settings.eleven_tts_model})
+                if r.status_code >= 400:
+                    from .voice import el_reason
+                    return el_reason(r)
+                return None
             elif kid == "OPENROUTER_API_KEY":
                 r = await c.get("https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {v}"})
             else:

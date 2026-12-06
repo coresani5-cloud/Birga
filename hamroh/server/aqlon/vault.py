@@ -121,4 +121,14 @@ async def restore() -> list[str]:
             log.warning("ombor %s: %s", k, e)
     if done:
         log.info("Ombordan tiklandi: %s", ", ".join(done))
+    # omborda hali yo'q mahalliy ulanishlar (masalan, ombor endi yoqilgan bo'lsa) — ularni ham yozib qo'yamiz
+    try:
+        rows = db.q("SELECT key, value FROM kv WHERE key LIKE 'conn:%'")
+        for r in rows:
+            k = r["key"][len(PREFIX):]
+            if k not in items:
+                _bg(_send, "PUT", k, seal(json.loads(r["value"])))
+    except Exception as e:  # noqa
+        log.warning("ombor yuklash: %s", e)
+    log.info("Ombor yoqilgan: %d ta ulanish saqlangan", len(items) + 0)
     return done

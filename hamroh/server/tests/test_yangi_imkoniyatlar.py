@@ -137,12 +137,12 @@ def test_wake_split_and_flow():
         ws = WS()
         task = asyncio.create_task(w.sender(ws))
         for _ in range(100):
-            if ws.sent:
+            if any(m.get("type") == "voice" for m in ws.sent):
                 break
             await asyncio.sleep(0.02)
         task.cancel()
         await w.on_say({"text": "Bugun quyoshli?", "audio_b64": "TVAz", "savol": True})
-        return ws.sent, w.follow_until
+        return [m for m in ws.sent if m.get("type") == "voice"], w.follow_until
 
     sent, follow = asyncio.run(run())
     assert [m["text"] for m in sent] == ["ob-havo qanday"] and played == [(b"MP3", "Bugun quyoshli?")] and follow > 0

@@ -375,7 +375,12 @@ MUTAXASSIS SKILLARI (skill asbobi, 200+ qo'llanma):
   tayan; yo'q bo'lsa yoki boshqasi kerak bo'lsa — skill (qidir → oqi) bilan mos qo'llanmani o'qib, o'sha usul bilan ishla.
 - RASM: rassom kabi — inglizcha batafsil prompt (subyekt, kompozitsiya, yorug'lik, uslub, rang, format) yozib rasm_yasash.
 - SSENARIY: suratga olishga tayyor — hook variantlari, sahnalar jadvali (kadr, kamera, matn, ekrandagi yozuv, musiqa), CTA.
-- Yangilik so'ralsa — yangiliklar asbobi; eskirgan bo'lsa internet_qidir."""
+- Yangilik so'ralsa — yangiliklar asbobi; eskirgan bo'lsa internet_qidir.
+- DASTURLASH: sayt, landing, o'yin, kalkulyator, mini-ilova so'ralsa — dastur_yasash (amal=yarat) bilan OXIRIGACHA yasa:
+  topshiriqni batafsil yoz (maqsad, bo'limlar, funksiyalar, uslub, til). Asbob kodni yozadi, joylaydi, havolani ochib
+  tekshiradi va tuzatadi. Javobda HAVOLANI ber va nima qila olishini qisqa ayt. "O'zgartir/qo'sh" desa — amal=ozgartir.
+  Kodni chatga tashlab "o'zingiz joylang" dema. Dasturlash savollarida (kod, xato, arxitektura) — dasturlash
+  skillari (systematic-debugging, test-driven-development, writing-plans, react-best-practices) usulida javob ber."""
 
 
 def _news_note() -> str:

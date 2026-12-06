@@ -786,6 +786,22 @@ async def healthz():
     return {"ok": True, "t": int(time.time())}
 
 
+# HAMROH yasagan saytlar/ilovalar (dastur_yasash): ochiq havola, sandbox — HAMROH kalitlariga yeta olmaydi
+@app.get("/s/{slug}")
+async def sayt_redirect(slug: str):
+    return RedirectResponse(f"/s/{slug}/", status_code=301)
+
+
+@app.get("/s/{slug}/{path:path}")
+async def sayt(slug: str, path: str = ""):
+    from . import saytlar
+    r = saytlar.render(slug, path)
+    if not r:
+        return Response("Sahifa topilmadi", status_code=404, media_type="text/plain; charset=utf-8")
+    return Response(r[0], media_type=r[1], headers={"Content-Security-Policy": saytlar.CSP, "X-Content-Type-Options": "nosniff",
+                                                     "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
 @app.get("/")
 async def index():
     return FileResponse(APP_DIR / "index.html")

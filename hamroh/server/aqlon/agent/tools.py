@@ -324,6 +324,14 @@ NEW_TOOLS = [
       "royxat (barcha skillar bo'limlar bo'yicha).",
       {"amal": {"type": "string", "enum": ["qidir", "oqi", "royxat"]}, "soz": {"type": "string"},
        "nom": {"type": "string"}, "fayl": {"type": "string"}}, ["amal"]),
+    T("dastur_yasash", "DASTURCHI: sayt, landing, o'yin, kalkulyator, test/viktorina, portfolio, to'lov hisoblagich, "
+      "dashboard, mini-ilova — istalgan veb-ilovani OXIRIGACHA yasaydi: kodni yozadi, serverga joylaydi, havolani ochib "
+      "tekshiradi, xato bo'lsa o'zi tuzatadi va ochiq HAVOLA qaytaradi (telefon va kompyuterda ochiladi, boshqalarga "
+      "yuborsa bo'ladi). 'sayt/ilova/o'yin yasab ber', 'dastur yoz' deyilsa — shu asbob. Natijada havolani egasiga ber. "
+      "amal: yarat (topshiriq — batafsil: nima, kim uchun, qanday bo'limlar/funksiyalar, uslub; nom — qisqa nom) | "
+      "ozgartir (slug + topshiriq — nima o'zgarsin) | tekshir (slug) | royxat | ochir (slug).",
+      {"amal": {"type": "string", "enum": ["yarat", "ozgartir", "tekshir", "royxat", "ochir"]},
+       "topshiriq": {"type": "string"}, "nom": {"type": "string"}, "slug": {"type": "string"}}, ["amal"]),
     T("yangiliklar", "HAMROH o'zi kuniga 2 marta o'rganib boradigan so'nggi yangiliklar: AI olami, marketing va SMM, "
       "dasturlash, AI rasm/video/musiqa vositalari. amal: oqi (saqlangan yangiliklar; mavzu ixtiyoriy) | yangila (hozir "
       "internetdan qayta yig'ish).",
@@ -860,6 +868,19 @@ async def _personal_tool(name: str, a: dict):
         hits = skills.search(a.get("soz") or a.get("nom") or "", 8)
         return {"ok": bool(hits), "topildi": [{"nom": k, "tavsif": skills.index()[k]["tavsif"][:220]} for _, k in hits],
                 **({} if hits else {"eslatma": "Mos skill yo'q — amal=royxat bilan barchasini ko'r."})}
+    if name == "dastur_yasash":
+        from .. import saytlar
+        am = a.get("amal") or "yarat"
+        if am == "royxat":
+            return {"ok": True, "saytlar": saytlar.items()}
+        if am == "ochir":
+            return saytlar.delete(a.get("slug") or "")
+        if am == "tekshir":
+            if not saytlar.get(a.get("slug") or ""):
+                return {"ok": False, "error": "Sayt topilmadi", "saytlar": saytlar.items()}
+            res = await saytlar.check(a["slug"])
+            return {"ok": res["holat"] == "ishlaydi", **res}
+        return await saytlar.build(a.get("topshiriq") or "", a.get("nom"), a.get("slug") if am == "ozgartir" else None)
     if name == "yangiliklar":
         from .. import yangiliklar
         if a.get("amal") == "yangila":

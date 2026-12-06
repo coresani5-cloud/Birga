@@ -1,4 +1,4 @@
-/* HAMROH ofisi — izometrik sahna: 5 ta shaxsiy yordamchi (Kotiba, Izlovchi, Texnik, Moliyachi, Aloqachi).
+/* HAMROH ofisi — izometrik sahna: 5 ta yordamchi, skillariga qarab (Menejer, Marketolog, Dasturchi, SMM mutaxassisi, Kreativ direktor).
    Savolga qarab tegishli yordamchi o'z joyidan turib ishlar doskasi, kitob javoni, server shkafi (qurilmalar),
    moliya doskasi yoki studiyaga boradi. Bir nechtasi ishlasa — stolga yig'iladi. Kun/tun derazada, bo'sh vaqtda choy va suhbat,
    bugungi ishlar tugasa konfetti, muddati o'tgan ishlar ko'paysa doska qizaradi. Yordamchini bossangiz — kartasi.
@@ -18,16 +18,16 @@ const mix = (c1, c2, t) => { const p = c => [1, 3, 5].map(i => parseInt(c.slice(
 
 /* ---------------- Yordamchilar (5 ta, faqat shaxsiy ishlar) ---------------- */
 const AGENTS = () => ({
-  kot: { fem: true, animal: 'cat', name: 'Kotiba', role: 'Kun rejasi, ishlar, eslatmalar', col: '#5eead4', hair: '#3b2414', skin: '#f1cfae', desk: [5.6, 2.4],
-    spots: { kanban: [6.3, 1.0] }, skills: ['Kun rejasi va ishlar ro\'yxati', 'Eslatmalar (vaqti kelganda aytadi)', 'Yuborilgan hujjat va rasmlarni o\'qish'] },
-  izl: { fem: true, animal: 'panda', name: 'Izlovchi', role: 'Qidiruv, xotira, ob-havo', col: '#fbbf24', hair: '#2a1d14', skin: '#efc9a6', desk: [2.6, 2.4],
-    spots: { kitob: [3.8, 1.15] }, skills: ['YouTube va internetdan topish', 'Siz aytgan muhim narsalarni eslab qolish', 'Ob-havo va valyuta kurslari'] },
-  tex: { fem: false, animal: 'raccoon', name: 'Texnik', role: 'Telefon va noutbuk', col: '#38bdf8', hair: '#1c1917', skin: '#d6a77f', desk: [9.4, 2.4],
-    spots: { server: [10.4, 1.15] }, skills: ['Noutbukni boshqarish (ilova, sayt, ovoz, skrinshot)', 'Telefonni boshqarish (SMS, qo\'ng\'iroq, chiroq)', 'Ulangan qurilmalar holati'] },
-  mol: { fem: false, animal: 'owl', name: 'Moliyachi', role: 'Kirim-chiqim tahlili', col: '#a3e635', hair: '#27272a', skin: '#e5b991', desk: [2.0, 6.0],
-    spots: { doska: [1.0, 6.2] }, skills: ['Xarajat va kirimni yozish', 'Oylik tahlil, kategoriyalar ulushi', 'Diagramma va Excel hisobot'] },
-  aloq: { fem: false, animal: 'fox', name: 'Aloqachi', role: 'Telegram va Instagram', col: '#f472b6', hair: '#1f1300', skin: '#eec39c', desk: [10.2, 6.2],
-    spots: { studio: [8.3, 8.9] }, skills: ['Shaxsiy Telegram: o\'qilmaganlar, javob', 'Instagram profil tahlili', 'Post, rasm va ovozli xabar tayyorlash'] },
+  kot: { fem: true, animal: 'cat', name: 'Menejer', role: 'Kun rejasi, ishlar, eslatmalar, kirim-chiqim', col: '#5eead4', hair: '#3b2414', skin: '#f1cfae', desk: [5.6, 2.4],
+    spots: { kanban: [6.3, 1.0] }, skills: ['Kun rejasi, ishlar va eslatmalar', 'Kirim-chiqim va oylik tahlil', 'Hujjat, taqdimot, Excel; avtomatik vazifalar'] },
+  izl: { fem: true, animal: 'panda', name: 'Marketolog', role: 'Marketing, reklama, trend va yangiliklar', col: '#fbbf24', hair: '#2a1d14', skin: '#efc9a6', desk: [2.6, 2.4],
+    spots: { kitob: [3.8, 1.15] }, skills: ['Copywriting, reklama, SEO, narx, launch (marketing skillari)', 'AI va marketing yangiliklari, trend, raqobatchilar', 'Internet qidiruv, YouTube, xotira'] },
+  tex: { fem: false, animal: 'raccoon', name: 'Dasturchi', role: 'Sayt va ilova yasash, qurilmalar', col: '#38bdf8', hair: '#1c1917', skin: '#d6a77f', desk: [9.4, 2.4],
+    spots: { server: [10.4, 1.15] }, skills: ['Sayt, o\'yin, ilova yasab havolasini beradi (sinab ko\'rib)', 'Frontend, React, UI/UX, test va xato tuzatish skillari', 'Telefon va noutbukni boshqarish'] },
+  mol: { fem: false, animal: 'owl', name: 'SMM mutaxassisi', role: 'Instagram, TikTok, Telegram, YouTube', col: '#a3e635', hair: '#27272a', skin: '#e5b991', desk: [2.0, 6.0],
+    spots: { doska: [1.0, 6.2] }, skills: ['Post, caption, hook, karusel, kontent reja', 'Instagram va Telegram tahlili, o\'sish', 'Shaxsiy Telegram: xabarlar va javoblar'] },
+  aloq: { fem: false, animal: 'fox', name: 'Kreativ direktor', role: 'AI rasm, video, ssenariy, musiqa', col: '#f472b6', hair: '#1f1300', skin: '#eec39c', desk: [10.2, 6.2],
+    spots: { studio: [8.3, 8.9] }, skills: ['AI rasm (rassom kabi prompt): Flux, Nano Banana, Ideogram', 'Ssenariy va storyboard: Reels, reklama, qisqa film', 'AI video, ovoz, musiqa, yumaloq video'] },
 });
 const MEET = { x: 7.0, y: 5.6, rx: 1.2, ry: .8 };          // stol (markaz va radius, katakda)
 const LEISURE = { kuler: [13.05, 1.25], choy: [12.15, 1.25] };
@@ -53,22 +53,27 @@ const TOOLMAP = {
   ogohlantirishlar: ['kot', 'pc', L.esl], boshliqqa_yuborish: ['kot', 'pc', ['✉️ Sizga xabar tayyorlayapman…']],
   eslab_qol: ['izl', 'kitob', L.xot], unut: ['izl', 'kitob', L.xot], ob_havo: ['izl', 'pc', ['🌤 Ob-havoni ko\'ryapman…']],
   valyuta_kurslari: ['izl', 'pc', ['💱 Valyuta kurslarini olyapman…']], youtube: ['izl', 'kitob', L.yt], internet_qidir: ['izl', 'kitob', L.qid],
-  xarajat_yoz: ['mol', 'doska', ['🧾 Yozib qo\'yyapman…']], xarajatlar: ['mol', 'doska', L.pul], xarajatni_ochir: ['mol', 'doska', ['🧾 Tuzatyapman…']],
-  sql_tahlil: ['mol', 'pc', L.pul], grafik_yasash: ['mol', 'doska', ['📊 Diagramma chizyapman…']], ai_xarajat: ['mol', 'pc', ['🧾 Hisoblayapman…']],
+  xarajat_yoz: ['kot', 'kanban', ['🧾 Yozib qo\'yyapman…']], xarajatlar: ['kot', 'kanban', L.pul], xarajatni_ochir: ['kot', 'kanban', ['🧾 Tuzatyapman…']],
+  sql_tahlil: ['kot', 'kanban', L.pul], grafik_yasash: ['kot', 'kanban', ['📊 Diagramma chizyapman…']], ai_xarajat: ['kot', 'kanban', ['🧾 Hisoblayapman…']],
   kompyuter: ['tex', 'pc', L.pc], telefon: ['tex', 'server', L.tel], qurilmalar: ['tex', 'server', ['🔌 Qurilmalarni tekshiryapman…']],
-  telegram_shaxsiy: ['aloq', 'pc', L.tg], telegram_tahlil: ['aloq', 'studio', L.tg], telegram_post: ['aloq', 'pc', ['✈️ Post yuborishga tayyorlayapman…']],
-  telegram_fayl_yubor: ['aloq', 'pc', ['📎 Faylni yuboryapman…']], ijtimoiy_tarmoqlar: ['aloq', 'studio', L.ig], instagram_tahlil: ['aloq', 'studio', L.ig],
-  instagram_postlar: ['aloq', 'studio', L.ig], sinxronlash: ['aloq', 'studio', L.ig],
+  telegram_shaxsiy: ['mol', 'doska', L.tg], telegram_tahlil: ['mol', 'doska', L.tg], telegram_post: ['mol', 'doska', ['✈️ Post yuborishga tayyorlayapman…']],
+  telegram_fayl_yubor: ['mol', 'doska', ['📎 Faylni yuboryapman…']], ijtimoiy_tarmoqlar: ['mol', 'doska', L.ig], instagram_tahlil: ['mol', 'doska', L.ig],
+  instagram_postlar: ['mol', 'doska', L.ig], sinxronlash: ['mol', 'doska', L.ig],
   rasm_yasash: ['aloq', 'studio', L.ijod], avtomat_qosh: ['kot', 'kanban', ['🤖 Avtomatik vazifa qo‘yyapman…']], avtomatlar: ['kot', 'kanban', ['🤖 Avtomatik vazifalarni ko‘ryapman…']], avtomat_ozgartir: ['kot', 'kanban', ['🤖 Vazifani o‘zgartiryapman…']], video_yasash: ['aloq', 'studio', ['🎬 Video yasayapman…']], video_holati: ['aloq', 'studio', ['🎬 Video holatini tekshiryapman…']], ovoz_yasash: ['aloq', 'studio', L.ijod], hujjat_yasash: ['kot', 'pc', ['📄 Hujjatni yozyapman…']],
+  skill: ['izl', 'kitob', ['📚 Mutaxassis qo‘llanmasini o‘qiyapman…', '💡 Eng yaxshi usulni tanlayapman…']],
+  yangiliklar: ['izl', 'kitob', ['📰 So‘nggi yangiliklarni ko‘ryapman…', '🔎 Muhimlarini ajratyapman…']],
+  dastur_yasash: ['tex', 'server', ['👨‍💻 Kod yozyapman…', '🚀 Serverga joylayapman…', '🧪 Havola orqali sinab ko‘ryapman…']],
+  video_xabar: ['aloq', 'studio', ['🎥 Yumaloq video tayyorlayapman…']],
 };
 const toolInfo = n => TOOLMAP[n] || ['izl', 'kitob', L.qid];
 const GUESS = [
   [/youtube|ютуб|video/i, 'youtube'], [/ob-?havo|yomg'ir|harorat/i, 'ob_havo'], [/kurs|dollar|valyuta/i, 'valyuta_kurslari'],
   [/xarajat|pul|chiqim|kirim|oylik|byudjet|so'm/i, 'xarajatlar'], [/eslat/i, 'eslatma_qoy'], [/reja|ish(lar)?\b|bugun/i, 'kun_rejasi'],
   [/telefon|sms|qo'ng'iroq|chiroq/i, 'telefon'], [/noutbuk|kompyuter|ekran|skrinshot/i, 'kompyuter'], [/telegram|xabar/i, 'telegram_shaxsiy'],
-  [/instagram|post|obunachi|layk/i, 'instagram_tahlil'], [/rasm|afisha|banner/i, 'rasm_yasash'], [/esla|yodda/i, 'eslab_qol']];
+  [/instagram|post|obunachi|layk|smm|reels|tiktok/i, 'instagram_tahlil'], [/rasm|afisha|banner|ssenariy|logotip/i, 'rasm_yasash'],
+  [/sayt|ilova|dastur|o'yin|kod/i, 'dastur_yasash'], [/marketing|reklama|yangilik|trend/i, 'yangiliklar'], [/esla|yodda/i, 'eslab_qol']];
 const CHAT = [['Bugun rejalar ko\'p!', "Birga ulgurtiramiz 🙂"], ['Choy ichamizmi?', 'Albatta ☕'], ['Telefon zaryadi qalay?', 'Yaxshi, 80% 🔋'],
-  ['Bu oy tejadikmi?', 'Ha, biroz ✅'], ["Instagramda post zo'r chiqdi", 'Layklar ko\'p ❤️'], ['Ertaga yomg\'ir yog\'armikan?', 'Soyabon kerak ☔']];
+  ['Yangi sayt tayyormi?', 'Havolasi ishlayapti 🚀'], ["Reels ssenariysi zo'r chiqdi", 'Hook kuchli 🔥'], ['Bugun qaysi trend?', 'AI video 🎬'], ['Ertaga yomg\'ir yog\'armikan?', 'Soyabon kerak ☔']];
 
 /* Ofis kartasi uslubi (bir marta) */
 function injectCss() {

@@ -13,6 +13,9 @@ savolga mos skill avtomatik so'rovga qo'shiladi, `skill` asbobi bilan qidiriladi
 | gptimage | github.com/wuyoscar/GPT-Image2-Skill | MIT |
 | rejissyor | github.com/wuwangzhang1216/DirectorSKILL | MIT |
 | qisqafilm | github.com/jnMetaCode/ai-shortfilm-prompts | MIT |
+| dasturlash | github.com/obra/superpowers | MIT |
+| vercel | github.com/vercel-labs/agent-skills | MIT |
+| websifat | github.com/addyosmani/web-quality-skills | MIT |
 | anthropic | github.com/anthropics/skills | Apache-2.0 |
 | hamroh | HAMROH'ning o'zi (ai-rassom, ssenariy-ustasi, yangiliklar) | — |
 

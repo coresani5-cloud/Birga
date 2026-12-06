@@ -279,14 +279,22 @@ NEW_TOOLS = [
       "'Bugun nima qilishim kerak?', 'kunim qanday?' savollari uchun."),
     T("ob_havo", "Ob-havo: hozirgi holat va 3 kunlik prognoz (Open-Meteo). Shahar aytilmasa — egasining shahri.",
       {"shahar": {"type": "string"}}),
-    T("telefon", "Egasining Android telefonida amal (HAMROH telefon agenti, Termux orqali). Amallar: battery (batareya), "
+    T("telefon", "Egasining Android telefonida amal (HAMROH ilovasi yoki Termux agenti). Amallar: battery (batareya), "
       "location (joylashuv), notify (title,text — telefonga bildirishnoma), open_url (params.url — sayt, YouTube video/kanal "
       "havolasi, xaritada joy 'geo:0,0?q=Chorsu bozori', yo'l ko'rsatish 'google.navigation:q=Manzil'), open_app (params.name — "
       "ilova nomi: youtube, telegram, instagram, whatsapp, tiktok, chrome, xarita, yandex, kamera, sozlamalar, galereya, click, "
       "payme ... yoki paket nomi), "
       "clipboard_get, clipboard_set (text), torch (on: true/false), volume (level 0-15), vibrate, tts (text — telefon "
       "ovoz bilan aytadi), photo (orqa kamera rasmi), wifi_info, contacts (qidiruv: q), sms_list (soni), "
-      "call_log (soni), sms_send (raqam,text — tasdiq), call (raqam — tasdiq).",
+      "call_log (soni), sms_send (raqam,text), call (raqam). "
+      "EKRANNI BOSHQARISH (HAMROH ilovasi): screen_text (ekrandagi yozuvlar, tugmalar va ularning x,y joyi — avval shuni "
+      "ko'r), click_text (text — shu yozuvli tugma/elementni bosadi; index), tap (x,y — piksel yoki 0..1 ulush), long_press, "
+      "swipe (x1,y1,x2,y2), scroll (yonalish: pastga/tepaga/chapga/ongga, marta, oraliq — soniya; pastga = keyingi "
+      "reels/video), type_text (text, enter: true — yozib yuboradi; maydon — avval shu yozuvli maydonga bosadi), back, "
+      "home, recents, notifications, lock, screenshot (ekran rasmi), wait (sekund), steps (qadamlar: [{amal, params, kut}] — "
+      "ko'p bosqichli ish bitta buyruqda). Misollar: 'Instagramda 10 ta reels' = steps [{amal:'open_app',params:{name:"
+      "'instagram'},kut:4},{amal:'click_text',params:{text:'Reels'},kut:3},{amal:'scroll',params:{yonalish:'pastga',"
+      "marta:10,oraliq:8}}]. Natijani tekshirish kerak bo'lsa oxirida screen_text yoki screenshot.",
       {"amal": {"type": "string"}, "params": {"type": "object"}, "qurilma": QURILMA, "tasdiqlandi": CONFIRM}, ["amal"]),
     T("qurilmalar", "Qaysi qurilmalar (noutbuk, telefon) hozir HAMROH ga ulangan."),
     T("youtube", "YouTube: kanalning oxirgi videosini topish (amal=kanal_oxirgi, q=kanal nomi yoki @handle) yoki video "
@@ -549,7 +557,7 @@ async def run_tool(name: str, a: dict) -> dict:
             return {"ok": False, "error": what, "ulangan": hub.online}
         if (act in RISKY_ACTIONS or act in PHONE_RISKY) and not a.get("tasdiqlandi"):
             return _confirm_needed({"qurilma": dev, "amal": act, "params": a.get("params")})
-        res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=(600 if act == "steps" else 90))
+        res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=(600 if act in ("steps", "scroll", "press", "wait") else 90))
         data = res.get("data")
         if isinstance(data, dict) and data.get("image_b64"):
             rid = media.save(base64.b64decode(data["image_b64"]), data.get("mime", "image/jpeg"), f"ekran-{act}", "kompyuter")

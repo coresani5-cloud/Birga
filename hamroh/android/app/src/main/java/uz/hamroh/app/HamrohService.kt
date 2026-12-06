@@ -1,0 +1,281 @@
+package uz.hamroh.app
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.util.Log
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.security.SecureRandom
+import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * Doimiy ishlaydigan xizmat: HAMROH serveriga WebSocket orqali ulanadi, buyruqlarni bajaradi va natijani qaytaradi.
+ * Birinchi marta — 6 belgili ichki kod ko'rsatadi (/ws/pair); egasi kodni ilovaga kiritgach doimiy kalit keladi.
+ */
+class HamrohService : Service() {
+    companion object {
+        const val TAG = "HAMROH"
+        @Volatile var instance: HamrohService? = null
+
+        fun start(ctx: Context) {
+            val i = Intent(ctx, HamrohService::class.java)
+            try {
+                if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+            } catch (e: Exception) {
+                Log.w(TAG, "Xizmat ishga tushmadi: $e")
+            }
+        }
+    }
+
+    private val client = OkHttpClient.Builder()
+        .pingInterval(25, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .connectTimeout(90, TimeUnit.SECONDS)
+        .build()
+    private val main = Handler(Looper.getMainLooper())
+    private val exec = Executors.newCachedThreadPool()
+    private var ws: WebSocket? = null
+    private var gen = 0                       // har yangi ulanishda oshadi — eski ulanishlarning qayta urinishlari bekor bo'ladi
+    private var wake: PowerManager.WakeLock? = null
+    var voice: Voice? = null
+        private set
+    val tts: Speaker by lazy { Speaker(this) }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        Cfg.init(this)
+        goForeground()
+        try {
+            val pm = getSystemService(PowerManager::class.java)
+            wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hamroh:aloqa").apply { setReferenceCounted(false); acquire() }
+        } catch (_: Exception) {}
+        connect()
+        startVoice()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        goForeground()                        // ruxsatlar o'zgargan bo'lishi mumkin (mikrofon, joylashuv)
+        if (intent?.getBooleanExtra("qayta", false) == true) reconnect()
+        if (intent?.getBooleanExtra("ovoz", false) == true) startVoice()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        instance = null
+        gen++
+        ws?.close(1000, "bye")
+        voice?.stop()
+        try { wake?.release() } catch (_: Exception) {}
+        super.onDestroy()
+        if (Cfg.secret.isNotEmpty()) main.postDelayed({ start(applicationContext) }, 3000)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        start(applicationContext)             // ilova ro'yxatdan surib yopilsa ham ishlashda davom etadi
+        super.onTaskRemoved(rootIntent)
+    }
+
+    // ------------------------------------------------------------------ bildirishnoma (old plan xizmati)
+    private fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    private fun notification(text: String): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("hamroh") == null) {
+            nm.createNotificationChannel(NotificationChannel("hamroh", "HAMROH aloqasi", NotificationManager.IMPORTANCE_LOW))
+        }
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "hamroh") else Notification.Builder(this)
+        return b.setContentTitle("HAMROH").setContentText(text).setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentIntent(open).setOngoing(true).build()
+    }
+
+    private fun goForeground(text: String = Bus.status) {
+        val n = notification(text)
+        if (Build.VERSION.SDK_INT < 29) { startForeground(1, n); return }
+        var type = 0
+        if (Build.VERSION.SDK_INT >= 34) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        if (Cfg.voice && has(Manifest.permission.RECORD_AUDIO) && Build.VERSION.SDK_INT >= 30)
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        if (has(Manifest.permission.ACCESS_FINE_LOCATION) || has(Manifest.permission.ACCESS_COARSE_LOCATION))
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        if (has(Manifest.permission.CAMERA) && Build.VERSION.SDK_INT >= 30)
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        try {
+            startForeground(1, n, type)
+        } catch (e: Exception) {
+            // Orqa fondan (masalan, telefon yoqilganda) mikrofon/kamera turlari ruxsat etilmaydi — oddiy rejimda davom etamiz.
+            Log.w(TAG, "Old plan turi rad etildi: $e")
+            try {
+                if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                else startForeground(1, n)
+            } catch (e2: Exception) { Log.w(TAG, "startForeground: $e2") }
+        }
+    }
+
+    fun updateNotification(text: String) {
+        try { getSystemService(NotificationManager::class.java).notify(1, notification(text)) } catch (_: Exception) {}
+    }
+
+    // ------------------------------------------------------------------ ovoz ("HAMROH, ...")
+    fun startVoice() {
+        main.post {
+            voice?.stop()
+            voice = null
+            if (Cfg.voice && has(Manifest.permission.RECORD_AUDIO)) voice = Voice(this).also { it.start() }
+            else Bus.set(voice = if (Cfg.voice) "Ovoz uchun mikrofon ruxsatini bering" else "Ovozli chaqiruv o'chiq")
+        }
+    }
+
+    fun sendVoice(text: String) {
+        val m = JSONObject().put("type", "voice").put("id", UUID.randomUUID().toString().take(8)).put("text", text).put("audio", true)
+        if (ws?.send(m.toString()) != true) voice?.speakLocal("Server bilan aloqa yo'q")
+    }
+
+    // ------------------------------------------------------------------ server bilan aloqa
+    fun reconnect() {
+        main.post { gen++; ws?.cancel(); ws = null; connect() }
+    }
+
+    private fun retry(g: Int, ms: Long) {
+        main.postDelayed({ if (g == gen) connect() }, ms)
+    }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    private fun connect() {
+        val g = ++gen
+        if (Cfg.secret.isEmpty()) pair(g) else agent(g)
+    }
+
+    private fun newCode(): String {
+        val abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val r = SecureRandom()
+        return (1..6).map { abc[r.nextInt(abc.length)] }.joinToString("")
+    }
+
+    private fun pair(g: Int) {
+        if (Cfg.pairCode.isEmpty()) Cfg.pairCode = newCode()
+        val code = Cfg.pairCode
+        val shown = code.take(3) + "-" + code.drop(3)
+        Bus.set(status = "Serverga ulanmoqda… (server uxlab yotgan bo'lsa 1 daqiqagacha)", code = "", online = false)
+        val url = "${Cfg.wsBase()}/ws/pair?code=$code&turi=telefon&name=${enc(Cfg.name)}"
+        ws = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+            var paired = false
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                Bus.set(status = "Ichki kodni HAMROH ilovasiga kiriting: Telefon va noutbuk → «Qurilma ulash»", code = shown)
+                updateNotification("Ulash kodi: $shown")
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val m = try { JSONObject(text) } catch (_: Exception) { return }
+                if (m.optString("type") == "paired") {
+                    paired = true
+                    Cfg.secret = m.optString("secret")
+                    Cfg.name = m.optString("name", Cfg.name)
+                    Cfg.pairCode = ""
+                    Bus.set(status = "Ulandi: ${Cfg.name}", code = "")
+                    webSocket.close(1000, "ok")
+                    retry(g, 500)
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (g != gen) return
+                Bus.set(status = "Serverga ulanib bo'lmadi (${t.message ?: t}). 10 soniyadan keyin yana…")
+                retry(g, 10_000)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (!paired && g == gen) retry(g, 5_000)
+            }
+        })
+    }
+
+    private fun agent(g: Int) {
+        Bus.set(status = "Serverga ulanmoqda…", code = "", online = false)
+        val url = "${Cfg.wsBase()}/ws/pc?name=${enc(Cfg.name)}&secret=${enc(Cfg.secret)}"
+        ws = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                val info = JSONObject()
+                    .put("turi", "telefon").put("os", "Android ${Build.VERSION.RELEASE}").put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
+                    .put("ilova", "HAMROH ${BuildConfigLite.version(this@HamrohService)}")
+                    .put("termux_api", true).put("boshqaruv", HamrohAccess.instance != null).put("ovoz", voice != null)
+                webSocket.send(JSONObject().put("type", "hello").put("info", info).toString())
+                Bus.set(status = "✅ Ulangan: ${Cfg.name}", online = true)
+                updateNotification("Ulangan — buyruqlarni kutyapman")
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val m = try { JSONObject(text) } catch (_: Exception) { return }
+                when (m.optString("type")) {
+                    "call" -> exec.execute { runCall(webSocket, m) }
+                    "say" -> main.post { voice?.onSay(m) ?: tts.say(m.optString("speech", m.optString("text"))) }
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (g != gen) return
+                Bus.set(online = false)
+                val c = response?.code ?: 0
+                if (c == 401 || c == 403) {
+                    Cfg.secret = ""                        // kalit bekor qilingan — yangi ulash kodi chiqadi
+                    Bus.set(status = "Server bu qurilma kalitini qabul qilmadi — qayta ulash kerak")
+                    retry(g, 1_000)
+                } else {
+                    Bus.set(status = "Aloqa uzildi (${t.message ?: t}). Qayta ulanmoqda…")
+                    updateNotification("Qayta ulanmoqda…")
+                    retry(g, 10_000)
+                }
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (g != gen) return
+                Bus.set(online = false, status = "Aloqa yopildi. Qayta ulanmoqda…")
+                retry(g, 5_000)
+            }
+        })
+    }
+
+    private fun runCall(socket: WebSocket, m: JSONObject) {
+        val id = m.optString("id")
+        val action = m.optString("action")
+        val params = m.optJSONObject("params") ?: JSONObject()
+        val res = JSONObject().put("type", "result").put("id", id)
+        try {
+            res.put("ok", true).put("data", Actions.handle(this, action, params) ?: JSONObject.NULL)
+        } catch (e: Throwable) {
+            res.put("ok", false).put("error", e.message ?: e.toString())
+        }
+        socket.send(res.toString())
+    }
+}
+
+object BuildConfigLite {
+    fun version(ctx: Context): String = try {
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?"
+    } catch (_: Exception) { "?" }
+}

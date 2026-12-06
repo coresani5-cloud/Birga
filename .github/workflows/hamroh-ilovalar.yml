@@ -1,0 +1,93 @@
+# HAMROH ilovalarini yig'ish: Android (HAMROH.apk) va Windows (HAMROH.exe).
+# Natija "hamroh-latest" relizida: https://github.com/<repo>/releases/download/hamroh-latest/HAMROH.apk
+name: HAMROH ilovalar
+
+on:
+  push:
+    branches: [main, "claude/magical-maxwell-7vquai"]
+    paths:
+      - "hamroh/android/**"
+      - "hamroh/pc_agent/**"
+      - ".github/workflows/hamroh-ilovalar.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hamroh-ilovalar
+  cancel-in-progress: false
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: APK yig'ish
+        working-directory: hamroh/android
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/android-build.log"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/HAMROH.apk"
+      - name: Relizga joylash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view hamroh-latest >/dev/null 2>&1 || gh release create hamroh-latest --prerelease --title "HAMROH ilovalari" --notes "Android (HAMROH.apk) va Windows (HAMROH.exe) — har yangilanishda o'zi almashadi." --target "$GITHUB_SHA" || true
+          gh release upload hamroh-latest "$RUNNER_TEMP/HAMROH.apk" --clobber
+      - name: Xato jurnali
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view hamroh-latest >/dev/null 2>&1 || gh release create hamroh-latest --prerelease --title "HAMROH ilovalari" --notes "HAMROH ilovalari" --target "$GITHUB_SHA" || true
+          tail -c 60000 "$RUNNER_TEMP/android-build.log" > "$RUNNER_TEMP/android-xato.txt" || echo "jurnal yo'q" > "$RUNNER_TEMP/android-xato.txt"
+          gh release upload hamroh-latest "$RUNNER_TEMP/android-xato.txt" --clobber
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: EXE yig'ish
+        working-directory: hamroh/pc_agent
+        run: |
+          set -o pipefail
+          {
+            python -m pip install --upgrade pip
+            pip install -r requirements.txt pyinstaller pystray
+            pyinstaller --noconfirm --onefile --noconsole --name HAMROH --icon icon.ico \
+              --add-data "config.json;." --add-data "icon.ico;." \
+              --collect-data speech_recognition --hidden-import pystray._win32 \
+              --hidden-import comtypes.stream hamroh_app.py
+            cp dist/HAMROH.exe "$RUNNER_TEMP/HAMROH.exe"
+          } 2>&1 | tee "$RUNNER_TEMP/windows-build.log"
+      - name: Ishga tushishini tekshirish
+        working-directory: hamroh/pc_agent
+        run: python -c "import hamroh_agent, hamroh_app; print('import ok')"
+      - name: Relizga joylash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view hamroh-latest >/dev/null 2>&1 || gh release create hamroh-latest --prerelease --title "HAMROH ilovalari" --notes "HAMROH ilovalari" --target "$GITHUB_SHA" || true
+          gh release upload hamroh-latest "$RUNNER_TEMP/HAMROH.exe" --clobber
+      - name: Xato jurnali
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view hamroh-latest >/dev/null 2>&1 || gh release create hamroh-latest --prerelease --title "HAMROH ilovalari" --notes "HAMROH ilovalari" --target "$GITHUB_SHA" || true
+          tail -c 60000 "$RUNNER_TEMP/windows-build.log" > "$RUNNER_TEMP/windows-xato.txt" || echo "jurnal yo'q" > "$RUNNER_TEMP/windows-xato.txt"
+          gh release upload hamroh-latest "$RUNNER_TEMP/windows-xato.txt" --clobber

@@ -3,13 +3,14 @@ import base64
 import hmac
 import json
 import logging
+import os
 import time
 from datetime import timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -375,6 +376,21 @@ async def install_windows(request: Request):
     """PowerShell: irm SAYT/o/windows | iex"""
     ps = (APP_DIR.parent / "pc_agent" / "setup.ps1").read_text(encoding="utf-8").replace("__SAYT__", _site(request))
     return Response(ps, media_type="text/plain; charset=utf-8")
+
+
+RELEASE_URL = os.getenv("HAMROH_RELEASE_URL", "https://github.com/coresani5-cloud/Birga/releases/download/hamroh-latest")
+
+
+@app.get("/o/hamroh.apk")
+async def download_apk():
+    """HAMROH Android ilovasi (Termux kerak emas)."""
+    return RedirectResponse(f"{RELEASE_URL}/HAMROH.apk", status_code=302)
+
+
+@app.get("/o/hamroh.exe")
+async def download_exe():
+    """HAMROH Windows ilovasi (Python va cmd kerak emas)."""
+    return RedirectResponse(f"{RELEASE_URL}/HAMROH.exe", status_code=302)
 
 
 @app.get("/o/windows.bat")

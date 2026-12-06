@@ -28,8 +28,37 @@ from pathlib import Path
 
 import websockets
 
-BASE = Path(__file__).resolve().parent
-CFG = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
+DEFAULT_SERVER = "https://hamroh-i5j5.onrender.com"
+FROZEN = getattr(sys, "frozen", False)          # HAMROH.exe (PyInstaller) sifatida ishlayapti
+if sys.stdout is None:                          # oynasiz .exe da print() xato bermasin
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+
+def _base() -> Path:
+    if not FROZEN:
+        return Path(__file__).resolve().parent
+    base = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "HAMROH"
+    base.mkdir(parents=True, exist_ok=True)
+    cfg_file = base / "config.json"
+    if not cfg_file.exists():
+        cfg = json.loads((Path(getattr(sys, "_MEIPASS", base)) / "config.json").read_text(encoding="utf-8"))
+        old = Path.home() / "hamroh_agent" / "config.json"          # eski (Python) o'rnatishdagi ulanish kaliti saqlanadi
+        try:
+            o = json.loads(old.read_text(encoding="utf-8-sig"))
+            if o.get("secret"):
+                cfg.update({k: o[k] for k in ("server_url", "secret", "name") if o.get(k)})
+        except Exception:  # noqa
+            pass
+        if "SIZNING" in cfg.get("server_url", "SIZNING"):
+            cfg["server_url"] = DEFAULT_SERVER
+        cfg_file.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    return base
+
+
+BASE = _base()
+CFG = json.loads((BASE / "config.json").read_text(encoding="utf-8-sig"))
 OS = platform.system()          # Windows | Darwin | Linux
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
                     handlers=[logging.FileHandler(BASE / "agent.log", encoding="utf-8"), logging.StreamHandler()])

@@ -1514,7 +1514,8 @@ async function pXotira() {
    10. Telefon va noutbuk
    ===================================================================== */
 const PH_ACT = [['battery', '🔋 Batareya'], ['location', '📍 Joylashuv'], ['wifi_info', '📶 Wi-Fi'], ['photo', '📷 Rasm olish'],
-  ['torch', '🔦 Fonar', { on: true }], ['vibrate', '📳 Topish (tebranish)', { ms: 1500 }]];
+  ['screenshot', '🖼 Ekran'], ['torch', '🔦 Fonar', { on: true }], ['torch', '🔦 O‘chirish', { on: false }],
+  ['vibrate', '📳 Topish (tebranish)', { ms: 1500 }], ['home', '🏠 Bosh ekran'], ['back', '↩️ Orqaga']];
 const PC_ACT = [['screenshot', '🖥 Ekran'], ['system_info', 'ℹ️ Holat'], ['clipboard_get', '📋 Bufer'], ['lock', '🔒 Qulflash']];
 async function pQurilmalar() {
   const el = $('#page-qurilmalar');
@@ -1527,7 +1528,21 @@ async function pQurilmalar() {
     ${list.length ? `<div class="row" style="flex-wrap:wrap;gap:8px">${acts.map(([a, n, prm]) => `<button class="btn sm" data-dev="${kind}" data-act="${a}" data-prm='${prm ? JSON.stringify(prm) : '{}'}'>${n}</button>`).join('')}</div>
       <form class="row" data-nf="${kind}" style="margin-top:10px;gap:8px"><input class="input" name="t" placeholder="${kind === 'telefon' ? 'Telefonga bildirishnoma matni' : 'Noutbukka bildirishnoma matni'}" style="flex:1;min-width:0;padding:7px 10px"><button class="btn sm">🔔 Yuborish</button></form>
       <div data-out="${kind}" style="margin-top:12px"></div>` : `<div class="small dim">Pastdagi «Qurilma ulash» orqali ichki kod bilan ulang.</div>`}</div>`;
-  el.innerHTML = `<div class="card" style="margin-bottom:16px"><h3>${ic('plus')} Qurilma ulash (ichki kod bilan)</h3>
+  el.innerHTML = `<div class="card" style="margin-bottom:16px"><h3>📲 HAMROH ilovalari <span class="badge b-ok">yangi</span></h3>
+      <div class="small muted">Termux, Python yoki buyruq yozish kerak emas — ilovani yuklab oling, oching va chiqqan kodni pastga yozing.</div>
+      <div class="grid g2" style="margin-top:10px;gap:12px">
+        <div><a class="btn primary" style="display:block;text-align:center" href="${esc(location.origin)}/o/hamroh.apk">📱 Android ilovasi (HAMROH.apk)</a>
+          <div class="small dim" style="margin-top:6px">1) Yuklab olib oching → «O'rnatish» (noma'lum manbaga ruxsat so'rasa — ruxsat bering).<br>
+          2) HAMROH ni oching → 3 ta tugmani bosing: <b>Telefonni boshqarish</b> (Maxsus imkoniyatlar → HAMROH → Yoqish),
+          <b>Ruxsatlar</b>, <b>Batareya</b>.<br>3) Ekrandagi kodni pastga yozing. Shundan keyin HAMROH telefonda ilova ochadi,
+          reels aylantiradi, Telegram'da yozadi, rasm oladi.<br><i>Samsung: «Cheklangan sozlama» desa — Sozlamalar → Ilovalar → HAMROH → ⋮ →
+          «Cheklangan sozlamalarga ruxsat berish».</i> Eski Termux agentini o'chirib qo'ying.</div></div>
+        <div><a class="btn primary" style="display:block;text-align:center" href="${esc(location.origin)}/o/hamroh.exe">💻 Windows ilovasi (HAMROH.exe)</a>
+          <div class="small dim" style="margin-top:6px">1) Yuklab olib oching. Windows «Kompyuteringiz himoyalandi» desa — «Batafsil» → «Baribir ishga tushirish».<br>
+          2) Oynada kod chiqadi — pastga yozing (avval ulangan bo'lsa kod so'ramaydi).<br>3) Oynani yopsangiz ham soat yonida ishlab turadi va
+          kompyuter yoqilganda o'zi ishga tushadi. Eski HAMROH agentini o'zi o'chiradi.<br>Ovoz uchun: Windows Sozlamalar → Maxfiylik → Mikrofon →
+          «Ish stoli ilovalariga ruxsat».</div></div></div></div>
+    <div class="card" style="margin-bottom:16px"><h3>${ic('plus')} Qurilma ulash (ichki kod bilan)</h3>
       <div class="small muted">1) Qurilmaga HAMROH agentini o'rnating va ishga tushiring — ekranida <b>6 belgili ichki kod</b> chiqadi.
         2) Kodni shu yerga yozing — qurilma akkauntingizga doimiy ulanadi, qayta yoqilganda ham o'zi ulanadi.</div>
       <form id="pairF" class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
@@ -1539,7 +1554,8 @@ async function pQurilmalar() {
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
         <button class="btn sm ghost" data-zip="telefon">⬇️ Telefon agenti (Android)</button>
         <button class="btn sm ghost" data-zip="noutbuk">⬇️ Noutbuk agenti (Windows / macOS / Linux)</button></div>
-      <div class="steps" style="margin-top:14px">
+      <details style="margin-top:14px"><summary class="small dim">Boshqa usul: Termux (telefon) yoki cmd buyrug'i (kompyuter)</summary>
+      <div class="steps" style="margin-top:8px">
         <div class="small"><b>📱 Telefon (Android):</b> Play Market emas, <b>F-Droid</b> dan <b>Termux</b> va <b>Termux:API</b> ni o'rnating.
           Termux'ni ochib, shu qatorni nusxalab qo'ying va Enter bosing — kod o'zi chiqadi:</div>
         <div class="row" style="gap:8px;margin:6px 0 12px"><code class="cmd" id="cmdTel">curl -sL ${esc(location.origin)}/o/telefon | bash</code>
@@ -1551,7 +1567,7 @@ async function pQurilmalar() {
         <div class="row" style="gap:8px;margin:6px 0 4px"><code class="cmd" id="cmdWin2">curl -L -o %TEMP%\hamroh.bat ${esc(location.origin)}/o/windows.bat && %TEMP%\hamroh.bat</code>
           <button class="btn sm" data-copy="cmdWin2">📋 Nusxa</button></div>
         <div class="small dim">Chiqqan 6 belgili kodni yuqoridagi «Kod» maydoniga yozib «Ulash» ni bosing. Shundan keyin qurilma doim ulangan bo'ladi.</div>
-      </div></div>
+      </div></details></div>
     <div class="grid g2">
     ${box('Telefon (Android)', 'mic', tel, PH_ACT, 'telefon')}
     ${box('Noutbuk / kompyuter', 'pc', pcs, PC_ACT, 'noutbuk')}

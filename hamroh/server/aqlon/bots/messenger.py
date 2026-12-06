@@ -66,11 +66,14 @@ async def send_file(chat_id, data: bytes, mime: str, name: str, caption: str = "
                 vid = await asyncio.to_thread(mediaconv.round_video, data, 512, mediaconv.ext(mime, name))
             else:
                 return {"ok": False, "error": "Yumaloq video faqat video yoki rasmdan yasaladi"}
-            m = await b.send_video_note(chat_id, BufferedInputFile(vid, "hamroh.mp4"), length=512)
+            m = await b.send_video_note(chat_id, BufferedInputFile(vid, "hamroh.mp4"), length=512,
+                                        duration=max(1, int(mediaconv.duration(vid) or 1)))
             if cap:
                 await b.send_message(chat_id, cap)
             db.audit("boshliq", "tg_file", {"chat": chat_id, "mime": "video_note", "name": name})
             return {"ok": True, "message_id": m.message_id, "korinish": "yumaloq video"}
+        if mime.startswith("audio/") and korinish not in ("musiqa", "hujjat"):
+            korinish = "ovozli"                      # ovoz — doim haqiqiy ovozli xabar (to'lqin chizig'i bilan), mp3 pleer emas
         if korinish == "ovozli" and (mime.startswith("audio/") or mime.startswith("video/")):
             ogg = data if mime == "audio/ogg" else await asyncio.to_thread(mediaconv.to_voice, data, mediaconv.ext(mime, name))
             m = await b.send_voice(chat_id, BufferedInputFile(ogg, "hamroh.ogg"), caption=cap)

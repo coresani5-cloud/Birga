@@ -44,6 +44,21 @@ def image_to_round_video(img: bytes, seconds: int = 6, size: int = 512) -> bytes
                  "-movflags", "+faststart"], img, ".jpg", ".mp4", pre=["-loop", "1"])
 
 
+def duration(data: bytes, suffix: str = ".mp4") -> float:
+    """Media davomiyligi (soniya) — ffmpeg chiqishidan; topilmasa 0."""
+    import re
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "in" + suffix)
+            with open(src, "wb") as f:
+                f.write(data)
+            p = subprocess.run([_ffmpeg(), "-i", src], capture_output=True, timeout=30)
+        m = re.search(rb"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", p.stderr)
+        return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]) if m else 0.0
+    except Exception:  # noqa
+        return 0.0
+
+
 def to_voice(data: bytes, suffix: str = ".mp3") -> bytes:
     """Har qanday audio (yoki videoning ovozi) -> Telegram ovozli xabari (OGG/Opus)."""
     return _run(["-vn", "-ac", "1", "-c:a", "libopus", "-b:a", "48k", "-application", "voip"], data, suffix, ".ogg")

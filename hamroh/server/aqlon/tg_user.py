@@ -153,18 +153,31 @@ async def _find(cl, chat: str):
     raise ValueError(f"'{chat}' nomli suhbat topilmadi")
 
 
-async def _files(ids) -> list:
-    """Fayl id(lar)i (rasm_yasash, skrinshot, egasi yuborgan fayl) -> Telethon uchun nomli baytlar."""
+async def _files(ids, korinish: str = "") -> list:
+    """Fayl id(lar)i (rasm_yasash, skrinshot, egasi yuborgan fayl) -> Telethon uchun nomli baytlar.
+    Audio — ovozli xabar (OGG/Opus), korinish=yumaloq — kvadrat yumaloq video sifatida tayyorlanadi."""
+    import asyncio
     import io
 
-    from . import media
+    from . import media, mediaconv
     out = []
     for rid in [x.strip() for x in str(ids or "").replace(";", ",").split(",") if x.strip()][:10]:
         g = media.get(rid)
         if not g:
             raise ValueError(f"Fayl topilmadi: {rid}")
-        bio = io.BytesIO(g[0])
-        bio.name = g[2] or f"fayl_{rid}"
+        data, mime, name = g[0], g[1] or "", g[2] or f"fayl_{rid}"
+        kind = ""
+        if korinish == "yumaloq" and (mime.startswith("video/") or mime.startswith("image/")):
+            data = await asyncio.to_thread(mediaconv.image_to_round_video if mime.startswith("image/") else mediaconv.round_video,
+                                           *((data,) if mime.startswith("image/") else (data, 512, mediaconv.ext(mime, name))))
+            name, kind = "hamroh.mp4", "yumaloq"
+        elif korinish != "hujjat" and (mime.startswith("audio/") or korinish == "ovozli"):
+            if mime != "audio/ogg":
+                data = await asyncio.to_thread(mediaconv.to_voice, data, mediaconv.ext(mime, name))
+            name, kind = "hamroh.ogg", "ovozli"
+        bio = io.BytesIO(data)
+        bio.name = name
+        bio.kind = kind
         out.append(bio)
     return out
 
@@ -201,9 +214,17 @@ async def run(amal: str, a: dict) -> dict:
             return {"ok": True, "topildi": res}
         if amal == "yubor":
             ent = await _find(cl, a.get("chat", ""))
-            files = await _files(a.get("fayl"))
+            files = await _files(a.get("fayl"), a.get("korinish") or "")
             if files:
-                m = await cl.send_file(ent, files if len(files) > 1 else files[0], caption=a.get("matn") or None)
+                special = [f for f in files if f.kind]
+                plain = [f for f in files if not f.kind]
+                m = None
+                for f in special:                       # ovozli / yumaloq — har biri alohida, Telegramning o'z ko'rinishida
+                    m = await cl.send_file(ent, f, voice_note=f.kind == "ovozli", video_note=f.kind == "yumaloq")
+                if plain:
+                    m = await cl.send_file(ent, plain if len(plain) > 1 else plain[0], caption=a.get("matn") or None)
+                elif a.get("matn"):
+                    await cl.send_message(ent, a["matn"])
                 m = m[0] if isinstance(m, list) else m
             else:
                 if not a.get("matn"):

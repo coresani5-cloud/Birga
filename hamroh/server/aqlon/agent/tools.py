@@ -207,11 +207,13 @@ _PERSONAL_DESC = {
                        "tasdiq so'ra).", {"qayerga": {"type": "string", "enum": ["kanal", "guruh"]}, "matn": {"type": "string"},
                                        "rasm": RASM, "tasdiqlandi": CONFIRM}, ["qayerga", "matn"]),
     "telegram_fayl_yubor": T("telegram_fayl_yubor", "Telegram orqali rasm, video, audio, ovozli xabar, YUMALOQ VIDEO yoki hujjat "
-                             "yuborish. korinish: oddiy (standart) | yumaloq (video yoki rasmdan yumaloq video) | ovozli (audio yoki "
-                             "videoning ovozidan ovozli xabar) | hujjat (siqmasdan fayl). fayl — fayl ID "
+                             "yuborish. korinish: oddiy (standart; audio doim ovozli xabar bo'lib boradi) | yumaloq (Telegramning o'z YUMALOQ "
+                             "VIDEO XABARI — mavjud video yoki rasmdan; yangi video YASAMAYDI) | ovozli (audio yoki videoning "
+                             "ovozidan ovozli xabar) | musiqa (mp3 pleer — faqat qo'shiq/musiqa so'ralsa) | hujjat (siqmasdan "
+                             "fayl). fayl — fayl ID "
                              "(vergul bilan bir nechta). kimga: 'boshliq' (= egasining o'zi, tasdiqsiz), 'guruh' yoki 'kanal' "
                              "(avval ko'rsatib tasdiq so'ra).",
-                             {"korinish": {"type": "string", "enum": ["oddiy", "yumaloq", "ovozli", "hujjat"]}, "fayl": {"type": "string"}, "kimga": {"type": "string", "enum": ["boshliq", "guruh", "kanal"]},
+                             {"korinish": {"type": "string", "enum": ["oddiy", "yumaloq", "ovozli", "musiqa", "hujjat"]}, "fayl": {"type": "string"}, "kimga": {"type": "string", "enum": ["boshliq", "guruh", "kanal"]},
                               "izoh": {"type": "string"}, "tasdiqlandi": CONFIRM}, ["fayl", "kimga"]),
     "sql_tahlil": T("sql_tahlil", "Murakkab tahlil uchun lokal bazaga FAQAT SELECT so'rov. Jadvallar: todos(id,title,note,due,"
                     "priority,list,done,created,done_at), expenses(id,day,amount,kind[chiqim|kirim],category,note,currency), "
@@ -306,7 +308,8 @@ NEW_TOOLS = [
       "kurslar, sport natijalari, odamlar, kompaniyalar, qonunlar, texnik faktlar, 'bu rostmi?' tekshiruvi. Fakt so'ralsa va "
       "aniq bilmasang yoki ma'lumot eskirgan bo'lishi mumkin bo'lsa — taxmin qilma, shu asbobni chaqir. Javobda manbalarni ko'rsat.",
       {"q": {"type": "string", "description": "qidiruv so'rovi (aniq, kerak bo'lsa yil bilan)"}}, ["q"]),
-    T("video_yasash", "AI video yasash (Kling / Hailuo / Veo darajasidagi modellar — Higgsfield'dagi kabi): matndan yoki rasmdan "
+    T("video_yasash", "FAQAT egasi aniq 'video yasa / yarat / AI video' desa. 'Yumaloq video yubor' yoki 'video xabar yubor' "
+      "uchun BU ASBOB EMAS — telegram_fayl_yubor (korinish=yumaloq) ishlat. AI video yasash (Kling / Hailuo / Veo darajasidagi modellar — Higgsfield'dagi kabi): matndan yoki rasmdan "
       "(manba_rasm = fayl ID) 5–10 soniyali video. Orqa fonda 1–5 daqiqa yasaladi va tayyor bo'lgach egasining Telegramiga "
       "o'zi yuboriladi (yumaloq=true bo'lsa yumaloq video). Tavsifni INGLIZCHA, batafsil yoz: sahna, harakat, kamera, yorug'lik, uslub.",
       {"tavsif": {"type": "string"}, "shakl": {"type": "string", "enum": ["vertikal", "gorizontal", "kvadrat"]},
@@ -333,11 +336,13 @@ NEW_TOOLS = [
     T("telegram_shaxsiy", "Egasining O'Z shaxsiy Telegram akkaunti (bot emas). Amallar: oqilmagan (o'qilmagan suhbatlar), "
       "dialoglar (oxirgi suhbatlar), xabarlar (chat — ism, @username yoki raqam; soni; oqildi=true bo'lsa o'qilgan deb "
       "belgilaydi), qidir (q — barcha chatlardan qidirish), yubor (chat, matn, fayl — egasi nomidan yuboriladi; fayl = rasm/video/hujjat "
-      "id si (rasm_yasash, kompyuter screenshot yoki egasi yuborgan fayl), bir nechtasi vergul bilan). "
+      "id si (rasm_yasash, kompyuter screenshot yoki egasi yuborgan fayl), bir nechtasi vergul bilan; korinish: ovozli — "
+      "ovozli xabar, yumaloq — yumaloq video xabar, oddiy — odatdagidek). "
       "Xabarlarni o'qib qisqa xulosa ber: kim, nima so'radi, nimaga javob kerak.",
       {"amal": {"type": "string", "enum": ["oqilmagan", "dialoglar", "xabarlar", "qidir", "yubor"]},
        "chat": {"type": "string"}, "matn": {"type": "string"}, "q": {"type": "string"}, "soni": {"type": "integer"},
        "fayl": {"type": "string", "description": "Yuboriladigan fayl id(lar)i, vergul bilan"},
+       "korinish": {"type": "string", "enum": ["oddiy", "ovozli", "yumaloq", "hujjat"]},
        "oqildi": {"type": "boolean"}, "tasdiqlandi": CONFIRM}, ["amal"]),
 ]
 TOOLS = [_PERSONAL_DESC.get(t["name"], t) for t in TOOLS if t["name"] in PERSONAL] + NEW_TOOLS

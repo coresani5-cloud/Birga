@@ -248,6 +248,13 @@ async def _answer(m: Message, text: str, as_voice: bool = False):
         await send_made_files(m, res)
         return
     ogg = voice.to_ogg(mp3)
+    if not ogg:                                   # ikkinchi urinish (fayl orqali) — mp3 pleer emas, haqiqiy ovozli xabar bo'lsin
+        try:
+            import asyncio
+            from .. import mediaconv
+            ogg = await asyncio.to_thread(mediaconv.to_voice, mp3, ".mp3")
+        except Exception as e:  # noqa
+            log.warning("Ovozli xabarga o'girilmadi: %s", e)
     cap = answer if len(answer) <= 1000 else None
     try:
         if ogg:

@@ -23,3 +23,20 @@ def test_sardor_janob():
         assert "Sardor janob" in s and "sizlab" in s
     finally:
         settings.owner = old
+
+
+def test_shaxsiy_ovozli_va_yumaloq(monkeypatch):
+    import asyncio
+    import subprocess
+
+    import imageio_ffmpeg
+
+    from aqlon import media, tg_user
+    ff = imageio_ffmpeg.get_ffmpeg_exe()
+    mp3 = subprocess.run([ff, "-loglevel", "error", "-f", "lavfi", "-i", "sine=d=1", "-f", "mp3", "pipe:1"],
+                         capture_output=True).stdout
+    monkeypatch.setattr(media, "get", lambda rid: (mp3, "audio/mpeg", "ovoz.mp3"))
+    f = asyncio.run(tg_user._files("5"))[0]
+    assert f.kind == "ovozli" and f.read(4) == b"OggS"
+    f = asyncio.run(tg_user._files("5", "hujjat"))[0]
+    assert f.kind == "" and f.name == "ovoz.mp3"

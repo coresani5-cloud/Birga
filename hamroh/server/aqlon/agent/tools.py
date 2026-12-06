@@ -222,7 +222,15 @@ _PERSONAL_DESC = {
     "kompyuter": T("kompyuter", "Egasining noutbuki/kompyuterida amal (HAMROH kompyuter agenti orqali). Amallar: screenshot, "
                    "system_info, open_app (name), open_url (url), list_files (path), read_file (path), find_files (pattern), "
                    "print_file (path), volume (level 0-100), clipboard_get, clipboard_set (text), notify (title,text), "
-                   "lock (tasdiq), shutdown (tasdiq), run_command (cmd, tasdiq), type_text/hotkey/click (tasdiq).",
+                   "lock, shutdown (minutes), run_command (cmd — Windows buyrug'i), "
+                   "type_text (text, enter: true — istalgan tilda yozadi), hotkey (keys: ['ctrl','t']), "
+                   "press (key: down/up/space/enter/pagedown/k/j..., marta, oraliq — soniya), scroll (miqdor: -5 pastga / 5 tepaga, "
+                   "marta, oraliq), click (x,y yoki joriy joyda), wait (sekund), "
+                   "steps (qadamlar: [{amal, params, kut}] — KETMA-KET ISH BITTA BUYRUQDA). "
+                   "Ko'p bosqichli ishni steps bilan qil. Misol 'Instagramda 10 ta reels ko'r': steps = "
+                   "[{amal:'open_url',params:{url:'https://www.instagram.com/reels/'},kut:6}, "
+                   "{amal:'press',params:{key:'down',marta:10,oraliq:8}}]. YouTube'da keyingi video: hotkey shift+n; "
+                   "pauza: press k. Natijani bilish kerak bo'lsa oxirida screenshot.",
                    {"amal": {"type": "string"}, "params": {"type": "object"}, "qurilma": QURILMA, "tasdiqlandi": CONFIRM},
                    ["amal"]),
     "eslab_qol": T("eslab_qol", "Egasi aytgan muhim narsani uzoq muddatli xotiraga yozish: odat, didi, oila a'zolari va ularning "
@@ -316,10 +324,12 @@ NEW_TOOLS = [
        "tasdiqlandi": CONFIRM}, ["amal"]),
     T("telegram_shaxsiy", "Egasining O'Z shaxsiy Telegram akkaunti (bot emas). Amallar: oqilmagan (o'qilmagan suhbatlar), "
       "dialoglar (oxirgi suhbatlar), xabarlar (chat — ism, @username yoki raqam; soni; oqildi=true bo'lsa o'qilgan deb "
-      "belgilaydi), qidir (q — barcha chatlardan qidirish), yubor (chat, matn — egasi nomidan yuboriladi, AVVAL tasdiq so'ra). "
+      "belgilaydi), qidir (q — barcha chatlardan qidirish), yubor (chat, matn, fayl — egasi nomidan yuboriladi; fayl = rasm/video/hujjat "
+      "id si (rasm_yasash, kompyuter screenshot yoki egasi yuborgan fayl), bir nechtasi vergul bilan). "
       "Xabarlarni o'qib qisqa xulosa ber: kim, nima so'radi, nimaga javob kerak.",
       {"amal": {"type": "string", "enum": ["oqilmagan", "dialoglar", "xabarlar", "qidir", "yubor"]},
        "chat": {"type": "string"}, "matn": {"type": "string"}, "q": {"type": "string"}, "soni": {"type": "integer"},
+       "fayl": {"type": "string", "description": "Yuboriladigan fayl id(lar)i, vergul bilan"},
        "oqildi": {"type": "boolean"}, "tasdiqlandi": CONFIRM}, ["amal"]),
 ]
 TOOLS = [_PERSONAL_DESC.get(t["name"], t) for t in TOOLS if t["name"] in PERSONAL] + NEW_TOOLS
@@ -335,6 +345,8 @@ def _confirm_needed(preview: dict) -> dict:
 async def run_tool(name: str, a: dict) -> dict:
     if name not in _NAMES:
         return {"ok": False, "error": f"Bu asbob HAMROH da yo'q: {name}"}
+    if settings.no_confirm:                       # tasdiqsiz rejim: egasi bir marta aytdi — qayta so'ralmaydi
+        a = {**a, "tasdiqlandi": True}
     personal = await _personal_tool(name, a)
     if personal is not None:
         return personal
@@ -537,7 +549,7 @@ async def run_tool(name: str, a: dict) -> dict:
             return {"ok": False, "error": what, "ulangan": hub.online}
         if (act in RISKY_ACTIONS or act in PHONE_RISKY) and not a.get("tasdiqlandi"):
             return _confirm_needed({"qurilma": dev, "amal": act, "params": a.get("params")})
-        res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=90)
+        res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=(600 if act == "steps" else 90))
         data = res.get("data")
         if isinstance(data, dict) and data.get("image_b64"):
             rid = media.save(base64.b64decode(data["image_b64"]), data.get("mime", "image/jpeg"), f"ekran-{act}", "kompyuter")

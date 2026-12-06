@@ -30,7 +30,7 @@ def get(app: str) -> dict | None:
 def apply() -> None:
     """Saqlangan ulanishlarni `settings` ga qo'llaydi (.env qiymatlari — zaxira)."""
     if not _ENV:
-        _ENV.update(pilot=settings.pilot_mode, windsor_key=settings.windsor_key,
+        _ENV.update(pilot=settings.pilot_mode, tasdiqsiz=settings.no_confirm, windsor_key=settings.windsor_key,
                     ig_token=settings.ig_token, ig_user_id=settings.ig_user_id, onec_odata_url=settings.onec_odata_url,
                     onec_user=settings.onec_user, onec_password=settings.onec_password)
     ig, oc = get("instagram") or {}, get("onec") or {}
@@ -43,19 +43,22 @@ def apply() -> None:
     sz = get("sozlama") or {}
     settings.pilot_mode = bool(sz["pilot"]) if isinstance(sz.get("pilot"), bool) else _ENV["pilot"]
     settings.auto_send_files = bool(sz.get("avto_fayl"))
+    settings.no_confirm = bool(sz["tasdiqsiz"]) if isinstance(sz.get("tasdiqsiz"), bool) else _ENV["tasdiqsiz"]
 
 
 def sozlama() -> dict:
-    return {"pilot": settings.pilot_mode, "avto_fayl": settings.auto_send_files}
+    return {"pilot": settings.pilot_mode, "avto_fayl": settings.auto_send_files, "tasdiqsiz": settings.no_confirm}
 
 
-def set_sozlama(pilot: bool | None = None, avto_fayl: bool | None = None) -> dict:
+def set_sozlama(pilot: bool | None = None, avto_fayl: bool | None = None, tasdiqsiz: bool | None = None) -> dict:
     """Boshliq ilovadan: pilot rejimi va fayllarni tasdiqsiz yuborish (doimiy omborda ham saqlanadi)."""
     sz = get("sozlama") or {"app": "sozlama"}
     if pilot is not None:
         sz["pilot"] = bool(pilot)
     if avto_fayl is not None:
         sz["avto_fayl"] = bool(avto_fayl)
+    if tasdiqsiz is not None:
+        sz["tasdiqsiz"] = bool(tasdiqsiz)
     db.kv_set("conn:sozlama", sz)
     db.audit("boshliq", "sozlama", {k: v for k, v in sz.items() if k != "app"})
     apply()

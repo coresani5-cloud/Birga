@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 _tmp = tempfile.mkdtemp(prefix="aqlon_test_")
-os.environ.update({
+os.environ.update({"HAMROH_TASDIQSIZ": "false", 
     "AQLON_DB_PATH": str(Path(_tmp) / "test.db"), "AQLON_BOSS_TOKEN": "test-token", "AQLON_PC_SECRET": "pc",
     "AQLON_DEMO_MODE": "true", "AQLON_PILOT_MODE": "true", "ANTHROPIC_API_KEY": "", "TELEGRAM_BOT_TOKEN": "",
     "AQLON_BACKUP_DIR": str(Path(_tmp) / "backups"), "AQLON_DAILY_BUDGET_USD": "5",

@@ -18,11 +18,19 @@ WAKE = ("hamroh", "hamro", "hamrox", "xamroh", "xamro", "xamrox", "amroh", "hamr
 FOLLOW_SECONDS = 10      # javob savol bilan tugasa — shuncha soniya "HAMROH" demasdan javob berish mumkin
 
 
+_PREFIX = ("hamr", "xamr", "amro", "hamra", "хамр", "ҳамр", "гамр", "амро")
+
+
+def _is_wake(w: str) -> bool:
+    """Nutq tanish "HAMROH" ni turlicha yozadi (hamro, hamrox, xamroh, amroh, hamrah ...) — barchasini taniymiz."""
+    return w in WAKE or (4 <= len(w) <= 9 and w.startswith(_PREFIX))
+
+
 def split_wake(text: str) -> str | None:
     """Gapda uyg'otuvchi so'z bo'lsa — undan keyingi buyruq ("" — faqat "HAMROH" deyildi), bo'lmasa None."""
     words = re.findall(r"[\w'ʻ’-]+", (text or "").lower())
     for i, w in enumerate(words[:4]):                       # so'z gap boshida (birinchi 4 so'z ichida) bo'lishi kerak
-        if w.strip("'ʻ’-") in WAKE:
+        if _is_wake(w.strip("'ʻ’-")):
             return " ".join(words[i + 1:]).strip()
     return None
 

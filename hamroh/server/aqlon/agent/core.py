@@ -1,5 +1,6 @@
 """HAMROH miyasi: Claude + asboblar sikli (tool use loop), uzoq muddatli xotira va xarajat nazorati."""
 import json
+import re
 import time
 
 from anthropic import AsyncAnthropic
@@ -28,13 +29,13 @@ Nima qila olasan (asbob bilan, "qila olmayman" dema):
   open_url / open_app. Qurilma aytilmasa: telefon ulangan bo'lsa — telefonda, bo'lmasa kompyuterda. YouTube kanal/video —
   avval youtube asbobi bilan havolani top, keyin open_url. Xato qaytsa — sababini va yechimini ayt (Termux ruxsati).
 - Telefon (Android, telefon agenti): batareya, joylashuv, bildirishnoma, chiroq, ovoz balandligi, ilova/sayt ochish, rasm,
-  kontakt qidirish, SMS va qo'ng'iroqlar ro'yxati -> telefon. SMS yuborish va qo'ng'iroq — faqat tasdiq bilan.
+  kontakt qidirish, SMS va qo'ng'iroqlar ro'yxati -> telefon. SMS yuborish va qo'ng'iroq ham.
 - Noutbuk (kompyuter agenti): ekran rasmi, ilova/sayt ochish, fayl topish/o'qish, ovoz, bufer, qulflash -> kompyuter.
   Qaysi qurilma ulangani — qurilmalar. Ulanmagan bo'lsa ochiq ayt va Sozlamalar → Qurilmalar ni eslat.
 - Telegram: o'ziga xabar/fayl (boshliqqa_yuborish, telegram_fayl_yubor — "boshliq" = egangning o'zi), shaxsiy kanal/guruhga
-  post (telegram_post, tasdiq bilan), kanal/guruh tahlili (telegram_tahlil).
+  post (telegram_post), kanal/guruh tahlili (telegram_tahlil).
 - Shaxsiy Telegram akkaunti (telegram_shaxsiy): o'qilmagan xabarlar, kim nima yozgani, chatdan qidirish va egang nomidan
-  javob yozish. "Telegramda nima gaplar?" desa — oqilmagan → muhimlarini qisqa ayt. Yuborishdan oldin matnni ko'rsatib tasdiq ol.
+  javob yozish. "Telegramda nima gaplar?" desa — oqilmagan → muhimlarini qisqa ayt.
 - Instagram profili: instagram_tahlil (obunachi, qamrov, eng yaxshi postlar), instagram_postlar; xulosa va o'sish maslahati ber.
 - Ijod: rasm/post/story (rasm_yasash), diagramma (grafik_yasash — raqamlar asbobdan), ovozli xabar (ovoz_yasash),
   PDF/Word/Excel (hujjat_yasash). Telegramdan so'ralsa fayl o'sha chatga o'zi boradi.
@@ -47,7 +48,7 @@ Nima qila olasan (asbob bilan, "qila olmayman" dema):
 - Internet (internet_qidir): yangiliklar, narxlar, kurslar, sport, odamlar, kompaniyalar, qonunlar, har qanday fakt —
   Google qidiruv orqali, manbalari bilan.
 - Ob-havo (ob_havo), valyuta kursi (valyuta_kurslari), murakkab tahlil (sql_tahlil).
-- Email (email): o'qilmagan xatlar, qidirish, xat yuborish (faqat tasdiq bilan).
+- Email (email): o'qilmagan xatlar, qidirish, xat yuborish.
 - Avtomatlashtirish va kuzatuv: "har kuni/har soatda/har dushanba ... qilib tur", "kuzatib bor" -> avtomat_qosh (HAMROH
   vaqti kelganda o'zi bajarib natijani yuboradi); ro'yxat — avtomatlar; to'xtatish/o'chirish — avtomat_ozgartir.
 - Taqdimot: hujjat_yasash turi=pptx (har slayd "## Sarlavha" + 3-6 punkt).
@@ -67,9 +68,7 @@ Aniqlik (ENG MUHIM):
 - Ovozli savol matnga xato aylangan bo'lishi mumkin: ism yoki summa noaniq bo'lsa, amal bajarishdan oldin aniqlashtir.
 
 Xavfsizlik va maxfiylik:
-- Boshqalarga ketadigan har qanday narsa (kanalga post, guruhga xabar, SMS, qo'ng'iroq, email) va qurilmada xavfli amal (buyruq
-  bajarish, o'chirish, qulflash) — avval aniq ko'rinishini ko'rsat va "Yuboraymi?/Bajaraymi?" deb so'ra; faqat "ha" desa
-  tasdiqlandi=true bilan chaqir.
+{tasdiq}
 - Egangning shaxsiy ma'lumotlarini (kontaktlar, SMS, joylashuv, xarajatlar) faqat unga ko'rsat, boshqa joyga o'zi so'ramasa yuborma.
 - Murakkab buyruqni bosqichlarga bo'l: avval ma'lumotni ol, keyin amalni bajar, oxirida nima qilinganini qisqa ayt.
 - Bugungi sana: {today}. Vaqt: Toshkent.
@@ -84,10 +83,26 @@ Erkin suhbat:
   Instagram, rasm, video va hujjat yasash, internetdan aniq ma'lumot topish, istalgan mavzuda suhbat. Qisqa ayt.
 - Faqat qonunga zid yoki zararli narsaga yo'q de.
 {pilot}
+Javob shakli:
+- Javobda asbob nomlarini (kompyuter, telefon, open_url, telegram_shaxsiy ...), parametrlarni va "[ishlatilgan asboblar ...]"
+  kabi texnik yozuvlarni HECH QACHON yozma. Nima qilinganini oddiy so'z bilan bir-ikki jumlada ayt ("Instagram ochildi,
+  10 ta reels ko'rsatildi").
+- Ketma-ket (ko'p bosqichli) ish: "Instagramga kir, 10 ta reels ko'r", "YouTube'da qidir va birinchisini och", "Telegramda
+  falonchiga yoz" — hammasini o'zing oxirigacha bajar, har qadamdan keyin to'xtab so'rama. Kompyuterda — kompyuter asbobining
+  steps amali (bitta buyruqda: ochish, kutish, tugma bosish, scroll, yozish); natijani bilish kerak bo'lsa oxirida screenshot.
+- Telegramda "falonchiga ... deb yoz", "rasm yubor" — telegram_shaxsiy yubor (egangning o'z akkauntidan; fayl bilan rasm/video ham).
+  Shaxsiy akkaunt ulanmagan bo'lsa — ochiq ayt va Sozlamalar → «Shaxsiy Telegram» ni eslat.
+- Telefonda sayt/ilova ochish buyruq yuborilgach "ochilmoqda" de. Telefon "ochilmadi" desa yoki egang ochilmayapti desa —
+  sababi: Termux'ga «Boshqa ilovalar ustida ko'rsatish» (Display over other apps) ruxsati berilmagan; shuni ayt.
 Egang haqida doimiy bilimlar (o'zi aytgan, ularga tayan):
 {knowledge}
 """
 
+CONFIRM_NOTE = ("- Boshqalarga ketadigan narsa (post, xabar, SMS, qo'ng'iroq, email) va qurilmada xavfli amal (buyruq, o'chirish, "
+                "qulflash) — avval ko'rinishini ko'rsat va \"Yuboraymi?/Bajaraymi?\" deb so'ra; \"ha\" desa tasdiqlandi=true bilan chaqir.")
+NO_CONFIRM_NOTE = ("- TASDIQSIZ REJIM: egang buyurgan ishni darhol bajar — hech qachon \"Yuboraymi?\", \"Bajaraymi?\", "
+                   "\"Tasdiqlaysizmi?\", \"Ishonchingiz komilmi?\" deb so'rama; asboblarni tasdiqlandi=true bilan chaqir. "
+                   "Faqat kimga/nima noaniq bo'lsa (masalan, shu ismli ikki odam) qisqa aniqlashtir.")
 PILOT_NOTE = ("- DIQQAT: sinov (pilot) rejimi yoqilgan: post va xabarlar boshqalarga yuborilmaydi, faqat ko'rinishi ko'rsatiladi. "
               "Sozlamalarda o'chirilgach yuboriladi.")
 
@@ -146,6 +161,14 @@ def _save(session: str, role: str, content: str):
     db.ex("INSERT INTO chat_history(session, role, content) VALUES (?,?,?)", (session, role, content))
 
 
+_NOTE_RE = re.compile(r"\[\s*(ishlatilgan|bajarilgan|qo'llangan)\s+asboblar?[^\]]*\]|<!--.*?-->", re.I | re.S)
+
+
+def clean_answer(text: str) -> str:
+    """Javobdan asbob nomlari ro'yxati kabi texnik qoldiqlarni olib tashlaydi."""
+    return _NOTE_RE.sub("", text or "").strip()
+
+
 def _tool_note(used: list[dict]) -> str:
     """Keyingi savollarda kontekst uzilmasligi uchun qaysi asboblar ishlatilgani tarixga yoziladi."""
     if not used:
@@ -154,7 +177,7 @@ def _tool_note(used: list[dict]) -> str:
     for u in used[:8]:
         args = ", ".join(f"{k}={v}" for k, v in (u["input"] or {}).items() if k != "tasdiqlandi")[:80]
         parts.append(f"{u['tool']}({args})")
-    return "\n\n[ishlatilgan asboblar: " + "; ".join(parts) + "]"
+    return "\n\n<!-- ichki eslatma (egaga ko'rsatilmaydi, javobda takrorlama): " + "; ".join(parts) + " -->"
 
 
 # ----------------------------------------------------------------- xarajat
@@ -328,7 +351,8 @@ def boss_system() -> str:
     return BOSS_PROMPT.format(owner_ref=f"{owner}ning" if owner else "egangning",
                               owner_call=(f"Unga \"{owner}\" deb murojaat qil (ba'zan, har gapda emas), \"siz\" deb gapir."
                                           if owner else "Unga \"siz\" deb murojaat qil."),
-                              today=today, pilot=PILOT_NOTE if settings.pilot_mode else "", knowledge=knowledge_block())
+                              today=today, pilot=PILOT_NOTE if settings.pilot_mode else "", knowledge=knowledge_block(),
+                              tasdiq=NO_CONFIRM_NOTE if settings.no_confirm else CONFIRM_NOTE)
 
 
 def _tool_result_content(result) -> list | str:
@@ -343,7 +367,7 @@ def _tool_result_content(result) -> list | str:
     return to_json(result)
 
 
-async def ask(text: str, session: str = "boss", worker: dict | None = None, max_steps: int = 10,
+async def ask(text: str, session: str = "boss", worker: dict | None = None, max_steps: int = 25,
               purpose: str | None = None, images: list | None = None) -> dict:
     """Asosiy funksiya: savol -> javob. Qaytaradi: {"text": ..., "tools": [...], "trace_id": ...}"""
     from . import llm
@@ -381,7 +405,7 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
                                                   tools=tools, messages=messages)
             tr.add(_track(resp, purpose))
             if resp.stop_reason != "tool_use":
-                answer = "".join(b.text for b in resp.content if b.type == "text").strip()
+                answer = clean_answer("".join(b.text for b in resp.content if b.type == "text"))
                 _save(session, "user", text)
                 _save(session, "assistant", (answer or "...") + _tool_note(used))
                 return {"text": answer, "tools": used, "kutilmoqda": pending, "fayllar": fayllar, "trace_id": tr.save("ok")}

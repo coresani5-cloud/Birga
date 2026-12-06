@@ -153,6 +153,22 @@ async def _find(cl, chat: str):
     raise ValueError(f"'{chat}' nomli suhbat topilmadi")
 
 
+async def _files(ids) -> list:
+    """Fayl id(lar)i (rasm_yasash, skrinshot, egasi yuborgan fayl) -> Telethon uchun nomli baytlar."""
+    import io
+
+    from . import media
+    out = []
+    for rid in [x.strip() for x in str(ids or "").replace(";", ",").split(",") if x.strip()][:10]:
+        g = media.get(rid)
+        if not g:
+            raise ValueError(f"Fayl topilmadi: {rid}")
+        bio = io.BytesIO(g[0])
+        bio.name = g[2] or f"fayl_{rid}"
+        out.append(bio)
+    return out
+
+
 async def run(amal: str, a: dict) -> dict:
     """Agent asbobi: dialoglar | oqilmagan | xabarlar | qidir | yubor."""
     try:
@@ -185,7 +201,14 @@ async def run(amal: str, a: dict) -> dict:
             return {"ok": True, "topildi": res}
         if amal == "yubor":
             ent = await _find(cl, a.get("chat", ""))
-            m = await cl.send_message(ent, a.get("matn", ""))
+            files = await _files(a.get("fayl"))
+            if files:
+                m = await cl.send_file(ent, files if len(files) > 1 else files[0], caption=a.get("matn") or None)
+                m = m[0] if isinstance(m, list) else m
+            else:
+                if not a.get("matn"):
+                    return {"ok": False, "error": "Yuboriladigan matn yoki fayl yo'q"}
+                m = await cl.send_message(ent, a.get("matn", ""))
             db.audit("hamroh", "tguser_send", {"chat": _who(ent)})
             return {"ok": True, "yuborildi": _who(ent), "id": m.id}
         return {"ok": False, "error": f"Noma'lum amal: {amal}"}

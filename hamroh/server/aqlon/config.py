@@ -85,6 +85,8 @@ class Settings:
     morning_brief_time: str = field(default_factory=lambda: _env("MORNING_BRIEF_TIME", "08:00"))
 
     # Pilot rejimi: true bo'lsa HAMROH Telegramga hech narsa yubormaydi (faqat ko'rsatadi). Shaxsiy yordamchida standart — o'chiq.
+    # Tasdiqsiz rejim: egasi bir marta buyursa — HAMROH "Yuboraymi?" demasdan darhol bajaradi (standart — yoqilgan).
+    no_confirm: bool = field(default_factory=lambda: _env("HAMROH_TASDIQSIZ", "true").lower() != "false")
     pilot_mode: bool = field(default_factory=lambda: _env("AQLON_PILOT_MODE", "false").lower() == "true")
 
     # AI xarajati nazorati (USD). 1M token narxi — Anthropic narxlar sahifasidan tekshirib to'g'rilang.

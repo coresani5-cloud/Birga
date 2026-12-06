@@ -1007,7 +1007,7 @@ function addMsg(who, text, extra = {}, scroll = true) {
   if (who === 'me') d.textContent = text;
   else {
     d.innerHTML = `<div class="who">${ic('power').replace('<svg', '<svg width="13" height="13"')} HAMROH</div>${md(text)}` +
-      (extra.tools && extra.tools.length ? `<div class="tools">🔧 ${[...new Set(extra.tools.map(a => a.tool))].map(esc).join(', ')}</div>` : '');
+'';
     (extra.kutilmoqda || []).forEach((k, idx) => {
       const c = document.createElement('div'); c.className = 'confirm' + (k.tur === 'pilot' ? ' pilotc' : '');
       if (k.tur === 'pilot') c.innerHTML = `<div class="small"><b>🧪 Pilot rejimi — yuborilmadi.</b> Pilot o'chirilganda shunday yuborilgan bo'lardi (${esc(TOOL_UZ[k.tool] || k.amal)}):</div><div class="small" style="margin-top:6px">${kv(k.korinish)}</div>`;
@@ -1684,6 +1684,8 @@ async function pSozlama() {
           5) Botni kanalga admin qilib, kanal nomini yozing. 6) Guruh xabarlarini tahlil qilishi uchun @BotFather → /setprivacy → Disable.`}</div>
         <div class="tgsw"><label><input type="checkbox" id="swAvto" ${sz.avto_fayl ? 'checked' : ''}> <b>Aytgan joyimga darhol yuborsin</b>
           <div class="small dim">Ilova yoki botda «guruhga / kanalga yubor» desangiz, rasm, video, audio va fayllar tasdiq so'ramasdan bot orqali ketadi.</div></label>
+        <label><input type="checkbox" id="swTasdiq" ${sz.tasdiqsiz === false ? '' : 'checked'}> <b>Tasdiq so'ramasin</b>
+          <div class="small dim">Yoqilgan: bir marta aytsangiz HAMROH darhol bajaradi (xabar, fayl, qurilmadagi amallar) — «Yuboraymi?» deb so'ramaydi.</div></label>
         <label><input type="checkbox" id="swPilot" ${sz.pilot ? '' : 'checked'}> <b>Haqiqiy yuborish (pilot rejimi o'chiq)</b>
           <div class="small dim">${sz.pilot ? "Hozir pilot rejimi: HAMROH guruh va kanalga hech narsa yubormaydi, faqat nima yuborilishini ko'rsatadi." : "Yoqilgan: xabar va fayllar haqiqatan yuboriladi."}</div></label>
         <div class="small" id="swOut"></div></div></details>
@@ -1728,6 +1730,7 @@ async function pSozlama() {
   const swSave = async body => { $('#swOut').textContent = 'Saqlanmoqda…';
     try { await api('/api/sozlama', { body }); $('#swOut').textContent = '✅ Saqlandi'; S.st = await api('/api/status'); setTimeout(pSozlama, 700); }
     catch (e) { $('#swOut').textContent = '⚠️ ' + e.message; } };
+  if ($('#swTasdiq')) $('#swTasdiq').onchange = e => swSave({ tasdiqsiz: e.target.checked });
   if ($('#swAvto')) $('#swAvto').onchange = e => swSave({ avto_fayl: e.target.checked });
   if ($('#swPilot')) $('#swPilot').onchange = e => { if (e.target.checked && !confirm("Pilot rejimi o'chirilsinmi? Shundan keyin HAMROH guruh va kanalga haqiqatan yuboradi.")) { e.target.checked = false; return; }
     swSave({ pilot: !e.target.checked }); };

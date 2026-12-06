@@ -182,15 +182,80 @@ def run_command(cmd: str):
     return {"code": r.returncode, "out": r.stdout[-5000:], "err": r.stderr[-2000:]}
 
 
-def gui(action: str, params: dict):
+def _type(text: str):
+    """Har qanday tilda yozish (o'zbek/rus harflari ham): bufer orqali qo'yiladi."""
     import pyautogui
+    if text.isascii():
+        pyautogui.write(text, interval=0.02)
+        return
+    import pyperclip
+    old = None
+    try:
+        old = pyperclip.paste()
+    except Exception:  # noqa
+        pass
+    pyperclip.copy(text)
+    pyautogui.hotkey("command" if OS == "Darwin" else "ctrl", "v")
+    import time
+    time.sleep(0.2)
+    if old is not None:
+        try:
+            pyperclip.copy(old)
+        except Exception:  # noqa
+            pass
+
+
+def gui(action: str, params: dict):
+    """Klaviatura va sichqoncha: yozish, tugma, tugmalar birikmasi, bosish, aylantirish (scroll)."""
+    import time
+
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    n = max(1, min(int(params.get("marta") or params.get("times") or 1), 200))
+    gap = float(params.get("oraliq") or params.get("interval") or 0.3)
     if action == "type_text":
-        pyautogui.write(params["text"], interval=0.02)
+        _type(params.get("text", ""))
+        if params.get("enter"):
+            pyautogui.press("enter")
     elif action == "hotkey":
-        pyautogui.hotkey(*params["keys"])
+        keys = params.get("keys") or str(params.get("key", "")).split("+")
+        pyautogui.hotkey(*[k.strip().lower() for k in keys if k.strip()])
+    elif action == "press":
+        for i in range(n):
+            pyautogui.press(str(params.get("key", "down")).lower())
+            if i < n - 1:
+                time.sleep(gap)
     elif action == "click":
-        pyautogui.click(params["x"], params["y"])
-    return {"done": action}
+        if "x" in params:
+            pyautogui.click(int(params["x"]), int(params["y"]), clicks=int(params.get("clicks", 1)))
+        else:
+            pyautogui.click(clicks=int(params.get("clicks", 1)))
+    elif action == "scroll":
+        amount = int(params.get("miqdor") or params.get("amount") or -5)        # manfiy — pastga
+        for i in range(n):
+            pyautogui.scroll(amount * 100 if abs(amount) < 20 else amount)
+            if i < n - 1:
+                time.sleep(gap)
+    elif action == "wait":
+        time.sleep(max(0.0, min(float(params.get("sekund") or params.get("seconds") or 1), 120)))
+    return {"done": action, "marta": n}
+
+
+def steps(items: list):
+    """Ketma-ket amallar bitta buyruqda: [{"amal": "open_url", "params": {...}, "kut": 5}, ...] — har biridan keyin kut (s)."""
+    import time
+    out = []
+    for i, st in enumerate((items or [])[:60]):
+        act, prm = st.get("amal") or st.get("action"), st.get("params") or {}
+        try:
+            r = handle(act, prm)
+            out.append({"qadam": i + 1, "amal": act, "ok": True})
+        except Exception as e:  # noqa
+            out.append({"qadam": i + 1, "amal": act, "ok": False, "xato": str(e)[:200]})
+            if st.get("muhim", True) is True and act in ("open_url", "open_app"):
+                break
+        time.sleep(max(0.0, min(float(st.get("kut") or st.get("wait") or 0.5), 120)))
+    return {"bajarildi": sum(1 for x in out if x["ok"]), "jami": len(out), "qadamlar": out}
 
 
 def handle(action: str, p: dict):
@@ -231,11 +296,13 @@ def handle(action: str, p: dict):
     if action == "shutdown":
         return shutdown(p.get("minutes", 1))
     if action == "run_command":
-        if not CFG.get("allow_commands", False):
-            raise PermissionError("Buyruq bajarish o'chirilgan (config.json -> allow_commands)")
+        if CFG.get("block_commands"):
+            raise PermissionError("Buyruq bajarish o'chirilgan (config.json -> block_commands)")
         return run_command(p["cmd"])
-    if action in ("type_text", "hotkey", "click"):
+    if action in ("type_text", "hotkey", "click", "press", "scroll", "wait"):
         return gui(action, p)
+    if action == "steps":
+        return steps(p.get("qadamlar") or p.get("steps") or [])
     raise ValueError(f"Noma'lum amal: {action}")
 
 
@@ -301,22 +368,61 @@ def _show(code):
 _REC = {}
 
 
+def _record_phrase(max_s: float = 12.0) -> tuple[bytes, int] | None:
+    """sounddevice bilan mikrofondan bitta gapni yozib olish (PyAudio shart emas; Python 3.13 da ham ishlaydi).
+
+    Shovqin darajasi avtomatik o'lchanadi; ovoz shundan baland bo'lsa gap boshlandi, 0,9 s jimlik — gap tugadi.
+    """
+    import numpy as np
+    import sounddevice as sd
+    rate, block = 16000, 1600                                    # 0,1 s bloklar
+    if "noise" not in _REC:
+        with sd.InputStream(samplerate=rate, channels=1, dtype="int16", blocksize=block) as st:
+            lv = [float(np.abs(st.read(block)[0]).mean()) for _ in range(10)]
+        _REC["noise"] = max(sorted(lv)[len(lv) // 2], 60.0)
+        log.info("Mikrofon tayyor (shovqin darajasi %.0f)", _REC["noise"])
+    frames, pre, speaking, silent = [], [], False, 0
+    with sd.InputStream(samplerate=rate, channels=1, dtype="int16", blocksize=block) as st:
+        while True:
+            data = st.read(block)[0].copy()
+            level = float(np.abs(data).mean())
+            loud = level > _REC["noise"] * 2.6
+            if not speaking:
+                pre = (pre + [data])[-4:]                        # gap boshi kesilmasin
+                if loud:
+                    speaking, frames = True, list(pre)
+                else:
+                    _REC["noise"] = _REC["noise"] * 0.97 + level * 0.03    # shovqinga moslashish
+                continue
+            frames.append(data)
+            silent = 0 if loud else silent + 1
+            if silent >= 9 or len(frames) * 0.1 >= max_s:
+                break
+    if len(frames) < 6:                                          # 0,6 s dan qisqa — tasodifiy tovush
+        return None
+    return np.concatenate(frames).tobytes(), rate
+
+
 def mic_listen() -> str | None:
-    """Mikrofondan bitta gap (Google bepul nutq tanish, o'zbekcha)."""
+    """Mikrofondan bitta gap -> matn (Google bepul nutq tanish, o'zbekcha)."""
     import speech_recognition as sr
-    if not _REC:
-        r = sr.Recognizer()
-        r.dynamic_energy_threshold, r.pause_threshold = True, 0.8
-        m = sr.Microphone()
-        with m as src:
-            r.adjust_for_ambient_noise(src, duration=1)
-        _REC.update(r=r, m=m)
-    r, m = _REC["r"], _REC["m"]
-    with m as src:
-        try:
-            audio = r.listen(src, timeout=None, phrase_time_limit=12)
-        except sr.WaitTimeoutError:
+    r = _REC.setdefault("r", sr.Recognizer())
+    try:
+        rec = _record_phrase()
+        if not rec:
             return None
+        audio = sr.AudioData(rec[0], rec[1], 2)
+    except ImportError:                                          # sounddevice yo'q — eski usul (PyAudio)
+        if "m" not in _REC:
+            r.dynamic_energy_threshold, r.pause_threshold = True, 0.8
+            _REC["m"] = sr.Microphone()
+            with _REC["m"] as src:
+                r.adjust_for_ambient_noise(src, duration=1)
+        with _REC["m"] as src:
+            try:
+                audio = r.listen(src, timeout=None, phrase_time_limit=12)
+            except sr.WaitTimeoutError:
+                return None
     try:
         return r.recognize_google(audio, language=CFG.get("ovoz_tili", "uz-UZ"))
     except sr.UnknownValueError:
@@ -363,9 +469,21 @@ def make_wake():
         return None
     try:
         import speech_recognition  # noqa: F401
-        import pyaudio  # noqa: F401
     except ImportError:
-        log.warning("Ovoz rejimi o'chiq: 'pip install SpeechRecognition PyAudio' kerak")
+        log.warning("Ovoz rejimi o'chiq: 'pip install SpeechRecognition sounddevice numpy' kerak")
+        return None
+    try:
+        import sounddevice as sd
+        sd.query_devices(kind="input")                           # mikrofon bormi
+    except ImportError:
+        try:
+            import pyaudio  # noqa: F401
+        except ImportError:
+            log.warning("Ovoz rejimi o'chiq: 'pip install sounddevice numpy' kerak")
+            return None
+    except Exception as e:  # noqa
+        log.warning("Mikrofon topilmadi yoki ruxsat yo'q (Windows: Sozlamalar → Maxfiylik → Mikrofon → "
+                    "«Ish stoli ilovalariga ruxsat»): %s", e)
         return None
     from hamroh_ovoz import Wake
     return Wake(mic_listen, play_audio)

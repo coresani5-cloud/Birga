@@ -79,10 +79,31 @@ BG_HINT = (" Android orqa fondan oyna ochishni bloklagan bo'lishi mumkin: Sozlam
 
 
 def _am(*args: str) -> str:
-    out = sh("am", "start", *args, timeout=20)
-    if "Error" in out or "not found" in out.lower():
-        raise RuntimeError(out[:300])
-    return out
+    """am start; ba'zi telefonlarda --user 0 shart. Android jim rad etishi mumkin — natija "yuborildi" deb qaytadi."""
+    last = ""
+    for extra in ((), ("--user", "0")):
+        out = sh("am", "start", *extra, *args, timeout=20)
+        if not ("Error" in out or "not found" in out.lower() or "Exception" in out):
+            return out
+        last = out
+    raise RuntimeError(last[:300])
+
+
+def _tap_hint(title: str, cmd: list[str]):
+    """Zaxira: bildirishnoma — Android oynani bloklagan bo'lsa ham bitta bosish bilan ochiladi."""
+    if CFG.get("ochish_bildirishnoma") is False:
+        return
+    try:
+        sh("termux-notification", "--id", "hamroh-och", "--title", "HAMROH: " + title, "--content",
+           "Ochilmagan bo'lsa — shu yerni bosing", "--action", " ".join(cmd), "--priority", "high", timeout=10)
+    except Exception:  # noqa
+        pass
+
+
+def _sent(what: str) -> dict:
+    return {"yuborildi": what, "holat": "telefonga ochish buyrug'i yuborildi",
+            "eslatma": "Ekranda ochilmagan bo'lsa sababi — Termux'ga «Boshqa ilovalar ustida ko'rsatish» ruxsati berilmagan "
+                       "(Sozlamalar → Ilovalar → Termux). Bildirishnomadagi tugma orqali ham ochsa bo'ladi."}
 
 
 def open_url(url: str):
@@ -95,7 +116,8 @@ def open_url(url: str):
     for fn in (lambda: _am("-a", "android.intent.action.VIEW", "-d", url), lambda: sh("termux-open-url", url)):
         try:
             fn()
-            return {"opened": url}
+            _tap_hint(url[:60], ["termux-open-url", url])
+            return _sent(url)
         except Exception as e:  # noqa
             errs.append(str(e)[:200])
     raise RuntimeError("Ochilmadi: " + "; ".join(errs) + BG_HINT)
@@ -117,7 +139,8 @@ def open_app(name: str):
                 _am("-n", pkg)
             else:
                 _am("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", pkg)
-            return {"opened": pkg}
+            _tap_hint(key, ["am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", pkg])
+            return _sent(key)
         except Exception as e:  # noqa
             errs.append(str(e)[:200])
     if link:

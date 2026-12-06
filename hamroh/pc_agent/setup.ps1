@@ -37,6 +37,11 @@ Write-Host "2/4 HAMROH dasturi yuklandi: $Dir"
 
 Write-Host "3/4 Kutubxonalar o'rnatilmoqda (3-5 daqiqa, oynani yopmang)..." -ForegroundColor Yellow
 & $Py -m pip install --disable-pip-version-check --progress-bar on -r "$Dir\requirements.txt"
+if ($LASTEXITCODE -ne 0) {                                           # bittasi o'rnatilmasa — qolganlari baribir o'rnatilsin
+    & $Py -m pip install --disable-pip-version-check websockets mss pillow psutil pyautogui pyperclip
+    & $Py -m pip install --disable-pip-version-check SpeechRecognition sounddevice numpy
+    & $Py -m pip install --disable-pip-version-check openpyxl plyer pycaw comtypes
+}
 Write-Host "3/4 Kutubxonalar o'rnatildi"
 
 # Avtomatik ishga tushish: "Startup" papkasi (administrator huquqi kerak emas), oynasiz

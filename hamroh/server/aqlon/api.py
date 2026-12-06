@@ -418,12 +418,13 @@ async def kalitlar_restore(b: KalitTiklashIn):
 class SozlamaIn(BaseModel):
     pilot: bool | None = None
     avto_fayl: bool | None = None
+    tasdiqsiz: bool | None = None
 
 
 @app.post("/api/sozlama", dependencies=[Depends(auth)])
 async def sozlama_set(b: SozlamaIn):
     from . import ulanish
-    return ulanish.set_sozlama(b.pilot, b.avto_fayl)
+    return ulanish.set_sozlama(b.pilot, b.avto_fayl, b.tasdiqsiz)
 
 
 @app.get("/api/telegram/tahlil", dependencies=[Depends(auth)])

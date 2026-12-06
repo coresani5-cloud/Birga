@@ -9,4 +9,5 @@ plyer>=2.1; sys_platform == "win32"
 pycaw>=20230407; sys_platform == "win32"
 comtypes>=1.2; sys_platform == "win32"
 SpeechRecognition>=3.10
-PyAudio>=0.2.14; sys_platform == "win32"
+sounddevice>=0.4.6
+numpy>=1.24

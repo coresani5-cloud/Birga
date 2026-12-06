@@ -43,6 +43,12 @@ echo 2/4 HAMROH dasturi yuklandi: %DIR%
 
 echo 3/4 Kutubxonalar o'rnatilmoqda (3-5 daqiqa, oynani yopmang)...
 "%PY%" -m pip install --disable-pip-version-check -r "%DIR%\requirements.txt"
+if errorlevel 1 (
+  echo Ba'zi kutubxonalar o'rnatilmadi - asosiylari alohida o'rnatilmoqda...
+  "%PY%" -m pip install --disable-pip-version-check websockets mss pillow psutil pyautogui pyperclip
+  "%PY%" -m pip install --disable-pip-version-check SpeechRecognition sounddevice numpy
+  "%PY%" -m pip install --disable-pip-version-check openpyxl plyer pycaw comtypes
+)
 echo 3/4 Kutubxonalar o'rnatildi
 
 set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"

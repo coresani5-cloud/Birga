@@ -194,3 +194,30 @@ def test_email_tool(monkeypatch):
     assert "email" in {t["name"] for t in TOOLS}
     if r is not None:
         assert not r.get("ok")
+
+
+def test_tasdiqsiz_rejim(monkeypatch):
+    """Tasdiqsiz rejimda asbob "tasdiq kerak" qaytarmaydi; javobdan asbob nomlari olib tashlanadi."""
+    from aqlon.agent import core, tools
+    seen = {}
+
+    async def fake_tg(amal, a):
+        seen.update(a)
+        return {"ok": True, "yuborildi": a.get("chat")}
+    from aqlon import tg_user
+    monkeypatch.setattr(tg_user, "run", fake_tg)
+    monkeypatch.setattr(settings, "no_confirm", False)
+    r = asyncio.run(tools.run_tool("telegram_shaxsiy", {"amal": "yubor", "chat": "Ali", "matn": "salom"}))
+    assert r.get("tasdiq_kerak")
+    monkeypatch.setattr(settings, "no_confirm", True)
+    r = asyncio.run(tools.run_tool("telegram_shaxsiy", {"amal": "yubor", "chat": "Ali", "matn": "salom"}))
+    assert r["ok"] and seen["matn"] == "salom"
+    assert "TASDIQSIZ" in core.boss_system()
+    assert core.clean_answer("Yozdim.\n\n[ishlatilgan asboblar: telegram_shaxsiy(chat=Ali)]") == "Yozdim."
+
+
+def test_tg_user_files():
+    from aqlon import media, tg_user
+    rid = media.save(b"\x89PNGdata", "image/png", "rasm.png")
+    fs = asyncio.run(tg_user._files(str(rid)))
+    assert fs[0].name == "rasm.png" and fs[0].read() == b"\x89PNGdata"

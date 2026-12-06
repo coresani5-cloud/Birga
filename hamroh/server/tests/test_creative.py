@@ -121,7 +121,7 @@ def test_auto_send_setting(net, monkeypatch):
     pilot0 = settings.pilot_mode
     try:
         assert c.post("/api/sozlama", json={"avto_fayl": True, "pilot": False}, headers=h).json() == \
-            {"ok": True, "pilot": False, "avto_fayl": True}
+            {"ok": True, "pilot": False, "avto_fayl": True, "tasdiqsiz": False}
         r = run(tools.run_tool("grafik_yasash", {"belgilar": ["a"], "qatorlar": [{"qiymatlar": [1]}], "yuborish": "guruh"}))
         assert r["yuborildi"]["ok"] and sent == ["-100777"]                       # tasdiqsiz guruhga ketdi
         assert c.get("/api/ulanish", headers=h).json()["sozlama"]["avto_fayl"] is True

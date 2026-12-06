@@ -150,6 +150,13 @@ class HamrohService : Service() {
         }
     }
 
+    /** Ovoz holati serverga — HAMROH saytida «Telefon va noutbuk» bo'limida ko'rinadi. */
+    fun sendVoiceState(text: String, heard: String? = null) {
+        val m = JSONObject().put("type", "ovoz_holat").put("text", text)
+        if (heard != null) m.put("eshitildi", heard.take(120))
+        try { ws?.send(m.toString()) } catch (_: Exception) {}
+    }
+
     fun sendVoice(text: String) {
         val m = JSONObject().put("type", "voice").put("id", UUID.randomUUID().toString().take(8)).put("text", text).put("audio", true)
         if (ws?.send(m.toString()) != true) voice?.speakLocal("Server bilan aloqa yo'q")
@@ -223,7 +230,7 @@ class HamrohService : Service() {
                 val info = JSONObject()
                     .put("turi", "telefon").put("os", "Android ${Build.VERSION.RELEASE}").put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
                     .put("ilova", "HAMROH ${BuildConfigLite.version(this@HamrohService)}")
-                    .put("termux_api", true).put("boshqaruv", HamrohAccess.instance != null).put("ovoz", voice != null)
+                    .put("termux_api", true).put("boshqaruv", HamrohAccess.instance != null).put("ovoz", voice != null).put("ovoz_holat", Bus.voiceNote)
                 webSocket.send(JSONObject().put("type", "hello").put("info", info).toString())
                 Bus.set(status = "✅ Ulangan: ${Cfg.name}", online = true)
                 updateNotification("Ulangan — buyruqlarni kutyapman")

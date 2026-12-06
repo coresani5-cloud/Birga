@@ -269,7 +269,7 @@ async def _answer(m: Message, text: str, as_voice: bool = False):
     await send_made_files(m, res)
 
 
-@dp.message(F.voice | F.audio.func(lambda a: (a.duration or 0) <= 300) & F.chat.type.in_({"private"}) & ~F.caption)
+@dp.message(F.func(lambda m: m.chat.type == "private" and (m.voice is not None or (m.audio is not None and not m.caption and (m.audio.duration or 0) <= 300))))
 async def voice_msg(m: Message):
     """Ovozli xabar -> agent kaliti (Gemini) bilan matnga -> javob ovoz bilan, xuddi ilovadagidek."""
     obj = m.voice or m.audio

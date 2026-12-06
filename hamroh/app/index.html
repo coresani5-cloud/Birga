@@ -1545,6 +1545,9 @@ async function pQurilmalar() {
     ${list.some(x => x.termux_api === false) ? `<div class="small down" style="margin-bottom:8px">⚠️ Telefonda <b>Termux:API</b> ishlamayapti — batareya, fonar, kamera, tebranish bajarilmaydi.
       «Termux:API» ilovasini F-Droid'dan o'rnating (Termux bilan bir joydan), Termux'da <code>pkg install termux-api</code> yozing va
       Sozlamalar → Ilovalar → Termux:API → Ruxsatlar'ni yoqing. Keyin Termux'ni qayta oching.</div>` : ''}
+    ${list.map(x => `<div class="small" style="margin-bottom:8px">🎙 <b>${esc(x.nomi)}</b> — «HAMROH, …» chaqiruvi:
+      ${x.ovoz === false ? '<span class="down">o\'chiq</span>' : x.ovoz ? '<span class="up">yoqilgan</span>' : '<span class="dim">noma\'lum (ilovani yangilang)</span>'}
+      ${x.ovoz_holat ? ` · ${esc(x.ovoz_holat)}` : ''}${x.eshitildi ? `<br><span class="dim">Oxirgi eshitilgan gap: «${esc(x.eshitildi)}»</span>` : ''}</div>`).join('')}
     ${list.length ? `<div class="row" style="flex-wrap:wrap;gap:8px">${acts.map(([a, n, prm]) => `<button class="btn sm" data-dev="${kind}" data-act="${a}" data-prm='${prm ? JSON.stringify(prm) : '{}'}'>${n}</button>`).join('')}</div>
       <form class="row" data-nf="${kind}" style="margin-top:10px;gap:8px"><input class="input" name="t" placeholder="${kind === 'telefon' ? 'Telefonga bildirishnoma matni' : 'Noutbukka bildirishnoma matni'}" style="flex:1;min-width:0;padding:7px 10px"><button class="btn sm">🔔 Yuborish</button></form>
       <div data-out="${kind}" style="margin-top:12px"></div>` : `<div class="small dim">Pastdagi «Qurilma ulash» orqali ichki kod bilan ulang.</div>`}</div>`;

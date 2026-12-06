@@ -1,5 +1,6 @@
 package uz.hamroh.app
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -75,16 +76,35 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
     private var speaking = false
     private var followUntil = 0L
     private var player: MediaPlayer? = null
+    private var lang: String? = "uz-UZ"
+    private var errors = 0
+
+    private fun state(text: String, heard: String? = null) {
+        Bus.set(voice = text)
+        svc.sendVoiceState(text, heard)
+    }
+
+    /** Samsung va boshqalarda standart nutq tanish — o'zlariniki (o'zbekchani bilmaydi). Google'niki bo'lsa — o'shani. */
+    private fun recognizer(): SpeechRecognizer {
+        val google = ComponentName("com.google.android.googlequicksearchbox",
+            "com.google.android.voicesearch.serviceapi.GoogleRecognitionService")
+        return try {
+            svc.packageManager.getServiceInfo(google, 0)
+            SpeechRecognizer.createSpeechRecognizer(svc, google)
+        } catch (_: Exception) {
+            SpeechRecognizer.createSpeechRecognizer(svc)
+        }
+    }
 
     fun start() {
         if (!SpeechRecognizer.isRecognitionAvailable(svc)) {
-            Bus.set(voice = "Telefonda nutq tanish xizmati yo'q — Google ilovasini o'rnating/yangilang")
+            state("Telefonda nutq tanish xizmati yo'q — Play Market'dan «Google» ilovasini o'rnating/yangilang")
             return
         }
         running = true
-        sr = SpeechRecognizer.createSpeechRecognizer(svc).also { it.setRecognitionListener(this) }
+        sr = recognizer().also { it.setRecognitionListener(this) }
         svc.tts.onDone = { speaking = false; listenSoon(300) }
-        Bus.set(voice = "🎙 «HAMROH, …» deb buyruq bering")
+        state("🎙 Tinglamoqda — «HAMROH, …» deb buyruq bering")
         listen()
     }
 
@@ -105,8 +125,10 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
         if (!running || speaking) return
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ")
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+        lang?.let { i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) }
+        i
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, svc.packageName)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
         try { sr?.startListening(i) } catch (_: Exception) { listenSoon(3000) }
@@ -115,6 +137,8 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
     override fun onResults(results: Bundle?) {
         val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
         var cmd: String? = null
+        errors = 0
+        list.firstOrNull()?.let { svc.sendVoiceState("🎙 Tinglamoqda", it) }
         for (t in list.take(3)) { cmd = splitWake(t); if (cmd != null) break }
         if (cmd == null && System.currentTimeMillis() < followUntil) cmd = list.firstOrNull()
         when {
@@ -130,11 +154,21 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
     }
 
     override fun onError(error: Int) {
+        if (error == 12 || error == 13) {                     // til qo'llanmaydi / yuklanmagan — telefon tilida tinglaymiz
+            if (lang != null) { lang = null; state("🎙 Tinglamoqda (telefon tilida — o'zbekcha yo'q)"); listenSoon(300); return }
+        }
+        if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) errors++
+        if (errors == 8) state("Ovoz xatosi (kod $error) — Google ilovasini yangilang va unga mikrofon ruxsatini bering")
         val ms = when (error) {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 150L
-            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1500L
-            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { Bus.set(voice = "Mikrofon ruxsati yo'q"); return }
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> { try { sr?.cancel() } catch (_: Exception) {}; 1500L }
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { state("Mikrofon ruxsati yo'q — HAMROH → «Ruxsatlarni berish»"); return }
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 5000L
+            SpeechRecognizer.ERROR_CLIENT, 11 -> {                // xizmat uzildi — qayta yaratamiz
+                try { sr?.destroy() } catch (_: Exception) {}
+                sr = recognizer().also { it.setRecognitionListener(this) }
+                2000L
+            }
             else -> 1500L
         }
         listenSoon(ms)

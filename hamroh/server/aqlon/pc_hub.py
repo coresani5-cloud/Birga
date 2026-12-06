@@ -95,6 +95,10 @@ class PCHub:
                 msg = json.loads(await ws.receive_text())
                 if msg.get("type") == "hello":
                     self.info[name] = msg.get("info", {})
+                elif msg.get("type") == "ovoz_holat":          # qurilma mikrofoni: eshitmoqdami, nima eshitdi, xato
+                    self.info.setdefault(name, {})["ovoz_holat"] = str(msg.get("text") or "")[:200]
+                    if msg.get("eshitildi") is not None:
+                        self.info[name]["eshitildi"] = str(msg.get("eshitildi"))[:120]
                 elif msg.get("type") == "result":
                     fut = self.pending.pop(msg.get("id"), None)
                     if fut and not fut.done():

@@ -415,7 +415,7 @@ def _record_phrase(max_s: float = 12.0) -> tuple[bytes, int] | None:
         while True:
             data = st.read(block)[0].copy()
             level = float(np.abs(data).mean())
-            loud = level > _REC["noise"] * 2.6
+            loud = level > _REC["noise"] * 2.0
             if not speaking:
                 pre = (pre + [data])[-4:]                        # gap boshi kesilmasin
                 if loud:
@@ -458,9 +458,7 @@ def mic_listen() -> str | None:
         return None
     except sr.RequestError as e:
         log.warning("Nutq tanish xizmati: %s", e)
-        import time
-        time.sleep(5)
-        return None
+        raise RuntimeError(f"nutq tanish xizmati (Google) ishlamadi — internetni tekshiring: {str(e)[:80]}")
 
 
 def play_audio(audio: bytes | None, text: str):
@@ -495,11 +493,13 @@ def play_audio(audio: bytes | None, text: str):
 
 def make_wake():
     if "--no-voice" in sys.argv or CFG.get("ovoz") is False:
+        _REC["off"] = "Ovozli chaqiruv sozlamada o'chirilgan"
         return None
     try:
         import speech_recognition  # noqa: F401
     except ImportError:
         log.warning("Ovoz rejimi o'chiq: 'pip install SpeechRecognition sounddevice numpy' kerak")
+        _REC["off"] = "Nutq tanish kutubxonasi yo'q (SpeechRecognition) — HAMROH.exe ni o'rnating"
         return None
     try:
         import sounddevice as sd
@@ -509,10 +509,13 @@ def make_wake():
             import pyaudio  # noqa: F401
         except ImportError:
             log.warning("Ovoz rejimi o'chiq: 'pip install sounddevice numpy' kerak")
+            _REC["off"] = "Mikrofon kutubxonasi yo'q (sounddevice) — HAMROH.exe ni o'rnating"
             return None
     except Exception as e:  # noqa
         log.warning("Mikrofon topilmadi yoki ruxsat yo'q (Windows: Sozlamalar → Maxfiylik → Mikrofon → "
                     "«Ish stoli ilovalariga ruxsat»): %s", e)
+        _REC["off"] = ("Mikrofon topilmadi yoki ruxsat yo'q — Windows Sozlamalar → Maxfiylik → Mikrofon → "
+                       "«Ish stoli ilovalariga ruxsat» ni yoqing")
         return None
     from hamroh_ovoz import Wake
     return Wake(mic_listen, play_audio)
@@ -564,7 +567,9 @@ async def main():
             async with websockets.connect(url, max_size=50 * 1024 * 1024, ping_interval=25) as ws:
                 log.info("Serverga ulandi: %s", CFG["server_url"])
                 await ws.send(json.dumps({"type": "hello", "info": {"turi": "noutbuk", "host": platform.node(),
-                                                                    "os": OS, "py": sys.version[:6], "ovoz": bool(wake)}}))
+                                                                    "os": OS, "py": sys.version[:6], "ovoz": bool(wake),
+                                                                    "ilova": "HAMROH.exe" if FROZEN else "Python agent",
+                                                                    "ovoz_holat": "Tinglamoqda" if wake else _REC.get("off", "")}}))
                 if wake:
                     sender = asyncio.create_task(wake.sender(ws))
                 async for raw in ws:

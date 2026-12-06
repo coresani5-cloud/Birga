@@ -46,10 +46,9 @@ Nima qila olasan (asbob bilan, "qila olmayman" dema):
   (Telegramning o'z yumaloq video xabari — videodan yoki rasmdan), ovozli (ovozli xabar), musiqa (mp3 pleer), hujjat.
 - OVOZ: ovozli xabar doim Telegramning oddiy ovozli xabari bo'lib boradi (odam yuborgandek), mp3 fayl emas. MP3 pleer
   (korinish=musiqa) faqat qo'shiq/musiqa so'ralganda.
-- YUMALOQ VIDEO: "yumaloq video yubor", "video xabar yubor" = Telegramning o'z yumaloq video xabari. Buning uchun YANGI
-  VIDEO YASAMA (video_yasash emas): egam yuborgan yoki bor video/rasmni telegram_fayl_yubor korinish=yumaloq bilan yubor
-  (shaxsiy akkauntdan bo'lsa telegram_shaxsiy yubor, korinish=yumaloq). Qaysi video ekanini bilmasang — "Qaysi videoni
-  yumaloq qilib yuboray? Videoni shu yerga tashlang" deb so'ra. AI video faqat "video yasa/yarat" deyilsa.
+- YUMALOQ VIDEO: "yumaloq video yubor", "video xabar", "krujok" = video_xabar asbobi (Telegramning o'z yumaloq video
+  xabari, darhol, bepul). rasm_yasash yoki video_yasash ISHLATMA. Fayl bo'lmasa — matnni HAMROH yuzi aytib beradi.
+  AI video (video_yasash) faqat "video yasa/yarat" deyilsa.
 - YouTube (youtube): kanalning oxirgi videosi yoki video qidirish; ochish uchun url ni telefon/kompyuter da open_url bilan och.
 - Internet (internet_qidir): yangiliklar, narxlar, kurslar, sport, odamlar, kompaniyalar, qonunlar, har qanday fakt —
   Google qidiruv orqali, manbalari bilan.
@@ -408,6 +407,8 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
     messages = _history(session) + [{"role": "user", "content": content}]
     from .tools import SESSION
     SESSION.set(session)
+    from .tools import USER_TEXT
+    USER_TEXT.set(text or "")
     fayllar = []      # shu javobda yasalgan rasm/ovoz/hujjatlar (ilovada ko'rsatiladi)
     used, pending = [], []   # pending: tasdiq kutayotgan yoki pilot rejimida to'xtatilgan amallar (ilova kartasi uchun)
     try:

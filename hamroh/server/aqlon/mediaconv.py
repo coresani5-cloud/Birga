@@ -44,6 +44,32 @@ def image_to_round_video(img: bytes, seconds: int = 6, size: int = 512) -> bytes
                  "-movflags", "+faststart"], img, ".jpg", ".mp4", pre=["-loop", "1"])
 
 
+def talking_round_video(img: bytes, audio: bytes | None, size: int = 512, audio_suffix: str = ".mp3") -> bytes:
+    """Rasm (HAMROH yuzi) + ovoz -> Telegram yumaloq video xabari: sekin yaqinlashish, ovoz tugaguncha (max 59 s)."""
+    secs = min(59.0, (duration(audio, audio_suffix) if audio else 0) or 5.0) + 0.3
+    frames = int(secs * 25)
+    vf = (f"scale=1200:1200:force_original_aspect_ratio=increase,crop=1200:1200,"
+          f"zoompan=z='min(zoom+0.0008,1.15)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={size}x{size}:fps=25")
+    with tempfile.TemporaryDirectory() as d:
+        im, au, out = os.path.join(d, "in.png"), os.path.join(d, "a" + audio_suffix), os.path.join(d, "out.mp4")
+        with open(im, "wb") as f:
+            f.write(img)
+        args = [_ffmpeg(), "-y", "-loglevel", "error", "-loop", "1", "-i", im]
+        if audio:
+            with open(au, "wb") as f:
+                f.write(audio)
+            args += ["-i", au]
+        args += ["-vf", vf, "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p"]
+        if audio:
+            args += ["-c:a", "aac", "-b:a", "64k", "-shortest"]
+        args += ["-movflags", "+faststart", out]
+        p = subprocess.run(args, capture_output=True, timeout=180)
+        if p.returncode != 0 or not os.path.exists(out):
+            raise RuntimeError("ffmpeg: " + p.stderr.decode(errors="ignore")[-300:])
+        with open(out, "rb") as f:
+            return f.read()
+
+
 def duration(data: bytes, suffix: str = ".mp4") -> float:
     """Media davomiyligi (soniya) — ffmpeg chiqishidan; topilmasa 0."""
     import re

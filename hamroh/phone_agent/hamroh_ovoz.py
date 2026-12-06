@@ -43,6 +43,15 @@ class Wake:
         self.speaking = threading.Event()
         self.follow_until = 0.0
         self.ws = None
+        self.state = {"text": "Tinglamoqda", "eshitildi": None}
+        self._state_sent = None
+
+    def report(self, text: str | None = None, heard: str | None = None):
+        """Ovoz holatini serverga (ilovada ko'rinadi): tinglayapti / xato / oxirgi eshitilgan gap."""
+        if text is not None:
+            self.state["text"] = text
+        if heard is not None:
+            self.state["eshitildi"] = heard[:120]
 
     # ---- mikrofon oqimi (alohida thread)
     def _mic(self):
@@ -54,10 +63,12 @@ class Wake:
                 text = self.listen()
             except Exception as e:  # noqa
                 log.warning("Mikrofon: %s", e)
+                self.report(f"Xato: {str(e)[:140]}")
                 time.sleep(5)
                 continue
             if not text or self.speaking.is_set():
                 continue
+            self.report("Tinglamoqda", text)
             cmd = split_wake(text)
             if cmd is None and time.time() < self.follow_until:
                 cmd = text
@@ -89,7 +100,23 @@ class Wake:
             log.info("Ovoz rejimi yoqildi: 'HAMROH, ...' deb buyruq bering")
 
     # ---- WebSocket bilan (har ulanishda)
+    async def _state_loop(self, ws):
+        while True:
+            cur = dict(self.state)
+            if cur != self._state_sent:
+                await ws.send(json.dumps({"type": "ovoz_holat", **cur}, ensure_ascii=False))
+                self._state_sent = cur
+            await asyncio.sleep(3)
+
     async def sender(self, ws):
+        self._state_sent = None
+        st = asyncio.create_task(self._state_loop(ws))
+        try:
+            await self._send_cmds(ws)
+        finally:
+            st.cancel()
+
+    async def _send_cmds(self, ws):
         while True:
             cmd = await self.queue.get()
             try:

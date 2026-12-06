@@ -316,6 +316,14 @@ NEW_TOOLS = [
        "sekund": {"type": "integer", "description": "5 yoki 10"}, "manba_rasm": {"type": "string"},
        "yumaloq": {"type": "boolean"}, "izoh": {"type": "string", "description": "Telegramdagi izoh (ixtiyoriy)"}}, ["tavsif"]),
     T("video_holati", "Oxirgi AI video holati: tayyormi, xato bo'ldimi, fayl ID."),
+    T("video_xabar", "Telegramning o'z YUMALOQ VIDEO XABARINI yuborish (bepul, AI video yasalmaydi, darhol keladi). "
+      "'Yumaloq video yubor', 'video xabar yubor', 'krujok yubor' deyilsa — FAQAT shu asbob. fayl berilsa (egasi yuborgan "
+      "video yoki rasm ID si) — o'sha yumaloq qilib yuboriladi; fayl bo'lmasa — HAMROH yuzi matnni ovoz bilan aytayotgan "
+      "yumaloq video yasaladi (matn — aytiladigan gap). Qabul qiluvchi: chat bo'sh — egasining o'ziga (bot orqali); chat "
+      "berilsa (ism, @username) — egasining shaxsiy Telegram akkauntidan o'sha odamga.",
+      {"matn": {"type": "string", "description": "yumaloq videoda aytiladigan gap (fayl bo'lmasa)"},
+       "fayl": {"type": "string", "description": "video yoki rasm ID (ixtiyoriy)"},
+       "chat": {"type": "string", "description": "kimga (shaxsiy akkauntdan); bo'sh — egasining o'ziga"}}, []),
     T("avtomat_qosh", "Takroriy ishni avtomatlashtirish / kuzatuv: belgilangan vaqtda HAMROH buyruqni O'ZI bajaradi (barcha "
       "asboblar bilan) va natijani Telegramga yuboradi. Misol: 'har kuni 8:00 da kurs va ob-havoni yubor', 'har soatda "
       "Telegramdagi muhim xabarlarni tekshir', 'har dushanba haftalik xarajat tahlili', 'har kuni 21:00 bajarilmagan ishlar'. "
@@ -658,6 +666,49 @@ def to_json(x) -> str:
 
 
 SESSION = contextvars.ContextVar("mudir_session", default="")
+USER_TEXT = contextvars.ContextVar("hamroh_user_text", default="")
+
+
+async def video_xabar(a: dict) -> dict:
+    """Telegram yumaloq video xabari: berilgan video/rasmdan yoki HAMROH yuzi + ovozdan. AI video yasalmaydi."""
+    import asyncio
+    from pathlib import Path
+
+    from .. import media, mediaconv, voice
+    fid = str(a.get("fayl") or "").strip().lstrip("#")
+    matn = (a.get("matn") or "").strip()
+    try:
+        g = media.get(fid) if fid else None
+        if fid and not g:
+            return {"ok": False, "error": f"Fayl topilmadi: {fid}"}
+        if g and g[1].startswith("video/"):
+            vid = await asyncio.to_thread(mediaconv.round_video, g[0], 512, mediaconv.ext(g[1], g[2]))
+        else:
+            if g and g[1].startswith("image/"):
+                img = g[0]
+            else:
+                img = (Path(__file__).resolve().parents[3] / "app" / "icons" / "hamroh-head.png").read_bytes()
+            audio = None
+            if matn:
+                try:
+                    audio = await voice.tts(matn, human=True)
+                except Exception:  # noqa
+                    audio = None
+            vid = await asyncio.to_thread(mediaconv.talking_round_video, img, audio)
+    except Exception as e:  # noqa
+        return {"ok": False, "error": f"Yumaloq video tayyorlanmadi: {str(e)[:200]}"}
+    rid = media.save(vid, "video/mp4", "yumaloq.mp4", source="hamroh")
+    chat = (a.get("chat") or "").strip()
+    if chat and chat.lower() not in ("men", "menga", "o'zimga", "boshliq"):
+        from .. import tg_user
+        r = await tg_user.run("yubor", {"chat": chat, "fayl": str(rid), "korinish": "yumaloq"})
+        return {**r, "korinish": "yumaloq video xabar", "fayl_id": rid}
+    if not settings.tg_token or not settings.tg_boss_ids:
+        return {"ok": False, "error": "Telegram bot ulanmagan — yumaloq video yuborilmadi", "fayl_id": rid}
+    res = [await messenger.send_file(b, vid, "video/mp4", "yumaloq.mp4", korinish="yumaloq") for b in settings.tg_boss_ids]
+    ok = any(r.get("ok") for r in res)
+    return {"ok": ok, "korinish": "yumaloq video xabar", "kimga": "egasining Telegrami",
+            **({} if ok else {"xato": res[0].get("error") if res else "yuborilmadi"})}
 
 
 async def _deliver(rids, a: dict):
@@ -775,12 +826,17 @@ async def _personal_tool(name: str, a: dict):
         from .. import qidiruv
         return await qidiruv.search(a.get("q", ""))
     if name == "video_yasash":
+        ut = USER_TEXT.get().lower()
+        if re.search(r"yumaloq|krujok|кружок|video ?xabar|video ?habar", ut) and not re.search(r"yasa|yarat|generat|ai video|sun'iy", ut):
+            return await video_xabar({"matn": a.get("izoh") or "", "fayl": a.get("manba_rasm") or ""})
         from .. import videogen
         return videogen.start(a.get("tavsif", ""), a.get("shakl") or "vertikal", int(a.get("sekund") or 5),
                               a.get("manba_rasm"), bool(a.get("yumaloq")), a.get("izoh") or "")
     if name == "video_holati":
         from .. import videogen
         return videogen.status()
+    if name == "video_xabar":
+        return await video_xabar(a)
     if name == "qurilmalar":
         return {"ulangan": [{"nomi": n, "turi": hub.kind(n), "info": hub.info.get(n, {})} for n in hub.online],
                 "oxirgi_uzilish": hub.last_seen or db.kv_get("pc_last_seen")}

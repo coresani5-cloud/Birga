@@ -24,7 +24,7 @@ async def _gemini(q: str) -> dict | None:
             f"{q}\n\nGoogle qidiruv orqali eng yangi va ishonchli ma'lumotni top. Faqat topilgan faktlarni yoz: raqamlar, "
             f"sanalar, nomlar aniq bo'lsin. Manbalar bir-biriga zid bo'lsa — ayt. Bilmasang — bilmayman de. O'zbek tilida."}]}],
             "tools": [{"google_search": {}}]}
-    models = list(dict.fromkeys([settings.gemini_model, "gemini-2.5-flash", "gemini-flash-latest"]))
+    models = list(dict.fromkeys([settings.gemini_model, "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"]))
     async with httpx.AsyncClient(timeout=60) as c:
         for m in models:
             try:
@@ -95,8 +95,9 @@ async def _fallback(q: str) -> dict:
             "eslatma": "Faqat shu natijalardagi faktlarni ayt va manbasini ko'rsat; yetmasa — aniq emasligini ochiq ayt."}
 
 
-async def search(q: str) -> dict:
+async def search(q: str, qisqa: str | None = None) -> dict:
+    """qisqa — zaxira qidiruv (DuckDuckGo) uchun ixcham so'rov; uzun savol u yerda yomon ishlaydi."""
     q = (q or "").strip()
     if len(q) < 2:
         return {"ok": False, "error": "Qidiruv so'rovi kerak"}
-    return await _gemini(q) or await _fallback(q)
+    return await _gemini(q) or await _fallback((qisqa or q)[:120])

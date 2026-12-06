@@ -36,7 +36,7 @@ def test_news_learn_and_digest(monkeypatch):
     from aqlon import qidiruv
     db.kv_set(yangiliklar.KEY, [], sync=False)
 
-    async def fake(q):
+    async def fake(q, qisqa=None):
         return {"ok": True, "javob": "GPT-6 chiqdi. Instagram yangi algoritm.", "manbalar": [{"url": "https://x.uz"}]}
     monkeypatch.setattr(qidiruv, "search", fake)
     r = asyncio.run(yangiliklar.learn())

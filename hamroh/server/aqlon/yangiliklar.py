@@ -9,6 +9,9 @@ from . import db
 
 log = logging.getLogger("hamroh.yangiliklar")
 KEY = "yangiliklar"
+QISQA = {"ai": "AI news this week new model release", "marketing_smm": "social media marketing news this week Instagram TikTok update",
+         "dasturlash": "programming news this week AI coding tools release",
+         "ai_ijod": "AI image video generator news this week"}
 MAVZULAR = {
     "ai": "sun'iy intellekt olamidagi eng muhim yangiliklar: yangi modellar (OpenAI, Google Gemini, Anthropic Claude, Meta, "
           "xAI, DeepSeek, Qwen), yangi AI vositalar va ularning imkoniyatlari",
@@ -37,7 +40,7 @@ async def learn(mavzular: list[str] | None = None) -> dict:
         q = (f"{db.local_now().strftime('%Y-yil %d-%B')} holatiga so'nggi 1-3 kundagi {MAVZULAR[key]}. Eng muhim 5-7 ta "
              f"yangilikni sanasi bilan qisqa sanab ber va har biri nima uchun muhimligini bir jumlada ayt.")
         try:
-            r = await qidiruv.search(q)
+            r = await qidiruv.search(q, QISQA.get(key))
         except Exception as e:  # noqa
             log.info("yangilik qidiruv xato %s: %s", key, e)
             continue

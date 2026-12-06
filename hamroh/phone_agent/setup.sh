@@ -11,6 +11,16 @@ echo ""
 yes | pkg update -y >/dev/null 2>&1 </dev/null
 pkg install -y python termux-api >/dev/null 2>&1 </dev/null || { echo "XATO: pkg install ishlamadi. Internetni tekshiring yoki 'termux-change-repo' qiling."; return 1; }
 echo "1/4 Python tayyor"
+if timeout 15 termux-battery-status 2>/dev/null | grep -q percentage; then
+  echo "   Termux:API ishlayapti"
+else
+  echo ""
+  echo "DIQQAT: Termux:API ishlamayapti — fonar, kamera, batareya, tebranish bajarilmaydi!"
+  echo "  1) F-Droid'dan 'Termux:API' ilovasini o'rnating (Termux bilan bir joydan, Play Market emas)"
+  echo "  2) Sozlamalar -> Ilovalar -> Termux:API -> Ruxsatlar: hammasiga ruxsat bering"
+  echo "  3) Keyin shu buyruqni qayta ishga tushiring"
+  echo ""
+fi
 mkdir -p "$DIR"
 if [ -f "$DIR/config.json" ] && grep -q '"secret": "h' "$DIR/config.json"; then cp "$DIR/config.json" "$HOME/.hamroh_cfg"; fi
 curl -sL "$SAYT/o/agent.zip?turi=telefon" -o "$HOME/hamroh.zip" || { echo "XATO: dastur yuklanmadi"; return 1; }

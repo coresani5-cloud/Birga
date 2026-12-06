@@ -35,8 +35,29 @@ def sh(*cmd: str, timeout: int = 40, stdin: str | None = None) -> str:
     return r.stdout.strip()
 
 
+API_HINT = ("Telefon buyruqni qabul qildi, lekin Termux:API ishlamayapti — shuning uchun hech narsa o'zgarmadi. Tuzatish: "
+            "1) «Termux:API» ilovasini Termux bilan BIR joydan o'rnating (ikkalasi ham F-Droid'dan; Play Market'dagisi ishlamaydi); "
+            "2) Termux'da: pkg install termux-api; 3) Telefon Sozlamalari → Ilovalar → Termux:API → Ruxsatlar: Kamera, "
+            "Joylashuv, Kontaktlar, SMS, Telefon — hammasiga ruxsat; Batareya → «Cheklanmagan»; 4) Termux'ni yopib qayta oching.")
+_API = {"ok": False}
+
+
+def api_ok() -> bool:
+    """Termux:API haqiqatan ishlayaptimi (batareya holati JSON qaytadimi). Muvaffaqiyat eslab qolinadi."""
+    if _API["ok"]:
+        return True
+    try:
+        out = subprocess.run(["termux-battery-status"], capture_output=True, text=True, timeout=15).stdout.strip()
+        _API["ok"] = bool(out) and "percentage" in out
+    except Exception:  # noqa
+        _API["ok"] = False
+    return _API["ok"]
+
+
 def js(*cmd: str, timeout: int = 40):
     out = sh(*cmd, timeout=timeout)
+    if not out and cmd[0] != "termux-sms-list":
+        raise RuntimeError(API_HINT)
     try:
         return json.loads(out) if out else {}
     except json.JSONDecodeError:
@@ -45,7 +66,11 @@ def js(*cmd: str, timeout: int = 40):
 
 def photo():
     f = Path(tempfile.gettempdir()) / "hamroh_photo.jpg"
+    f.unlink(missing_ok=True)
     sh("termux-camera-photo", "-c", str(CFG.get("camera", 0)), str(f), timeout=30)
+    if not f.exists() or f.stat().st_size < 2000:
+        raise RuntimeError("Kamera rasm olmadi. Telefon Sozlamalari → Ilovalar → Termux:API → Ruxsatlar → Kamera ga ruxsat bering. "
+                           + ("" if api_ok() else API_HINT))
     try:
         from PIL import Image
         img = Image.open(f)
@@ -153,9 +178,14 @@ def open_app(name: str):
     raise RuntimeError("Ilova ochilmadi: " + "; ".join(errs) + BG_HINT)
 
 
+NO_API = {"ping", "open_url", "open_app"}
+
+
 def handle(action: str, p: dict):
     if action == "ping":
         return "pong"
+    if action not in NO_API and not api_ok():
+        raise RuntimeError(API_HINT)
     if action == "battery":
         return js("termux-battery-status")
     if action == "location":
@@ -354,7 +384,7 @@ async def main():
         try:
             async with websockets.connect(url, max_size=30 * 1024 * 1024, ping_interval=25) as ws:
                 log.info("Serverga ulandi: %s", CFG["server_url"])
-                await ws.send(json.dumps({"type": "hello", "info": {"turi": "telefon", "os": "Android/Termux",
+                await ws.send(json.dumps({"type": "hello", "info": {"turi": "telefon", "os": "Android/Termux", "termux_api": api_ok(),
                                                                     "model": os.environ.get("HOSTNAME", ""), "ovoz": bool(wake)}}))
                 if wake:
                     sender = asyncio.create_task(wake.sender(ws))

@@ -1521,6 +1521,9 @@ async function pQurilmalar() {
   await loadStatus();
   const q = S.st.qurilmalar || [], tel = q.filter(x => x.turi === 'telefon'), pcs = q.filter(x => x.turi !== 'telefon');
   const box = (title, icn, list, acts, kind) => `<div class="card"><h3>${ic(icn)} ${title} <span class="badge ${list.length ? 'b-ok' : 'b-bad'}">${list.length ? list.map(x => esc(x.nomi)).join(', ') : 'ulanmagan'}</span></h3>
+    ${list.some(x => x.termux_api === false) ? `<div class="small down" style="margin-bottom:8px">⚠️ Telefonda <b>Termux:API</b> ishlamayapti — batareya, fonar, kamera, tebranish bajarilmaydi.
+      «Termux:API» ilovasini F-Droid'dan o'rnating (Termux bilan bir joydan), Termux'da <code>pkg install termux-api</code> yozing va
+      Sozlamalar → Ilovalar → Termux:API → Ruxsatlar'ni yoqing. Keyin Termux'ni qayta oching.</div>` : ''}
     ${list.length ? `<div class="row" style="flex-wrap:wrap;gap:8px">${acts.map(([a, n, prm]) => `<button class="btn sm" data-dev="${kind}" data-act="${a}" data-prm='${prm ? JSON.stringify(prm) : '{}'}'>${n}</button>`).join('')}</div>
       <form class="row" data-nf="${kind}" style="margin-top:10px;gap:8px"><input class="input" name="t" placeholder="${kind === 'telefon' ? 'Telefonga bildirishnoma matni' : 'Noutbukka bildirishnoma matni'}" style="flex:1;min-width:0;padding:7px 10px"><button class="btn sm">🔔 Yuborish</button></form>
       <div data-out="${kind}" style="margin-top:12px"></div>` : `<div class="small dim">Pastdagi «Qurilma ulash» orqali ichki kod bilan ulang.</div>`}</div>`;
@@ -1557,7 +1560,7 @@ async function pQurilmalar() {
     <div class="small muted">Chatda shunchaki ayting — HAMROH o'zi kerakli qurilmani tanlaydi:</div>
     <div class="chips" style="margin-top:8px">${["Telefonim batareyasi necha foiz?", "Telefonim qayerda? Joylashuvini ayt", "Noutbuk ekranini ko'rsat",
       "Noutbukda youtube.com ni och", "Telefonga 'suv ich' degan bildirishnoma yubor", "Oxirgi 5 ta SMS ni o'qib ber"].map(t => `<button class="chip" data-askq="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-    <div class="small dim" style="margin-top:8px">SMS yuborish, qo'ng'iroq qilish, kompyuterni o'chirish va qulflash kabi amallar har doim sizdan tasdiq so'raydi.</div></div>`;
+    </div>`;
   $$('[data-askq]', el).forEach(b => b.onclick = () => { go('ofis'); setTimeout(() => sendMsg(b.dataset.askq), 350); });
   $('#pairF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target), o = $('#pairOut'); o.textContent = 'Ulanmoqda…';
     try { const r = await api('/api/devices/pair', { body: { code: f.get('code'), name: f.get('name') } });
@@ -1583,7 +1586,8 @@ async function pQurilmalar() {
       if (!r.ok) throw new Error('HTTP ' + r.status); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob());
       a.download = 'hamroh_' + b.dataset.zip + '_agent.zip'; a.click(); } catch (e) { toast('⚠️ ' + e.message); } });
   const show = (kind, d) => { const o = $(`[data-out="${kind}"]`);
-    if (d && d.image_b64) o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Rasm">`;
+    if (d && 'image_b64' in d && !d.image_b64) o.innerHTML = `<div class="small down">⚠️ Rasm kelmadi: Termux:API ga kamera ruxsatini bering (Sozlamalar → Ilovalar → Termux:API → Ruxsatlar).</div>`;
+    else if (d && d.image_b64) o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Rasm">`;
     else if (d && d.latitude) o.innerHTML = `<div class="small">${kv({ Kenglik: d.latitude, Uzunlik: d.longitude, 'Aniqlik (m)': Math.round(d.accuracy || 0) })}</div><a class="btn sm" target="_blank" rel="noopener" href="https://maps.google.com/?q=${d.latitude},${d.longitude}">🗺 Xaritada ochish</a>`;
     else o.innerHTML = `<div class="small">${kv(typeof d === 'object' ? d : { natija: d })}</div>`; };
   const call = async (kind, act, params) => { const o = $(`[data-out="${kind}"]`);

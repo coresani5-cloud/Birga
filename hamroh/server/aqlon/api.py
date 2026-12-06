@@ -234,7 +234,7 @@ async def status():
         "voice": voice.stt_enabled(), "tts": voice.tts_enabled(), "telegram": bool(settings.tg_token),
         "owner": settings.owner, "email": (account.get() or {}).get("email"),
         "tg_shaxsiy": tg_user.enabled(), "pc_agents": hub.online, "pc_info": hub.info,
-        "qurilmalar": [{"nomi": n, "turi": hub.kind(n)} for n in hub.online],
+        "qurilmalar": [{"nomi": n, "turi": hub.kind(n), "termux_api": (hub.info.get(n) or {}).get("termux_api")} for n in hub.online],
         "instagram": instagram.enabled(), "shahar": db.kv_get("hamroh:shahar") or "Toshkent",
         "sync": {k: db.kv_get(k) for k in ("last_sync",)},
         "ulanishlar": integrations_info(), "tizim": system_info(),

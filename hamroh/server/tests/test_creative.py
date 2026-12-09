@@ -174,15 +174,20 @@ def test_gemini_stt_and_ogg(monkeypatch):
 
     def handler(req):
         seen.append(str(req.url))
-        if "gemini-bad" in str(req.url):
-            return httpx.Response(429)
+        if "gemini-flash-lite-latest" in str(req.url):
+            return httpx.Response(404)
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "Bugun kim kelmadi?"}]}}]})
     real = httpx.AsyncClient
     monkeypatch.setattr(voice.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
     monkeypatch.setattr(settings, "eleven_key", "")
     monkeypatch.setattr(settings, "muxlisa_key", "")
     monkeypatch.setattr(settings, "gemini_key", "k")
-    monkeypatch.setattr(settings, "gemini_model", "gemini-bad")
+    monkeypatch.setattr(settings, "gemini_model", "gemini-yaxshi")
+    from aqlon import gmodel
+    gmodel._good.clear(), gmodel._bad.clear()
     assert run(voice.stt(b"OggS" + b"0" * 100, "voice.ogg")) == "Bugun kim kelmadi?"
-    assert "gemini-bad" in seen[0] and "gemini-2.5-flash" in seen[1]               # band model -> keyingisi
+    assert "flash-lite" in seen[0] and "gemini-yaxshi" in seen[1]                   # 404 model -> keyingisi
+    seen.clear()
+    assert run(voice.stt(b"OggS" + b"0" * 100, "voice.ogg")) == "Bugun kim kelmadi?"
+    assert len(seen) == 1 and "gemini-yaxshi" in seen[0]                            # ishlagani eslab qolindi
     assert voice.to_ogg(b"not an mp3") is None                                  # buzuq kirish — yiqilmaydi

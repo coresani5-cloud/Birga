@@ -21,6 +21,6 @@ savolga mos skill avtomatik so'rovga qo'shiladi, `skill` asbobi bilan qidiriladi
 | drama | github.com/zenstory-ai/drama-skills (qisqa drama / serial ssenariysi, xitoycha) | MIT |
 | seo | github.com/Illyism/seo-skills | MIT |
 | reklama | github.com/Ryze-AI-Adgent/marketing-engineering-skills (Google/Meta Ads, AI ko'rinish, SEO) | MIT (README bo'yicha) |
-| hamroh | HAMROH'ning o'zi (ai-rassom, ssenariy-ustasi, yangiliklar, ilova-yasash-skrinshot) | — |
+| hamroh | HAMROH'ning o'zi (ai-rassom, ssenariy-ustasi, yangiliklar, ilova-yasash-skrinshot, gemini-kombinatsiya, github-boshqaruv) | — |
 
 Yangilash: manba repolarni klonlab, `SKILL.md` + `references/*.md` fayllarini shu tuzilmada nusxalash.

@@ -29,6 +29,11 @@ def _now() -> str:
 
 async def _notify(text: str):
     try:
+        from . import lenta
+        lenta.emit("xabar", text[:600], session="app")        # ilovadagi jarayon lentasida ham ko'rinadi
+    except Exception:  # noqa
+        pass
+    try:
         from .bots import messenger
         await messenger.notify_boss(text[:3900])
     except Exception as e:  # noqa

@@ -5,11 +5,14 @@ Server unga buyruq yuboradi va javobni kutadi.
 """
 import asyncio
 import json
+import logging
 import uuid
 
 from fastapi import WebSocket
 
 from . import db
+
+log = logging.getLogger("hamroh.qurilma")
 
 # Xavfli amallar — faqat boshliq tasdiqlaganidan keyin bajariladi
 RISKY_ACTIONS = {"run_command", "close_app", "type_text", "hotkey", "click", "shutdown", "lock",
@@ -95,10 +98,17 @@ class PCHub:
                 msg = json.loads(await ws.receive_text())
                 if msg.get("type") == "hello":
                     self.info[name] = msg.get("info", {})
+                    i = self.info[name]
+                    log.info("Qurilma %s: ovoz=%s holat=%s ilova=%s", name, i.get("ovoz"), i.get("ovoz_holat"), i.get("ilova"))
                 elif msg.get("type") == "ovoz_holat":          # qurilma mikrofoni: eshitmoqdami, nima eshitdi, xato
-                    self.info.setdefault(name, {})["ovoz_holat"] = str(msg.get("text") or "")[:200]
+                    inf = self.info.setdefault(name, {})
+                    new = str(msg.get("text") or "")[:200]
+                    if new != inf.get("ovoz_holat"):
+                        log.info("Qurilma %s ovozi: %s", name, new)
+                    inf["ovoz_holat"] = new
                     if msg.get("eshitildi") is not None:
-                        self.info[name]["eshitildi"] = str(msg.get("eshitildi"))[:120]
+                        inf["eshitildi"] = str(msg.get("eshitildi"))[:120]
+                        log.info("Qurilma %s eshitdi: %s", name, inf["eshitildi"])
                 elif msg.get("type") == "result":
                     fut = self.pending.pop(msg.get("id"), None)
                     if fut and not fut.done():
@@ -122,6 +132,7 @@ class PCHub:
 
     async def _voice(self, ws: WebSocket, name: str, msg: dict):
         """Qurilmada uyg'otuvchi so'z ("HAMROH, ...") bilan aytilgan buyruq: agent bajaradi, javob ovoz bilan qaytadi."""
+        log.info("Qurilma %s ovozli buyrug'i: %s", name, str(msg.get("text") or "(audio)")[:120])
         try:
             reply = await self.on_voice(name, msg)
         except Exception as e:  # noqa

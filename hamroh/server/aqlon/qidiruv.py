@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import httpx
 
+from . import gmodel
 from .config import settings
 
 log = logging.getLogger("aqlon.qidiruv")
@@ -24,14 +25,16 @@ async def _gemini(q: str) -> dict | None:
             f"{q}\n\nGoogle qidiruv orqali eng yangi va ishonchli ma'lumotni top. Faqat topilgan faktlarni yoz: raqamlar, "
             f"sanalar, nomlar aniq bo'lsin. Manbalar bir-biriga zid bo'lsa — ayt. Bilmasang — bilmayman de. O'zbek tilida."}]}],
             "tools": [{"google_search": {}}]}
-    models = list(dict.fromkeys([settings.gemini_model, "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"]))
-    async with httpx.AsyncClient(timeout=60) as c:
+    models = gmodel.order("qidiruv", [settings.gemini_model, "gemini-flash-latest", "gemini-flash-lite-latest",
+                                      "gemini-3.5-flash-lite"])
+    async with httpx.AsyncClient(timeout=httpx.Timeout(35, connect=8)) as c:
         for m in models:
             try:
                 r = await c.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
                                  headers={"x-goog-api-key": settings.gemini_key}, json=body)
                 if r.status_code >= 400:
                     log.info("Gemini qidiruv %s: %s", m, r.text[:200])
+                    gmodel.bad(m, r.status_code)
                     continue
                 cand = (r.json().get("candidates") or [{}])[0]
                 text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts") or [])
@@ -43,10 +46,12 @@ async def _gemini(q: str) -> dict | None:
                         seen.add(w["uri"])
                         src.append({"nom": w.get("title") or "", "url": w["uri"]})
                 if text.strip():
+                    gmodel.ok("qidiruv", m)
                     return {"ok": True, "javob": text.strip(), "manbalar": src[:8],
                             "qidiruv_sorovlari": gm.get("webSearchQueries") or [], "usul": f"Google qidiruv ({m})"}
             except Exception as e:  # noqa
                 log.info("Gemini qidiruv xato %s: %s", m, e)
+                gmodel.bad(m)
     return None
 
 

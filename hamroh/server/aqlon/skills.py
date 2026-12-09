@@ -63,7 +63,10 @@ SINONIM = {
 }
 
 # aniq niyat -> eng to'g'ri skill (qidiruvda ustun turadi)
-BOOST = {"hook": "hook-writer", "muqova": "thumbnail-design", "prevyu": "thumbnail-design", "thumbnail": "thumbnail-design",
+BOOST = {"github": "github-boshqaruv", "repo": "github-boshqaruv", "repolar": "github-boshqaruv",
+         "uslubimda": "gemini-kombinatsiya", "gemini": "gemini-kombinatsiya", "youtube": "gemini-kombinatsiya",
+         "ommalashdi": "gemini-kombinatsiya", "uchdi": "gemini-kombinatsiya", "podkast": "gemini-kombinatsiya",
+         "hook": "hook-writer", "muqova": "thumbnail-design", "prevyu": "thumbnail-design", "thumbnail": "thumbnail-design",
          "sotuvchi": "copywriting", "kopirayting": "copywriting", "copywriting": "copywriting",
          "ssenariy": "ssenariy-ustasi", "senariy": "ssenariy-ustasi", "сценарий": "ssenariy-ustasi", "stsenariy": "ssenariy-ustasi",
          "rasm": "ai-rassom", "surat": "ai-rassom", "chiz": "ai-rassom", "rassom": "ai-rassom", "logotip": "ideogram", "logo": "ideogram",

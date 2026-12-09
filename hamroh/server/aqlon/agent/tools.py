@@ -124,7 +124,9 @@ TOOLS = [
       {"tavsif": {"type": "string"}, "shakl": {"type": "string", "enum": ["kvadrat", "post", "vertikal", "gorizontal", "banner"]},
        "uslub": {"type": "string", "enum": ["realistik", "mahsulot", "reklama", "3d", "minimalist", "kinematografik",
                                             "illyustratsiya", "neon"]},
-       "soni": {"type": "integer", "minimum": 1, "maximum": 4}, "manba_rasm": {"type": "string"}, **SEND},
+       "soni": {"type": "integer", "minimum": 1, "maximum": 4}, "manba_rasm": {"type": "string"},
+       "uslub_rasm": {"type": "string", "description": "USLUB NAMUNASI rasm ID si: 'mening uslubimda', 'shu rasm "
+                      "uslubida chiz' — Nano Banana shu uslubda YANGI rasm chizadi (4 variant uchun soni=4)"}, **SEND},
       ["tavsif"]),
     T("grafik_yasash", "Raqamlardan diagramma (PNG): ustunli, chiziqli, doiraviy. Raqamlarni avval tegishli asbobdan ol — "
       "o'ylab topma.",
@@ -325,13 +327,37 @@ NEW_TOOLS = [
       {"amal": {"type": "string", "enum": ["qidir", "oqi", "royxat"]}, "soz": {"type": "string"},
        "nom": {"type": "string"}, "fayl": {"type": "string"}}, ["amal"]),
     T("dastur_yasash", "DASTURCHI: sayt, landing, o'yin, kalkulyator, test/viktorina, portfolio, to'lov hisoblagich, "
-      "dashboard, mini-ilova — istalgan veb-ilovani OXIRIGACHA yasaydi: kodni yozadi, serverga joylaydi, havolani ochib "
-      "tekshiradi, xato bo'lsa o'zi tuzatadi va ochiq HAVOLA qaytaradi (telefon va kompyuterda ochiladi, boshqalarga "
-      "yuborsa bo'ladi). 'sayt/ilova/o'yin yasab ber', 'dastur yoz' deyilsa — shu asbob. Natijada havolani egasiga ber. "
+      "dashboard, mini-ilova — istalgan veb-ilovani OXIRIGACHA yasaydi: kodni yozadi, DEMO sifatida (maxfiy havolada) "
+      "ochib tekshiradi, xato bo'lsa o'zi tuzatadi, skrinshot oladi va DEMO HAVOLA qaytaradi. Darhol ochiq joylamaydi! "
+      "Egasi demoni ko'radi, o'zgartirish/qo'shimcha aytadi (ozgartir), oxirida o'zi «joyla / serverga qo'y» desagina "
+      "joyla — shunda ochiq havola chiqadi va egasiga yuboriladi. 'sayt/ilova/o'yin yasab ber', 'dastur yoz' — shu asbob. "
       "amal: yarat (topshiriq — batafsil: nima, kim uchun, qanday bo'limlar/funksiyalar, uslub; nom — qisqa nom) | "
-      "ozgartir (slug + topshiriq — nima o'zgarsin) | tekshir (slug) | royxat | ochir (slug).",
-      {"amal": {"type": "string", "enum": ["yarat", "ozgartir", "tekshir", "royxat", "ochir"]},
+      "ozgartir (slug + topshiriq — nima o'zgarsin/qo'shilsin; demo yangilanadi) | joyla (slug — FAQAT egasi aniq "
+      "buyurganda) | tekshir (slug) | royxat | ochir (slug).",
+      {"amal": {"type": "string", "enum": ["yarat", "ozgartir", "joyla", "tekshir", "royxat", "ochir"]},
        "topshiriq": {"type": "string"}, "nom": {"type": "string"}, "slug": {"type": "string"}}, ["amal"]),
+    T("github", "GITHUB — egasining SHAXSIY GitHub akkaunti: loyihalarni ko'rish, tahlil, nazorat va boshqarish. "
+      "amal: profil | umumiy (barcha loyihalar bo'yicha nazorat: faollik, tillar, tegilmaganlar) | repolar | repo (repo — "
+      "ma'lumot, tillar, oxirgi commitlar, README) | fayllar (repo, yol) | oqi (repo, yol — fayl matni) | commitlar (repo) | "
+      "issues (repo) | prlar (repo) | tahlil (repo, savol — AI kod/arxitektura/xavfsizlik tahlili va tavsiyalar) | "
+      "yoz (repo, yol, matn, xabar — faylni yaratish/yangilash) | repo_och (nom, tavsif, maxfiy) | issue_och (repo, "
+      "sarlavha, matn) | sayt_yukla (slug, repo — dastur_yasash bilan yasalgan ilova kodini repoga yuklash). "
+      "Yozish amallari tasdiq so'raydi. repo — 'nom' yoki 'egasi/nom'. Token yo'q bo'lsa — Sozlamalar → API kalitlar → GitHub.",
+      {"amal": {"type": "string", "enum": ["profil", "umumiy", "repolar", "repo", "fayllar", "oqi", "commitlar", "issues",
+                                            "prlar", "tahlil", "yoz", "repo_och", "issue_och", "sayt_yukla"]},
+       "repo": {"type": "string"}, "yol": {"type": "string"}, "savol": {"type": "string"}, "matn": {"type": "string"},
+       "xabar": {"type": "string"}, "nom": {"type": "string"}, "tavsif": {"type": "string"},
+       "maxfiy": {"type": "boolean"}, "sarlavha": {"type": "string"}, "slug": {"type": "string"},
+       "tasdiqlandi": {"type": "boolean"}}, ["amal"]),
+    T("gemini_media", "GEMINI KO'ZI VA OVOZI. amal: video_tahlil (manba — YouTube havola yoki yuklangan video ID; savol "
+      "ixtiyoriy) — Gemini videoni KO'RADI va vaqt belgilari bilan tahlil qiladi: nima bo'ladi, NEGA ommalashdi (hook, "
+      "montaj, ovoz), ssenariy tuzilishi, o'xshash video uchun tavsiyalar | ovoz_oqi (matn — ssenariy/matnni tabiiy "
+      "ovozda o'qiydi, WAV; ovoz: ayol/erkak/yumshoq/jonli/jiddiy/iliq; uslub — 'quvnoq va tez', 'sekin, sirli' kabi; "
+      "ikkinchi_ovoz berilsa matndagi 'A: …' va 'B: …' qatorlari ikki ovozda — podkast/dialog). Rasmni o'z uslubida "
+      "chizish uchun — rasm_yasash (uslub_rasm).",
+      {"amal": {"type": "string", "enum": ["video_tahlil", "ovoz_oqi"]}, "manba": {"type": "string"},
+       "savol": {"type": "string"}, "matn": {"type": "string"}, "ovoz": {"type": "string"}, "uslub": {"type": "string"},
+       "ikkinchi_ovoz": {"type": "string"}, "nom": {"type": "string"}}, ["amal"]),
     T("yangiliklar", "HAMROH o'zi kuniga 2 marta o'rganib boradigan so'nggi yangiliklar: AI olami, marketing va SMM, "
       "dasturlash, AI rasm/video/musiqa vositalari. amal: oqi (saqlangan yangiliklar; mavzu ixtiyoriy) | yangila (hozir "
       "internetdan qayta yig'ish).",
@@ -604,7 +630,7 @@ async def run_tool(name: str, a: dict) -> dict:
         from .. import creative
         if name == "rasm_yasash":
             r = await creative.image(a.get("tavsif", ""), a.get("shakl") or "kvadrat", a.get("uslub") or "",
-                                     a.get("soni") or 1, a.get("manba_rasm"))
+                                     a.get("soni") or 1, a.get("manba_rasm"), a.get("uslub_rasm"))
         elif name == "grafik_yasash":
             r = await creative.chart(a.get("turi") or "bar", a.get("sarlavha") or "", a.get("belgilar") or [], a.get("qatorlar") or [])
         elif name == "ovoz_yasash":
@@ -920,12 +946,69 @@ async def _personal_tool(name: str, a: dict):
             return {"ok": True, "saytlar": saytlar.items()}
         if am == "ochir":
             return saytlar.delete(a.get("slug") or "")
+        if am == "joyla":
+            r = saytlar.publish(a.get("slug") or "")
+            if r.get("ok"):
+                from .. import lenta
+                lenta.emit("havola", f"🚀 Joylandi: {r.get('nom') or r['slug']}", url=r["havola"])
+                try:
+                    from ..bots import messenger
+                    await messenger.notify_boss(f"🚀 {r.get('nom') or r['slug']} serverga joylandi:\n{r['havola']}")
+                except Exception:  # noqa
+                    pass
+            return r
         if am == "tekshir":
             if not saytlar.get(a.get("slug") or ""):
                 return {"ok": False, "error": "Sayt topilmadi", "saytlar": saytlar.items()}
             res = await saytlar.check(a["slug"])
             return {"ok": res["holat"] == "ishlaydi", **res}
         return await saytlar.build(a.get("topshiriq") or "", a.get("nom"), a.get("slug") if am == "ozgartir" else None)
+    if name == "gemini_media":
+        from .. import gemini_media as gm
+        if a.get("amal") == "ovoz_oqi":
+            return await gm.speak(a.get("matn") or "", a.get("ovoz") or "ayol", a.get("uslub") or "",
+                                  a.get("ikkinchi_ovoz") or "", a.get("nom") or "")
+        return await gm.video_analyze(a.get("manba") or "", a.get("savol") or "")
+    if name == "github":
+        from .. import github as gh
+        am = a.get("amal") or "umumiy"
+        write = {"yoz", "repo_och", "issue_och", "sayt_yukla"}
+        if am in write and not a.get("tasdiqlandi"):
+            view = {"amal": {"yoz": "GitHub'ga fayl yozish", "repo_och": "Yangi GitHub repo", "issue_och": "Yangi issue",
+                             "sayt_yukla": "Ilova kodini GitHub'ga yuklash"}[am]}
+            view.update({k: (str(a[k])[:300] + ("…" if len(str(a[k])) > 300 else "")) for k in
+                         ("repo", "yol", "nom", "sarlavha", "xabar", "slug", "maxfiy", "matn") if a.get(k) not in (None, "")})
+            return _confirm_needed(view)
+        try:
+            if am == "profil":
+                return await gh.profile()
+            if am == "umumiy":
+                return await gh.overview()
+            if am == "repolar":
+                return await gh.repos()
+            if am == "repo":
+                return await gh.info(a.get("repo") or "")
+            if am == "fayllar":
+                return await gh.ls(a.get("repo") or "", a.get("yol") or "")
+            if am == "oqi":
+                return await gh.read(a.get("repo") or "", a.get("yol") or "")
+            if am == "commitlar":
+                return await gh.commits(a.get("repo") or "")
+            if am in ("issues", "prlar"):
+                return await gh.issues(a.get("repo") or "", pr=am == "prlar")
+            if am == "tahlil":
+                return await gh.analyze(a.get("repo") or "", a.get("savol") or "")
+            if am == "yoz":
+                return await gh.write(a.get("repo") or "", a.get("yol") or "", a.get("matn") or "", a.get("xabar") or "")
+            if am == "repo_och":
+                return await gh.create_repo(a.get("nom") or "", a.get("tavsif") or "", a.get("maxfiy", True) is not False)
+            if am == "issue_och":
+                return await gh.create_issue(a.get("repo") or "", a.get("sarlavha") or "", a.get("matn") or "")
+            if am == "sayt_yukla":
+                return await gh.push_site(a.get("slug") or "", a.get("repo") or "")
+        except gh.GHError as e:
+            return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": "Noma'lum amal"}
     if name == "yangiliklar":
         from .. import yangiliklar
         if a.get("amal") == "yangila":

@@ -625,6 +625,13 @@ async def chat(body: ChatIn):
     return res
 
 
+@app.get("/api/lenta", dependencies=[Depends(auth)])
+async def lenta_get(session: str = Query("app"), after: int = Query(-1)):
+    """Jarayon lentasi: agentning qadamlari, havolalari va skrinshotlari (ilova har soniyada so'raydi)."""
+    from . import lenta
+    return lenta.since(session, after)
+
+
 @app.post("/api/upload", dependencies=[Depends(auth)])
 async def upload(file: UploadFile = File(...)):
     """Boshliq rasm yuklaydi -> agent ko'radi va kerak bo'lsa Telegramga yuboradi."""
@@ -803,6 +810,24 @@ async def sayt(slug: str, path: str = ""):
         return Response("Sahifa topilmadi", status_code=404, media_type="text/plain; charset=utf-8")
     return Response(r[0], media_type=r[1], headers={"Content-Security-Policy": saytlar.CSP, "X-Content-Type-Options": "nosniff",
                                                      "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+# Demo (joylanmagan) versiya — maxfiy kalitli havola, faqat egasi uchun
+@app.get("/d/{token}")
+async def demo_redirect(token: str):
+    return RedirectResponse(f"/d/{token}/", status_code=301)
+
+
+@app.get("/d/{token}/{path:path}")
+async def demo_sayt(token: str, path: str = ""):
+    from . import saytlar
+    slug = saytlar.by_demo(token)
+    r = saytlar.render(slug, path, demo=True) if slug else None
+    if not r:
+        return Response("Demo topilmadi", status_code=404, media_type="text/plain; charset=utf-8")
+    return Response(r[0], media_type=r[1], headers={"Content-Security-Policy": saytlar.CSP, "X-Content-Type-Options": "nosniff",
+                                                     "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                                     "X-Robots-Tag": "noindex"})
 
 
 @app.get("/")

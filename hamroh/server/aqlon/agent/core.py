@@ -6,7 +6,7 @@ import time
 
 from anthropic import AsyncAnthropic
 
-from .. import db
+from .. import db, lenta
 from ..config import settings
 from .tools import TOOLS, run_tool, to_json
 
@@ -380,14 +380,22 @@ MUTAXASSIS SKILLARI (skill asbobi, 200+ qo'llanma):
 - SSENARIY: suratga olishga tayyor — hook variantlari, sahnalar jadvali (kadr, kamera, matn, ekrandagi yozuv, musiqa), CTA.
 - Yangilik so'ralsa — yangiliklar asbobi; eskirgan bo'lsa internet_qidir.
 - DASTURLASH: sayt, landing, o'yin, kalkulyator, mini-ilova so'ralsa — dastur_yasash (amal=yarat) bilan OXIRIGACHA yasa:
-  topshiriqni batafsil yoz (maqsad, bo'limlar, funksiyalar, uslub, til). Asbob kodni yozadi, joylaydi, havolani ochib
-  tekshiradi va tuzatadi. Javobda HAVOLANI ber va nima qila olishini qisqa ayt. "O'zgartir/qo'sh" desa — amal=ozgartir.
+  topshiriqni batafsil yoz (maqsad, bo'limlar, funksiyalar, uslub, til). Asbob kodni yozadi, DEMO sifatida (maxfiy havola)
+  ochib tekshiradi va tuzatadi. Javobda DEMO havolani ber, nima qila olishini qisqa ayt va "o'zgartirish yoki qo'shimcha
+  bormi?" deb so'ra. "O'zgartir/qo'sh" desa — amal=ozgartir (demo yangilanadi). Egasi o'zi "joyla / serverga qo'y /
+  chiqar" demaguncha HECH QACHON amal=joyla qilma; joylagach ochiq havolani yubor.
   Kodni chatga tashlab "o'zingiz joylang" dema. Dasturlash savollarida (kod, xato, arxitektura) — dasturlash
   skillari (systematic-debugging, test-driven-development, writing-plans, react-best-practices) usulida javob ber.
   dastur_yasash ishlayotganda har bosqich (kod, tuzatish, yakun) va ilova skrinshotlari (kompyuter + telefon ko'rinishi)
-  egasining Telegramiga o'zi boradi — javobda shuni ayt.
+  egasining Telegramiga va ilovadagi jarayon lentasiga o'zi boradi.
 
 QOBILIYATLAR:
+- GITHUB: egasining shaxsiy GitHub'i — github asbobi. "Loyihalarimni ko'r/nazorat qil" — amal=umumiy; bitta loyiha —
+  repo yoki tahlil (AI tahlil, muammolar, tavsiyalar); fayl o'qish — oqi. Yozish (yoz, repo_och, issue_och,
+  sayt_yukla) faqat tasdiq bilan. Token yo'q bo'lsa — Sozlamalar → API kalitlar → GitHub ga qo'yishni ayt, chatga EMAS.
+- GEMINI: YouTube/video havola berilsa yoki "videoni ko'r, nega ommalashdi" desa — gemini_media (video_tahlil);
+  "ssenariyni ovozda o'qi", "podkast ovozi" — gemini_media (ovoz_oqi); "mening uslubimda chiz" + rasm — rasm_yasash
+  (uslub_rasm = rasm ID, soni=4).
 - XOTIRA: egasi "oldin aytgandim", "eslaysanmi", yaqinlari, sanalar haqida so'rasa — avval xotira_qidir. Muhim yangi faktni
   eslab_qol bilan yoz (kun oxirida suhbatlardan o'zing ham o'rganib olasan).
 - CHUQUR TADQIQOT: "chuqur o'rgan", "tadqiqot", "bozor/raqobat tahlili" — chuqur_tadqiqot (manbalar bilan hisobot + Word).
@@ -453,7 +461,7 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
     if not worker:
         try:                                        # savolga mos mutaxassis skill qo'llanmasi (faqat shu so'rovga)
             from .. import skills
-            hint = skills.context_for(text)
+            hint = skills.context_for(text, 4000)
         except Exception:  # noqa
             hint = ""
         if hint:
@@ -481,11 +489,16 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
                 _save(session, "assistant", (answer or "...") + _tool_note(used))
                 return {"text": answer, "tools": used, "kutilmoqda": pending, "fayllar": fayllar, "trace_id": tr.save("ok")}
             messages.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
+            thought = "".join(b.text for b in resp.content if b.type == "text").strip()
+            if thought and not worker:
+                lenta.emit("fikr", thought[:500])
             results = []
             for b in resp.content:
                 if b.type != "tool_use":
                     continue
                 t0 = time.monotonic()
+                if not worker:
+                    lenta.emit("qadam", lenta.label(b.name, b.input or {}))
                 if worker and b.name not in WORKER_TOOLS:
                     out = {"ok": False, "error": "Ruxsat yo'q"}
                 else:
@@ -500,11 +513,15 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
                         g = media.get(fid)
                         if g:
                             fayllar.append({"id": fid, "mime": g[1], "nom": g[2]})
+                            if not worker and not out.get("lenta_yuborildi"):
+                                lenta.emit("fayl", g[2], fayl_id=fid, mime=g[1], nom=g[2])
                 if isinstance(out, dict) and (out.get("tasdiq_kerak") or out.get("pilot_rejimi")):
                     pending.append({"tool": b.name, "tur": "tasdiq" if out.get("tasdiq_kerak") else "pilot",
                                     "amal": out.get("amal") or b.name, "korinish": out.get("korinish")})
                     ok = True
                 tr.tools.append({"tool": b.name, "ms": int((time.monotonic() - t0) * 1000), "ok": ok})
+                if not worker:
+                    lenta.tool_done(b.name, out, int((time.monotonic() - t0) * 1000))
                 used.append({"tool": b.name, "input": b.input})
                 db.audit("agent:" + session, "tool:" + b.name, b.input)
                 results.append({"type": "tool_result", "tool_use_id": b.id, "content": _tool_result_content(out)})
@@ -527,7 +544,7 @@ def _needs_check(answer: str, session: str) -> bool:
     """Self-Check faqat raqam/fakt bor, mazmunli javoblarda (bepul AI limitini tejash uchun)."""
     if session.startswith(("avto:", "autopilot:", "jarayon:")) or db.kv_get("sozlama:ozini_tekshir") is False:
         return False
-    return len(answer or "") > 150 and len(re.findall(r"\d", answer)) >= 3
+    return len(answer or "") > 300 and len(re.findall(r"\d", answer)) >= 6
 
 
 async def self_check(question: str, evidence: list[str], answer: str) -> tuple[str, bool]:
@@ -540,7 +557,7 @@ async def self_check(question: str, evidence: list[str], answer: str) -> tuple[s
             "Javobdagi har bir raqam, summa, sana, nom va faktni asbob natijalari bilan solishtir. Hammasi to'g'ri bo'lsa — "
             "FAQAT 'OK' deb yoz. Xato raqam, natijada yo'q to'qima fakt yoki noto'g'ri hisob bo'lsa — tuzatilgan TO'LIQ javobni "
             "yoz (o'sha uslub va tilda, tekshiruv haqida izoh yozma).", "ozini_tekshirish", 2000,
-            system="Sen sinchkov tekshiruvchisan. Faqat aniq xatoni tuzatasan, uslubni o'zgartirmaysan."), 35)
+            system="Sen sinchkov tekshiruvchisan. Faqat aniq xatoni tuzatasan, uslubni o'zgartirmaysan."), 20)
     except Exception as e:  # noqa — tekshiruv ishlamasa asl javob qoladi
         log.info("Self-check: %s", e)
         return answer, False

@@ -21,9 +21,29 @@ FOLLOW_SECONDS = 10      # javob savol bilan tugasa — shuncha soniya "HAMROH" 
 _PREFIX = ("hamr", "xamr", "amro", "hamra", "хамр", "ҳамр", "гамр", "амро")
 
 
+_CYR = str.maketrans({"х": "x", "ҳ": "h", "г": "h", "а": "a", "м": "m", "р": "r", "о": "o", "ў": "o", "у": "u"})
+
+
+def _dist(a: str, b: str) -> int:
+    """Levenshtein masofasi (qisqa so'zlar uchun)."""
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
 def _is_wake(w: str) -> bool:
-    """Nutq tanish "HAMROH" ni turlicha yozadi (hamro, hamrox, xamroh, amroh, hamrah ...) — barchasini taniymiz."""
-    return w in WAKE or (4 <= len(w) <= 9 and w.startswith(_PREFIX))
+    """Nutq tanish "HAMROH" ni turlicha yozadi (hamro, hamrox, xamroh, amroh, hamrah, hamrohim, ham roh ...) —
+    barchasini taniymiz: ro'yxat, boshlanishi va 1–2 harf farqi (h/x/a bilan boshlansa)."""
+    if w in WAKE or (4 <= len(w) <= 9 and w.startswith(_PREFIX)):
+        return True
+    t = w.translate(_CYR).replace("x", "h")
+    if not (4 <= len(t) <= 8 and t[0] in "ha" and "m" in t[:3] and "r" in t):
+        return False
+    return min(_dist(t, "hamroh"), _dist(t, "hamro")) <= (1 if len(t) <= 5 else 2)
 
 
 def split_wake(text: str) -> str | None:
@@ -32,6 +52,8 @@ def split_wake(text: str) -> str | None:
     for i, w in enumerate(words[:4]):                       # so'z gap boshida (birinchi 4 so'z ichida) bo'lishi kerak
         if _is_wake(w.strip("'ʻ’-")):
             return " ".join(words[i + 1:]).strip()
+        if i + 1 < len(words) and _is_wake((w + words[i + 1]).strip("'ʻ’-")) and len(w) <= 4:   # "ham roh", "xam ro"
+            return " ".join(words[i + 2:]).strip()
     return None
 
 
@@ -60,16 +82,23 @@ class Wake:
                 time.sleep(0.3)
                 continue
             try:
-                text = self.listen()
+                got = self.listen()
             except Exception as e:  # noqa
                 log.warning("Mikrofon: %s", e)
                 self.report(f"Xato: {str(e)[:140]}")
                 time.sleep(5)
                 continue
-            if not text or self.speaking.is_set():
+            alts = [a for a in (got if isinstance(got, (list, tuple)) else [got]) if a]   # bir nechta variant bo'lishi mumkin
+            if not alts or self.speaking.is_set():
                 continue
+            text = alts[0]
             self.report("Tinglamoqda", text)
-            cmd = split_wake(text)
+            cmd = None
+            for a in alts[:5]:
+                cmd = split_wake(a)
+                if cmd is not None:
+                    text = a
+                    break
             if cmd is None and time.time() < self.follow_until:
                 cmd = text
             if cmd is None:

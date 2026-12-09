@@ -20,7 +20,7 @@ import httpx
 from . import media, voice
 from .config import settings
 
-IMAGE_MODELS = ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]
+IMAGE_MODELS = ["gemini-2.5-flash-image", "gemini-2.5-flash-image-preview", "gemini-2.0-flash-preview-image-generation"]
 # Formatlar (ijtimoiy tarmoq o'lchamlari): kvadrat 1:1, post 4:5 (Instagram lenta), vertikal 9:16 (story/reels),
 # gorizontal 16:9 (YouTube/taqdimot), banner 3:1 (sayt/Telegram sarlavha)
 SIZES = {"kvadrat": (1024, 1024), "post": (1080, 1350), "vertikal": (900, 1600), "gorizontal": (1600, 900),
@@ -99,8 +99,10 @@ async def _pollinations(prompt: str, shakl: str, seed: int, errs: list):
     return None
 
 
-async def image(prompt: str, shakl: str = "kvadrat", uslub: str = "", soni: int = 1, manba_rasm=None) -> dict:
-    """AI rasm: format (kvadrat/post/vertikal/gorizontal/banner), uslub, 1–4 variant, ixtiyoriy manba rasm (tahrir)."""
+async def image(prompt: str, shakl: str = "kvadrat", uslub: str = "", soni: int = 1, manba_rasm=None,
+                uslub_rasm=None) -> dict:
+    """AI rasm: format (kvadrat/post/vertikal/gorizontal/banner), uslub, 1–4 variant, ixtiyoriy manba rasm (tahrir)
+    yoki uslub_rasm (Nano Banana: shu rasm USLUBIDA yangi sahna chiziladi — «mening uslubimda»)."""
     import asyncio
     import random
     prompt = (prompt or "").strip()
@@ -115,6 +117,14 @@ async def image(prompt: str, shakl: str = "kvadrat", uslub: str = "", soni: int 
         if not g or not str(g[1]).startswith("image/"):
             return {"ok": False, "error": f"Manba rasm topilmadi: {manba_rasm}"}
         ref = (g[0], g[1])
+    style_ref = False
+    if uslub_rasm and not ref:
+        g = media.get(str(uslub_rasm).lstrip("#"))
+        if not g or not str(g[1]).startswith("image/"):
+            return {"ok": False, "error": f"Uslub namunasi rasmi topilmadi: {uslub_rasm}"}
+        ref, style_ref = (g[0], g[1]), True
+        prompt = ("Use the attached image ONLY as a STYLE reference (art style, palette, brushwork, line, texture, mood, "
+                  "lighting). Do not copy its subject or composition. Draw a completely NEW image of: " + prompt)
     full = _style_prompt(prompt, uslub, shakl)
     errs: list = []
 
@@ -144,6 +154,8 @@ async def image(prompt: str, shakl: str = "kvadrat", uslub: str = "", soni: int 
            "uslub": uslub or "erkin"}
     if len(res) > 1:
         out["fayl_idlar"] = [r[0] for r in res]
+    if style_ref:
+        out["uslub_namunasi"] = str(uslub_rasm)
     if ref and all(r[1] != "Gemini" for r in res):
         out["izoh"] = "Manba rasm bilan tahrir uchun Gemini rasm modeli kerak edi — rasm tavsif asosida yangidan chizildi."
     return out

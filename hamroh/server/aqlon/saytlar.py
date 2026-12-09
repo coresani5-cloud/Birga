@@ -63,23 +63,69 @@ def base_url() -> str:
 
 
 def link(slug: str) -> str:
+    """Joylangan (ochiq) havola — faqat egasi «joyla» deganidan keyin ishlaydi."""
     return f"{base_url()}/s/{slug}/"
 
 
+def demo_path(slug: str) -> str:
+    it = get(slug) or {}
+    return f"/d/{slug}-{it.get('demo_kalit', '')}/"
+
+
+def demo_link(slug: str) -> str:
+    """Demo havola: maxfiy kalitli, faqat egasi ko'radi. Har o'zgartirish shu yerda ko'rinadi."""
+    return base_url() + demo_path(slug)
+
+
+def published(it: dict) -> dict | None:
+    """Ochiq havolada beriladigan fayllar: eski saytlar (holat yo'q) — joylangan deb hisoblanadi."""
+    if "holat" not in it:
+        return it.get("fayllar")
+    return it.get("nashr")
+
+
+def by_demo(token: str) -> str | None:
+    """'/d/<slug>-<kalit>/' dan slug ni topadi (kalit mos kelsa)."""
+    slug, _, key = token.rpartition("-")
+    it = get(slug) if slug else None
+    if it and key and secrets.compare_digest(str(it.get("demo_kalit") or ""), key):
+        return slug
+    return None
+
+
 def save(slug: str, html: str, **meta) -> dict:
+    """Ishchi (demo) versiyani saqlaydi. Joylangan versiya (nashr) faqat publish() bilan o'zgaradi."""
     old = get(slug) or {}
     it = {**old, **meta, "slug": slug, "fayllar": {"index.html": html},
           "yangilandi": db.local_now().strftime("%Y-%m-%d %H:%M")}
     it.setdefault("yaratildi", it["yangilandi"])
+    it.setdefault("demo_kalit", secrets.token_urlsafe(9).replace("-", "x"))
+    if "holat" not in old and old:              # eski (darhol joylangan) sayt: hozirgi holati nashr bo'lib qoladi
+        it["nashr"], it["holat"] = old.get("fayllar"), "joylangan"
+    it.setdefault("holat", "demo")
+    if it.get("nashr") and it["nashr"] != it["fayllar"]:
+        it["ozgarish_bor"] = True
     db.kv_set(_key(slug), it)
     return it
 
 
-def render(slug: str, path: str = "") -> tuple[bytes, str] | None:
+def publish(slug: str) -> dict:
+    """Demo versiyani ochiq havolaga joylaydi (egasi aytganda)."""
+    it = get(slug)
+    if not it:
+        return {"ok": False, "error": "Sayt topilmadi", "saytlar": items()}
+    it.update(nashr=dict(it.get("fayllar") or {}), holat="joylangan", ozgarish_bor=False,
+              joylandi=db.local_now().strftime("%Y-%m-%d %H:%M"))
+    db.kv_set(_key(slug), it)
+    return {"ok": True, "havola": link(slug), "slug": slug, "nom": it.get("nom"),
+            "eslatma": "Joylandi — ochiq havolani egasiga yubor; endi uni boshqalar ham ochishi mumkin."}
+
+
+def render(slug: str, path: str = "", demo: bool = False) -> tuple[bytes, str] | None:
     it = get(slug)
     if not it:
         return None
-    files = it.get("fayllar") or {}
+    files = (it.get("fayllar") if demo else published(it)) or {}
     name = path.strip("/") or "index.html"
     if name not in files:
         return None
@@ -97,7 +143,11 @@ def items() -> list[dict]:
     out = []
     for r in rows:
         it = get(r["key"][len(PREFIX):]) or {}
-        out.append({"nom": it.get("nom"), "havola": link(it.get("slug", "")), "yangilandi": it.get("yangilandi"),
+        sl = it.get("slug", "")
+        pub = bool(published(it))
+        out.append({"nom": it.get("nom"), "slug": sl, "holat": "joylangan" if pub else "demo",
+                    **({"havola": link(sl)} if pub else {}), "demo_havola": demo_link(sl) if it.get("demo_kalit") else None,
+                    "joylanmagan_ozgarish": bool(it.get("ozgarish_bor")), "yangilandi": it.get("yangilandi"),
                     "tekshiruv": (it.get("tekshiruv") or {}).get("holat")})
     return sorted(out, key=lambda x: x.get("yangilandi") or "", reverse=True)
 
@@ -214,7 +264,7 @@ async def check(slug: str) -> dict:
     it = get(slug)
     if not it:
         return {"holat": "xato", "muammolar": ["Sayt topilmadi"]}
-    url, problems, status = link(slug), [], None
+    url, problems, status = demo_link(slug), [], None
     try:
         if base_url():
             async with httpx.AsyncClient(timeout=40, follow_redirects=True) as c:
@@ -222,7 +272,7 @@ async def check(slug: str) -> dict:
         else:                                        # mahalliy (test / server manzili noma'lum) — ilovaning o'zidan
             from .api import app
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://hamroh") as c:
-                r = await c.get(f"/s/{slug}/")
+                r = await c.get(demo_path(slug))
         status, body = r.status_code, r.text
         if status != 200:
             problems.append(f"Havola ochilmadi: HTTP {status}")
@@ -281,6 +331,8 @@ class Progress:
         self.bg: set = set()
 
     async def say(self, text: str):
+        from . import lenta
+        lenta.emit("xabar", f"🛠 {text}")
         if not self.on:
             return
         try:
@@ -299,14 +351,17 @@ class Progress:
         ids = []
         for mobile in ((False, True) if mobile_too else (False,)):
             try:
-                img = await skrinshot.capture(link(slug), mobile)
+                img = await skrinshot.capture(demo_link(slug), mobile)
             except Exception as e:  # noqa
                 log.info("skrinshot: %s", e)
                 img = None
             if not img:
                 continue
             kind = "telefon" if mobile else "kompyuter"
-            ids.append(media.save(img, "image/png" if img[:4] == b"\x89PNG" else "image/jpeg", f"{slug}-{kind}.png", "hamroh"))
+            mime = "image/png" if img[:4] == b"\x89PNG" else "image/jpeg"
+            ids.append(media.save(img, mime, f"{slug}-{kind}.png", "hamroh"))
+            from . import lenta
+            lenta.emit("fayl", f"📸 {caption} ({kind}da)", fayl_id=ids[-1], mime=mime, nom=f"{slug}-{kind}.png")
             for b in settings.tg_boss_ids:
                 await messenger.send_photo(b, img, f"📸 {caption} ({kind}da)", f"{slug}-{kind}.png")
         return ids
@@ -364,12 +419,13 @@ async def build(topshiriq: str, nom: str | None = None, slug: str | None = None,
         await pr.say(f"🔧 {tuzatildi}-tuzatish: " + ("muammolar hal bo'ldi ✅" if res["holat"] == "ishlaydi" else
                                                     "hali qoldi: " + "; ".join(res["muammolar"][:3])[:400]))
     ok = res["holat"] == "ishlaydi"
-    await pr.say(("✅ Tayyor va tekshirildi: " if ok else "⚠️ Joylandi, lekin muammo qoldi: ") + link(slug))
-    shots = await pr.shot(slug, "Yakuniy ko'rinish", mobile_too=True)
-    return {"ok": ok, "havola": link(slug), "slug": slug, "tekshiruv": res,
+    await pr.say(("✅ Demo tayyor va tekshirildi: " if ok else "⚠️ Demo tayyor, lekin muammo qoldi: ") + demo_link(slug))
+    shots = await pr.shot(slug, "Demo ko'rinishi", mobile_too=True)
+    return {"ok": ok, "demo_havola": demo_link(slug), "slug": slug, "holat": "demo", "tekshiruv": res,
             "tuzatishlar": tuzatildi, "yangi": not old,
-            **({"fayl_idlar": shots, "fayl_id": shots[0], "skrinshotlar": "kompyuter va telefon ko'rinishi Telegramga va "
+            **({"lenta_yuborildi": True, "fayl_idlar": shots, "fayl_id": shots[0], "skrinshotlar": "kompyuter va telefon ko'rinishi Telegramga va "
                 "ilovaga yuborildi"} if shots else {}),
-            "eslatma": ("Havola ochildi va tekshiruvdan o'tdi — egasiga havolani yubor, nima qila olishini 2-3 jumlada ayt."
-                        if res["holat"] == "ishlaydi" else
-                        "Tekshiruvda muammo qoldi — egasiga ochiq ayt va havolani baribir ber; 'ozgartir' bilan tuzatish mumkin.")}
+            "eslatma": ("DEMO yasaldi, hali ochiq joylanmagan. Egasiga demo havolani ber, nima qila olishini 2-3 jumlada ayt va "
+                        "so'ra: o'zgartirish yoki qo'shimcha bormi? Egasi «joyla / serverga qo'y / tayyor, chiqar» desagina "
+                        "amal=joyla bilan joylab, ochiq havolani yubor."
+                        + ("" if res["holat"] == "ishlaydi" else " Tekshiruvda muammo qoldi — buni ochiq ayt; 'ozgartir' bilan tuzatish mumkin."))}

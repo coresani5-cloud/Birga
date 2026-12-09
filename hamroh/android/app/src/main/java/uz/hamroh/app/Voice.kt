@@ -58,13 +58,32 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
         private val PREFIX = listOf("hamr", "xamr", "amro", "хамр", "ҳамр", "гамр", "амро")
         const val FOLLOW_MS = 10_000L
 
-        fun isWake(w: String) = w in WAKE || (w.length in 4..9 && PREFIX.any { w.startsWith(it) })
+        private fun dist(a: String, b: String): Int {
+            var prev = IntArray(b.length + 1) { it }
+            for (i in 1..a.length) {
+                val cur = IntArray(b.length + 1); cur[0] = i
+                for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+                prev = cur
+            }
+            return prev[b.length]
+        }
+
+        /** "HAMROH" turli yozilishi: ro'yxat, boshlanishi va 1–2 harf farqi (hamrof, xamrah, hamrohim, хамрох ...). */
+        fun isWake(w: String): Boolean {
+            if (w in WAKE || (w.length in 4..9 && PREFIX.any { w.startsWith(it) })) return true
+            val t = w.map { c -> when (c) { 'х', 'x' -> 'h'; 'ҳ', 'г' -> 'h'; 'а' -> 'a'; 'м' -> 'm'; 'р' -> 'r'; 'о', 'ў' -> 'o'; else -> c } }
+                .joinToString("")
+            if (t.length !in 4..8 || t[0] !in "ha" || 'm' !in t.take(3) || 'r' !in t) return false
+            return minOf(dist(t, "hamroh"), dist(t, "hamro")) <= (if (t.length <= 5) 1 else 2)
+        }
 
         /** Gapda uyg'otuvchi so'z bo'lsa — undan keyingi buyruq ("" — faqat "HAMROH"), bo'lmasa null. */
         fun splitWake(text: String): String? {
             val words = Regex("[\\p{L}\\p{N}'ʻ’-]+").findAll(text.lowercase()).map { it.value }.toList()
             for ((i, w) in words.take(4).withIndex()) {
                 if (isWake(w.trim('\'', 'ʻ', '’', '-'))) return words.drop(i + 1).joinToString(" ").trim()
+                if (i + 1 < words.size && w.length <= 4 && isWake((w + words[i + 1]).trim('\'', 'ʻ', '’', '-')))
+                    return words.drop(i + 2).joinToString(" ").trim()      // "ham roh", "xam ro"
             }
             return null
         }
@@ -125,7 +144,7 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
         if (!running || speaking) return
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         lang?.let { i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) }
         i
@@ -139,7 +158,7 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
         var cmd: String? = null
         errors = 0
         list.firstOrNull()?.let { svc.sendVoiceState("🎙 Tinglamoqda", it) }
-        for (t in list.take(3)) { cmd = splitWake(t); if (cmd != null) break }
+        for (t in list.take(5)) { cmd = splitWake(t); if (cmd != null) break }
         if (cmd == null && System.currentTimeMillis() < followUntil) cmd = list.firstOrNull()
         when {
             cmd == null -> listenSoon(150)

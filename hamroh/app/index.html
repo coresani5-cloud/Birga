@@ -436,6 +436,26 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .avhero.compact .av-rings,.avhero.compact .av-bubble,.avhero.compact .av-ctrl{display:none}
 .avhero.compact.talking .av-stage{box-shadow:0 0 34px rgba(94,234,212,.7);border-color:#5eead4}
 @media (max-width:640px){.av-stage,.av-stage #avCv{width:300px;height:288px}.av-rings{width:236px;height:236px}}
+/* jarayon lentasi (Claude'dagidek qadamlar ro'yxati) */
+.lenta{margin:8px 0 2px;border-left:2px solid var(--line,#334155);padding-left:10px;display:flex;flex-direction:column;gap:5px;font-size:13px;text-align:left}
+.lenta:empty{display:none}
+.lenta .lni{display:flex;gap:6px;align-items:flex-start;line-height:1.35;word-break:break-word}
+.lenta .lni .ic{flex:none;width:16px;text-align:center;opacity:.85}
+.lenta .lni.fikr{color:var(--muted,#94a3b8);font-style:italic}
+.lenta .lni.qadam .ic{animation:lnspin 1s linear infinite}
+.lenta .lni.qadam.done .ic{animation:none}
+.lenta .lni.xato{color:var(--danger,#ef4444)}
+.lenta .lni a{color:var(--accent,#38bdf8);text-decoration:underline}
+.lenta .lf{display:flex;flex-direction:column;gap:4px}
+.lenta .lf img{max-width:220px;max-height:160px;border-radius:8px;cursor:zoom-in;border:1px solid var(--line,#334155);object-fit:cover}
+.lenta .lf video{max-width:280px;border-radius:8px}
+.lenta details summary{cursor:pointer;color:var(--muted,#94a3b8)}
+@keyframes lnspin{to{transform:rotate(360deg)}}
+#lnView{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:9999;display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+#lnView img{max-width:96vw;max-height:92vh;border-radius:6px}
+#lnView a{position:absolute;bottom:18px;right:18px;color:#fff;background:#0008;padding:8px 12px;border-radius:8px}
+.av-lenta{max-width:460px;width:100%;max-height:220px;overflow:auto}
+.av-lenta .lf img{max-width:150px;max-height:100px}
 </style>
 </head>
 <body>
@@ -487,6 +507,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
         <canvas id="avCv" aria-label="HAMROH jonli yuzi"></canvas><div class="av-beam"></div></div>
       <div class="av-state"><span class="dot"></span><span id="avState">Tayyor</span></div>
       <div class="av-bubble" id="avBubble">Assalomu alaykum! Men HAMROH — shaxsiy yordamchingiz. Mikrofonni bosib gapiring — eshitaman va ovoz bilan javob beraman. Yozma savol, rasm va hujjatlar uchun «Suhbat» bo'limiga o'ting.</div>
+      <div class="lenta av-lenta" id="avLenta" aria-live="polite"></div>
       <div class="av-ctrl solo desk-only" style="margin-top:12px"><button class="av-mic" id="avMic" title="Gapirib so'rash" aria-label="Gapirib so'rash"></button></div>
       <div class="av-hint" id="avLoop">Mikrofonni bir bosing — suhbat davom etadi, to'xtatish uchun yana bosing</div>
     </div>
@@ -1033,14 +1054,92 @@ function filesBox(list) {
   });
   return box;
 }
+/* Jarayon lentasi: agent ishlayotganda qadamlar, havolalar, skrinshot va videolar jonli ko'rinadi */
+const LN = { seq: 0, items: [], hosts: [], timer: 0, live: false, quiet: 0, until: 0 };
+const LN_IC = { fikr: '💭', qadam: '⟳', tayyor: '✓', xato: '⚠️', havola: '🔗', xabar: '•', fayl: '🖼' };
+function lnView(u, nom) {
+  const v = document.createElement('div'); v.id = 'lnView';
+  v.innerHTML = '<img alt=""><a download>⬇️ Yuklab olish</a>'; v.querySelector('img').src = u;
+  const a = v.querySelector('a'); a.href = u; a.download = nom || 'rasm.png'; a.onclick = e => e.stopPropagation();
+  v.onclick = () => v.remove(); document.body.appendChild(v);
+}
+const LN_BLOB = {};
+function lnFile(it, el) {
+  const show = u => {
+    el.textContent = '';
+    if (/^image\//.test(it.mime)) { const im = document.createElement('img'); im.src = u; im.alt = it.nom || ''; im.onclick = () => lnView(u, it.nom); el.appendChild(im); }
+    else if (/^video\//.test(it.mime)) { const vd = document.createElement('video'); vd.controls = true; vd.playsInline = true; vd.src = u; el.appendChild(vd); }
+    else if (/^audio\//.test(it.mime)) { const au = document.createElement('audio'); au.controls = true; au.src = u; el.appendChild(au); }
+    else { const a = document.createElement('a'); a.href = u; a.download = it.nom || 'fayl'; a.textContent = '⬇️ ' + (it.nom || 'fayl'); el.appendChild(a); }
+    if (it.matn && it.matn !== it.nom) { const c = document.createElement('span'); c.className = 'small dim'; c.textContent = it.matn; el.appendChild(c); }
+  };
+  if (LN_BLOB[it.fayl_id]) return show(LN_BLOB[it.fayl_id]);
+  el.textContent = '⏳ ' + (it.nom || 'fayl');
+  fetch(base() + '/api/file/' + it.fayl_id, { headers: { Authorization: 'Bearer ' + S.token } }).then(r => r.ok ? r.blob() : Promise.reject())
+    .then(b => { LN_BLOB[it.fayl_id] = URL.createObjectURL(b); show(LN_BLOB[it.fayl_id]); })
+    .catch(() => { el.textContent = '⚠️ ' + (it.nom || 'fayl') + " (fayl serverda qolmagan)"; });
+}
+function lnItem(it) {
+  const d = document.createElement('div'); d.className = 'lni ' + it.tur;
+  const ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = LN_IC[it.tur] || '•'; d.appendChild(ic);
+  if (it.tur === 'havola' && it.url) {
+    const a = document.createElement('a'); a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = (it.matn && !/^(url|link|havola)$/.test(it.matn) ? it.matn + ' — ' : '') + it.url; d.appendChild(a);
+  } else if (it.tur === 'fayl' && it.fayl_id) { const f = document.createElement('div'); f.className = 'lf'; d.appendChild(f); lnFile(it, f); }
+  else { const t = document.createElement('span'); t.textContent = it.matn || ''; d.appendChild(t); }
+  return d;
+}
+function lnFill(host, items) {
+  if (!host) return;
+  host.textContent = '';
+  items.forEach((it, i) => { const el = lnItem(it); if (it.tur === 'qadam' && (i < items.length - 1 || !LN.live)) { el.classList.add('done'); el.firstChild.textContent = '▸'; } host.appendChild(el); });
+  host.scrollTop = host.scrollHeight;
+}
+function lnBox() { const b = document.createElement('div'); b.className = 'lenta'; return b; }
+function lnRedraw() { LN.hosts = LN.hosts.filter(h => h.isConnected); LN.hosts.forEach(h => lnFill(h, LN.items)); }
+async function lnPoll() {
+  clearTimeout(LN.timer);
+  if (!LN.live && Date.now() > LN.until) return;
+  try {
+    const r = await api(`/api/lenta?session=${SESSION}&after=${LN.seq}`, { noLogout: true });
+    if ((r.items || []).length) { LN.items.push(...r.items); LN.seq = r.seq; LN.quiet = 0; lnRedraw(); if (LN.onNew) LN.onNew(); }
+    else if (r.seq < LN.seq) LN.seq = r.seq;         // server qayta ishga tushgan
+  } catch (e) {}
+  LN.timer = setTimeout(lnPoll, LN.live ? 1200 : 3000);
+}
+async function lnStart(...hosts) {
+  clearTimeout(LN.timer); LN.items = []; LN.live = true; LN.onNew = null;
+  LN.hosts = hosts.filter(Boolean); LN.hosts.forEach(h => h.textContent = '');
+  try { const r = await api(`/api/lenta?session=${SESSION}&after=-1`, { noLogout: true }); LN.seq = r.seq || 0; } catch (e) { LN.seq = 0; }
+  LN.timer = setTimeout(lnPoll, 900);
+}
+/* javob keldi: qadamlar xabarga biriktiriladi; orqa fondagi skrinshotlar yana 2 daqiqa kelib qo'shiladi */
+async function lnFinish(extra, ...hosts) {
+  LN.live = false;
+  try { const r = await api(`/api/lenta?session=${SESSION}&after=${LN.seq}`, { noLogout: true }); if ((r.items || []).length) { LN.items.push(...r.items); LN.seq = r.seq; } } catch (e) {}
+  const items = LN.items.slice(); extra.lenta = items;
+  LN.hosts = hosts.filter(Boolean); lnRedraw();
+  LN.until = Date.now() + 120000;
+  LN.onNew = () => { extra.lenta = LN.items.slice(); histSaveLast(extra); };
+  LN.timer = setTimeout(lnPoll, 3000);
+  return items;
+}
+function histSaveLast(extra) { try { const h = histLoad(); for (let i = h.length - 1; i >= 0; i--) if (h[i].who === 'ai') { h[i].extra = extra; break; } store.set('chat', JSON.stringify(h)); } catch (e) {} }
 function addMsg(who, text, extra = {}, scroll = true) {
   $('#welcome')?.remove();
   const d = document.createElement('div');
   d.className = 'msg ' + who;
   if (who === 'me') d.textContent = text;
   else {
-    d.innerHTML = `<div class="who">${ic('power').replace('<svg', '<svg width="13" height="13"')} HAMROH</div>${md(text)}` +
-'';
+    d.innerHTML = `<div class="who">${ic('power').replace('<svg', '<svg width="13" height="13"')} HAMROH</div>`;
+    if ((extra.lenta || []).length) {                  // jarayon qadamlari (yig'iladigan ro'yxat)
+      const det = document.createElement('details'); det.open = extra.lenta.some(x => x.tur === 'fayl' || x.tur === 'havola');
+      const sm = document.createElement('summary'); sm.className = 'small';
+      sm.textContent = `Jarayon: ${extra.lenta.filter(x => x.tur === 'qadam').length} qadam` + (extra.lenta.some(x => x.tur === 'fayl') ? ', rasmlar' : '') + (extra.lenta.some(x => x.tur === 'havola') ? ', havolalar' : '');
+      const box = lnBox(); det.append(sm, box); d.appendChild(det); d._lenta = box;
+      lnFill(box, extra.lenta);
+    }
+    d.insertAdjacentHTML('beforeend', md(text));
     (extra.kutilmoqda || []).forEach((k, idx) => {
       const c = document.createElement('div'); c.className = 'confirm' + (k.tur === 'pilot' ? ' pilotc' : '');
       if (k.tur === 'pilot') c.innerHTML = `<div class="small"><b>🧪 Pilot rejimi — yuborilmadi.</b> Pilot o'chirilganda shunday yuborilgan bo'lardi (${esc(TOOL_UZ[k.tool] || k.amal)}):</div><div class="small" style="margin-top:6px">${kv(k.korinish)}</div>`;
@@ -1070,14 +1169,19 @@ async function ask(text, speakIt, images) {
   try {
     const voiceOn = !!(speakIt || AV.sound);
     avSet('thinking'); ofBegin(text, (images || []).length);
+    const tl = lnBox(); t.appendChild(tl);
+    await lnStart(tl, $('#avLenta'), ofLenta());
     const r = await api('/api/chat', { body: { text, session: SESSION, images: images || [], speak: voiceOn && !!(S.st.tts || S.st.voice) } });
     await ofEnd(r);
     t.remove();
     const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [], fayllar: r.fayllar || [] };
-    addMsg('ai', r.text || '…', extra); histPush({ who: 'ai', text: r.text || '…', extra });
+    await lnFinish(extra);
+    const md_ = addMsg('ai', r.text || '…', extra); histPush({ who: 'ai', text: r.text || '…', extra });
     avBubble(r.text || '…'); ofAnswer(r.text || '…');
+    LN.hosts = [md_._lenta || (() => { const b = lnBox(); md_.querySelector('.who').after(b); return b; })(), $('#avLenta'), ofLenta()];
+    lnRedraw();
     if (voiceOn) speak(r.speech || r.text, r.audio_b64); else avSet('idle');
-  } catch (e) { t.remove(); addMsg('ai', '⚠️ ' + e.message); avBubble('⚠️ ' + e.message); ofAnswer('⚠️ ' + e.message); avSet('idle'); AV.loop = false; avLoopUi(); }
+  } catch (e) { LN.live = false; t.remove(); addMsg('ai', '⚠️ ' + e.message); avBubble('⚠️ ' + e.message); ofAnswer('⚠️ ' + e.message); avSet('idle'); AV.loop = false; avLoopUi(); }
   finally { busy = false; }
 }
 const ATT = [];   // biriktirilgan rasmlar: {id, url}
@@ -1204,7 +1308,12 @@ async function ofEnd(r) {
 function ofAnswer(text) {
   if (!$('#ofAns')) return;
   const who = (OF.who || []).length ? esc(OF.who.join(', ')) + ' → ' : '';
-  $('#ofAns').innerHTML = `<div class="by">${who}HAMROH</div>${md(text)}`; $('#ofAns').scrollTop = 0; OF.who = [];
+  $('#ofAns').innerHTML = `<div class="by">${who}HAMROH</div><div class="lenta" id="ofLenta"></div>${md(text)}`; $('#ofAns').scrollTop = 0; OF.who = [];
+}
+function ofLenta() {                 // ofis sahifasidagi javob paneli ichidagi lenta
+  const a = $('#ofAns'); if (!a) return null;
+  let b = $('#ofLenta'); if (!b) { b = lnBox(); b.id = 'ofLenta'; a.appendChild(b); }
+  return b;
 }
 
 /* Ovoz: server ovoz xizmati bo'lsa MediaRecorder -> /api/voice; bo'lmasa brauzerning nutqni tanishi (Chrome) */
@@ -1320,15 +1429,20 @@ async function onRecStop() {
     const mt = rec.mimeType || R.chunks[0]?.type || '';
     fd.append('file', blob, 'ovoz.' + (/mp4|aac|m4a/.test(mt) ? 'm4a' : mt.includes('ogg') ? 'ogg' : mt.includes('wav') ? 'wav' : /webm/.test(mt) ? 'webm' : 'm4a'));
     ofBegin('', 0);
+    const tl = lnBox(); t.appendChild(tl);
+    await lnStart(tl, $('#avLenta'), ofLenta());
     const r = await api(`/api/voice?session=${SESSION}&speak=true${fr ? '&images=' + fr.id : ''}`, { body: fd });
     await ofEnd(r);
     t.remove();
     me.textContent = '🎤 ' + (r.transcript || ''); histPush({ who: 'me', text: (fr ? '👁 ' : '') + '🎤 ' + (r.transcript || '') });
     if (fr) { const im = document.createElement('img'); im.className = 'mimg'; im.src = fr.url; me.prepend(im); }
     const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [], fayllar: r.fayllar || [] };
-    addMsg('ai', r.text, extra); histPush({ who: 'ai', text: r.text, extra });
+    await lnFinish(extra);
+    const md_ = addMsg('ai', r.text, extra); histPush({ who: 'ai', text: r.text, extra });
     avBubble(r.text); ofAnswer(r.text); speak(r.speech || r.text, r.audio_b64);
-  } catch (e) { t.remove(); OF.o?.cancel(); me.textContent = '🎤 (tanilmadi)'; addMsg('ai', '⚠️ ' + e.message); ofAnswer('⚠️ ' + e.message); avSet('idle'); }
+    LN.hosts = [md_._lenta || (() => { const b = lnBox(); md_.querySelector('.who').after(b); return b; })(), $('#avLenta'), ofLenta()];
+    lnRedraw();
+  } catch (e) { LN.live = false; t.remove(); OF.o?.cancel(); me.textContent = '🎤 (tanilmadi)'; addMsg('ai', '⚠️ ' + e.message); ofAnswer('⚠️ ' + e.message); avSet('idle'); }
   finally { busy = false; }
 }
 let curAudio = null, lastAudioUrl = null;

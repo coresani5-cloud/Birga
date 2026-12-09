@@ -35,6 +35,11 @@ hamroh/
   server/aqlon/favqulodda.py     Emergency Mode: Telegram + telefon + noutbuk, kontaktlarga faqat tasdiq bilan
   server/aqlon/fayl_tahlil.py    File Intelligence: PDF/Word/Excel/PowerPoint to'liq tahlil (map-reduce)
   server/aqlon/ovoz_klon.py      Voice Clone: egasining o'z ovozi, roziligi bilan (ElevenLabs)
+  server/aqlon/lenta.py          Jarayon lentasi: agent qadamlari, havolalar, skrinshot/video — ilovada jonli (GET /api/lenta)
+  server/aqlon/github.py         GitHub: egasining shaxsiy akkaunti — ko'rish, AI tahlil, yozish (tasdiq bilan); GITHUB_TOKEN
+  server/aqlon/gemini_media.py   Gemini ko'zi va ovozi: YouTube/video tahlili (vaqt belgilari), TTS (WAV, 2 ovoz)
+  server/aqlon/gmodel.py         Tezlik: ishlagan Gemini modelini eslab qolish, 404 modellarni o'tkazish, ElevenLabs to'xtatgich
+  Dasturchi DEMO rejimi: yangi ilova /d/<slug>-<kalit>/ (maxfiy), egasi «joyla» desagina /s/<slug>/ ga chiqadi
   server/aqlon/skrinshot.py      Dasturchi skrinshotlari (Microlink → thum.io → mShots); saytlar.build bosqichma-bosqich yuboradi
   Self-Check: core.ask — asbob natijasidagi raqamlar javob bilan solishtiriladi; Live Vision: ilovada 👁 (kamera/ekran kadri)
   app/index.html                 PWA: bosh, suhbat, ishlar, xarajatlar, telefon va noutbuk, Telegram/Instagram, sozlamalar

@@ -11,11 +11,13 @@ Maqsad: egasi kutib o'tirmasin — ilova yasalayotganini ko'rib tursin va erta f
 2. **1-versiya** — kod joylanadi va havola orqali tekshiriladi. Muammo topilsa: muammolar ro'yxati + 1-versiya
    skrinshoti ("📸 1-versiya") yuboriladi, tuzatish davom etadi.
 3. **Har tuzatish** — "🔧 N-tuzatish: muammolar hal bo'ldi" yoki nima qolgani.
-4. **Yakun** — "✅ Tayyor va tekshirildi: <havola>" + ikki skrinshot: kompyuterda va telefonda ko'rinishi.
-   Skrinshotlar ilova suhbatida ham ko'rinadi.
+4. **Yakun** — "✅ Demo tayyor va tekshirildi: <demo havola>" + ikki skrinshot: kompyuterda va telefonda ko'rinishi.
+   Barcha qadamlar, havolalar va skrinshotlar ilovadagi JARAYON LENTASIDA (zarrachali bosh ostida va suhbatda) jonli ko'rinadi.
+5. **Joylash** — ilova avval faqat DEMO (maxfiy havola). Egasi o'zgartirish/qo'shimchalarni aytadi (amal=ozgartir),
+   oxirida o'zi "joyla / serverga qo'y" desagina amal=joyla — ochiq havola yuboriladi.
 
 ## Javobda
-- Havolani ber, ilova nima qila olishini 2–3 jumlada ayt, skrinshotlar Telegramga borganini eslat.
+- DEMO havolani ber, "o'zgartirish yoki qo'shimcha bormi?" deb so'ra, ilova nima qila olishini 2–3 jumlada ayt, skrinshotlar Telegramga borganini eslat.
 - Egasi skrinshotga qarab "rangini o'zgartir", "tugmani kattalashtir" desa — `dastur_yasash` amal=ozgartir (o'sha slug):
   yangi skrinshotlar yana keladi.
 - Skrinshot kelmasa (skrinshot xizmati band) — havolaning o'zi ishlaydi, shuni ayt.

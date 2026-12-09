@@ -432,8 +432,8 @@ def _record_phrase(max_s: float = 12.0) -> tuple[bytes, int] | None:
     return np.concatenate(frames).tobytes(), rate
 
 
-def mic_listen() -> str | None:
-    """Mikrofondan bitta gap -> matn (Google bepul nutq tanish, o'zbekcha)."""
+def mic_listen() -> list[str] | None:
+    """Mikrofondan bitta gap -> matn variantlari (Google bepul nutq tanish, o'zbekcha)."""
     import speech_recognition as sr
     r = _REC.setdefault("r", sr.Recognizer())
     try:
@@ -452,8 +452,12 @@ def mic_listen() -> str | None:
                 audio = r.listen(src, timeout=None, phrase_time_limit=12)
             except sr.WaitTimeoutError:
                 return None
-    try:
-        return r.recognize_google(audio, language=CFG.get("ovoz_tili", "uz-UZ"))
+    try:                                     # bir nechta variant: "HAMROH" birinchisida bo'lmasa ham topiladi
+        res = r.recognize_google(audio, language=CFG.get("ovoz_tili", "uz-UZ"), show_all=True)
+        alts = [a.get("transcript", "") for a in (res or {}).get("alternative", [])] if isinstance(res, dict) else []
+        if alts:
+            log.info("Eshitildi: %s", " | ".join(alts[:3]))
+        return alts or None
     except sr.UnknownValueError:
         return None
     except sr.RequestError as e:

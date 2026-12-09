@@ -36,6 +36,11 @@ KEYS = [
      "havola": "https://elevenlabs.io/app/settings/api-keys", "namuna": "sk_..."},
     {"id": "ELEVENLABS_VOICE_ID", "attr": "eleven_voice", "nom": "ElevenLabs ovoz ID", "maxfiy": False,
      "tavsif": "ElevenLabs'dagi tanlangan ovoz ID si.", "havola": "https://elevenlabs.io/app/voice-library", "namuna": ""},
+    {"id": "GITHUB_TOKEN", "attr": None, "nom": "GitHub (shaxsiy akkaunt)",
+     "tavsif": "HAMROH sizning GitHub'ingizni ko'radi, loyihalarni tahlil qiladi, fayl yozadi va repo ochadi (yozish — "
+               "faqat tasdiq bilan). Fine-grained token: Repository access — All repositories; Contents, Issues, Pull "
+               "requests, Metadata — Read and write; Administration — Read and write (repo ochish uchun).",
+     "havola": "https://github.com/settings/personal-access-tokens/new", "namuna": "github_pat_..."},
     {"id": "WINDSOR_API_KEY", "attr": "windsor_key", "nom": "Windsor.ai (Instagram tahlili)",
      "tavsif": "Instagram statistikasi (obunachilar, qamrov, postlar).", "havola": "https://onboard.windsor.ai/", "namuna": ""},
 ]
@@ -55,6 +60,9 @@ def _apply(kid: str, value: str):
         os.environ.pop(kid, None)
     if k["attr"]:
         setattr(settings, k["attr"], value)
+    if kid.startswith("ELEVENLABS"):
+        from . import gmodel
+        gmodel.el_reset()
     if kid == "ANTHROPIC_API_KEY":
         from .agent import core
         core._client = None
@@ -105,6 +113,9 @@ async def check(kid: str, v: str) -> str | None:
                     from .voice import el_reason
                     return el_reason(r)
                 return None
+            elif kid == "GITHUB_TOKEN":
+                r = await c.get("https://api.github.com/user", headers={"Authorization": f"Bearer {v}",
+                                                                       "Accept": "application/vnd.github+json"})
             elif kid == "OPENROUTER_API_KEY":
                 r = await c.get("https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {v}"})
             else:

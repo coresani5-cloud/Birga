@@ -9,7 +9,7 @@ import re
 
 import httpx
 
-from . import speech_uz
+from . import gmodel, speech_uz
 from .config import settings
 
 EL = "https://api.elevenlabs.io/v1"
@@ -18,12 +18,14 @@ SOFT = {"stability": 0.7, "similarity_boost": 0.8, "style": 0.0, "use_speaker_bo
 
 
 async def stt(audio: bytes, filename: str = "voice.ogg") -> str:
-    if settings.eleven_key:
+    if settings.eleven_key and gmodel.el_ok():
         try:
-            async with httpx.AsyncClient(timeout=120) as c:
+            async with httpx.AsyncClient(timeout=45) as c:
                 r = await c.post(f"{EL}/speech-to-text", headers={"xi-api-key": settings.eleven_key},
                                  data={"model_id": "scribe_v1", "language_code": "uzb"},
                                  files={"file": (filename, audio)})
+                if r.status_code in (401, 402, 403):
+                    gmodel.el_fail(r.status_code)
                 r.raise_for_status()
                 return r.json().get("text", "").strip()
         except Exception as e:  # noqa  ElevenLabs ishlamasa — Gemini bilan
@@ -55,18 +57,23 @@ async def _gemini_stt(audio: bytes, filename: str) -> str:
     body = {"contents": [{"parts": [{"inline_data": {"mime_type": mime, "data": base64.b64encode(audio).decode()}},
                                     {"text": STT_PROMPT}]}], "generationConfig": {"temperature": 0}}
     last = ""
-    async with httpx.AsyncClient(timeout=60) as c:
-        for m in dict.fromkeys([settings.gemini_model, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-lite-latest"]):
+    async with httpx.AsyncClient(timeout=httpx.Timeout(25, connect=8)) as c:
+        for m in gmodel.order("stt", ["gemini-flash-lite-latest", settings.gemini_model, "gemini-flash-latest"]):
             try:
                 r = await c.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
                                  params={"key": settings.gemini_key}, json=body)
             except httpx.HTTPError as e:
                 last = type(e).__name__
+                gmodel.bad(m)
+                log.info("Gemini STT %s: %s", m, last)
                 continue
             if r.status_code == 200:
+                gmodel.ok("stt", m)
                 parts = ((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
                 return " ".join(p.get("text", "") for p in parts).strip().strip('"')
             last = f"HTTP {r.status_code}"
+            gmodel.bad(m, r.status_code)
+            log.info("Gemini STT %s: %s", m, last)
     raise RuntimeError(f"Ovoz tanilmadi (Gemini: {last})")
 
 
@@ -158,10 +165,11 @@ async def tts(text: str, human: bool = False) -> bytes | None:
         text = speech_uz.humanize(text)
     if not text:
         return None
-    if settings.eleven_key and settings.eleven_voice:
+    if settings.eleven_key and settings.eleven_voice and gmodel.el_ok():
         try:
             return await _eleven(text)
         except Exception as e:  # noqa  kalit noto'g'ri / krediti tugagan — Edge ovoziga o'tadi, javob to'xtamaydi
+            gmodel.el_fail(getattr(e, "status", None))
             log.warning("ElevenLabs TTS ishlamadi (%s) — Edge ovozi ishlatiladi", str(e)[:160])
             _note_fail("ElevenLabs", e)
     if settings.edge_tts and _edge_available():
@@ -173,7 +181,7 @@ async def tts(text: str, human: bool = False) -> bytes | None:
 
 
 async def _eleven(text: str) -> bytes:
-    async with httpx.AsyncClient(timeout=120) as c:
+    async with httpx.AsyncClient(timeout=40) as c:
         r = await c.post(f"{EL}/text-to-speech/{settings.eleven_voice}",
                          headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},
                          json={"text": text[:2500], "model_id": settings.eleven_tts_model, "language_code": "uz",
@@ -183,7 +191,9 @@ async def _eleven(text: str) -> bytes:
                              headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},
                              json={"text": text[:2500], "model_id": settings.eleven_tts_model})
         if r.status_code >= 400:
-            raise RuntimeError(el_reason(r))
+            err = RuntimeError(el_reason(r))
+            err.status = r.status_code
+            raise err
         return r.content
 
 

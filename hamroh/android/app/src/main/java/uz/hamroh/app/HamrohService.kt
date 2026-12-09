@@ -126,7 +126,9 @@ class HamrohService : Service() {
             type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         try {
             startForeground(1, n, type)
+            micFg = Build.VERSION.SDK_INT < 30 || (type and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0
         } catch (e: Exception) {
+            micFg = false
             // Orqa fondan (masalan, telefon yoqilganda) mikrofon/kamera turlari ruxsat etilmaydi — oddiy rejimda davom etamiz.
             Log.w(TAG, "Old plan turi rad etildi: $e")
             try {
@@ -141,12 +143,25 @@ class HamrohService : Service() {
     }
 
     // ------------------------------------------------------------------ ovoz ("HAMROH, ...")
+    /** Mikrofon turi bilan old planda ishlayaptimi (Android 11+: aks holda fon rejimida mikrofon jim yozadi). */
+    @Volatile var micFg = Build.VERSION.SDK_INT < 30
+
     fun startVoice() {
         main.post {
             voice?.stop()
             voice = null
-            if (Cfg.voice && has(Manifest.permission.RECORD_AUDIO)) voice = Voice(this).also { it.start() }
-            else Bus.set(voice = if (Cfg.voice) "Ovoz uchun mikrofon ruxsatini bering" else "Ovozli chaqiruv o'chiq")
+            if (Cfg.voice && has(Manifest.permission.RECORD_AUDIO)) {
+                if (!micFg) goForeground()
+                voice = Voice(this).also { it.start() }
+                if (!micFg) {
+                    val t = "Mikrofon fon rejimida yopiq — HAMROH ilovasini bir marta oching (telefon qayta yoqilgandan keyin ham)"
+                    Bus.set(voice = t); sendVoiceState(t)
+                }
+            }
+            else {
+                Bus.set(voice = if (Cfg.voice) "Ovoz uchun mikrofon ruxsatini bering" else "Ovozli chaqiruv o'chiq")
+                sendVoiceState(if (Cfg.voice) "Mikrofon ruxsati berilmagan" else "Ovozli chaqiruv o'chiq (ilovada yoqing)")
+            }
         }
     }
 

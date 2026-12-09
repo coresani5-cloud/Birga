@@ -195,7 +195,7 @@ def test_voice_clone_needs_consent_and_key():
 # ------------------------------------------------------------------ Self-Check
 def test_self_check(monkeypatch):
     assert not core._needs_check("Salom!", "boss")
-    long_ans = "Bu oy jami xarajat 1 250 000 so'm, eng ko'p oziq-ovqat 600 000 so'm. " * 3
+    long_ans = "Bu oy jami xarajat 1 250 000 so'm, eng ko'p oziq-ovqat 600 000 so'm. " * 5
     assert core._needs_check(long_ans, "boss") and not core._needs_check(long_ans, "avto:1")
 
     async def ok(prompt, purpose, max_tokens=0, system=None):
@@ -224,7 +224,7 @@ def test_build_progress_screenshots(monkeypatch):
                "<script>document.querySelector('h1').onclick=function(){alert(1)}</script></body></html>\n```"
 
     async def fake_capture(url, mobile=False, wait_ms=0):
-        assert url.startswith("https://hamroh.test/s/")
+        assert url.startswith("https://hamroh.test/d/")
         return b"\x89PNG" + (b"m" if mobile else b"d") * 9000
 
     async def fake_notify(text):
@@ -246,8 +246,102 @@ def test_build_progress_screenshots(monkeypatch):
     monkeypatch.setattr(settings, "tg_boss_ids", [111])
     r = asyncio.run(saytlar.build("Salomlashuv sahifasi", "Salom"))
     assert r["ok"] and len(r["fayl_idlar"]) == 2
-    assert any("Kod yozilmoqda" in t for t in sent) and any("Tayyor" in t for t in sent)
-    assert photos == ["📸 Yakuniy ko'rinish (kompyuterda)", "📸 Yakuniy ko'rinish (telefonda)"]
+    assert any("Kod yozilmoqda" in t for t in sent) and any("Demo tayyor" in t for t in sent)
+    assert photos == ["📸 Demo ko'rinishi (kompyuterda)", "📸 Demo ko'rinishi (telefonda)"]
+    from aqlon import lenta
+    feed = [i["tur"] for i in lenta.since("boss", 0)["items"]]
+    assert "xabar" in feed and feed.count("fayl") >= 2
     assert media.get(r["fayl_idlar"][1])[1] == "image/png"
     r2 = asyncio.run(saytlar.build("Yana bir sahifa", "Ikki", skrinshot=False))
     assert "fayl_idlar" not in r2
+
+
+# ------------------------------------------------------------------ jarayon lentasi, GitHub, Gemini, uyg'otuvchi so'z
+def test_lenta_feed():
+    from aqlon import lenta
+    from aqlon.agent.tools import SESSION
+    SESSION.set("t-lenta")
+    base = lenta.since("t-lenta", -1)["seq"]
+    lenta.emit("qadam", lenta.label("github", {"amal": "umumiy"}), session="t-lenta")
+    lenta.tool_done("dastur_yasash", {"ok": True, "demo_havola": "https://x.test/d/a-b/", "nom": "Demo"}, 1500)
+    items = lenta.since("t-lenta", base)["items"]
+    assert [i["tur"] for i in items] == ["qadam", "tayyor", "havola"]
+    assert items[2]["url"] == "https://x.test/d/a-b/" and "1.5s" in items[1]["matn"]
+    assert lenta.since("t-lenta", items[-1]["seq"])["items"] == []
+
+
+def test_github_tool(monkeypatch):
+    import httpx
+    from aqlon import github
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_test")
+    calls = []
+
+    def handler(req):
+        calls.append((req.method, req.url.path))
+        assert req.headers["authorization"] == "Bearer ghp_test"
+        p = req.url.path
+        if p == "/user":
+            return httpx.Response(200, json={"login": "sardor", "name": "Sardor", "public_repos": 3, "followers": 1,
+                                             "html_url": "https://github.com/sardor"})
+        if p == "/user/repos":
+            return httpx.Response(200, json=[{"full_name": "sardor/hamroh", "description": "AI", "language": "Python",
+                                              "private": True, "stargazers_count": 2, "pushed_at": "2026-12-01T00:00:00Z",
+                                              "html_url": "https://github.com/sardor/hamroh"}])
+        if p == "/repos/sardor/hamroh/contents/README.md" and req.method == "GET":
+            return httpx.Response(404)
+        if p == "/repos/sardor/hamroh/contents/README.md" and req.method == "PUT":
+            return httpx.Response(201, json={"commit": {"sha": "abcdef123"}, "content": {"html_url": "https://g/x"}})
+        return httpx.Response(404)
+    real = httpx.AsyncClient
+    monkeypatch.setattr(github.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    github._login.clear()
+    r = asyncio.run(run_tool("github", {"amal": "repolar"}))
+    assert r["ok"] and r["repolar"][0]["nom"] == "sardor/hamroh"
+    w = asyncio.run(run_tool("github", {"amal": "yoz", "repo": "hamroh", "yol": "README.md", "matn": "# Salom"}))
+    assert w.get("tasdiq_kerak") and not any(m == "PUT" for m, _ in calls)        # yozish — faqat tasdiq bilan
+    w = asyncio.run(run_tool("github", {"amal": "yoz", "repo": "hamroh", "yol": "README.md", "matn": "# Salom",
+                                        "tasdiqlandi": True}))
+    assert w["ok"] and w["commit"] == "abcdef1" and w["repo"] == "sardor/hamroh"
+    monkeypatch.delenv("GITHUB_TOKEN")
+    e = asyncio.run(run_tool("github", {"amal": "profil"}))
+    assert not e["ok"] and "Sozlamalar" in e["error"]
+
+
+def test_gemini_media(monkeypatch):
+    import base64
+    import httpx
+    from aqlon import gemini_media, gmodel
+    from aqlon.config import settings
+    monkeypatch.setattr(settings, "gemini_key", "k")
+    gmodel._good.clear(), gmodel._bad.clear()
+    seen = []
+
+    def handler(req):
+        body = json.loads(req.content)
+        seen.append(body)
+        if "tts" in str(req.url):
+            pcm = b"\x00\x01" * 24000
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {
+                "mimeType": "audio/L16;codec=pcm;rate=24000", "data": base64.b64encode(pcm).decode()}}]}}]})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "0:00 — hook"}]}}]})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(gemini_media.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    r = asyncio.run(run_tool("gemini_media", {"amal": "video_tahlil", "manba": "https://youtu.be/dQw4w9WgXcQ"}))
+    assert r["ok"] and "0:00" in r["tahlil"]
+    assert seen[0]["contents"][0]["parts"][0]["file_data"]["file_uri"].endswith("v=dQw4w9WgXcQ")
+    a = asyncio.run(run_tool("gemini_media", {"amal": "ovoz_oqi", "matn": "A: Salom\nB: Va alaykum", "ikkinchi_ovoz": "erkak"}))
+    assert a["ok"] and media.get(a["fayl_id"])[0][:4] == b"RIFF" and a["soniya"] == 1.0
+    assert "multiSpeakerVoiceConfig" in seen[1]["generationConfig"]["speechConfig"]
+    assert not asyncio.run(run_tool("gemini_media", {"amal": "video_tahlil", "manba": "salom"}))["ok"]
+
+
+def test_wake_word_variants():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "pc_agent"))
+    from hamroh_ovoz import split_wake
+    assert split_wake("Hamrohim ob-havo qanday") == "ob-havo qanday"
+    assert split_wake("xamrof chiroqni yoq") == "chiroqni yoq"
+    assert split_wake("ham roh musiqa qo'y") == "musiqa qo'y"
+    assert split_wake("Хамрох привет") == "привет"
+    assert split_wake("hamma narsa joyida") is None and split_wake("xamir tayyor") is None

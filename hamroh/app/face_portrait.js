@@ -1,6 +1,6 @@
 /* MUDIR — zarrachalardan iborat robot-odam yuzi (FACE ma'lumoti face_data.js dan).
    API: const f = FacePortrait(canvas); f.setState('idle'|'thinking'|'speaking'|'listening'); f.state; f.destroy()
-   f.setMouth(fn) — og'iz ochiqligi (0..1) haqiqiy ovozdan; fn null qaytarsa tasodifiy bo'g'in harakati. */
+   f.setGaze(x, y) — kameradagi odamga qarash (null — erkin); f.setMouth(fn) — og'iz ochiqligi (0..1) haqiqiy ovozdan; fn null qaytarsa tasodifiy bo'g'in harakati. */
 function FacePortrait(canvas) {
   const ctx = canvas.getContext('2d');
   const raw = atob(FACE.pts), n = FACE.n, faceN = n - FACE.dust;
@@ -15,6 +15,7 @@ function FacePortrait(canvas) {
   const rnd = (a, b) => a + Math.random() * (b - a);
   let W = 0, H = 0, dpr = 1, state = 'idle', open = 0, target = 0, nextSyl = 0, blink = 0, nextBlink = performance.now() + 1800;
   let mouthFn = null, yaw = 0, look = 0, lookT = 0, mouseX = 0, mouseY = 0, stopped = false, spread = 0;
+  let gazeX = null, gazeY = null, gx = 0, gy = 0;      // kamerada ko'ringan odam tomon qarash (-0.5..0.5)
   const t0 = performance.now();
   const LOW = (navigator.deviceMemory || 4) <= 4 || Math.min(screen.width, screen.height) < 700;
   const resize = () => { dpr = Math.min(LOW ? 1.5 : 2, devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * dpr; canvas.height = H * dpr; };
@@ -47,8 +48,10 @@ function FacePortrait(canvas) {
     open = fin(open + (target - open) * 0.33);
     spread += ((state === 'thinking' ? 1 : 0) - spread) * 0.05;
     if (now > lookT) { look = rnd(-1, 1); lookT = now + rnd(2000, 4500); }
-    yaw = fin(yaw); yaw += (((reduce ? 0 : 0.10 * Math.sin(t * 0.4) + look * 0.05) + mouseX * 0.35) - yaw) * 0.05;
-    const sc = Math.min(W / FACE.w, H / FACE.h) * 0.98, ox = (W - FACE.w * sc) / 2, oy = (H - FACE.h * sc) / 2 + mouseY * 6;
+    const staring = gazeX != null;
+    gx = fin(gx + ((staring ? gazeX : mouseX) - gx) * (staring ? 0.18 : 1)); gy = fin(gy + ((staring ? gazeY : mouseY) - gy) * (staring ? 0.18 : 1));
+    yaw = fin(yaw); yaw += (((reduce || staring ? 0 : 0.10 * Math.sin(t * 0.4) + look * 0.05) + gx * (staring ? 0.55 : 0.35)) - yaw) * (staring ? 0.12 : 0.05);
+    const sc = Math.min(W / FACE.w, H / FACE.h) * 0.98, ox = (W - FACE.w * sc) / 2, oy = (H - FACE.h * sc) / 2 + gy * (staring ? 10 : 6);
     const sz = Math.max(0.8, sc * 0.62), jit = 0.22 + spread * 1.8 + (state === 'speaking' ? 0.15 : 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     // tinglash to'lqinlari va orqa nur
@@ -90,16 +93,17 @@ function FacePortrait(canvas) {
     ctx.globalCompositeOperation = 'lighter';
     for (let k = 0; k < BK; k++) { ctx.fillStyle = `rgba(206,222,255,${((k + .6) / BK * .95).toFixed(3)})`; ctx.fill(paths[k]); }
     // ko'zlardagi nur (1-rasmdagidek yonib turadigan ko'zlar)
-    const eg = (state === 'speaking' ? .75 : .55) + .15 * Math.sin(t * 2.2);
+    const eg = (state === 'speaking' ? .75 : .55) + .15 * Math.sin(t * 2.2) + (staring ? .25 : 0);
     for (const [ex, ey] of [[e1x + 2, e1y + 1], [e2x - 2, e2y + 1]]) {
-      const gx = ox + (ex + 55 * .95 * sy * .6) * sc, gy = oy + ey * sc, rr = 9 * sc;
-      const gr = ctx.createRadialGradient(gx, gy, 0, gx, gy, rr);
+      // tikilib qarash: ko'z nuri (qorachiq) odam tomonga siljiydi
+      const px = ox + (ex + 55 * .95 * sy * .6 + (staring ? gx * 9 : 0)) * sc, py = oy + (ey + (staring ? gy * 6 : 0)) * sc, rr = (staring ? 10.5 : 9) * sc;
+      const gr = ctx.createRadialGradient(px, py, 0, px, py, rr);
       gr.addColorStop(0, `rgba(220,235,255,${(eg * (1 - lid)).toFixed(3)})`); gr.addColorStop(.35, `rgba(120,170,255,${(eg * .45 * (1 - lid)).toFixed(3)})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = gr; ctx.fillRect(gx - rr, gy - rr, rr * 2, rr * 2);
+      ctx.fillStyle = gr; ctx.fillRect(px - rr, py - rr, rr * 2, rr * 2);
     }
     ctx.globalCompositeOperation = 'source-over';
   }
   requestAnimationFrame(frame);
-  return { setMouth(fn) { mouthFn = fn; }, setState(s) { state = s; if (s === 'speaking') nextSyl = 0; }, get state() { return state; },
+  return { setMouth(fn) { mouthFn = fn; }, setGaze(x, y) { gazeX = x == null ? null : Math.max(-.5, Math.min(.5, x)); gazeY = y == null ? null : Math.max(-.5, Math.min(.5, y)); }, setState(s) { state = s; if (s === 'speaking') nextSyl = 0; }, get state() { return state; },
            destroy() { stopped = true; ro.disconnect(); } };
 }

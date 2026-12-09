@@ -370,6 +370,10 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .attprev{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .lv{position:relative;margin:8px 0;border-radius:14px;overflow:hidden;border:1px solid var(--line2);width:min(280px,70vw);background:#000}
 .lv video{width:100%;display:block;max-height:210px;object-fit:cover}
+.lv.mini{width:auto;max-width:min(360px,92vw);border-radius:999px;background:rgba(6,30,34,.85)}
+.lv.mini video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+.lv.mini .lv-bar{position:static;background:none;padding:5px 8px 5px 12px}
+.lv-dot.face{background:#34d399;box-shadow:0 0 10px #34d399}
 .lv-bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;align-items:center;padding:6px 8px;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff;font-size:12px}
 .lv-bar span.t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lv-bar button{border:0;border-radius:9px;background:rgba(255,255,255,.18);color:#fff;width:30px;height:28px;cursor:pointer;font-size:14px}
@@ -1210,7 +1214,7 @@ async function attAdd(files) {
   }
 }
 /* Live Vision: kamera yoki ekran jonli ko'rinadi; har savol (yozma yoki ovozli) bilan hozirgi kadr ham yuboriladi */
-const LV = { stream: null, mode: '', facing: 'environment' };
+const LV = { stream: null, mode: '', facing: 'user', det: null, timer: 0, seen: 0, greeted: false };
 async function lvStart(mode) {
   lvStop();
   const md = navigator.mediaDevices;
@@ -1226,13 +1230,70 @@ async function lvStart(mode) {
   LV.mode = mode;
   const v = $('#lvVid'); v.srcObject = LV.stream; v.play().catch(() => {});
   LV.stream.getVideoTracks()[0].onended = () => lvStop();
-  $('#lvBox').classList.remove('hidden'); $('#visBtn').classList.add('on');
-  $('#lvLbl').textContent = mode === 'ekran' ? "Ekraningizni ko'ryapman" : "Kamerangizni ko'ryapman";
+  $('#lvBox').classList.remove('hidden'); $('#lvBox').classList.add('mini'); $('#visBtn').classList.add('on');
+  $('#lvLbl').textContent = mode === 'ekran' ? "Ekraningizni ko'ryapman" : "👀 Sizni qidiryapman…";
+  LV.greeted = false; if (mode !== 'ekran') lvTrack();
   $('#lvFlip').classList.toggle('hidden', mode === 'ekran');
   $('#lvScr').classList.toggle('hidden', mode === 'ekran' || !md?.getDisplayMedia); $('#lvCam').classList.toggle('hidden', mode !== 'ekran');
-  toast("Jonli ko'rish yoqildi — savol bering, hozirgi kadrni ham ko'raman");
+  toast(mode === 'ekran' ? "Ekraningizni ko'ryapman — savol bering" : "Kamera yoqildi — menga qarab gapiring, sizni ko'raman");
+}
+/* Yuzni aniqlash: zarrachali yuz kameradagi odamga tikilib qaraydi (MediaPipe; bo'lmasa brauzer FaceDetector) */
+async function lvDetector() {
+  if (LV.det) return LV.det;
+  try {
+    const V = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const fs = await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    const d = await V.FaceDetector.createFromOptions(fs, { baseOptions: { modelAssetPath:
+      'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite', delegate: 'GPU' },
+      runningMode: 'VIDEO', minDetectionConfidence: 0.5 });
+    LV.det = v => { const r = d.detectForVideo(v, performance.now()).detections || [];
+      return r.map(x => ({ x: x.boundingBox.originX, y: x.boundingBox.originY, w: x.boundingBox.width, h: x.boundingBox.height })); };
+  } catch (e) {
+    if ('FaceDetector' in window) { const fd = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 3 });
+      LV.det = async v => (await fd.detect(v)).map(f => ({ x: f.boundingBox.x, y: f.boundingBox.y, w: f.boundingBox.width, h: f.boundingBox.height })); }
+    else LV.det = null;
+  }
+  return LV.det;
+}
+function lvGaze(x, y) { [AV.face, typeof OF !== 'undefined' ? OF.face : null].forEach(f => f?.setGaze?.(x, y)); }
+async function lvTrack() {
+  clearTimeout(LV.timer);
+  const det = await lvDetector();
+  if (!det) { $('#lvLbl').textContent = "Kamerangizni ko'ryapman"; return; }
+  const v = $('#lvVid');
+  const tick = async () => {
+    if (!LV.stream || LV.mode === 'ekran') { lvGaze(null); return; }
+    try {
+      if (v.videoWidth) {
+        const fs = await det(v);
+        if (fs.length) {
+          const f = fs.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a));          // eng yaqin (katta) yuz
+          const cx = (f.x + f.w / 2) / v.videoWidth, cy = (f.y + f.h / 2) / v.videoHeight;
+          const mir = LV.facing === 'user' ? 1 : -1;
+          lvGaze((0.5 - cx) * mir * 1.4, (cy - 0.45) * 1.2);
+          if (!LV.seen) { $('#lvLbl').textContent = fs.length > 1 ? `👀 ${fs.length} kishini ko'ryapman` : "👀 Sizni ko'ryapman"; $('.lv-dot')?.classList.add('face'); }
+          LV.seen = Date.now();
+          if (!LV.greeted) { LV.greeted = true; lvGreet(); }
+        } else if (LV.seen && Date.now() - LV.seen > 1500) {
+          LV.seen = 0; lvGaze(null); $('#lvLbl').textContent = '👀 Sizni qidiryapman…'; $('.lv-dot')?.classList.remove('face');
+        }
+      }
+    } catch (e) {}
+    LV.timer = setTimeout(tick, 110);
+  };
+  tick();
+}
+/* odamni ko'rganda: qisqa salom va suhbat rejimi — mikrofonni bosmasdan gapirish mumkin */
+async function lvGreet() {
+  if (busy || R.rec || R.sr) return;
+  avBubble("Sizni ko'ryapman. Gapiravering — eshitaman.");
+  try { const r = await api('/api/tts', { body: { text: "Sizni ko'ryapman. Gapiravering, eshitaman." }, noLogout: true });
+    if (!AV.loop) { AV.loop = true; avLoopUi(); }
+    speak("Sizni ko'ryapman. Gapiravering, eshitaman.", r.audio_b64);
+  } catch (e) {}
 }
 function lvStop() {
+  clearTimeout(LV.timer); LV.seen = 0; try { lvGaze(null); } catch (e) {}
   LV.stream?.getTracks().forEach(t => t.stop()); LV.stream = null; LV.mode = '';
   $('#lvBox')?.classList.add('hidden'); $('#visBtn')?.classList.remove('on');
 }
@@ -1337,6 +1398,7 @@ function recUi(on) {
   $('#avMic')?.classList.toggle('rec', on); avSet(on ? 'listening' : (busy ? 'thinking' : 'idle'));
 }
 async function startRec() {
+  wkStop();
   if (!S.st.voice) {
     if (!SR) { S.st = await api('/api/status').catch(() => S.st);      // server endi tanishi mumkin — qayta tekshiramiz
       if (!S.st.voice) return toast("Serverda ovoz tanish ulanmagan (Gemini kaliti kerak). Hozircha yozib yuboring."); return startRec(); }
@@ -1366,7 +1428,7 @@ async function startRec() {
   R.chunks = []; R.cancel = false;
   R.rec.ondataavailable = e => e.data.size && R.chunks.push(e.data);
   R.rec.onstop = onRecStop;
-  R.rec.start(); R.t0 = Date.now(); R.heard = false; R.loud = 0;
+  R.rec.start(); R.t0 = Date.now(); R.heard = false; R.loud = 0; R.base = null; R.peak = 0;
   recUi(true); setupAnalyser(); drawWave();
 }
 function setupAnalyser() {
@@ -1392,8 +1454,14 @@ function drawWave() {
       if (!R.maxM && now - R.t0 > 2500) {          // iPhone: ovoz tahlili jim (0) — avtomatik to'xtatish o'chadi
         R.an = null; R.heard = true; toast("Gapirib bo'lgach mikrofonni yana bosing — yuboriladi", 5000);
         R.raf = requestAnimationFrame(loop); return; }
-      if (m > 38) { R.heard = true; R.loud = now; }
-      if (R.heard && now - R.loud > 1500) { R.heard = false; return stopRec(false); }
+      // moslashuvchan shovqin darajasi: xona shovqini/ventilyator bo'lsa ham gap tugaganini to'g'ri aniqlaydi
+      if (R.base == null) R.base = m;
+      const loudT = Math.max(30, R.base + 16), quietT = Math.max(R.base + 7, (R.peak || 0) * 0.42);
+      if (m > loudT) { R.heard = true; R.loud = now; R.peak = Math.max(R.peak || 0, m); }
+      else if (!R.heard || m < quietT) R.base = R.base * 0.96 + m * 0.04;
+      if (R.heard && m >= quietT) R.loud = now;
+      if (R.heard && now - R.loud > 1300) { R.heard = false; return stopRec(false); }
+      if (R.heard && now - R.t0 > 30000) { R.heard = false; return stopRec(false); }      // bitta gap 30 s dan oshmaydi
       if (!R.heard && now - R.t0 > 15000) {
         if (AV.loop) { AV.loop = false; avLoopUi(); toast("Jimlik — suhbat to'xtatildi. Davom etish uchun mikrofonni bosing."); }
         return stopRec(true);
@@ -1594,9 +1662,42 @@ function avSet(st) {
 function avClean(t) { return String(t || '').replace(/\bHAMROH\b/g, 'Hamroh').replace(/```[\s\S]*?```/g, ' ').replace(/[*_#`>|]/g, '').replace(/\n+/g, '. ').replace(/\s{2,}/g, ' ').trim(); }
 function avBubble(t) { const c = avClean(t); $('#avBubble').textContent = c.length > 320 ? c.slice(0, 317) + '…' : c; }
 function avContinue() {
-  if (!AV.loop || busy || R.rec || R.sr) return;
-  setTimeout(() => { if (AV.loop && !busy && !R.rec && !R.sr && !(curAudio && !curAudio.paused)) startRec(); }, 450);
+  if (!AV.loop || R.rec || R.sr) return;                 // busy shu payt hali true bo'lishi mumkin — kechikib tekshiriladi
+  setTimeout(() => { if (AV.loop && !busy && !R.rec && !R.sr && !(curAudio && !curAudio.paused)) startRec(); }, 600);
 }
+/* «Hamroh» chaqiruv so'zi: ilova ochiq turganda (boshqa oyna/tab oldinda bo'lsa ham, kompyuter Chrome/Edge'da)
+   mikrofonni bosmasdan "Hamroh, ..." deb buyruq berish. Yozib olish/javob paytida to'xtaydi, keyin o'zi qayta yoqiladi. */
+const WK = { r: null, on: store.get('wake') !== '0', last: 0, fails: 0 };
+function wkMatch(t) { const m = String(t || '').toLowerCase().match(/(hamro[hx]?|xamro[hx]?|хамро[хҳ]?|ҳамроҳ|амрох|hamra[hx]?|amroh)[,.!\s]*/i);
+  return m ? { rest: t.slice(m.index + m[0].length).trim() } : null; }
+async function wkStart() {
+  if (!WK.on || !SR || WK.r || AV.loop || R.rec || R.sr || busy || (curAudio && !curAudio.paused)) return;
+  if (!S.token || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) return;   // telefonda — HAMROH ilovasi fonda tinglaydi
+  try { const p = await navigator.permissions?.query({ name: 'microphone' }); if (p && p.state !== 'granted') return; } catch (e) {}
+  const r = new SR(); WK.r = r; r.lang = 'uz-UZ'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+  let fired = false;
+  r.onresult = e => {
+    if (fired) return;
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const alts = [...e.results[i]].map(a => a.transcript);
+      const hit = alts.map(wkMatch).find(Boolean);
+      if (!hit) continue;
+      if (!e.results[i].isFinal && !hit.rest) continue;          // "Hamroh" ning o'zi — gap tugashini kutamiz
+      if (!e.results[i].isFinal && hit.rest.split(/\s+/).length < 3) continue;
+      fired = true; try { r.abort(); } catch (x) {}
+      WK.last = Date.now(); avUnlock?.();
+      AV.loop = true; avLoopUi(); try { curAudio?.pause(); } catch (x) {}
+      if (hit.rest.length > 2) sendMsg(hit.rest, true);
+      else { toast('🎙 Labbay, eshitaman…', 2500); setTimeout(startRec, 150); }
+      return;
+    }
+  };
+  r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { WK.on = false; } else WK.fails++; };
+  r.onend = () => { WK.r = null; };
+  try { r.start(); WK.fails = 0; } catch (e) { WK.r = null; }
+}
+function wkStop() { if (WK.r) { try { WK.r.abort(); } catch (e) {} WK.r = null; } }
+setInterval(() => { if (AV.loop || R.rec || R.sr || busy) wkStop(); else wkStart(); }, 1500);
 function avLoopUi() {
   const b = $('#avLoop'); if (b) { b.classList.toggle('on', AV.loop); b.textContent = AV.loop ? "Suhbat davom etmoqda — to'xtatish uchun mikrofonni bosing" : "Mikrofonni bir bosing — suhbat davom etadi, to'xtatish uchun yana bosing"; }
   ['#avMic', '#micBtn', '#tabMic'].forEach(id => $(id)?.classList.toggle('live', AV.loop));
@@ -1735,12 +1836,25 @@ async function pQurilmalar() {
           2) HAMROH ni oching → 3 ta tugmani bosing: <b>Telefonni boshqarish</b> (Maxsus imkoniyatlar → HAMROH → Yoqish),
           <b>Ruxsatlar</b>, <b>Batareya</b>.<br>3) Ekrandagi kodni pastga yozing. Shundan keyin HAMROH telefonda ilova ochadi,
           reels aylantiradi, Telegram'da yozadi, rasm oladi.<br><i>Samsung: «Cheklangan sozlama» desa — Sozlamalar → Ilovalar → HAMROH → ⋮ →
-          «Cheklangan sozlamalarga ruxsat berish».</i> Eski Termux agentini o'chirib qo'ying.</div></div>
+          «Cheklangan sozlamalarga ruxsat berish».</i> Eski Termux agentini o'chirib qo'ying.
+          <details style="margin-top:6px"><summary><b>O'rnatilmayaptimi?</b></summary>
+          • Chrome «Fayl zararli bo'lishi mumkin» desa — «Baribir yuklab olish».<br>
+          • <b>Play Protect</b> «Xavfli ilova bloklandi» desa — «Batafsil» → <b>«Baribir o'rnatish»</b> (HAMROH ekranni boshqaradi,
+          shuning uchun Google ogohlantiradi). Yoki Play Market → profil → Play Protect → ⚙ → «Ilovalarni tekshirish»ni vaqtincha o'chiring.<br>
+          • «Ilova o'rnatilmadi» desa — avval telefondagi eski HAMROH ilovasini o'chiring, keyin qayta o'rnating.<br>
+          • «Paketni tahlil qilishda xato» — fayl to'liq yuklanmagan: qayta yuklang (1,2 MB bo'lishi kerak). Android 8 dan past ishlamaydi.
+          </details></div></div>
         <div><a class="btn primary" style="display:block;text-align:center" href="${esc(location.origin)}/o/hamroh.exe">💻 Windows ilovasi (HAMROH.exe)</a>
           <div class="small dim" style="margin-top:6px">1) Yuklab olib oching. Windows «Kompyuteringiz himoyalandi» desa — «Batafsil» → «Baribir ishga tushirish».<br>
           2) Oynada kod chiqadi — pastga yozing (avval ulangan bo'lsa kod so'ramaydi).<br>3) Oynani yopsangiz ham soat yonida ishlab turadi va
           kompyuter yoqilganda o'zi ishga tushadi. Eski HAMROH agentini o'zi o'chiradi.<br>Ovoz uchun: Windows Sozlamalar → Maxfiylik → Mikrofon →
-          «Ish stoli ilovalariga ruxsat».</div></div></div></div>
+          «Ish stoli ilovalariga ruxsat».
+          <details style="margin-top:6px"><summary><b>O'rnatilmayaptimi?</b></summary>
+          • Brauzer yuklashni to'xtatsa — Yuklanmalar → HAMROH.exe → «Saqlash» / «Keep».<br>
+          • <b>Windows Defender</b> faylni o'chirsa — Windows xavfsizligi → Viruslardan himoya → Himoya tarixi → HAMROH → «Ruxsat berish».<br>
+          • Eng ishonchli yo'li (exe kerak emas): <b>Win + R</b> → <code>powershell</code> → quyidagini qo'yib Enter:<br>
+          <code class="cmd" style="display:block;margin-top:4px;user-select:all">irm ${esc(location.origin)}/o/windows | iex</code>
+          </details></div></div></div></div>
     <div class="card" style="margin-bottom:16px"><h3>${ic('plus')} Qurilma ulash (ichki kod bilan)</h3>
       <div class="small muted">1) Qurilmaga HAMROH agentini o'rnating va ishga tushiring — ekranida <b>6 belgili ichki kod</b> chiqadi.
         2) Kodni shu yerga yozing — qurilma akkauntingizga doimiy ulanadi, qayta yoqilganda ham o'zi ulanadi.</div>

@@ -37,10 +37,11 @@ KEYS = [
     {"id": "ELEVENLABS_VOICE_ID", "attr": "eleven_voice", "nom": "ElevenLabs ovoz ID", "maxfiy": False,
      "tavsif": "ElevenLabs'dagi tanlangan ovoz ID si.", "havola": "https://elevenlabs.io/app/voice-library", "namuna": ""},
     {"id": "GITHUB_TOKEN", "attr": None, "nom": "GitHub (shaxsiy akkaunt)",
-     "tavsif": "HAMROH sizning GitHub'ingizni ko'radi, loyihalarni tahlil qiladi, fayl yozadi va repo ochadi (yozish — "
-               "faqat tasdiq bilan). Fine-grained token: Repository access — All repositories; Contents, Issues, Pull "
-               "requests, Metadata — Read and write; Administration — Read and write (repo ochish uchun).",
-     "havola": "https://github.com/settings/personal-access-tokens/new", "namuna": "github_pat_..."},
+     "tavsif": "HAMROH GitHub'ingizni ko'radi, tahlil qiladi va O'ZGARTIRADI: fayl, sayt kodi, repo, branch, PR (yozish — "
+               "faqat tasdiq bilan). Eng oson: havolani oching → Generate token → nusxani shu yerga qo'ying (klassik "
+               "token: repo, workflow, user huquqlari belgilangan). Fine-grained token bo'lsa — Contents, Issues, Pull "
+               "requests, Administration, Workflows: Read and write.",
+     "havola": "https://github.com/settings/tokens/new?scopes=repo,workflow,user&description=HAMROH", "namuna": "ghp_..."},
     {"id": "WINDSOR_API_KEY", "attr": "windsor_key", "nom": "Windsor.ai (Instagram tahlili)",
      "tavsif": "Instagram statistikasi (obunachilar, qamrov, postlar).", "havola": "https://onboard.windsor.ai/", "namuna": ""},
 ]

@@ -37,8 +37,15 @@ async def _req(method: str, path: str, **kw):
     if r.status_code == 401:
         raise GHError("GitHub tokeni qabul qilinmadi (muddati o'tgan yoki noto'g'ri) — Sozlamalarda yangilang.")
     if r.status_code == 403:
-        raise GHError("GitHub ruxsat bermadi — tokenda bu amal uchun huquq yo'q (Contents/Issues/Administration: "
-                      "Read and write) yoki so'rovlar limiti tugadi.")
+        if "rate limit" in r.text.lower():
+            raise GHError("GitHub so'rovlar limiti tugadi — bir necha daqiqadan keyin qayta urinaman.")
+        need = ("Administration" if path.startswith("/user/repos") or method == "DELETE" and path.count("/") == 3
+                else "Pull requests" if "/pulls" in path else "Issues" if "/issues" in path
+                else "Workflows" if ".github/workflows" in path else "Contents")
+        raise GHError(f"GitHub ruxsat bermadi: tokenda «{need}: Read and write» huquqi yo'q. Eng oson yo'li — klassik "
+                      "token oling: github.com/settings/tokens/new?scopes=repo,workflow,user&description=HAMROH "
+                      "(Generate → nusxa), so'ng ilovada Sozlamalar → API kalitlar → GitHub ga qo'ying. Shundan keyin "
+                      "fayl o'zgartirish, repo ochish, branch va PR — hammasini o'zim qilaman.")
     if r.status_code == 404:
         raise GHError("Topilmadi (repo nomi yoki yo'l noto'g'ri, yoki token bu repoga ruxsat bermaydi).")
     if r.status_code >= 400:
@@ -227,3 +234,46 @@ async def push_site(slug: str, repo: str = "") -> dict:
         out.append(await write(name, path, text, f"HAMROH: {it.get('nom') or slug} — {path}"))
     return {"ok": True, "repo": out[0]["repo"] if out else name, "fayllar": [o["yol"] for o in out],
             "html_url": f"https://github.com/{out[0]['repo']}" if out else None}
+
+
+async def delete_file(repo: str, yol: str, xabar: str = "", branch: str = "") -> dict:
+    repo = await full(repo)
+    yol = yol.strip("/")
+    old = await _req("GET", f"/repos/{repo}/contents/{yol}", params={"ref": branch} if branch else None)
+    body = {"message": xabar or f"HAMROH: {yol} o'chirildi", "sha": old.get("sha")}
+    if branch:
+        body["branch"] = branch
+    await _req("DELETE", f"/repos/{repo}/contents/{yol}", json=body)
+    return {"ok": True, "repo": repo, "ochirildi": yol}
+
+
+async def create_branch(repo: str, nom: str, dan: str = "") -> dict:
+    repo = await full(repo)
+    base = dan or (await _req("GET", f"/repos/{repo}")).get("default_branch", "main")
+    sha = (await _req("GET", f"/repos/{repo}/git/ref/heads/{base}"))["object"]["sha"]
+    await _req("POST", f"/repos/{repo}/git/refs", json={"ref": f"refs/heads/{nom}", "sha": sha})
+    return {"ok": True, "repo": repo, "branch": nom, "asosi": base}
+
+
+async def open_pr(repo: str, branch: str, sarlavha: str, matn: str = "", baza: str = "") -> dict:
+    repo = await full(repo)
+    baza = baza or (await _req("GET", f"/repos/{repo}")).get("default_branch", "main")
+    r = await _req("POST", f"/repos/{repo}/pulls", json={"title": sarlavha, "head": branch, "base": baza, "body": matn})
+    return {"ok": True, "repo": repo, "raqam": r.get("number"), "html_url": r.get("html_url")}
+
+
+async def ai_edit(repo: str, yol: str, topshiriq: str) -> dict:
+    """Faylni o'qiydi va topshiriq bo'yicha AI bilan o'zgartirilgan YANGI matnni qaytaradi (hali yozmaydi)."""
+    from .agent.core import complete
+    cur = await read(repo, yol, limit=60000)
+    old = cur.get("matn") or ""
+    prompt = (f"Fayl: {yol}\nTopshiriq: {topshiriq}\n\nFaylning hozirgi to'liq matni:\n```\n{old}\n```\n\n"
+              "Topshiriqni bajarib, faylning YANGI TO'LIQ matnini qaytar — faqat kod/matnning o'zi, izohsiz, ``` siz. "
+              "Topshiriqqa aloqasi yo'q joylarni o'zgartirma.")
+    new = (await complete(prompt, purpose="github_ozgartir", max_tokens=16000) or "").strip()
+    if new.startswith("```"):
+        new = new.split("\n", 1)[1] if "\n" in new else ""
+        new = new.rsplit("```", 1)[0]
+    if not new.strip():
+        raise GHError("AI faylni o'zgartira olmadi — topshiriqni aniqroq ayting.")
+    return {"repo": cur.get("repo") or repo, "yol": yol, "eski_uzunlik": len(old), "yangi": new}

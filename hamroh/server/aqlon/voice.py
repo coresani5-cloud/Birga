@@ -124,13 +124,34 @@ def _shift(v: str, d: int, unit: str) -> str:
     return f"{int(m.group(1)) + d:+d}{unit}" if m else v
 
 
-async def _edge_one(text: str, rate: str, pitch: str) -> bytes:
+EN_VOICE = "en-US-AndrewNeural"      # inglizcha so'zlar uchun (o'zbekcha ovoz ularni o'zbekcha o'qib yuboradi)
+
+
+async def _edge_raw(text: str, voice: str, rate: str, pitch: str) -> bytes:
     import edge_tts
     out = b""
-    async for ch in edge_tts.Communicate(text, settings.edge_voice, rate=rate, pitch=pitch).stream():
+    async for ch in edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).stream():
         if ch["type"] == "audio":
             out += ch["data"]
     return out
+
+
+async def _edge_one(text: str, rate: str, pitch: str) -> bytes:
+    """Aralash matn: o'zbekcha bo'laklar o'zbek ovozida, inglizcha so'zlar (GitHub, deploy, landing page) inglizcha
+    ovozda o'qiladi; MP3 bo'laklar ketma-ket ulanadi. Inglizcha so'z bo'lmasa — bitta so'rov."""
+    runs = speech_uz.lang_runs(text) if settings.edge_voice.startswith("uz-") else [("uz", text)]
+    if len(runs) <= 1 or len(runs) > 14 or not any(l == "en" for l, _ in runs):
+        voice = EN_VOICE if runs and runs[0][0] == "en" and len(runs) == 1 else settings.edge_voice
+        return await _edge_raw(text, voice, rate, pitch)
+    import asyncio
+    try:
+        got = await asyncio.gather(*(_edge_raw(t, EN_VOICE if l == "en" else settings.edge_voice, rate,
+                                               "+0Hz" if l == "en" else pitch) for l, t in runs))
+        if all(got):
+            return b"".join(got)
+    except Exception as e:  # noqa
+        log.info("aralash til ovozi: %s", e)
+    return await _edge_raw(text, settings.edge_voice, rate, pitch)
 
 
 async def _edge(text: str, human: bool = False) -> bytes | None:

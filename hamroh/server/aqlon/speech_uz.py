@@ -178,3 +178,56 @@ def chunks(text: str, limit: int = 220) -> list[str]:
     if cur:
         out.append(cur)
     return out
+
+
+# ------------------------------------------------------------------ aralash til: inglizcha so'zlar inglizcha o'qilsin
+EN_WORDS = {
+    "the", "and", "for", "with", "you", "your", "this", "that", "from", "about", "not", "are", "is", "of", "to", "in",
+    "on", "by", "or", "all", "new", "pro", "free", "update", "design", "online", "offline", "email", "e-mail", "ok",
+    "okay", "cloud", "server", "code", "deploy", "github", "gitlab", "youtube", "google", "chrome", "windows", "android",
+    "iphone", "ipad", "macbook", "facebook", "whatsapp", "tiktok", "chatgpt", "claude", "gemini", "openai", "anthropic",
+    "landing", "page", "dashboard", "frontend", "backend", "react", "python", "javascript", "typescript", "api", "ai",
+    "prompt", "workflow", "autopilot", "smart", "memory", "research", "voice", "clone", "live", "vision", "file",
+    "intelligence", "emergency", "mode", "self", "check", "team", "repo", "repository", "commit", "push", "pull",
+    "request", "branch", "merge", "issue", "token", "login", "password", "link", "web", "website", "browser", "app",
+    "apps", "software", "hardware", "laptop", "notebook", "screenshot", "demo", "feedback", "content", "creator",
+    "marketing", "brand", "story", "stories", "reels", "post", "like", "likes", "views", "followers", "hashtag",
+    "trend", "trending", "viral", "hook", "call", "action", "skill", "skills", "nano", "banana", "flash", "lite",
+    "elevenlabs", "render", "cloudflare", "vercel", "supabase", "figma", "canva", "notion", "slack", "zoom", "teams",
+    "microsoft", "apple", "samsung", "xiaomi", "netflix", "spotify", "telegram", "bot", "chatbot", "agent", "agents",
+    "office", "excel", "word", "powerpoint", "pdf", "wifi", "bluetooth", "usb", "update", "upgrade", "download",
+    "upload", "start", "stop", "play", "pause", "next", "back", "home", "settings", "manager", "developer", "designer",
+}
+UZ_KEEP = {"telegram", "agent", "agentlar", "bot", "pdf", "excel", "word", "office", "android", "instagram", "internet",
+           "server", "kod", "demo", "fayl", "start", "zoom", "teams", "noutbuk", "pleer", "kofe",
+           "teatr", "ideal", "koordinator", "kooperativ", "real", "reyting", "video", "audio", "foto", "radio", "taomnoma"}   # o'zbekcha ham shunday o'qiladi
+_EN_PAT = re.compile(r"w|th|ee|ea|ou|ck|ph|tion|ight|(?<!s)c(?!h)|[^aeiouy']y$")
+_UZ_SUF = re.compile(r"(lar|ning|ni|da|dagi|ga|dan|im|ing|imiz|ingiz|ini|i|si)+$")
+
+
+def is_english(word: str) -> bool:
+    w = word.strip(".,!?;:()\"«»")
+    if not w or not re.fullmatch(r"[A-Za-z][A-Za-z\-]*", w):
+        return False                                   # o'zbekcha (o', g', ʻ), kirill, raqam — inglizcha emas
+    lw = w.lower()
+    if lw in UZ_KEEP or _UZ_SUF.sub("", lw) in UZ_KEEP:
+        return False
+    if lw in EN_WORDS:
+        return True
+    if re.search(r"[a-z][A-Z]", w):                    # GitHub, YouTube, ChatGPT, iPhone
+        return True
+    return len(lw) >= 3 and bool(_EN_PAT.search(lw))
+
+
+def lang_runs(text: str) -> list[tuple[str, str]]:
+    """Matnni ('uz' | 'en', bo'lak) larga ajratadi. Inglizcha so'zlar ketma-ket bo'lsa bitta bo'lakka qo'shiladi."""
+    runs: list[list] = []
+    for tok in re.findall(r"\S+\s*", text or ""):
+        core = re.sub(r"[^\w'ʻ’\-]", "", tok)
+        lang = "en" if is_english(core) else ("uz" if re.search(r"\w", core) else (runs[-1][0] if runs else "uz"))
+        if runs and runs[-1][0] == lang:
+            runs[-1][1] += tok
+        else:
+            runs.append([lang, tok])
+    out = [(l, t.strip()) for l, t in runs if t.strip()]
+    return out

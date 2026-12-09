@@ -212,6 +212,26 @@ async def run(amal: str, a: dict) -> dict:
             async for m in cl.iter_messages(None, search=a.get("q", ""), limit=n):
                 res.append({"chat": _who(await m.get_chat()), "matn": (m.message or "")[:300], "vaqt": m.date.isoformat()[:16]})
             return {"ok": True, "topildi": res}
+        if amal == "ovozli_yubor":                    # matnni HAMROH ovozida o'qib, haqiqiy ovozli xabar qilib yuboradi
+            import asyncio
+            import io
+
+            from . import mediaconv, voice
+            if not a.get("matn"):
+                return {"ok": False, "error": "Ovozli xabar uchun matn yo'q"}
+            ent = await _find(cl, a.get("chat", ""))
+            mp3 = await voice.tts(a["matn"])
+            if not mp3:
+                return {"ok": False, "error": "Ovoz yasab bo'lmadi (TTS ishlamadi) — matn sifatida yuborishim mumkin"}
+            bio = io.BytesIO(await asyncio.to_thread(mediaconv.to_voice, mp3, ".mp3"))
+            bio.name = "hamroh.ogg"
+            m = await cl.send_file(ent, bio, voice_note=True)
+            db.audit("hamroh", "tguser_voice", {"chat": _who(ent)})
+            return {"ok": True, "yuborildi": _who(ent), "tur": "ovozli xabar", "id": m.id}
+        if amal == "kontakt":                         # qo'ng'iroq uchun: username / telefon raqami
+            ent = await _find(cl, a.get("chat", ""))
+            return {"ok": True, "ism": _who(ent), "username": getattr(ent, "username", None),
+                    "telefon": ("+" + ent.phone) if getattr(ent, "phone", None) else None, "id": ent.id}
         if amal == "yubor":
             ent = await _find(cl, a.get("chat", ""))
             files = await _files(a.get("fayl"), a.get("korinish") or "")

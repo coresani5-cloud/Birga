@@ -74,3 +74,24 @@ def test_jonli_nutq(monkeypatch):
     calls.clear()
     asyncio.run(voice.tts(long))          # oddiy rejim (eslatmalar) — bitta so'rov, o'ylanish so'zlarisiz
     assert len(calls) == 1 and not calls[0][0].startswith(("Hmm", "Xo'sh", "Aa"))
+
+
+def test_aralash_til_inglizcha_ovoz(monkeypatch):
+    import asyncio
+    from aqlon import voice, speech_uz
+    calls = []
+
+    async def fake(text, v, rate, pitch):
+        calls.append((v, text))
+        return b"x"
+    monkeypatch.setattr(voice, "_edge_raw", fake)
+    monkeypatch.setattr(voice.settings, "edge_voice", "uz-UZ-SardorNeural")
+    asyncio.run(voice._edge_one("GitHub dagi loyihani deploy qildim.", "+0%", "+0Hz"))
+    en = [t for v, t in calls if v == voice.EN_VOICE]
+    uz = [t for v, t in calls if v.startswith("uz-")]
+    assert any("GitHub" in t for t in en) and any("deploy" in t for t in en)
+    assert any("loyihani" in t for t in uz)
+    calls.clear()
+    asyncio.run(voice._edge_one("Salom, bugun havo yaxshi.", "+0%", "+0Hz"))
+    assert len(calls) == 1 and calls[0][0].startswith("uz-")
+    assert not speech_uz.is_english("telegram") and speech_uz.is_english("deploy")

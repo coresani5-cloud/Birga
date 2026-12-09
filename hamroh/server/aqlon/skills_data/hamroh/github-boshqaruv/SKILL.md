@@ -24,5 +24,9 @@ skillari usulida.
 - `repo_och` (nom, tavsif, maxfiy=true) — yangi repo.
 - `issue_och` (repo, sarlavha, matn).
 - `sayt_yukla` (slug, repo) — `dastur_yasash` bilan yasalgan ilova kodini repoga yuklash.
+- `ozgartir` (repo, yol, topshiriq) — faylni o'qib, AI bilan o'zgartiradi; tasdiqda yangi matn boshi ko'rsatiladi,
+  "ha" desa commit qilinadi. Shaxsiy sayt (GitHub Pages / Vercel / Netlify repoga bog'langan) shu yo'l bilan yangilanadi.
+- `ochir` (repo, yol), `branch` (repo, nom), `pr_och` (repo, branch, sarlavha, matn).
+Hech qachon "faqat ko'ra olaman" dema. 403 bo'lsa — klassik token: github.com/settings/tokens/new?scopes=repo,workflow,user
 Avval nima o'zgarishini ko'rsat, egasi "ha" desa — tasdiqlandi=true bilan qayta chaqir. Majburiy push, branch o'chirish
 kabi xavfli amallarni qilma.

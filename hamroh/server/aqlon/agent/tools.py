@@ -341,10 +341,16 @@ NEW_TOOLS = [
       "ma'lumot, tillar, oxirgi commitlar, README) | fayllar (repo, yol) | oqi (repo, yol — fayl matni) | commitlar (repo) | "
       "issues (repo) | prlar (repo) | tahlil (repo, savol — AI kod/arxitektura/xavfsizlik tahlili va tavsiyalar) | "
       "yoz (repo, yol, matn, xabar — faylni yaratish/yangilash) | repo_och (nom, tavsif, maxfiy) | issue_och (repo, "
-      "sarlavha, matn) | sayt_yukla (slug, repo — dastur_yasash bilan yasalgan ilova kodini repoga yuklash). "
-      "Yozish amallari tasdiq so'raydi. repo — 'nom' yoki 'egasi/nom'. Token yo'q bo'lsa — Sozlamalar → API kalitlar → GitHub.",
+      "sarlavha, matn) | sayt_yukla (slug, repo — dastur_yasash bilan yasalgan ilova kodini repoga yuklash) | "
+      "ozgartir (repo, yol, topshiriq — faylni AI bilan o'zgartirib commit qiladi: 'saytimdagi sarlavhani o'zgartir', "
+      "'xatoni tuzat', 'yangi bo'lim qo'sh') | ochir (repo, yol — faylni o'chirish) | branch (repo, nom) | pr_och (repo, "
+      "branch, sarlavha, matn). SEN GITHUB'DA O'ZGARTIRISH KIRITA OLASAN — hech qachon 'faqat ko'ra olaman' dema. "
+      "Shaxsiy sayt (GitHub Pages/Vercel/Netlify repoga bog'langan) — fayllarini ozgartir qil, sayt o'zi yangilanadi. "
+      "Yozish amallari tasdiq so'raydi. repo — 'nom' yoki 'egasi/nom'. Ruxsat xatosi bo'lsa — xato matnidagi yo'lni ayt.",
       {"amal": {"type": "string", "enum": ["profil", "umumiy", "repolar", "repo", "fayllar", "oqi", "commitlar", "issues",
-                                            "prlar", "tahlil", "yoz", "repo_och", "issue_och", "sayt_yukla"]},
+                                            "prlar", "tahlil", "yoz", "repo_och", "issue_och", "sayt_yukla", "ozgartir",
+                                            "ochir", "branch", "pr_och"]},
+       "topshiriq": {"type": "string"}, "branch": {"type": "string"},
        "repo": {"type": "string"}, "yol": {"type": "string"}, "savol": {"type": "string"}, "matn": {"type": "string"},
        "xabar": {"type": "string"}, "nom": {"type": "string"}, "tavsif": {"type": "string"},
        "maxfiy": {"type": "boolean"}, "sarlavha": {"type": "string"}, "slug": {"type": "string"},
@@ -437,9 +443,15 @@ NEW_TOOLS = [
       "dialoglar (oxirgi suhbatlar), xabarlar (chat — ism, @username yoki raqam; soni; oqildi=true bo'lsa o'qilgan deb "
       "belgilaydi), qidir (q — barcha chatlardan qidirish), yubor (chat, matn, fayl — egasi nomidan yuboriladi; fayl = rasm/video/hujjat "
       "id si (rasm_yasash, kompyuter screenshot yoki egasi yuborgan fayl), bir nechtasi vergul bilan; korinish: ovozli — "
-      "ovozli xabar, yumaloq — yumaloq video xabar, oddiy — odatdagidek). "
+      "ovozli xabar, yumaloq — yumaloq video xabar, oddiy — odatdagidek, hujjat — fayl sifatida). "
+      "ovozli_yubor (chat, matn — matnni ovozda o'qib HAQIQIY OVOZLI XABAR qilib yuboradi: 'Akmalga ovozli xabar yubor: ...'). "
+      "qongiroq (chat, video=true bo'lsa video qo'ng'iroq — telefonda Telegram'da o'sha odamga qo'ng'iroq qiladi; "
+      "telefon agenti kerak; bo'lmasa oddiy qo'ng'iroq uchun raqamini topadi). "
+      "Rasm/video/audio/fayl yuborish — yubor + fayl. Hammasi egasi nomidan, tasdiq bilan. "
       "Xabarlarni o'qib qisqa xulosa ber: kim, nima so'radi, nimaga javob kerak.",
-      {"amal": {"type": "string", "enum": ["oqilmagan", "dialoglar", "xabarlar", "qidir", "yubor"]},
+      {"amal": {"type": "string", "enum": ["oqilmagan", "dialoglar", "xabarlar", "qidir", "yubor", "ovozli_yubor",
+                                            "qongiroq"]},
+       "video": {"type": "boolean"},
        "chat": {"type": "string"}, "matn": {"type": "string"}, "q": {"type": "string"}, "soni": {"type": "integer"},
        "fayl": {"type": "string", "description": "Yuboriladigan fayl id(lar)i, vergul bilan"},
        "korinish": {"type": "string", "enum": ["oddiy", "ovozli", "yumaloq", "hujjat"]},
@@ -672,6 +684,37 @@ async def run_tool(name: str, a: dict) -> dict:
     return {"ok": False, "error": f"Noma'lum asbob: {name}"}
 
 
+async def _tg_call(a: dict) -> dict:
+    """Telegram qo'ng'iroq: telefonda o'sha suhbatni ochadi va qo'ng'iroq tugmasini bosadi (HAMROH ilovasi ekran
+    boshqaruvi). Telefon ulanmagan bo'lsa — raqamini qaytaradi (oddiy qo'ng'iroq uchun)."""
+    import asyncio
+
+    from .. import tg_user
+    k = await tg_user.run("kontakt", a)
+    if not k.get("ok"):
+        return k
+    dev = hub.pick("telefon", a.get("qurilma"))
+    if not dev:
+        return {"ok": False, "kontakt": k, "error": "Telegram qo'ng'irog'i telefonda bo'ladi, lekin telefon ulanmagan. "
+                + (f"Oddiy qo'ng'iroq qilish mumkin: {k['telefon']} (telefon asbobi, call)." if k.get("telefon") else
+                   "HAMROH ilovasini telefonda oching.")}
+    url = (f"tg://resolve?domain={k['username']}" if k.get("username") else
+           f"tg://resolve?phone={k['telefon'].lstrip('+')}" if k.get("telefon") else f"tg://openmessage?user_id={k['id']}")
+    await hub.call("open_url", {"url": url}, pc=dev, timeout=30)
+    await asyncio.sleep(3)
+    names = (["Video call", "Videoqo'ng'iroq", "Video qo‘ng‘iroq", "Видеозвонок"] if a.get("video") else
+             ["Call", "Qo‘ng‘iroq", "Qo'ng'iroq", "Звонок", "Позвонить"])
+    for nm in names:
+        r = await hub.call("click_text", {"text": nm}, pc=dev, timeout=20)
+        if r.get("ok") is not False and not r.get("error"):
+            if a.get("video") is not True and nm in ("Call", "Звонок", "Позвонить"):
+                await asyncio.sleep(1)
+            return {"ok": True, "qongiroq": k["ism"], "tur": "video" if a.get("video") else "ovozli", "qurilma": dev}
+    return {"ok": True, "qisman": True, "ochildi": k["ism"], "eslatma": "Telegram'da suhbat ochildi, qo'ng'iroq tugmasini "
+            "topa olmadim — telefon asbobida screen_text bilan ekranni ko'rib, tugmani bos (click_text/tap).",
+            "kontakt": k}
+
+
 async def _rates(codes: str | None) -> dict:
     """CBU rasmiy kurslari (kalitsiz). 1 soat keshlanadi."""
     import httpx
@@ -893,9 +936,18 @@ async def _personal_tool(name: str, a: dict):
         return await shaxsiy.weather(a.get("shahar") or "")
     if name == "telegram_shaxsiy":
         from .. import tg_user
-        if a.get("amal") == "yubor" and not a.get("tasdiqlandi"):
-            return _confirm_needed({"qayerga": a.get("chat"), "matn": a.get("matn"), "kimdan": "sizning Telegram akkauntingiz"})
-        return await tg_user.run(a.get("amal", "oqilmagan"), a)
+        am = a.get("amal", "oqilmagan")
+        if am in ("yubor", "ovozli_yubor", "qongiroq") and not a.get("tasdiqlandi"):
+            v = {"qayerga": a.get("chat"), "kimdan": "sizning Telegram akkauntingiz"}
+            if am == "qongiroq":
+                v["amal"] = "Telegram video qo'ng'iroq" if a.get("video") else "Telegram qo'ng'iroq"
+            else:
+                v.update({"matn": a.get("matn"), "fayl": a.get("fayl"),
+                          "tur": "ovozli xabar" if am == "ovozli_yubor" else (a.get("korinish") or "oddiy")})
+            return _confirm_needed({k: x for k, x in v.items() if x})
+        if am == "qongiroq":
+            return await _tg_call(a)
+        return await tg_user.run(am, a)
     if name == "youtube":
         from .. import youtube
         n = int(a.get("soni") or 5)
@@ -972,14 +1024,42 @@ async def _personal_tool(name: str, a: dict):
     if name == "github":
         from .. import github as gh
         am = a.get("amal") or "umumiy"
-        write = {"yoz", "repo_och", "issue_och", "sayt_yukla"}
+        write = {"yoz", "repo_och", "issue_och", "sayt_yukla", "ozgartir", "ochir", "branch", "pr_och"}
         if am in write and not a.get("tasdiqlandi"):
             view = {"amal": {"yoz": "GitHub'ga fayl yozish", "repo_och": "Yangi GitHub repo", "issue_och": "Yangi issue",
-                             "sayt_yukla": "Ilova kodini GitHub'ga yuklash"}[am]}
+                             "sayt_yukla": "Ilova kodini GitHub'ga yuklash", "ozgartir": "GitHub faylini o'zgartirish",
+                             "ochir": "GitHub'dan faylni o'chirish", "branch": "Yangi branch",
+                             "pr_och": "Pull request ochish"}[am]}
+            if am == "ozgartir":
+                try:
+                    d = await gh.ai_edit(a.get("repo") or "", a.get("yol") or "", a.get("topshiriq") or "")
+                except gh.GHError as e:
+                    return {"ok": False, "error": str(e)}
+                from .. import db as _db
+                _db.kv_set("gh_draft", {"repo": d["repo"], "yol": d["yol"], "matn": d["yangi"]})
+                view["yangi_matn_boshi"] = d["yangi"][:600] + ("…" if len(d["yangi"]) > 600 else "")
             view.update({k: (str(a[k])[:300] + ("…" if len(str(a[k])) > 300 else "")) for k in
-                         ("repo", "yol", "nom", "sarlavha", "xabar", "slug", "maxfiy", "matn") if a.get(k) not in (None, "")})
+                         ("repo", "yol", "nom", "sarlavha", "xabar", "slug", "maxfiy", "matn", "topshiriq", "branch")
+                         if a.get(k) not in (None, "")})
             return _confirm_needed(view)
         try:
+            if am == "ozgartir":
+                from .. import db as _db
+                d = _db.kv_get("gh_draft") or {}
+                if not d or d.get("yol", "").strip("/") != (a.get("yol") or "").strip("/"):
+                    d = await gh.ai_edit(a.get("repo") or "", a.get("yol") or "", a.get("topshiriq") or "")
+                    d = {"repo": d["repo"], "yol": d["yol"], "matn": d["yangi"]}
+                _db.kv_del("gh_draft")
+                return await gh.write(d["repo"], d["yol"], d["matn"], a.get("xabar") or
+                                      f"HAMROH: {(a.get('topshiriq') or d['yol'])[:60]}", a.get("branch") or "")
+            if am == "ochir":
+                return await gh.delete_file(a.get("repo") or "", a.get("yol") or "", a.get("xabar") or "",
+                                            a.get("branch") or "")
+            if am == "branch":
+                return await gh.create_branch(a.get("repo") or "", a.get("nom") or a.get("branch") or "")
+            if am == "pr_och":
+                return await gh.open_pr(a.get("repo") or "", a.get("branch") or "", a.get("sarlavha") or "",
+                                        a.get("matn") or "")
             if am == "profil":
                 return await gh.profile()
             if am == "umumiy":
@@ -999,7 +1079,8 @@ async def _personal_tool(name: str, a: dict):
             if am == "tahlil":
                 return await gh.analyze(a.get("repo") or "", a.get("savol") or "")
             if am == "yoz":
-                return await gh.write(a.get("repo") or "", a.get("yol") or "", a.get("matn") or "", a.get("xabar") or "")
+                return await gh.write(a.get("repo") or "", a.get("yol") or "", a.get("matn") or "", a.get("xabar") or "",
+                                      a.get("branch") or "")
             if am == "repo_och":
                 return await gh.create_repo(a.get("nom") or "", a.get("tavsif") or "", a.get("maxfiy", True) is not False)
             if am == "issue_och":

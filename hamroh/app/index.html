@@ -1934,6 +1934,58 @@ async function pQurilmalar() {
 /* =====================================================================
    11. Sozlamalar / Holat
    ===================================================================== */
+/* Plaginlar — Claude'dagi kabi MCP konnektorlar: katalogdan bir bosishda yoki o'z manzilingiz bilan */
+async function plgRender() {
+  const box = $('#plgCard'); if (!box) return;
+  let d; try { d = await api('/api/plaginlar'); } catch (e) { box.innerHTML = '<h3>🧩 Plaginlar</h3><div class="small dim">Yuklab bo\'lmadi</div>'; return; }
+  const on = d.ulangan || [];
+  const authTxt = { oauth: 'kirish oynasi', token: 'API kalit', ochiq: 'kalitsiz' };
+  box.innerHTML = `<h3>🧩 Plaginlar <span class="badge ${on.length ? 'b-ok' : ''}">${on.length} ta ulangan</span></h3>
+    <div class="small dim">Claude'dagi kabi: tashqi xizmatni ulang — HAMROH uning asboblari bilan ishlaydi (Notion'ga yozadi, Canva'da dizayn
+      qiladi, Zapier orqali Gmail/Sheets/Calendar…). O'zgartiradigan amallar oldidan sizdan tasdiq so'raydi.</div>
+    ${on.length ? `<div class="list" style="margin-top:10px">${on.map(p => `<div class="li"><div style="flex:1;min-width:0"><b>${esc(p.nom)}</b>
+      <div class="small ${p.xato ? '' : 'dim'}">${p.xato ? '⚠️ ' + esc(p.xato) : p.asboblar_soni + ' ta asbob: ' + esc(p.asboblar.slice(0, 8).join(', ')) + (p.asboblar_soni > 8 ? '…' : '')}</div></div>
+      ${p.xato ? `<button class="btn sm" data-plogin="${esc(p.id)}">Ulash</button>` : `<button class="btn sm ghost" data-pref="${esc(p.id)}">↻</button>`}
+      <button class="btn sm ghost" data-pdel="${esc(p.id)}">✕</button></div>`).join('')}</div>` : ''}
+    <div class="small" style="margin:12px 0 6px"><b>Katalog</b></div>
+    <div class="grid g2" style="gap:8px">${(d.katalog || []).filter(k => !k.bor).map(k => `<div class="li" style="align-items:flex-start">
+      <div style="flex:1;min-width:0"><b>${esc(k.nom)}</b> <span class="small dim">· ${authTxt[k.auth] || ''}</span><div class="small dim">${esc(k.tavsif)}</div></div>
+      <button class="btn sm" data-padd="${esc(k.id)}">Ulash</button></div>`).join('')}</div>
+    <details style="margin-top:12px"><summary><b>O'z MCP manzilingizni qo'shish</b></summary>
+      <div class="small dim" style="margin:6px 0">Istalgan MCP server (https://…/mcp yoki …/sse). Kalit kerak bo'lmasa bo'sh qoldiring — kirish kerak bo'lsa oyna ochiladi.</div>
+      <input class="input" id="plgUrl" placeholder="https://example.com/mcp" style="width:100%;margin-bottom:6px">
+      <div class="row" style="gap:8px"><input class="input" id="plgNom" placeholder="Nomi" style="flex:1;min-width:0">
+      <input class="input" id="plgTok" type="password" placeholder="API kalit (ixtiyoriy)" style="flex:1;min-width:0">
+      <button class="btn sm" id="plgAddC">Qo'shish</button></div></details>
+    <div id="plgOut" class="small" style="margin-top:8px"></div>`;
+  const out = $('#plgOut');
+  const done = r => {
+    if (r.auth_url) { out.innerHTML = `🔐 Hisobingizga kiring va ruxsat bering: <a href="${esc(r.auth_url)}" target="_blank" rel="noopener"><b>Kirish oynasini ochish</b></a>`;
+      const w = window.open(r.auth_url, '_blank'); if (!w) out.innerHTML += ' (brauzer oynani to\'sdi — havolani bosing)'; return; }
+    if (r.ok) { out.textContent = '✅ Ulandi — ' + (r.asboblar_soni || 0) + ' ta asbob'; plgRender(); }
+    else out.textContent = '❌ ' + (r.error || 'Ulanmadi');
+  };
+  const add = async body => { out.textContent = 'Ulanmoqda…'; try { done(await api('/api/plaginlar', { body })); } catch (e) { out.textContent = '❌ ' + e.message; } };
+  $$('[data-padd]').forEach(b => b.onclick = () => {
+    const k = (d.katalog || []).find(x => x.id === b.dataset.padd);
+    if (k.auth === 'token') {
+      const t = prompt(`${k.nom} uchun API kalit / token.\nOlish: ${k.kalit_havola || ''}\n(Kalit chatga emas, faqat shu yerga yoziladi.)`);
+      if (!t) { if (k.kalit_havola) window.open(k.kalit_havola, '_blank'); return; }
+      return add({ katalog: k.id, token: t.trim() });
+    }
+    if (!k.url) { const u = prompt(`${k.nom}: shaxsiy MCP manzilingizni qo'ying (${k.kalit_havola} da oling)`); if (!u) { window.open(k.kalit_havola, '_blank'); return; }
+      return add({ katalog: k.id, url: u.trim(), nom: k.nom }); }
+    add({ katalog: k.id });
+  });
+  $$('[data-plogin]').forEach(b => b.onclick = async () => { out.textContent = 'Kirish tayyorlanmoqda…';
+    try { done(await api('/api/plaginlar/' + b.dataset.plogin + '/ulash', { method: 'POST', body: {} })); } catch (e) { out.textContent = '❌ ' + e.message; } });
+  $$('[data-pref]').forEach(b => b.onclick = async () => { out.textContent = 'Yangilanmoqda…';
+    try { done(await api('/api/plaginlar/' + b.dataset.pref + '/yangila', { method: 'POST', body: {} })); } catch (e) { out.textContent = '❌ ' + e.message; } });
+  $$('[data-pdel]').forEach(b => b.onclick = async () => { if (!confirm("Plagin o'chirilsinmi?")) return;
+    await api('/api/plaginlar/' + b.dataset.pdel, { method: 'DELETE' }).catch(() => {}); plgRender(); });
+  $('#plgAddC').onclick = () => { const u = $('#plgUrl').value.trim(); if (!u) return; add({ url: u, nom: $('#plgNom').value.trim(), token: $('#plgTok').value.trim() }); };
+}
+addEventListener('message', e => { if (e.data === 'plagin-ulandi') { toast('✅ Plagin ulandi'); plgRender(); } });
 async function pSozlama() {
   const el = $('#page-sozlama');
   if (!el.innerHTML) el.innerHTML = skel(2);
@@ -2005,6 +2057,7 @@ async function pSozlama() {
       <div class="row" style="margin-top:8px;gap:8px"><input class="input" id="kIn" type="password" autocomplete="off" placeholder="Telegram bot tokeni yoki Windsor.ai kaliti" style="flex:1;min-width:0;padding:7px 10px">
         <button class="btn sm" id="kAdd">Ulash</button></div>
       <div id="kOut" class="small" style="margin-top:6px"></div></div>
+    <div class="card" id="plgCard"><h3>🧩 Plaginlar <span class="badge b-ok">yangi</span></h3><div class="small dim">Yuklanmoqda…</div></div>
     <div class="card"><h3>${ic('sync')} Ulanishlar markazi</h3>
       <div class="small dim">Bu yerda ulangan manbalardan HAMROH ma'lumotni o'zi oladi, tekshiradi va tahlil qiladi. Parol va kalitlar
         shifrlangan holda saqlanadi, ekranga faqat niqoblangan ko'rinishi chiqadi.</div>
@@ -2088,6 +2141,7 @@ async function pSozlama() {
     b.disabled = true; out.textContent = 'Tekshirilmoqda…';
     try { const r = await api('/api/ulanish/' + id, { body }); out.textContent = '✅ ' + (r.tahlil || 'Ulandi'); setTimeout(pSozlama, 2500); }
     catch (e) { out.textContent = '⚠️ ' + e.message; } b.disabled = false; });
+  plgRender();
   if ($('#wsAcc')) $('#wsAcc').onchange = async e => { try { const r = await api('/api/ulanish/windsor', { body: { akkaunt: e.target.value } });
     toast(r.tahlil); setTimeout(pSozlama, 600); } catch (x) { toast('⚠️ ' + x.message); } };
   $$('[data-udel]').forEach(b => b.onclick = async () => { if (!confirm("Ulanish o'chirilsinmi?")) return;

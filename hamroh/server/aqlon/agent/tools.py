@@ -355,6 +355,14 @@ NEW_TOOLS = [
        "xabar": {"type": "string"}, "nom": {"type": "string"}, "tavsif": {"type": "string"},
        "maxfiy": {"type": "boolean"}, "sarlavha": {"type": "string"}, "slug": {"type": "string"},
        "tasdiqlandi": {"type": "boolean"}}, ["amal"]),
+    T("plagin", "PLAGINLAR (Claude'dagi kabi MCP konnektorlar): egasi ulagan tashqi xizmatlar — Notion, Linear, Canva, "
+      "Figma, Vercel, Supabase, Cloudflare, Stripe, Hugging Face, Zapier (Gmail, Sheets, Calendar, Slack va 8000+ ilova) va "
+      "istalgan MCP server. amal: royxat (ulangan plaginlar va asboblari) | asboblar (plagin — to'liq ro'yxat, parametrlari "
+      "bilan; chaqirishdan oldin shu bilan parametrlarni ko'r) | chaqir (plagin, asbob, argumentlar — obyekt) | katalog "
+      "(ulash mumkin bo'lganlar). Egasi biror xizmatda ish so'rasa va o'sha xizmat plagin sifatida ulangan bo'lsa — shu "
+      "asbobdan foydalan. Ulanmagan bo'lsa — Sozlamalar → Plaginlar dan ulashni ayt. O'zgartiradigan amallar tasdiq so'raydi.",
+      {"amal": {"type": "string", "enum": ["royxat", "asboblar", "chaqir", "katalog"]}, "plagin": {"type": "string"},
+       "asbob": {"type": "string"}, "argumentlar": {"type": "object"}, "tasdiqlandi": {"type": "boolean"}}, ["amal"]),
     T("gemini_media", "GEMINI KO'ZI VA OVOZI. amal: video_tahlil (manba — YouTube havola yoki yuklangan video ID; savol "
       "ixtiyoriy) — Gemini videoni KO'RADI va vaqt belgilari bilan tahlil qiladi: nima bo'ladi, NEGA ommalashdi (hook, "
       "montaj, ovoz), ssenariy tuzilishi, o'xshash video uchun tavsiyalar | ovoz_oqi (matn — ssenariy/matnni tabiiy "
@@ -1021,6 +1029,54 @@ async def _personal_tool(name: str, a: dict):
             return await gm.speak(a.get("matn") or "", a.get("ovoz") or "ayol", a.get("uslub") or "",
                                   a.get("ikkinchi_ovoz") or "", a.get("nom") or "")
         return await gm.video_analyze(a.get("manba") or "", a.get("savol") or "")
+    if name == "plagin":
+        from .. import plaginlar as pl
+        am = a.get("amal") or "royxat"
+        if am == "katalog":
+            return {"katalog": [{k: x.get(k) for k in ("id", "nom", "tavsif", "auth", "bor")} for x in pl.listing()["katalog"]],
+                    "eslatma": "Ulash: ilovada Sozlamalar → Plaginlar"}
+        if am == "royxat":
+            u = pl.listing()["ulangan"]
+            return {"ulangan": u} if u else {"ulangan": [], "eslatma": "Hali plagin ulanmagan. Sozlamalar → Plaginlar."}
+        pid = (a.get("plagin") or "").strip()
+        p = pl.get(pid)
+        if not p:
+            al = pl.listing()["ulangan"]
+            m = [x for x in al if pid and (pid.lower() in (x["nom"] or "").lower() or pid.lower() in x["id"])]
+            if len(m) == 1:
+                pid, p = m[0]["id"], pl.get(m[0]["id"])
+            else:
+                return {"ok": False, "error": f"'{pid}' plagini ulanmagan", "ulangan": [x["id"] for x in al]}
+        if am == "asboblar":
+            if p.get("tools") is None:
+                r = await pl.refresh_tools(pid)
+                if not r.get("ok"):
+                    return r
+                p = pl.get(pid)
+            return {"plagin": pid, "asboblar": [{"nom": t["name"], "tavsif": t["description"][:300],
+                                                 "parametrlar": t["inputSchema"], "faqat_oqish": t["readOnly"]}
+                                                for t in p.get("tools") or []]}
+        if am == "chaqir":
+            tn = a.get("asbob") or ""
+            t = pl.find_tool(pid, tn)
+            if not t:
+                await pl.refresh_tools(pid)
+                t = pl.find_tool(pid, tn)
+            if not t:
+                return {"ok": False, "error": f"{pid} da '{tn}' asbobi yo'q",
+                        "asboblar": [x["name"] for x in (pl.get(pid) or {}).get("tools") or []][:60]}
+            args = a.get("argumentlar") or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except Exception:  # noqa
+                    args = {}
+            if not t.get("readOnly") and not a.get("tasdiqlandi"):
+                return _confirm_needed({"plagin": p.get("nom"), "amal": t.get("title") or tn,
+                                        "tavsif": t["description"][:200],
+                                        "argumentlar": json.dumps(args, ensure_ascii=False)[:500]})
+            return await pl.call(pid, tn, args)
+        return {"ok": False, "error": "Noma'lum amal"}
     if name == "github":
         from .. import github as gh
         am = a.get("amal") or "umumiy"

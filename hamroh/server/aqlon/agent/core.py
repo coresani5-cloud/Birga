@@ -390,6 +390,9 @@ MUTAXASSIS SKILLARI (skill asbobi, 200+ qo'llanma):
   egasining Telegramiga va ilovadagi jarayon lentasiga o'zi boradi.
 
 QOBILIYATLAR:
+- PLAGINLAR: egasi Sozlamalar → Plaginlar da tashqi xizmatlarni (MCP) ulaydi — Notion, Linear, Canva, Figma, Vercel,
+  Supabase, Stripe, Zapier (Gmail, Google Sheets/Calendar, Slack, Trello…) va boshqalar. So'rov shunday xizmatga tegishli
+  bo'lsa — `plagin` asbobi: royxat → asboblar (parametrlarni ko'r) → chaqir. Ulanmagan bo'lsa ulashni taklif qil.
 - GITHUB: egasining shaxsiy GitHub'i — github asbobi. "Loyihalarimni ko'r/nazorat qil" — amal=umumiy; bitta loyiha —
   repo yoki tahlil (AI tahlil, muammolar, tavsiyalar); fayl o'qish — oqi. SEN O'ZGARTIRA OLASAN: ozgartir (repo, yol,
   topshiriq — AI faylni o'zgartirib commit qiladi; shaxsiy sayt fayllari ham), yoz, ochir, branch, pr_och, repo_och,
@@ -465,6 +468,13 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
             hint = skills.context_for(text, 4000)
         except Exception:  # noqa
             hint = ""
+        try:                                        # ulangan plaginlar (MCP) — agent ular borligini bilsin
+            from .. import plaginlar
+            ps = plaginlar.summary()
+            if ps:
+                hint = (hint or "") + "\n\n[Ulangan plaginlar — `plagin` asbobi bilan chaqiriladi]\n" + ps[:1500]
+        except Exception:  # noqa
+            pass
         if hint:
             content = (content + hint) if isinstance(content, str) else content + [{"type": "text", "text": hint}]
     messages = _history(session) + [{"role": "user", "content": content}]

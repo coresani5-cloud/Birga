@@ -40,7 +40,10 @@ hamroh/
                                  tasdiq bilan); GITHUB_TOKEN (klassik token: repo, workflow, user)
   server/aqlon/speech_uz.py      lang_runs: matndagi inglizcha so'zlar inglizcha ovozda (voice._edge_one, en-US-AndrewNeural)
   Ilova: «Hamroh» chaqiruv so'zi (kompyuter brauzerida, WK), kamera — zarracha yuz odamga qaraydi (lvTrack, setGaze)
-  SKILLAR.md                     barcha asboblar va skillar ro'yxati (qayta yasash: skills_data dan)
+  server/aqlon/plaginlar.py      Plaginlar (MCP mijoz): katalog + o'z manzili; ochiq/token/OAuth (DCR + PKCE,
+                                 /api/plaginlar/callback); `plagin` asbobi; o'zgartiruvchi asboblar tasdiq bilan
+  skills_data/kundalik/          o'z skillarimiz: brifing, brauzer/kompyuter, hujjat, tadbir, moliya, xarid, plaginlar
+  SKILLAR.md                     barcha asboblar, plaginlar va skillar ro'yxati (qayta yasash: skills_data dan)
   server/aqlon/gemini_media.py   Gemini ko'zi va ovozi: YouTube/video tahlili (vaqt belgilari), TTS (WAV, 2 ovoz)
   server/aqlon/gmodel.py         Tezlik: ishlagan Gemini modelini eslab qolish, 404 modellarni o'tkazish, ElevenLabs to'xtatgich
   Dasturchi DEMO rejimi: yangi ilova /d/<slug>-<kalit>/ (maxfiy), egasi «joyla» desagina /s/<slug>/ ga chiqadi

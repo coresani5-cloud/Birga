@@ -1,69 +1,91 @@
-# HAMROH Pro — barcha imkoniyatlar va skillar
+# HAMROH Pro — barcha imkoniyatlar, plaginlar va skillar
 
-Sana: 2026-12-09. HAMROH ikki qatlamda ishlaydi: **asboblar** (haqiqiy amal bajaradi — xabar yuboradi, fayl yozadi, telefonni boshqaradi) va **skillar** (mutaxassis bilimi — savolga mos skill avtomatik ulanadi yoki `skill` asbobi bilan chaqiriladi).
+HAMROH uch qatlamda ishlaydi: **asboblar** (haqiqiy amal bajaradi), **plaginlar** (Claude'dagi kabi MCP konnektorlar — Sozlamalar → Plaginlar) va **skillar** (mutaxassis bilimi — savolga mos skill avtomatik ulanadi).
 
 
-## 1. Asboblar — 55 ta (amal bajaradi)
+## 1. Asboblar — 56 ta
 
 | # | Asbob | Nima qiladi |
 |---|---|---|
-| 1 | `ish_qosh` | Shaxsiy ishlar ro'yxatiga yangi ish qo'shish (qilinadigan ish, xarid, uchrashuv tayyorgarligi ...). Muddat aytilsa — sana (va vaqt) bilan. Bir nechta ish aytilsa — har birini alohida qo'sh. |
-| 2 | `ishlar` | Shaxsiy ishlar ro'yxati. holat: ochiq (standart) / bugun / muddati_otgan / bajarilgan / hammasi. |
-| 3 | `ishni_yangilash` | Ishni bajarildi deb belgilash, nomini/muddatini/muhimligini o'zgartirish yoki o'chirish (ID bo'yicha; ID ni avval 'ishlar' dan ol). |
-| 4 | `xarajat_yoz` | Shaxsiy kirim yoki chiqimni yozish: 'tushlikka 45 ming ketdi', 'oylik tushdi 8 mln'. Summani so'mda son qilib ber (45 ming = 45000). kategoriya: oziq-ovqat, transport, uy-joy, kommunal, aloqa, sog'liq, kiyim, oila, ta'lim, ko'ngil… |
-| 5 | `xarajatlar` | Kirim-chiqim tahlili: jami chiqim/kirim, qoldiq, kategoriyalar ulushi, kunlik o'rtacha, oxirgi yozuvlar. davr: bugun / kecha / hafta / 7kun / oy / otgan_oy / 30kun / yil. |
-| 6 | `xarajatni_ochir` | Noto'g'ri yozilgan kirim/chiqimni o'chirish (ID bo'yicha). |
-| 7 | `kun_rejasi` | Bugungi reja: muddati bugun/o'tgan ishlar, bugungi va keyingi eslatmalar, bugungi va oylik xarajat. 'Bugun nima qilishim kerak?', 'kunim qanday?' savollari uchun. |
-| 8 | `ob_havo` | Ob-havo: hozirgi holat va 3 kunlik prognoz (Open-Meteo). Shahar aytilmasa — egasining shahri. |
-| 9 | `telefon` | Egasining Android telefonida amal (HAMROH ilovasi yoki Termux agenti). Amallar: battery (batareya), location (joylashuv), notify (title,text — telefonga bildirishnoma), open_url (params.url — sayt, YouTube video/kanal havolasi, xa… |
-| 10 | `qurilmalar` | Qaysi qurilmalar (noutbuk, telefon) hozir HAMROH ga ulangan. |
-| 11 | `youtube` | YouTube: kanalning oxirgi videosini topish (amal=kanal_oxirgi, q=kanal nomi yoki @handle) yoki video qidirish (amal=qidir, q=so'rov). Natijadagi url ni egasining qurilmasida ochish uchun keyin telefon yoki kompyuter asbobida open_… |
-| 12 | `internet_qidir` | Internetdan ANIQ va YANGI ma'lumot topish (Google qidiruv, manbalari bilan): yangiliklar, narxlar, kurslar, sport natijalari, odamlar, kompaniyalar, qonunlar, texnik faktlar, 'bu rostmi?' tekshiruvi. Fakt so'ralsa va aniq bilmasan… |
-| 13 | `video_yasash` | FAQAT egasi aniq 'video yasa / yarat / AI video' desa. 'Yumaloq video yubor' yoki 'video xabar yubor' uchun BU ASBOB EMAS — telegram_fayl_yubor (korinish=yumaloq) ishlat. AI video yasash (Kling / Hailuo / Veo darajasidagi modellar… |
-| 14 | `video_holati` | Oxirgi AI video holati: tayyormi, xato bo'ldimi, fayl ID. |
-| 15 | `skill` | HAMROH skillari — 200+ mutaxassis qo'llanmasi (GitHub'dagi ochiq skillar): marketing, copywriting, reklama, SEO, SMM (Instagram, TikTok, YouTube, Reels, hook, caption, karusel, kontent reja, trend), ssenariy va storyboard, rejissy… |
-| 16 | `dastur_yasash` | DASTURCHI: sayt, landing, o'yin, kalkulyator, test/viktorina, portfolio, to'lov hisoblagich, dashboard, mini-ilova — istalgan veb-ilovani OXIRIGACHA yasaydi: kodni yozadi, DEMO sifatida (maxfiy havolada) ochib tekshiradi, xato bo'… |
-| 17 | `github` | GITHUB — egasining SHAXSIY GitHub akkaunti: loyihalarni ko'rish, tahlil, nazorat va boshqarish. amal: profil / umumiy (barcha loyihalar bo'yicha nazorat: faollik, tillar, tegilmaganlar) / repolar / repo (repo — ma'lumot, tillar, o… |
-| 18 | `gemini_media` | GEMINI KO'ZI VA OVOZI. amal: video_tahlil (manba — YouTube havola yoki yuklangan video ID; savol ixtiyoriy) — Gemini videoni KO'RADI va vaqt belgilari bilan tahlil qiladi: nima bo'ladi, NEGA ommalashdi (hook, montaj, ovoz), ssenar… |
-| 19 | `yangiliklar` | HAMROH o'zi kuniga 2 marta o'rganib boradigan so'nggi yangiliklar: AI olami, marketing va SMM, dasturlash, AI rasm/video/musiqa vositalari. amal: oqi (saqlangan yangiliklar; mavzu ixtiyoriy) / yangila (hozir internetdan qayta yig'… |
-| 20 | `xotira_qidir` | SMART MEMORY: egasi haqida eslab qolinganlar va ESKI SUHBATLARDAN qidirish (kalit so'zlar bo'yicha). 'Oldin nima degandim?', 'o'tgan safar ... haqida gaplashganmiz', 'onamning tug'ilgan kuni qachon?' — avval shu. |
-| 21 | `chuqur_tadqiqot` | SMART RESEARCH: mavzuni internetda CHUQUR o'rganish — bir nechta qidiruv, manba sahifalarini o'qish, raqamlangan manbalar bilan hisobot va Word hujjat. 'Chuqur o'rganib ber', 'tadqiqot qil', 'bozor tahlili', 'X haqida to'liq ma'lu… |
-| 22 | `jamoa` | MULTI-AGENT: HAMROH ofisidagi mutaxassislar (Menejer, Marketolog, Dasturchi, SMM mutaxassisi, Kreativ direktor) bitta vazifa ustida PARALLEL ishlaydi, keyin koordinator yagona reja chiqaradi. Katta, ko'p qirrali ish uchun: biznes … |
-| 23 | `autopilot` | AUTOPILOT: katta maqsadni HAMROH o'zi qadamlarga bo'lib ORQA FONDA mustaqil bajaradi (barcha asboblar bilan) va har qadam natijasini egasining Telegramiga yuboradi. 'O'zing hal qil', 'oxirigacha o'zing qil', 'avtopilotda' yoki ko'… |
-| 24 | `ish_jarayoni` | WORKFLOW BUILDER: qayta ishlatiladigan ko'p qadamli ish jarayoni (har qadam oldingisining natijasini oladi). Misol: 'Ertalabki jarayon: 1) ob-havo 2) bugungi ishlar 3) dollar kursi 4) hammasini bitta xabar qilib Telegramga'. vaqt … |
-| 25 | `favqulodda` | EMERGENCY MODE: muhim/xavfli vaziyatda TEZKOR ogohlantirish — egasining Telegramiga takroriy 🚨 xabar, telefonga bildirishnoma + tebranish + ovoz, noutbukka bildirishnoma, telefon joylashuvi. kontaktlarga=true — favqulodda kontaktl… |
-| 26 | `fayl_tahlil` | FILE INTELLIGENCE: katta hujjatni (PDF, Word, Excel, PowerPoint, CSV, TXT) TO'LIQ o'qib tahlil qilish — shartnoma xavflari, hisobot raqamlari, taqdimot mazmuni, jadval xulosasi, aniq savolga javob (sahifa/slayd raqami bilan). fayl… |
-| 27 | `ovoz_klon` | VOICE CLONE: HAMROH egasining O'Z ovozida gapirishi uchun ovozini klonlash (ElevenLabs). FAQAT egasining o'z ovozi va aniq roziligi bilan (rozilik=true faqat egasi 'roziman' desa). Boshqa odam ovozini klonlama. amal: klonla (fayl … |
-| 28 | `video_xabar` | Telegramning o'z YUMALOQ VIDEO XABARINI yuborish (bepul, AI video yasalmaydi, darhol keladi). 'Yumaloq video yubor', 'video xabar yubor', 'krujok yubor' deyilsa — FAQAT shu asbob. fayl berilsa (egasi yuborgan video yoki rasm ID si… |
-| 29 | `avtomat_qosh` | Takroriy ishni avtomatlashtirish / kuzatuv: belgilangan vaqtda HAMROH buyruqni O'ZI bajaradi (barcha asboblar bilan) va natijani Telegramga yuboradi. Misol: 'har kuni 8:00 da kurs va ob-havoni yubor', 'har soatda Telegramdagi muhi… |
-| 30 | `avtomatlar` | Avtomatik vazifalar ro'yxati: keyingi ishga tushish vaqti, oxirgi natija. |
-| 31 | `avtomat_ozgartir` | Avtomatik vazifani to'xtatish (faol=false), qayta yoqish (faol=true) yoki o'chirish (ID bo'yicha). |
-| 32 | `email` | Egasining email pochtasi (Gmail): oqilmagan — o'qilmagan xatlar, oxirgi — oxirgi xatlar, qidir (q), yubor (kimga, mavzu, matn — AVVAL ko'rsatib tasdiq so'ra). Xatlarni o'qib qisqa xulosa ber: kimdan, nima kerak. |
-| 33 | `telegram_shaxsiy` | Egasining O'Z shaxsiy Telegram akkaunti (bot emas). Amallar: oqilmagan (o'qilmagan suhbatlar), dialoglar (oxirgi suhbatlar), xabarlar (chat — ism, @username yoki raqam; soni; oqildi=true bo'lsa o'qilgan deb belgilaydi), qidir (q —… |
-| 34 | `telegram_post` | Egasining shaxsiy Telegram kanali yoki ulangan guruhiga post joylash (avval ko'rsatib tasdiq so'ra). |
-| 35 | `boshliqqa_yuborish` | Egasining (sizning) o'z Telegramiga matn yoki rasm yuborish: eslatma, ro'yxat, ekran rasmi, tahlil. |
-| 36 | `telegram_fayl_yubor` | Telegram orqali rasm, video, audio, ovozli xabar, YUMALOQ VIDEO yoki hujjat yuborish. korinish: oddiy (standart; audio doim ovozli xabar bo'lib boradi) / yumaloq (Telegramning o'z YUMALOQ VIDEO XABARI — mavjud video yoki rasmdan; … |
-| 37 | `ijtimoiy_tarmoqlar` | Instagram va Telegram statistikasi (obunachilar o'sishi, reach, ko'rishlar). |
-| 38 | `instagram_tahlil` | Instagram profil tahlili (Windsor.ai orqali, haqiqiy): obunachilar, yangi obunachilar, qamrov, ko'rishlar, like/izoh/saqlash/ulashish, post turlari bo'yicha o'rtacha qamrov, eng yaxshi va eng past postlar. akkaunt — boshqa Instagr… |
-| 39 | `instagram_postlar` | Oxirgi Instagram postlari va ularning natijalari (like, izoh, reach, saqlash). |
-| 40 | `sql_tahlil` | Murakkab tahlil uchun lokal bazaga FAQAT SELECT so'rov. Jadvallar: todos(id,title,note,due,priority,list,done,created,done_at), expenses(id,day,amount,kind[chiqim/kirim],category,note,currency), reminders(id,due,text,done), knowle… |
-| 41 | `sinxronlash` | Instagram yoki Telegram statistikasini hozir yangilash. |
-| 42 | `kompyuter` | Egasining noutbuki/kompyuterida amal (HAMROH kompyuter agenti orqali). Amallar: screenshot, system_info, open_app (name), open_url (url), list_files (path), read_file (path), find_files (pattern), print_file (path), volume (level … |
-| 43 | `eslab_qol` | Egasi aytgan muhim narsani uzoq muddatli xotiraga yozish: odat, didi, oila a'zolari va ularning tug'ilgan kunlari, manzil, maqsadlar, sog'liq qoidalari, 'bundan buyon ...' degan ko'rsatmalar. |
-| 44 | `unut` | Xotiradagi yozuvni o'chirish (ID bo'yicha, ID lar tizim ko'rsatmasidagi bilimlar ro'yxatida). |
-| 45 | `ogohlantirishlar` | Oxirgi ogohlantirish va yuborilgan eslatmalar ro'yxati. |
-| 46 | `rasm_yasash` | AI rasm studiyasi: afisha, post, story, banner, reklama, mahsulot surati, logo g'oyasi, illyustratsiya. tavsif — INGLIZCHA, batafsil (mavzu, kompozitsiya, rang, yorug'lik, kayfiyat; brend ranglari ko'k #2563eb va to'q #05081a); ra… |
-| 47 | `grafik_yasash` | Raqamlardan diagramma (PNG): ustunli, chiziqli, doiraviy. Raqamlarni avval tegishli asbobdan ol — o'ylab topma. |
-| 48 | `ovoz_yasash` | Matnni o'zbekcha ovozli xabarga (MP3) aylantirish — e'lon, tabrik, eslatma, ko'rsatma. |
-| 49 | `hujjat_yasash` | Hujjat yasash: pdf (faqat lotin yozuvi), docx (Word), xlsx (Excel), pptx (taqdimot), csv, txt. Hisobot, buyruq, xat, ro'yxat, jadval, taqdimot. jadval — birinchi qator sarlavha. pptx uchun matnda har slayd '## Sarlavha' bilan bosh… |
-| 50 | `telegram_tahlil` | Egasining Telegram kanali (obunachilar, o'sish, postlar soni/turi) va ulangan guruh (a'zolar, xabarlar, eng faollar, faol soat) tahlili. |
-| 51 | `eslatma_qoy` | Belgilangan vaqtda egasiga eslatma: 'ertaga 9 da eslat', '2 soatdan keyin ...', 'har kuni' bo'lsa — eng yaqin vaqtga qo'yib, qayta takrorlash kerakligini ayt. Vaqtni Toshkent vaqtida YYYY-MM-DD HH:MM ko'rinishida hisobla. Vaqti ke… |
-| 52 | `eslatmalar` | Rejalashtirilgan eslatmalar ro'yxati (kutilayotgan va bajarilgan). |
-| 53 | `eslatmani_ochir` | Eslatmani bekor qilish (ID bo'yicha). |
-| 54 | `valyuta_kurslari` | Markaziy bank rasmiy valyuta kurslari (USD, EUR, RUB ...) — bugungi. Xarid, sayohat, konvertatsiya hisobi uchun. |
-| 55 | `ai_xarajat` | AI (Claude) ishlatish xarajati: bugun, oxirgi 30 kun, kunlik limit. |
+| 1 | `telegram_post` | Egasining shaxsiy Telegram kanali yoki ulangan guruhiga post joylash (avval ko'rsatib tasdiq so'ra). |
+| 2 | `boshliqqa_yuborish` | Egasining (sizning) o'z Telegramiga matn yoki rasm yuborish: eslatma, ro'yxat, ekran rasmi, tahlil. |
+| 3 | `telegram_fayl_yubor` | Telegram orqali rasm, video, audio, ovozli xabar, YUMALOQ VIDEO yoki hujjat yuborish. korinish: oddiy (standart; audio doim ovozli xabar bo'lib boradi) / yumaloq (Telegramning o'z YUMALOQ VIDEO XABARI — mavjud video yoki rasmdan; … |
+| 4 | `ijtimoiy_tarmoqlar` | Instagram va Telegram statistikasi (obunachilar o'sishi, reach, ko'rishlar). |
+| 5 | `instagram_tahlil` | Instagram profil tahlili (Windsor.ai orqali, haqiqiy): obunachilar, yangi obunachilar, qamrov, ko'rishlar, like/izoh/saqlash/ulashish, post turlari bo'yicha o'rtacha qamrov, eng yaxshi va eng past postlar. akkaunt — boshqa Instagr… |
+| 6 | `instagram_postlar` | Oxirgi Instagram postlari va ularning natijalari (like, izoh, reach, saqlash). |
+| 7 | `sql_tahlil` | Murakkab tahlil uchun lokal bazaga FAQAT SELECT so'rov. Jadvallar: todos(id,title,note,due,priority,list,done,created,done_at), expenses(id,day,amount,kind[chiqim/kirim],category,note,currency), reminders(id,due,text,done), knowle… |
+| 8 | `sinxronlash` | Instagram yoki Telegram statistikasini hozir yangilash. |
+| 9 | `kompyuter` | Egasining noutbuki/kompyuterida amal (HAMROH kompyuter agenti orqali). Amallar: screenshot, system_info, open_app (name), open_url (url), list_files (path), read_file (path), find_files (pattern), print_file (path), volume (level … |
+| 10 | `eslab_qol` | Egasi aytgan muhim narsani uzoq muddatli xotiraga yozish: odat, didi, oila a'zolari va ularning tug'ilgan kunlari, manzil, maqsadlar, sog'liq qoidalari, 'bundan buyon ...' degan ko'rsatmalar. |
+| 11 | `unut` | Xotiradagi yozuvni o'chirish (ID bo'yicha, ID lar tizim ko'rsatmasidagi bilimlar ro'yxatida). |
+| 12 | `ogohlantirishlar` | Oxirgi ogohlantirish va yuborilgan eslatmalar ro'yxati. |
+| 13 | `rasm_yasash` | AI rasm studiyasi: afisha, post, story, banner, reklama, mahsulot surati, logo g'oyasi, illyustratsiya. tavsif — INGLIZCHA, batafsil (mavzu, kompozitsiya, rang, yorug'lik, kayfiyat; brend ranglari ko'k #2563eb va to'q #05081a); ra… |
+| 14 | `grafik_yasash` | Raqamlardan diagramma (PNG): ustunli, chiziqli, doiraviy. Raqamlarni avval tegishli asbobdan ol — o'ylab topma. |
+| 15 | `ovoz_yasash` | Matnni o'zbekcha ovozli xabarga (MP3) aylantirish — e'lon, tabrik, eslatma, ko'rsatma. |
+| 16 | `hujjat_yasash` | Hujjat yasash: pdf (faqat lotin yozuvi), docx (Word), xlsx (Excel), pptx (taqdimot), csv, txt. Hisobot, buyruq, xat, ro'yxat, jadval, taqdimot. jadval — birinchi qator sarlavha. pptx uchun matnda har slayd '## Sarlavha' bilan bosh… |
+| 17 | `telegram_tahlil` | Egasining Telegram kanali (obunachilar, o'sish, postlar soni/turi) va ulangan guruh (a'zolar, xabarlar, eng faollar, faol soat) tahlili. |
+| 18 | `eslatma_qoy` | Belgilangan vaqtda egasiga eslatma: 'ertaga 9 da eslat', '2 soatdan keyin ...', 'har kuni' bo'lsa — eng yaqin vaqtga qo'yib, qayta takrorlash kerakligini ayt. Vaqtni Toshkent vaqtida YYYY-MM-DD HH:MM ko'rinishida hisobla. Vaqti ke… |
+| 19 | `eslatmalar` | Rejalashtirilgan eslatmalar ro'yxati (kutilayotgan va bajarilgan). |
+| 20 | `eslatmani_ochir` | Eslatmani bekor qilish (ID bo'yicha). |
+| 21 | `valyuta_kurslari` | Markaziy bank rasmiy valyuta kurslari (USD, EUR, RUB ...) — bugungi. Xarid, sayohat, konvertatsiya hisobi uchun. |
+| 22 | `ai_xarajat` | AI (Claude) ishlatish xarajati: bugun, oxirgi 30 kun, kunlik limit. |
+| 23 | `ish_qosh` | Shaxsiy ishlar ro'yxatiga yangi ish qo'shish (qilinadigan ish, xarid, uchrashuv tayyorgarligi ...). Muddat aytilsa — sana (va vaqt) bilan. Bir nechta ish aytilsa — har birini alohida qo'sh. |
+| 24 | `ishlar` | Shaxsiy ishlar ro'yxati. holat: ochiq (standart) / bugun / muddati_otgan / bajarilgan / hammasi. |
+| 25 | `ishni_yangilash` | Ishni bajarildi deb belgilash, nomini/muddatini/muhimligini o'zgartirish yoki o'chirish (ID bo'yicha; ID ni avval 'ishlar' dan ol). |
+| 26 | `xarajat_yoz` | Shaxsiy kirim yoki chiqimni yozish: 'tushlikka 45 ming ketdi', 'oylik tushdi 8 mln'. Summani so'mda son qilib ber (45 ming = 45000). kategoriya: oziq-ovqat, transport, uy-joy, kommunal, aloqa, sog'liq, kiyim, oila, ta'lim, ko'ngil… |
+| 27 | `xarajatlar` | Kirim-chiqim tahlili: jami chiqim/kirim, qoldiq, kategoriyalar ulushi, kunlik o'rtacha, oxirgi yozuvlar. davr: bugun / kecha / hafta / 7kun / oy / otgan_oy / 30kun / yil. |
+| 28 | `xarajatni_ochir` | Noto'g'ri yozilgan kirim/chiqimni o'chirish (ID bo'yicha). |
+| 29 | `kun_rejasi` | Bugungi reja: muddati bugun/o'tgan ishlar, bugungi va keyingi eslatmalar, bugungi va oylik xarajat. 'Bugun nima qilishim kerak?', 'kunim qanday?' savollari uchun. |
+| 30 | `ob_havo` | Ob-havo: hozirgi holat va 3 kunlik prognoz (Open-Meteo). Shahar aytilmasa — egasining shahri. |
+| 31 | `telefon` | Egasining Android telefonida amal (HAMROH ilovasi yoki Termux agenti). Amallar: battery (batareya), location (joylashuv), notify (title,text — telefonga bildirishnoma), open_url (params.url — sayt, YouTube video/kanal havolasi, xa… |
+| 32 | `qurilmalar` | Qaysi qurilmalar (noutbuk, telefon) hozir HAMROH ga ulangan. |
+| 33 | `youtube` | YouTube: kanalning oxirgi videosini topish (amal=kanal_oxirgi, q=kanal nomi yoki @handle) yoki video qidirish (amal=qidir, q=so'rov). Natijadagi url ni egasining qurilmasida ochish uchun keyin telefon yoki kompyuter asbobida open_… |
+| 34 | `internet_qidir` | Internetdan ANIQ va YANGI ma'lumot topish (Google qidiruv, manbalari bilan): yangiliklar, narxlar, kurslar, sport natijalari, odamlar, kompaniyalar, qonunlar, texnik faktlar, 'bu rostmi?' tekshiruvi. Fakt so'ralsa va aniq bilmasan… |
+| 35 | `video_yasash` | FAQAT egasi aniq 'video yasa / yarat / AI video' desa. 'Yumaloq video yubor' yoki 'video xabar yubor' uchun BU ASBOB EMAS — telegram_fayl_yubor (korinish=yumaloq) ishlat. AI video yasash (Kling / Hailuo / Veo darajasidagi modellar… |
+| 36 | `video_holati` | Oxirgi AI video holati: tayyormi, xato bo'ldimi, fayl ID. |
+| 37 | `skill` | HAMROH skillari — 200+ mutaxassis qo'llanmasi (GitHub'dagi ochiq skillar): marketing, copywriting, reklama, SEO, SMM (Instagram, TikTok, YouTube, Reels, hook, caption, karusel, kontent reja, trend), ssenariy va storyboard, rejissy… |
+| 38 | `dastur_yasash` | DASTURCHI: sayt, landing, o'yin, kalkulyator, test/viktorina, portfolio, to'lov hisoblagich, dashboard, mini-ilova — istalgan veb-ilovani OXIRIGACHA yasaydi: kodni yozadi, DEMO sifatida (maxfiy havolada) ochib tekshiradi, xato bo'… |
+| 39 | `github` | GITHUB — egasining SHAXSIY GitHub akkaunti: loyihalarni ko'rish, tahlil, nazorat va boshqarish. amal: profil / umumiy (barcha loyihalar bo'yicha nazorat: faollik, tillar, tegilmaganlar) / repolar / repo (repo — ma'lumot, tillar, o… |
+| 40 | `plagin` | PLAGINLAR (Claude'dagi kabi MCP konnektorlar): egasi ulagan tashqi xizmatlar — Notion, Linear, Canva, Figma, Vercel, Supabase, Cloudflare, Stripe, Hugging Face, Zapier (Gmail, Sheets, Calendar, Slack va 8000+ ilova) va istalgan MC… |
+| 41 | `gemini_media` | GEMINI KO'ZI VA OVOZI. amal: video_tahlil (manba — YouTube havola yoki yuklangan video ID; savol ixtiyoriy) — Gemini videoni KO'RADI va vaqt belgilari bilan tahlil qiladi: nima bo'ladi, NEGA ommalashdi (hook, montaj, ovoz), ssenar… |
+| 42 | `yangiliklar` | HAMROH o'zi kuniga 2 marta o'rganib boradigan so'nggi yangiliklar: AI olami, marketing va SMM, dasturlash, AI rasm/video/musiqa vositalari. amal: oqi (saqlangan yangiliklar; mavzu ixtiyoriy) / yangila (hozir internetdan qayta yig'… |
+| 43 | `xotira_qidir` | SMART MEMORY: egasi haqida eslab qolinganlar va ESKI SUHBATLARDAN qidirish (kalit so'zlar bo'yicha). 'Oldin nima degandim?', 'o'tgan safar ... haqida gaplashganmiz', 'onamning tug'ilgan kuni qachon?' — avval shu. |
+| 44 | `chuqur_tadqiqot` | SMART RESEARCH: mavzuni internetda CHUQUR o'rganish — bir nechta qidiruv, manba sahifalarini o'qish, raqamlangan manbalar bilan hisobot va Word hujjat. 'Chuqur o'rganib ber', 'tadqiqot qil', 'bozor tahlili', 'X haqida to'liq ma'lu… |
+| 45 | `jamoa` | MULTI-AGENT: HAMROH ofisidagi mutaxassislar (Menejer, Marketolog, Dasturchi, SMM mutaxassisi, Kreativ direktor) bitta vazifa ustida PARALLEL ishlaydi, keyin koordinator yagona reja chiqaradi. Katta, ko'p qirrali ish uchun: biznes … |
+| 46 | `autopilot` | AUTOPILOT: katta maqsadni HAMROH o'zi qadamlarga bo'lib ORQA FONDA mustaqil bajaradi (barcha asboblar bilan) va har qadam natijasini egasining Telegramiga yuboradi. 'O'zing hal qil', 'oxirigacha o'zing qil', 'avtopilotda' yoki ko'… |
+| 47 | `ish_jarayoni` | WORKFLOW BUILDER: qayta ishlatiladigan ko'p qadamli ish jarayoni (har qadam oldingisining natijasini oladi). Misol: 'Ertalabki jarayon: 1) ob-havo 2) bugungi ishlar 3) dollar kursi 4) hammasini bitta xabar qilib Telegramga'. vaqt … |
+| 48 | `favqulodda` | EMERGENCY MODE: muhim/xavfli vaziyatda TEZKOR ogohlantirish — egasining Telegramiga takroriy 🚨 xabar, telefonga bildirishnoma + tebranish + ovoz, noutbukka bildirishnoma, telefon joylashuvi. kontaktlarga=true — favqulodda kontaktl… |
+| 49 | `fayl_tahlil` | FILE INTELLIGENCE: katta hujjatni (PDF, Word, Excel, PowerPoint, CSV, TXT) TO'LIQ o'qib tahlil qilish — shartnoma xavflari, hisobot raqamlari, taqdimot mazmuni, jadval xulosasi, aniq savolga javob (sahifa/slayd raqami bilan). fayl… |
+| 50 | `ovoz_klon` | VOICE CLONE: HAMROH egasining O'Z ovozida gapirishi uchun ovozini klonlash (ElevenLabs). FAQAT egasining o'z ovozi va aniq roziligi bilan (rozilik=true faqat egasi 'roziman' desa). Boshqa odam ovozini klonlama. amal: klonla (fayl … |
+| 51 | `video_xabar` | Telegramning o'z YUMALOQ VIDEO XABARINI yuborish (bepul, AI video yasalmaydi, darhol keladi). 'Yumaloq video yubor', 'video xabar yubor', 'krujok yubor' deyilsa — FAQAT shu asbob. fayl berilsa (egasi yuborgan video yoki rasm ID si… |
+| 52 | `avtomat_qosh` | Takroriy ishni avtomatlashtirish / kuzatuv: belgilangan vaqtda HAMROH buyruqni O'ZI bajaradi (barcha asboblar bilan) va natijani Telegramga yuboradi. Misol: 'har kuni 8:00 da kurs va ob-havoni yubor', 'har soatda Telegramdagi muhi… |
+| 53 | `avtomatlar` | Avtomatik vazifalar ro'yxati: keyingi ishga tushish vaqti, oxirgi natija. |
+| 54 | `avtomat_ozgartir` | Avtomatik vazifani to'xtatish (faol=false), qayta yoqish (faol=true) yoki o'chirish (ID bo'yicha). |
+| 55 | `email` | Egasining email pochtasi (Gmail): oqilmagan — o'qilmagan xatlar, oxirgi — oxirgi xatlar, qidir (q), yubor (kimga, mavzu, matn — AVVAL ko'rsatib tasdiq so'ra). Xatlarni o'qib qisqa xulosa ber: kimdan, nima kerak. |
+| 56 | `telegram_shaxsiy` | Egasining O'Z shaxsiy Telegram akkaunti (bot emas). Amallar: oqilmagan (o'qilmagan suhbatlar), dialoglar (oxirgi suhbatlar), xabarlar (chat — ism, @username yoki raqam; soni; oqildi=true bo'lsa o'qilgan deb belgilaydi), qidir (q —… |
 
-## 2. Skillar — 429 ta (mutaxassis bilimi)
+## 2. Plaginlar katalogi — 16 ta (+ istalgan MCP manzil)
+
+| Plagin | Ulash | Nima qiladi |
+|---|---|---|
+| GitHub | API kalit | Repolar, issue, PR, kod qidirish, fayl o'zgartirish |
+| Notion | kirish oynasi | Sahifalar, bazalar, eslatmalar — o'qish, yozish, qidirish |
+| Linear | kirish oynasi | Vazifalar, loyihalar, sprintlar |
+| Sentry | kirish oynasi | Ilova xatolari va ularni tahlil qilish |
+| Hugging Face | API kalit | AI modellar, datasetlar, Spaces (rasm/ovoz modellari) |
+| Vercel | kirish oynasi | Saytlarni joylash, domenlar, loglar |
+| Supabase | kirish oynasi | Ma'lumotlar bazasi, SQL, jadvallar |
+| Cloudflare | kirish oynasi | Workerlar, DNS, saqlash (KV, R2, D1) |
+| Render | API kalit | Serverlar, deploy, loglar |
+| Stripe | API kalit | To'lovlar, mijozlar, hisob-fakturalar |
+| Canva | kirish oynasi | Dizaynlar yaratish va tahrirlash, eksport |
+| Figma | kirish oynasi | Dizayn fayllari, komponentlar, dizayndan kod |
+| ElevenLabs | kirish oynasi | Ovoz yaratish, ovozli agentlar, transkripsiya |
+| Zapier (8000+ ilova) | kalitsiz | Gmail, Google Sheets, Calendar, Slack, Trello… — mcp.zapier.com da shaxsiy manzil oling va shu yerga qo'ying |
+| DeepWiki | kalitsiz | Istalgan ochiq GitHub loyihasi bo'yicha savol-javob (kalitsiz) |
+| Context7 | kalitsiz | Dasturlash kutubxonalarining eng yangi hujjatlari (kalitsiz) |
+
+## 3. Skillar — 446 ta
 
 
 ### SMM va ijtimoiy tarmoqlar — 106 ta
@@ -420,7 +442,25 @@ Sana: 2026-12-09. HAMROH ikki qatlamda ishlaydi: **asboblar** (haqiqiy amal baja
 31. **vs-and-alternatives** — Ships `/vs/[competitor]`, `/[competitor]-alternative`, and `Best [Category] for [Persona]` listicle routes built on verified public switching triggers, real sea…
 32. **youtube-seo** — Turns a product demo, tutorial, or audit recording into 2 YouTube title options, a Key Moments description with `00:00` chapters phrased as searchable sub-steps…
 
-### Hujjatlar, dizayn, dasturlash (Anthropic) — 14 ta
+### Kundalik yordamchi (yangi) — 15 ta
+
+1. **brauzer-boshqaruvi** — Egasining kompyuteri yoki telefonida brauzerni boshqarish: sayt ochish, ma'lumot topish, forma to'ldirish, tugma bosish. "Saytga kir", "buyurtma ber", "formani …
+2. **ertalabki-brifing** — Ertalabki brifing — reja, ishlar, eslatmalar, xabarlar va yangiliklardan bitta qisqa xulosa. "Ertalabki brifing", "brifing ber" desa.
+3. **grafik-dizayni** — Grafik va dashboard dizayni: to'g'ri diagramma turini tanlash, ranglar, sarlavha, o'qilishi. Grafik/diagramma/hisobot vizuali kerak bo'lsa.
+4. **hujjat-birga-yozish** — Hujjatni egasi bilan birga yozish: maqsad → reja → qoralama → tahrir → yakuniy (Word/PDF). Taklif, xat, shartnoma, hisobot, rezyume, maqola.
+5. **kod-tekshiruvi** — Kod tekshiruvi (code review): xatolar, xavfsizlik, tezlik, o'qilishi — GitHub repo, fayl yoki chatdagi kod uchun. "Kodimni tekshir", "xato top" desa.
+6. **kompyuter-boshqaruvi** — Noutbuk/kompyuterni boshqarish: dastur ochish, fayl topish, ekranni ko'rish, matn yozish, sozlamalar. "Kompyuterimda och", "faylni top", "ekranimni ko'r" desa.
+7. **moliya-kalkulyator** — Moliyaviy hisob-kitob: kredit/ipoteka oylik to'lovi, omonat foizi, inflyatsiya, valyuta, jamg'arma rejasi, bo'lib to'lash taqqoslash.
+8. **obuna-bekor-qilish** — Obunalarni topish va bekor qilish: kartadan har oy yechilayotgan pullar, keraksiz xizmatlar, bepul sinov muddati tugashi.
+9. **organish-yordamchisi** — O'rganish: yangi mavzuni bosqichma-bosqich tushuntirish, savol-javob, test, takrorlash jadvali. "Menga o'rgat", "tushuntir", "imtihonga tayyorla" desa.
+10. **oziq-ovqat-va-xarid** — Xarid ro'yxati, haftalik menyu, retseptlar, oziq-ovqat yetkazib berish buyurtmasi (Yandex Eda, Uzum Tezkor, Korzinka va b.).
+11. **plaginlar-ishlatish** — Ulangan plaginlar (MCP konnektorlar) bilan ishlash: Notion, Linear, Canva, Figma, Vercel, Supabase, Stripe, Zapier (Gmail, Sheets, Calendar, Slack) va boshqalar…
+12. **qaytarish-va-shikoyat** — Mahsulotni qaytarish, pulni qaytarib olish, sifatsiz xizmat bo'yicha shikoyat xati, do'kon/bank/aloqa operatoriga murojaat.
+13. **tadbir-rejalash** — Tadbir rejalash: to'y, tug'ilgan kun, uchrashuv, sayohat, konferensiya — byudjet, ro'yxat, vaqt jadvali, eslatmalar.
+14. **xarajat-hisoboti** — Xarajat hisoboti: chek/kvitansiyalarni yig'ish, kategoriyalash, oylik hisobot, ishxonaga qaytarish (kompensatsiya) uchun jadval.
+15. **yozuv-uslubini-sozlash** — Egasining yozish uslubini o'rganish: uning xabarlari/postlaridan uslub qoidalari tuzib, xotiraga saqlash — keyin HAMROH uning nomidan shu uslubda yozadi.
+
+### Hujjatlar, dizayn, dasturlash (Anthropic ochiq skillari) — 14 ta
 
 1. **algorithmic-art** — Creating algorithmic art using p5.js with seeded randomness and interactive parameter exploration. Use this when users request creating art using code, generati…
 2. **brand-guidelines** — Applies Anthropic's official brand colors and typography to any sort of artifact that may benefit from having Anthropic's look-and-feel. Use it when brand color…
@@ -495,6 +535,17 @@ Sana: 2026-12-09. HAMROH ikki qatlamda ishlaydi: **asboblar** (haqiqiy amal baja
 9. **flux-3-video** — Use when routing a general FLUX 3 video request. Select only the specialists needed for diagnosis, direction, audio, or execution.
 10. **flux-image-best-practices** — Comprehensive guide for BFL FLUX image generation models. Covers prompting, T2I, I2I, structured JSON, hex colors, typography, multi-reference editing, and mode…
 
+### HAMROH maxsus — 8 ta
+
+1. **ai-rassom** — AI rasm generatsiya qilish (image generation, art, illustration, poster, post rasmi, reklama surati, logotip, portret) — professional rassom kabi kuchli prompt …
+2. **gemini-kombinatsiya** — Claude + Gemini" kombinatsiyasi — Gemini'ning ko'zi va ovozi bilan rasm chizish (Nano Banana, o'z uslubingda 4 variant), YouTube videoni ko'rib vaqt belgilari b…
+3. **github-boshqaruv** — Egasining shaxsiy GitHub akkauntini boshqarish — loyihalarni ko'rish, tahlil, nazorat, kod o'qish, fayl yozish, repo va issue ochish, HAMROH yasagan ilovani Git…
+4. **ilova-yasash-skrinshot** — Sayt, ilova yoki o'yin yasash jarayonida egasiga har bosqichda ilova qanday ko'rinishini skrinshot (screenshot, progress, preview) bilan ko'rsatib borish. Dastu…
+5. **lemo-opuscar-film** — Kod bilan AI animatsion video (66 ta uslub: Low-poly 3D, Watercolor, Pixel RPG va b.) yaratish — Lemo-Opuscar kutubxonasi orqali, ElevenLabs ovozi bilan.
+6. **ssenariy-ustasi** — Kuchli ssenariy yozish (script, screenplay, scenario) — Reels, TikTok, YouTube, reklama roligi, qisqa film, AI video uchun kadrma-kadr ssenariy, hook va storyte…
+7. **video-montaj-setup** — Yangi sessiyada video montaj vositalarini (Remotion, HyperFrames, FFmpeg, yt-dlp, OpenMontage) bulut muhitiga tez o'rnatish va ishlatish retsepti.
+8. **yangiliklar** — AI olami, marketing, SMM, dasturlash va AI rasm/video vositalari bo'yicha so'nggi yangiliklar (news, trend, update). Egasi "nima yangilik", "AI da nima o'zgardi…
+
 ### UI/UX dizayn — 7 ta
 
 1. **banner-design** — Design banners for social media, ads, website heroes, creative assets, and print. Multiple art direction options with optional generated or supplied visuals. Ac…
@@ -514,15 +565,6 @@ Sana: 2026-12-09. HAMROH ikki qatlamda ishlaydi: **asboblar** (haqiqiy amal baja
 5. **vercel-react-view-transitions** — Guide for implementing smooth, native-feeling animations using React's View Transition API (`<ViewTransition>` component, `addTransitionType`, and CSS view tran…
 6. **web-design-guidelines** — Review UI code for Web Interface Guidelines compliance. Use when asked to "review my UI", "check accessibility", "audit design", "review UX", or "check my site …
 7. **writing-guidelines** — Review docs/prose for Writing Guidelines compliance. Use when asked to "review my docs", "check writing style", "audit prose", "review docs voice and tone", or …
-
-### HAMROH maxsus — 6 ta
-
-1. **ai-rassom** — AI rasm generatsiya qilish (image generation, art, illustration, poster, post rasmi, reklama surati, logotip, portret) — professional rassom kabi kuchli prompt …
-2. **gemini-kombinatsiya** — Claude + Gemini" kombinatsiyasi — Gemini'ning ko'zi va ovozi bilan rasm chizish (Nano Banana, o'z uslubingda 4 variant), YouTube videoni ko'rib vaqt belgilari b…
-3. **github-boshqaruv** — Egasining shaxsiy GitHub akkauntini boshqarish — loyihalarni ko'rish, tahlil, nazorat, kod o'qish, fayl yozish, repo va issue ochish, HAMROH yasagan ilovani Git…
-4. **ilova-yasash-skrinshot** — Sayt, ilova yoki o'yin yasash jarayonida egasiga har bosqichda ilova qanday ko'rinishini skrinshot (screenshot, progress, preview) bilan ko'rsatib borish. Dastu…
-5. **ssenariy-ustasi** — Kuchli ssenariy yozish (script, screenplay, scenario) — Reels, TikTok, YouTube, reklama roligi, qisqa film, AI video uchun kadrma-kadr ssenariy, hook va storyte…
-6. **yangiliklar** — AI olami, marketing, SMM, dasturlash va AI rasm/video vositalari bo'yicha so'nggi yangiliklar (news, trend, update). Egasi "nima yangilik", "AI da nima o'zgardi…
 
 ### Veb sifat (tezlik, SEO-texnik) — 6 ta
 

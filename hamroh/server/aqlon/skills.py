@@ -22,7 +22,8 @@ BOLIM = {"marketing": "Marketing (copywriting, reklama, SEO, narx, launch, email
          "tadqiqot": "Ijtimoiy tarmoq tadqiqoti (trend, raqobatchi, bloger)",
          "uiux": "UI/UX dizayn tizimlari",
          "anthropic": "Anthropic rasmiy: dizayn, frontend, hujjatlar, MCP, API",
-         "hamroh": "HAMROH o'z skillari"}
+         "hamroh": "HAMROH o'z skillari",
+         "kundalik": "Kundalik yordamchi: brifing, brauzer/kompyuter boshqaruvi, hujjat, tadbir, moliya, xarid, plaginlar"}
 
 # o'zbekcha / ruscha so'zlar -> skill nomi va tavsifidagi inglizcha so'zlar
 SINONIM = {
@@ -63,7 +64,15 @@ SINONIM = {
 }
 
 # aniq niyat -> eng to'g'ri skill (qidiruvda ustun turadi)
-BOOST = {"github": "github-boshqaruv", "repo": "github-boshqaruv", "repolar": "github-boshqaruv",
+BOOST = {"brifing": "ertalabki-brifing", "ertalabki": "ertalabki-brifing", "plagin": "plaginlar-ishlatish",
+         "plaginlar": "plaginlar-ishlatish", "notion": "plaginlar-ishlatish", "zapier": "plaginlar-ishlatish",
+         "canva": "plaginlar-ishlatish", "figma": "plaginlar-ishlatish", "kalendar": "plaginlar-ishlatish",
+         "obuna": "obuna-bekor-qilish", "obunalar": "obuna-bekor-qilish", "kredit": "moliya-kalkulyator",
+         "ipoteka": "moliya-kalkulyator", "foiz": "moliya-kalkulyator", "omonat": "moliya-kalkulyator",
+         "to'y": "tadbir-rejalash", "tadbir": "tadbir-rejalash", "menyu": "oziq-ovqat-va-xarid", "shikoyat": "qaytarish-va-shikoyat",
+         "qaytarish": "qaytarish-va-shikoyat", "o'rgat": "organish-yordamchisi", "kodimni": "kod-tekshiruvi",
+         "animatsion": "lemo-opuscar-film", "remotion": "video-montaj-setup",
+         "github": "github-boshqaruv", "repo": "github-boshqaruv", "repolar": "github-boshqaruv",
          "uslubimda": "gemini-kombinatsiya", "gemini": "gemini-kombinatsiya", "youtube": "gemini-kombinatsiya",
          "ommalashdi": "gemini-kombinatsiya", "uchdi": "gemini-kombinatsiya", "podkast": "gemini-kombinatsiya",
          "hook": "hook-writer", "muqova": "thumbnail-design", "prevyu": "thumbnail-design", "thumbnail": "thumbnail-design",

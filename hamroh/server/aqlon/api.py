@@ -331,6 +331,66 @@ async def ulanish_remove(app_id: str, name: str = ""):
     return ulanish.remove(app_id)
 
 
+class PlaginIn(BaseModel):
+    url: str | None = None
+    nom: str | None = None
+    token: str | None = None
+    katalog: str | None = None
+
+
+@app.get("/api/plaginlar", dependencies=[Depends(auth)])
+async def plagin_list():
+    from . import plaginlar
+    return plaginlar.listing()
+
+
+@app.post("/api/plaginlar", dependencies=[Depends(auth)])
+async def plagin_add(b: PlaginIn, request: Request):
+    from . import plaginlar
+    r = await plaginlar.add(b.url or "", b.nom or "", b.token or "", b.katalog or "")
+    if r.get("kirish_kerak"):
+        o = await plaginlar.oauth_start(r["id"], _site(request) + "/api/plaginlar/callback")
+        return {**r, **o}
+    return r
+
+
+@app.post("/api/plaginlar/{pid}/ulash", dependencies=[Depends(auth)])
+async def plagin_oauth(pid: str, request: Request):
+    from . import plaginlar
+    return await plaginlar.oauth_start(pid, _site(request) + "/api/plaginlar/callback")
+
+
+@app.post("/api/plaginlar/{pid}/yangila", dependencies=[Depends(auth)])
+async def plagin_refresh(pid: str):
+    from . import plaginlar
+    return await plaginlar.refresh_tools(pid)
+
+
+@app.delete("/api/plaginlar/{pid}", dependencies=[Depends(auth)])
+async def plagin_remove(pid: str):
+    from . import plaginlar
+    return plaginlar.remove(pid)
+
+
+@app.get("/api/plaginlar/callback")
+async def plagin_callback(state: str = "", code: str = "", error: str = ""):
+    """OAuth qaytish manzili (brauzer yo'naltiradi; state — bir martalik maxfiy kalit)."""
+    from fastapi.responses import HTMLResponse
+    from html import escape
+    from . import plaginlar
+    if error or not code:
+        r = {"ok": False, "error": error or "Kirish bekor qilindi"}
+    else:
+        r = await plaginlar.oauth_finish(state, code)
+    msg = (f"✅ {escape(str(r.get('nom') or 'Plagin'))} ulandi — {r.get('asboblar_soni', 0)} ta asbob. Bu oynani yopib, "
+           "HAMROH ga qayting." if r.get("ok") else f"❌ {escape(str(r.get('error')))}")
+    return HTMLResponse(f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+                        f"<body style='font:18px system-ui;background:#0b0d12;color:#e8eaf0;display:grid;place-items:center;"
+                        f"height:100vh;margin:0;text-align:center;padding:20px'><div>{msg}<br><br>"
+                        f"<a href='/' style='color:#7aa2ff'>HAMROH ga qaytish</a></div>"
+                        f"<script>try{{opener&&opener.postMessage('plagin-ulandi','*')}}catch(e){{}}</script></body>")
+
+
 def _site(request: Request) -> str:
     host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme

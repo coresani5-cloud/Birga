@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -272,8 +273,53 @@ async def _llm(prompt: str) -> str:
     return await complete(prompt, purpose="dastur_yasash", max_tokens=16000, system=SYSTEM + guide)
 
 
-async def build(topshiriq: str, nom: str | None = None, slug: str | None = None) -> dict:
-    """Yangi sayt yasaydi (slug yo'q) yoki mavjudini o'zgartiradi. Joylaydi, tekshiradi, kerak bo'lsa tuzatadi."""
+class Progress:
+    """Yasash jarayonini egasiga ko'rsatadi: har bosqichda Telegramga qisqa xabar va ilova skrinshoti."""
+
+    def __init__(self, nom: str, enabled: bool = True):
+        self.nom, self.on = nom, enabled and bool(base_url())
+        self.bg: set = set()
+
+    async def say(self, text: str):
+        if not self.on:
+            return
+        try:
+            from .bots import messenger
+            await messenger.notify_boss(f"🛠 Dasturchi · {self.nom}\n{text}")
+        except Exception as e:  # noqa
+            log.info("progress: %s", e)
+
+    async def shot(self, slug: str, caption: str, mobile_too: bool = False) -> list[int]:
+        """Skrinshot oladi, Telegramga yuboradi va fayl ID larini qaytaradi (ilova suhbatida ham ko'rinadi)."""
+        if not self.on:
+            return []
+        from . import media, skrinshot
+        from .bots import messenger
+        from .config import settings
+        ids = []
+        for mobile in ((False, True) if mobile_too else (False,)):
+            try:
+                img = await skrinshot.capture(link(slug), mobile)
+            except Exception as e:  # noqa
+                log.info("skrinshot: %s", e)
+                img = None
+            if not img:
+                continue
+            kind = "telefon" if mobile else "kompyuter"
+            ids.append(media.save(img, "image/png" if img[:4] == b"\x89PNG" else "image/jpeg", f"{slug}-{kind}.png", "hamroh"))
+            for b in settings.tg_boss_ids:
+                await messenger.send_photo(b, img, f"📸 {caption} ({kind}da)", f"{slug}-{kind}.png")
+        return ids
+
+    def later(self, coro):
+        t = asyncio.create_task(coro)
+        self.bg.add(t)
+        t.add_done_callback(self.bg.discard)
+
+
+async def build(topshiriq: str, nom: str | None = None, slug: str | None = None, skrinshot: bool = True) -> dict:
+    """Yangi sayt yasaydi (slug yo'q) yoki mavjudini o'zgartiradi. Joylaydi, tekshiradi, kerak bo'lsa tuzatadi.
+    Har bosqichda egasiga xabar va skrinshot yuboradi (skrinshot=False — o'chiq)."""
     topshiriq = (topshiriq or "").strip()
     if len(topshiriq) < 5:
         return {"ok": False, "error": "Nima yasash kerakligini yozing (masalan: 'kofe do'koni uchun landing sahifa')"}
@@ -285,6 +331,8 @@ async def build(topshiriq: str, nom: str | None = None, slug: str | None = None)
                   f"O'zgartirishni kiritib, YANGI TO'LIQ index.html ni ber (hech narsani qisqartirmasdan).")
     else:
         prompt = f"Topshiriq: {topshiriq}\n\nTo'liq ishlaydigan index.html ni yoz."
+    pr = Progress(nom or (old or {}).get("nom") or topshiriq[:40], skrinshot)
+    await pr.say(("✏️ O'zgartirish kiritilmoqda: " if old else "✏️ Kod yozilmoqda: ") + topshiriq[:300])
     try:
         html = _extract(await _llm(prompt))
     except Exception as e:  # noqa
@@ -296,6 +344,9 @@ async def build(topshiriq: str, nom: str | None = None, slug: str | None = None)
     slug = slug or _slug(nom or topshiriq[:40])
     save(slug, html, nom=nom or (old or {}).get("nom") or topshiriq[:60], topshiriq=topshiriq)
     res, tuzatildi = await check(slug), 0
+    if res["holat"] != "ishlaydi":            # 1-versiya qanday ko'rinishini ko'rsatamiz, tuzatish orqa fonda davom etadi
+        await pr.say("🧪 1-versiya joylandi. Tekshiruvda muammo: " + "; ".join(res["muammolar"][:4])[:500] + "\nTuzatyapman…")
+        pr.later(pr.shot(slug, "1-versiya"))
     while res["holat"] != "ishlaydi" and tuzatildi < 2:
         tuzatildi += 1
         fix = (f"Bu ilovani havola orqali tekshirdim, muammolar:\n- " + "\n- ".join(res["muammolar"]) +
@@ -310,8 +361,15 @@ async def build(topshiriq: str, nom: str | None = None, slug: str | None = None)
             break
         save(slug, new)
         res = await check(slug)
-    return {"ok": res["holat"] == "ishlaydi", "havola": link(slug), "slug": slug, "tekshiruv": res,
+        await pr.say(f"🔧 {tuzatildi}-tuzatish: " + ("muammolar hal bo'ldi ✅" if res["holat"] == "ishlaydi" else
+                                                    "hali qoldi: " + "; ".join(res["muammolar"][:3])[:400]))
+    ok = res["holat"] == "ishlaydi"
+    await pr.say(("✅ Tayyor va tekshirildi: " if ok else "⚠️ Joylandi, lekin muammo qoldi: ") + link(slug))
+    shots = await pr.shot(slug, "Yakuniy ko'rinish", mobile_too=True)
+    return {"ok": ok, "havola": link(slug), "slug": slug, "tekshiruv": res,
             "tuzatishlar": tuzatildi, "yangi": not old,
+            **({"fayl_idlar": shots, "fayl_id": shots[0], "skrinshotlar": "kompyuter va telefon ko'rinishi Telegramga va "
+                "ilovaga yuborildi"} if shots else {}),
             "eslatma": ("Havola ochildi va tekshiruvdan o'tdi — egasiga havolani yubor, nima qila olishini 2-3 jumlada ayt."
                         if res["holat"] == "ishlaydi" else
                         "Tekshiruvda muammo qoldi — egasiga ochiq ayt va havolani baribir ber; 'ozgartir' bilan tuzatish mumkin.")}

@@ -656,13 +656,16 @@ async def tts(body: TtsIn):
 
 
 @app.post("/api/voice", dependencies=[Depends(auth)])
-async def voice_chat(file: UploadFile = File(...), session: str = Query("app"), speak: bool = Query(True)):
+async def voice_chat(file: UploadFile = File(...), session: str = Query("app"), speak: bool = Query(True),
+                     images: str = Query("")):
+    """images — Live Vision: ovozli savol paytidagi kamera/ekran kadri (fayl ID lari, vergul bilan)."""
     raw = await file.read()
     try:
         text = await voice.stt(raw, file.filename or "voice.webm")
     except Exception as e:  # noqa
         raise HTTPException(400, f"Ovozni tanib bo'lmadi: {e}")
-    res = await safe_ask(text, session)
+    ids = [i for i in images.split(",") if i.strip().isdigit()][:3]
+    res = await safe_ask(text, session, ids or None)
     res["transcript"] = text
     res["speech"] = speech_uz.humanize(voice.clean_for_speech(res.get("text") or ""))
     if speak:

@@ -209,6 +209,25 @@ async def evening_check():
                                     "\n\nErtaga ko'chiraymi? Menga yozing: «hammasini ertaga o'tkaz».")
 
 
+async def memory_job():
+    """Smart Memory: xotira, ishlar, xarajatlar va suhbatlar shifrlangan omborga (o'zgargan bo'lsa)."""
+    from . import zaxira
+    try:
+        zaxira.snapshot()
+    except Exception as e:  # noqa
+        db.audit("server", "zaxira_xato", str(e)[:300])
+
+
+async def memory_learn_job():
+    """Smart Memory: kun oxirida suhbatlardan egasi haqidagi doimiy faktlarni o'zi eslab qoladi."""
+    from . import zaxira
+    try:
+        await zaxira.learn_facts()
+        zaxira.snapshot()
+    except Exception as e:  # noqa
+        db.audit("server", "xotira_organish_xato", str(e)[:300])
+
+
 def start() -> AsyncIOScheduler:
     """HAMROH (shaxsiy yordamchi) jadvali — kompaniya hisobotlari, davomat, qarz vazifalari yo'q."""
     s = AsyncIOScheduler(timezone=settings.timezone)
@@ -221,6 +240,8 @@ def start() -> AsyncIOScheduler:
     from datetime import datetime, timezone
     s.add_job(news_job, "date", run_date=datetime.now(timezone.utc) + timedelta(minutes=3))
     s.add_job(reminders_job, "interval", minutes=1)
+    s.add_job(memory_job, "interval", minutes=5, max_instances=1, coalesce=True)
+    s.add_job(memory_learn_job, "cron", hour=22, minute=40, max_instances=1, coalesce=True)
     s.add_job(avtomat_job, "interval", minutes=1, max_instances=1, coalesce=True)
     s.add_job(self_ping, "interval", minutes=9)
     s.add_job(tg_record, "cron", hour=21, minute=5)

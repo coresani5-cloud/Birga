@@ -26,6 +26,8 @@ BOLIM = {"marketing": "Marketing (copywriting, reklama, SEO, narx, launch, email
 
 # o'zbekcha / ruscha so'zlar -> skill nomi va tavsifidagi inglizcha so'zlar
 SINONIM = {
+    "xavfsizlik": "security vulnerability audit", "xavfsizligi": "security vulnerability audit", "xavfsizligini": "security vulnerability audit", "zaiflik": "vulnerability security", "buzish": "security exploit vulnerability",
+    "kontekst": "context", "reklama": "ads ad campaign advertising", "drama": "drama short", "serial": "drama series short",
     "rasm": "image prompt picture photo visual", "chiz": "image art illustration", "surat": "image photo", "rassom": "image art prompt",
     "logotip": "logo brand ideogram", "logo": "logo brand ideogram", "poster": "poster design canvas", "banner": "banner design ad",
     "dizayn": "design", "muqova": "thumbnail cover", "prevyu": "thumbnail",
@@ -70,7 +72,7 @@ BOOST = {"hook": "hook-writer", "muqova": "thumbnail-design", "prevyu": "thumbna
          "hikoya": "storytelling-and-narrative", "reels": "reels-script", "rils": "reels-script", "tiktok": "tiktok-script",
          "musiqa": "suno", "qo'shiq": "suno", "narx": "pricing", "trend": "trend-jacking", "viral": "viral-reverse-engineering",
          "raqobatchi": "competitor-analysis", "raqib": "competitor-analysis", "bloger": "ugc-and-influencer",
-         "email": "emails", "seo": "seo-audit", "sayt": "frontend-design", "landing": "frontend-design",
+         "email": "emails", "seo": "seo-audit", "sayt": "frontend-design", "landing": "frontend-design", "skrinshot": "ilova-yasash-skrinshot", "drama": "short-drama", "serial": "short-drama",
          "taqdimot": "pptx", "slayd": "pptx", "prezentatsiya": "pptx", "excel": "xlsx", "poster": "canvas-design",
          "reklama": "ad-creative", "kontent": "content-strategy", "reja": "content-calendar", "yangilik": "yangiliklar"}
 

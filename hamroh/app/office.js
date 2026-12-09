@@ -64,9 +64,20 @@ const TOOLMAP = {
   yangiliklar: ['izl', 'kitob', ['📰 So‘nggi yangiliklarni ko‘ryapman…', '🔎 Muhimlarini ajratyapman…']],
   dastur_yasash: ['tex', 'server', ['👨‍💻 Kod yozyapman…', '🚀 Serverga joylayapman…', '🧪 Havola orqali sinab ko‘ryapman…']],
   video_xabar: ['aloq', 'studio', ['🎥 Yumaloq video tayyorlayapman…']],
+  xotira_qidir: ['izl', 'kitob', ['🧠 Xotiramni varaqlayapman…', '🗂 Eski suhbatlardan qidiryapman…']],
+  chuqur_tadqiqot: ['izl', 'kitob', ['🔬 Bir necha manbadan qidiryapman…', '📖 Sahifalarni o‘qiyapman…', '🧾 Hisobot yozyapman…']],
+  jamoa: ['kot', 'kanban', ['👥 Jamoani yig‘yapman…', '🗣 Har bir mutaxassis fikrini olyapman…', '🧩 Yagona rejaga jamlayapman…']],
+  autopilot: ['kot', 'kanban', ['🚀 Maqsadni qadamlarga bo‘lyapman…', '🤖 Avtopilotni ishga tushiryapman…']],
+  ish_jarayoni: ['kot', 'kanban', ['⚙️ Ish jarayonini tuzyapman…', '🔗 Qadamlarni ulayapman…']],
+  favqulodda: ['tex', 'server', ['🚨 Favqulodda ogohlantirish yuboryapman…']],
+  fayl_tahlil: ['izl', 'kitob', ['📄 Hujjatni to‘liq o‘qiyapman…', '🔍 Muhim joylarni belgilayapman…']],
+  ovoz_klon: ['aloq', 'studio', ['🎙 Ovoz namunasini tayyorlayapman…']],
 };
 const toolInfo = n => TOOLMAP[n] || ['izl', 'kitob', L.qid];
 const GUESS = [
+  [/favqulodda|sos\b|yordam bering|shoshilinch/i, 'favqulodda'], [/tadqiqot|chuqur o'rgan|bozor tahlil/i, 'chuqur_tadqiqot'],
+  [/jamoa|hamma mutaxassis|birgalikda/i, 'jamoa'], [/avtopilot|autopilot|o'zing hal qil/i, 'autopilot'],
+  [/ish jarayon|workflow/i, 'ish_jarayoni'], [/sayt|ilova|o'yin|dastur yas/i, 'dastur_yasash'],
   [/youtube|ютуб|video/i, 'youtube'], [/ob-?havo|yomg'ir|harorat/i, 'ob_havo'], [/kurs|dollar|valyuta/i, 'valyuta_kurslari'],
   [/xarajat|pul|chiqim|kirim|oylik|byudjet|so'm/i, 'xarajatlar'], [/eslat/i, 'eslatma_qoy'], [/reja|ish(lar)?\b|bugun/i, 'kun_rejasi'],
   [/telefon|sms|qo'ng'iroq|chiroq/i, 'telefon'], [/noutbuk|kompyuter|ekran|skrinshot/i, 'kompyuter'], [/telegram|xabar/i, 'telegram_shaxsiy'],

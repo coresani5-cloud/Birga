@@ -106,10 +106,15 @@ async def run_due(ask=None, notify=None):
     _save(items)
     for it in due:
         try:
-            r = await ask(f"[Avtomatik vazifa #{it['id']} — egam oldindan buyurgan, hozir o'zing bajar. Tasdiq so'rash kerak "
-                          f"bo'lgan amalni bajarma, faqat taklif qil. Natijani qisqa va aniq yoz.]\n{it['buyruq']}",
-                          session=f"avto:{it['id']}")
-            text = (r.get("text") or "").strip()
+            if it.get("jarayon"):                      # Workflow Builder: vaqti kelgan ish jarayoni
+                from . import jarayon
+                r = await jarayon.wf_run(it["jarayon"], notify=False)
+                text = (r.get("yakuniy") or r.get("error") or "").strip()
+            else:
+                r = await ask(f"[Avtomatik vazifa #{it['id']} — egam oldindan buyurgan, hozir o'zing bajar. Tasdiq so'rash "
+                              f"kerak bo'lgan amalni bajarma, faqat taklif qil. Natijani qisqa va aniq yoz.]\n{it['buyruq']}",
+                              session=f"avto:{it['id']}")
+                text = (r.get("text") or "").strip()
         except Exception as e:  # noqa
             log.warning("Avtomatik vazifa #%s: %s", it["id"], e)
             text = f"Bajarib bo'lmadi: {str(e)[:200]}"

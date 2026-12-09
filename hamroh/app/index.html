@@ -368,6 +368,14 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .av-ctrl2{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;justify-content:center}
 .av-ctrl2 .chip.on{background:var(--grad);color:#fff;border-color:transparent}
 .attprev{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.lv{position:relative;margin:8px 0;border-radius:14px;overflow:hidden;border:1px solid var(--line2);width:min(280px,70vw);background:#000}
+.lv video{width:100%;display:block;max-height:210px;object-fit:cover}
+.lv-bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;align-items:center;padding:6px 8px;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff;font-size:12px}
+.lv-bar span.t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-bar button{border:0;border-radius:9px;background:rgba(255,255,255,.18);color:#fff;width:30px;height:28px;cursor:pointer;font-size:14px}
+.lv-dot{width:8px;height:8px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px #f43f5e;animation:lvb 1.2s infinite}
+@keyframes lvb{50%{opacity:.35}}
+.composer .attach.on{color:#f43f5e}
 .attprev .th{position:relative;width:58px;height:58px;border-radius:12px;overflow:hidden;border:1px solid var(--line2)}
 .attprev .th img{width:100%;height:100%;object-fit:cover}
 .attprev .th button{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(3,22,27,.8);color:#fff;cursor:pointer;font-size:12px;line-height:20px}
@@ -483,7 +491,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
       <div class="av-hint" id="avLoop">Mikrofonni bir bosing — suhbat davom etadi, to'xtatish uchun yana bosing</div>
     </div>
     <input type="file" id="fileIn" accept="image/*" multiple hidden>
-    <input type="file" id="docIn" accept=".pdf,.docx,.xlsx,.csv,.txt,application/pdf,text/plain,text/csv,video/*,audio/*,.mp4,.mov,.mp3,.m4a,.ogg,.wav" multiple hidden>
+    <input type="file" id="docIn" accept=".pdf,.docx,.xlsx,.pptx,.csv,.txt,application/pdf,text/plain,text/csv,video/*,audio/*,.mp4,.mov,.mp3,.m4a,.ogg,.wav" multiple hidden>
     <section id="page-bosh" class="page"></section>
     <section id="page-ofis" class="page hidden">
       <div class="of-stage" id="ofStage">
@@ -503,10 +511,17 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
         <canvas id="waveCv"></canvas><span id="recTime" class="small">0:00</span>
         <button class="btn sm" id="recCancel">Bekor</button>
       </div>
+      <div class="lv hidden" id="lvBox"><video id="lvVid" autoplay playsinline muted></video>
+        <div class="lv-bar"><i class="lv-dot"></i><span class="t" id="lvLbl">Kamera</span>
+          <button id="lvFlip" title="Old/orqa kamera" aria-label="Kamerani almashtirish">🔄</button>
+          <button id="lvScr" title="Ekranni ko'rsatish" aria-label="Ekranni ko'rsatish">🖥</button>
+          <button id="lvCam" title="Kamera" aria-label="Kamera">📷</button>
+          <button id="lvOff" title="O'chirish" aria-label="Jonli ko'rishni o'chirish">✕</button></div></div>
       <div class="attprev hidden" id="attPrev"></div>
       <div class="composer">
         <button class="attach" id="attBtn" title="Rasm yuborish" aria-label="Rasm yuborish"></button>
-        <button class="attach" id="docBtn" title="Hujjat yuborish (PDF, Word, Excel, CSV, TXT)" aria-label="Hujjat yuborish"></button>
+        <button class="attach" id="docBtn" title="Hujjat yuborish (PDF, Word, Excel, PowerPoint, CSV, TXT)" aria-label="Hujjat yuborish"></button>
+        <button class="attach" id="visBtn" title="Jonli ko'rish: kamera yoki ekran — savol berganingizda HAMROH hozirgi kadrni ko'radi" aria-label="Jonli ko'rish"></button>
         <textarea id="chatIn" rows="1" placeholder="Savol yozing…" aria-label="Xabar"></textarea>
         <button class="send" id="sendBtn" aria-label="Yuborish"></button>
         <button class="mic" id="micBtn" title="Ovozli xabar" aria-label="Ovozli xabar"></button>
@@ -1077,7 +1092,7 @@ function attRender() {
 async function attAdd(files) {
   for (const f of files) {
     const img = /^image\//.test(f.type), av = /^(video|audio)\//.test(f.type) || /\.(mp4|mov|webm|mp3|m4a|ogg|wav|aac)$/i.test(f.name),
-      doc = av || /\.(pdf|docx|xlsx|csv|txt)$/i.test(f.name);
+      doc = av || /\.(pdf|docx|xlsx|pptx|csv|txt)$/i.test(f.name);
     if (!img && !doc) { toast('Rasm, video, audio yoki hujjat (PDF, Word, Excel, CSV, TXT) yuboring'); continue; }
     if (img && f.size > 8 * 1024 * 1024) { toast('Rasm 8 MB dan katta'); continue; }
     if (av && f.size > 45 * 1024 * 1024) { toast('Video/audio 45 MB dan katta (Telegram cheklovi)'); continue; }
@@ -1090,10 +1105,49 @@ async function attAdd(files) {
     } catch (e) { toast('Fayl yuklanmadi: ' + e.message); }
   }
 }
+/* Live Vision: kamera yoki ekran jonli ko'rinadi; har savol (yozma yoki ovozli) bilan hozirgi kadr ham yuboriladi */
+const LV = { stream: null, mode: '', facing: 'environment' };
+async function lvStart(mode) {
+  lvStop();
+  const md = navigator.mediaDevices;
+  try {
+    if (mode === 'ekran') {
+      if (!md?.getDisplayMedia) throw new Error('ekran');
+      LV.stream = await md.getDisplayMedia({ video: { frameRate: 5 }, audio: false });
+    } else LV.stream = await md.getUserMedia({ video: { facingMode: LV.facing, width: { ideal: 1280 } }, audio: false });
+  } catch (e) {
+    if (mode !== 'ekran' && md?.getDisplayMedia && !/Android|iPhone|iPad/i.test(navigator.userAgent)) return lvStart('ekran');
+    return toast(mode === 'ekran' ? "Ekranni ko'rsatish bu qurilmada ishlamadi yoki ruxsat berilmadi" : 'Kameraga ruxsat berilmadi');
+  }
+  LV.mode = mode;
+  const v = $('#lvVid'); v.srcObject = LV.stream; v.play().catch(() => {});
+  LV.stream.getVideoTracks()[0].onended = () => lvStop();
+  $('#lvBox').classList.remove('hidden'); $('#visBtn').classList.add('on');
+  $('#lvLbl').textContent = mode === 'ekran' ? "Ekraningizni ko'ryapman" : "Kamerangizni ko'ryapman";
+  $('#lvFlip').classList.toggle('hidden', mode === 'ekran');
+  $('#lvScr').classList.toggle('hidden', mode === 'ekran' || !md?.getDisplayMedia); $('#lvCam').classList.toggle('hidden', mode !== 'ekran');
+  toast("Jonli ko'rish yoqildi — savol bering, hozirgi kadrni ham ko'raman");
+}
+function lvStop() {
+  LV.stream?.getTracks().forEach(t => t.stop()); LV.stream = null; LV.mode = '';
+  $('#lvBox')?.classList.add('hidden'); $('#visBtn')?.classList.remove('on');
+}
+async function lvFrame() {
+  const v = $('#lvVid');
+  if (!LV.stream || !v?.videoWidth) return null;
+  const k = Math.min(1, 1280 / v.videoWidth), c = document.createElement('canvas');
+  c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .82));
+  if (!blob) return null;
+  const fd = new FormData(); fd.append('file', blob, (LV.mode === 'ekran' ? 'ekran' : 'kamera') + '-jonli.jpg');
+  try { const r = await api('/api/upload', { body: fd }); return { id: r.id, url: URL.createObjectURL(blob) }; } catch (e) { return null; }
+}
 async function sendMsg(text, speakIt) {
   text = (text || '').trim();
   if ((!text && !ATT.length) || busy) return;
   const imgs = ATT.slice(); ATT.length = 0; attRender();
+  const fr = await lvFrame(); if (fr) imgs.push(fr);          // Live Vision: hozirgi kamera/ekran kadri
   $('#chatIn').value = ''; $('#chatIn').style.height = 'auto';
   const d = addMsg('me', text || 'Fayl');
   if (imgs.length) {
@@ -1260,15 +1314,17 @@ async function onRecStop() {
   if (blob.size < 2000) return toast('Juda qisqa — qaytadan gapiring');
   const me = addMsg('me', '🎤 Ovozli xabar…');
   const t = typing(); busy = true;
+  const fr = await lvFrame();                                  // Live Vision: gapirgan paytdagi kadr
   try {
     const fd = new FormData();
     const mt = rec.mimeType || R.chunks[0]?.type || '';
     fd.append('file', blob, 'ovoz.' + (/mp4|aac|m4a/.test(mt) ? 'm4a' : mt.includes('ogg') ? 'ogg' : mt.includes('wav') ? 'wav' : /webm/.test(mt) ? 'webm' : 'm4a'));
     ofBegin('', 0);
-    const r = await api(`/api/voice?session=${SESSION}&speak=true`, { body: fd });
+    const r = await api(`/api/voice?session=${SESSION}&speak=true${fr ? '&images=' + fr.id : ''}`, { body: fd });
     await ofEnd(r);
     t.remove();
-    me.textContent = '🎤 ' + (r.transcript || ''); histPush({ who: 'me', text: '🎤 ' + (r.transcript || '') });
+    me.textContent = '🎤 ' + (r.transcript || ''); histPush({ who: 'me', text: (fr ? '👁 ' : '') + '🎤 ' + (r.transcript || '') });
+    if (fr) { const im = document.createElement('img'); im.className = 'mimg'; im.src = fr.url; me.prepend(im); }
     const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [], fayllar: r.fayllar || [] };
     addMsg('ai', r.text, extra); histPush({ who: 'ai', text: r.text, extra });
     avBubble(r.text); ofAnswer(r.text); speak(r.speech || r.text, r.audio_b64);
@@ -1472,6 +1528,12 @@ function avInit() {
   di.onchange = () => { attAdd([...di.files]); di.value = ''; };
   $('#attBtn').innerHTML = ic('img'); $('#attBtn').onclick = () => fi.click();
   $('#docBtn').innerHTML = ic('doc'); $('#docBtn').onclick = () => di.click();
+  $('#visBtn').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  $('#visBtn').onclick = () => LV.stream ? lvStop() : lvStart('kamera');
+  $('#lvOff').onclick = () => lvStop();
+  $('#lvScr').onclick = () => lvStart('ekran');
+  $('#lvCam').onclick = () => lvStart('kamera');
+  $('#lvFlip').onclick = () => { LV.facing = LV.facing === 'user' ? 'environment' : 'user'; lvStart('kamera'); };
   document.addEventListener('paste', e => { if (S.page !== 'ofis') return; const f = [...(e.clipboardData?.files || [])]; if (f.length) attAdd(f); });
 }
 

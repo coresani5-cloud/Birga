@@ -1,5 +1,6 @@
 """HAMROH miyasi: Claude + asboblar sikli (tool use loop), uzoq muddatli xotira va xarajat nazorati."""
 import json
+import logging
 import re
 import time
 
@@ -8,6 +9,8 @@ from anthropic import AsyncAnthropic
 from .. import db
 from ..config import settings
 from .tools import TOOLS, run_tool, to_json
+
+log = logging.getLogger("hamroh.core")
 
 BOSS_PROMPT = """Sen — HAMROH, {owner_ref} shaxsiy AI yordamchisisan. Ish yoki kompaniya bilan aloqang yo'q:
 sen faqat bitta odamning — egangning — shaxsiy hayoti uchun ishlaysan: kun rejasi, ishlar ro'yxati, eslatmalar, shaxsiy
@@ -380,7 +383,22 @@ MUTAXASSIS SKILLARI (skill asbobi, 200+ qo'llanma):
   topshiriqni batafsil yoz (maqsad, bo'limlar, funksiyalar, uslub, til). Asbob kodni yozadi, joylaydi, havolani ochib
   tekshiradi va tuzatadi. Javobda HAVOLANI ber va nima qila olishini qisqa ayt. "O'zgartir/qo'sh" desa — amal=ozgartir.
   Kodni chatga tashlab "o'zingiz joylang" dema. Dasturlash savollarida (kod, xato, arxitektura) — dasturlash
-  skillari (systematic-debugging, test-driven-development, writing-plans, react-best-practices) usulida javob ber."""
+  skillari (systematic-debugging, test-driven-development, writing-plans, react-best-practices) usulida javob ber.
+  dastur_yasash ishlayotganda har bosqich (kod, tuzatish, yakun) va ilova skrinshotlari (kompyuter + telefon ko'rinishi)
+  egasining Telegramiga o'zi boradi — javobda shuni ayt.
+
+QOBILIYATLAR:
+- XOTIRA: egasi "oldin aytgandim", "eslaysanmi", yaqinlari, sanalar haqida so'rasa — avval xotira_qidir. Muhim yangi faktni
+  eslab_qol bilan yoz (kun oxirida suhbatlardan o'zing ham o'rganib olasan).
+- CHUQUR TADQIQOT: "chuqur o'rgan", "tadqiqot", "bozor/raqobat tahlili" — chuqur_tadqiqot (manbalar bilan hisobot + Word).
+- JAMOA: katta ko'p qirrali ish (biznes g'oya, kampaniya, loyiha, brend) — jamoa: mutaxassislar parallel ishlaydi.
+- AUTOPILOT: "o'zing oxirigacha qil", ko'p bosqichli uzoq ish — autopilot (orqa fonda, natija Telegramga).
+- ISH JARAYONI: takroriy ko'p qadamli ish — ish_jarayoni (vaqt bilan avtomatik). Bitta oddiy takroriy buyruq — avtomat_qosh.
+- FAVQULODDA: xavf, "SOS", "yordam" — darhol favqulodda (amal=yubor). Kontaktlarga faqat tasdiq bilan.
+- FAYL: katta hujjat, shartnoma, hisobot, taqdimot — fayl_tahlil (to'liq o'qiydi, sahifa raqami bilan).
+- JONLI KO'RISH: savolga "kamera-jonli" yoki "ekran-jonli" rasm biriktirilgan bo'lsa — egasi hozir kamerasi/ekranini
+  ko'rsatyapti: rasmga qarab javob ber ("ko'ryapman: ...").
+- OVOZ KLONI: faqat egasining o'z ovozi va aniq roziligi bilan (ovoz_klon)."""
 
 
 def _news_note() -> str:
@@ -446,6 +464,7 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
     from .tools import USER_TEXT
     USER_TEXT.set(text or "")
     fayllar = []      # shu javobda yasalgan rasm/ovoz/hujjatlar (ilovada ko'rsatiladi)
+    evidence = []     # Self-Check: asboblar natijasi (javobdagi raqam/faktlar shu bilan solishtiriladi)
     used, pending = [], []   # pending: tasdiq kutayotgan yoki pilot rejimida to'xtatilgan amallar (ilova kartasi uchun)
     try:
         for _ in range(max_steps):
@@ -454,6 +473,10 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
             tr.add(_track(resp, purpose))
             if resp.stop_reason != "tool_use":
                 answer = clean_answer("".join(b.text for b in resp.content if b.type == "text"))
+                if evidence and not worker and _needs_check(answer, session):
+                    answer, checked = await self_check(text, evidence, answer)
+                    if checked:
+                        tr.tools.append({"tool": "ozini_tekshirish", "ms": 0, "ok": True})
                 _save(session, "user", text)
                 _save(session, "assistant", (answer or "...") + _tool_note(used))
                 return {"text": answer, "tools": used, "kutilmoqda": pending, "fayllar": fayllar, "trace_id": tr.save("ok")}
@@ -485,6 +508,8 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
                 used.append({"tool": b.name, "input": b.input})
                 db.audit("agent:" + session, "tool:" + b.name, b.input)
                 results.append({"type": "tool_result", "tool_use_id": b.id, "content": _tool_result_content(out)})
+                if b.name not in NO_CHECK_TOOLS:
+                    evidence.append(f"[{b.name}] {to_json(out)[:2500]}")
             messages.append({"role": "user", "content": results})
     except Exception as e:
         tr.save("xato", f"{type(e).__name__}: {e}")
@@ -492,6 +517,37 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
     tid = tr.save("qadam_kop")
     return {"text": "Kechirasiz, bu savol juda ko'p qadam talab qildi. Savolni aniqroq bering.", "tools": used,
             "kutilmoqda": pending, "trace_id": tid}
+
+
+NO_CHECK_TOOLS = {"rasm_yasash", "ovoz_yasash", "video_yasash", "video_xabar", "skill", "eslab_qol", "unut", "telefon",
+                  "kompyuter", "telegram_fayl_yubor", "boshliqqa_yuborish", "grafik_yasash"}
+
+
+def _needs_check(answer: str, session: str) -> bool:
+    """Self-Check faqat raqam/fakt bor, mazmunli javoblarda (bepul AI limitini tejash uchun)."""
+    if session.startswith(("avto:", "autopilot:", "jarayon:")) or db.kv_get("sozlama:ozini_tekshir") is False:
+        return False
+    return len(answer or "") > 150 and len(re.findall(r"\d", answer)) >= 3
+
+
+async def self_check(question: str, evidence: list[str], answer: str) -> tuple[str, bool]:
+    """Javobni asbob natijalari bilan solishtiradi: xato raqam yoki to'qima fakt bo'lsa — tuzatilgan javob qaytaradi."""
+    import asyncio
+    ev = "\n".join(evidence)[-12000:]
+    try:
+        out = await asyncio.wait_for(complete(
+            f"SAVOL: {question[:1500]}\n\nASBOB NATIJALARI (haqiqiy ma'lumot):\n{ev}\n\nTAYYOR JAVOB:\n{answer}\n\n"
+            "Javobdagi har bir raqam, summa, sana, nom va faktni asbob natijalari bilan solishtir. Hammasi to'g'ri bo'lsa — "
+            "FAQAT 'OK' deb yoz. Xato raqam, natijada yo'q to'qima fakt yoki noto'g'ri hisob bo'lsa — tuzatilgan TO'LIQ javobni "
+            "yoz (o'sha uslub va tilda, tekshiruv haqida izoh yozma).", "ozini_tekshirish", 2000,
+            system="Sen sinchkov tekshiruvchisan. Faqat aniq xatoni tuzatasan, uslubni o'zgartirmaysan."), 35)
+    except Exception as e:  # noqa — tekshiruv ishlamasa asl javob qoladi
+        log.info("Self-check: %s", e)
+        return answer, False
+    out = clean_answer(out or "")
+    if not out or re.fullmatch(r"\W*ok\W*", out, re.I) or len(out) < len(answer) * 0.4:
+        return answer, bool(out)
+    return out, True
 
 
 async def summarize_report(kind: str, data: dict) -> str:

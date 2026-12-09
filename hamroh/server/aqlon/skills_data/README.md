@@ -17,6 +17,10 @@ savolga mos skill avtomatik so'rovga qo'shiladi, `skill` asbobi bilan qidiriladi
 | vercel | github.com/vercel-labs/agent-skills | MIT |
 | websifat | github.com/addyosmani/web-quality-skills | MIT |
 | anthropic | github.com/anthropics/skills | Apache-2.0 |
-| hamroh | HAMROH'ning o'zi (ai-rassom, ssenariy-ustasi, yangiliklar) | — |
+| xavfsizlik | github.com/trailofbits/skills (kod xavfsizligi, audit) | CC-BY-SA-4.0 (Trail of Bits; o'zgartirilmagan nusxa) |
+| drama | github.com/zenstory-ai/drama-skills (qisqa drama / serial ssenariysi, xitoycha) | MIT |
+| seo | github.com/Illyism/seo-skills | MIT |
+| reklama | github.com/Ryze-AI-Adgent/marketing-engineering-skills (Google/Meta Ads, AI ko'rinish, SEO) | MIT (README bo'yicha) |
+| hamroh | HAMROH'ning o'zi (ai-rassom, ssenariy-ustasi, yangiliklar, ilova-yasash-skrinshot) | — |
 
 Yangilash: manba repolarni klonlab, `SKILL.md` + `references/*.md` fayllarini shu tuzilmada nusxalash.

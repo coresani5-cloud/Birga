@@ -24,9 +24,19 @@ hamroh/
   server/aqlon/pc_hub.py         qurilmalar markazi: /ws/pc (ulangan), /ws/pair (ichki kod bilan ulash)
   server/aqlon/agent/tools.py    PERSONAL — ruxsat etilgan asboblar; NEW_TOOLS — HAMROH asboblari; _personal_tool()
   server/aqlon/agent/core.py     BOSS_PROMPT — HAMROH shaxsiyati
-  server/aqlon/skills.py         200+ ochiq skill (skills_data/): savolga mos skill so'rovga qo'shiladi, `skill` asbobi
+  server/aqlon/skills.py         420+ ochiq skill (skills_data/): savolga mos skill so'rovga qo'shiladi, `skill` asbobi
   server/aqlon/saytlar.py        Dasturchi: sayt/o'yin/ilova yasaydi, /s/<slug>/ da joylaydi (CSP sandbox), havolani tekshirib tuzatadi
   server/aqlon/yangiliklar.py    AI/marketing/SMM/dasturlash yangiliklarini kuniga 2 marta o'rganadi (`yangiliklar` asbobi)
+  server/aqlon/zaxira.py         Smart Memory: xotira/ishlar/xarajatlar/suhbatlar omborga (5 daqiqada), deploydan keyin tiklash,
+                                 kunlik faktlarni o'rganish (`xotira_qidir`)
+  server/aqlon/tadqiqot.py       Smart Research: chuqur tadqiqot, manbalar bilan hisobot + Word (`chuqur_tadqiqot`)
+  server/aqlon/jamoa.py          Multi-Agent: 5 mutaxassis parallel + koordinator (`jamoa`)
+  server/aqlon/jarayon.py        AutoPilot (orqa fonda, Telegramga) va Workflow Builder (`autopilot`, `ish_jarayoni`)
+  server/aqlon/favqulodda.py     Emergency Mode: Telegram + telefon + noutbuk, kontaktlarga faqat tasdiq bilan
+  server/aqlon/fayl_tahlil.py    File Intelligence: PDF/Word/Excel/PowerPoint to'liq tahlil (map-reduce)
+  server/aqlon/ovoz_klon.py      Voice Clone: egasining o'z ovozi, roziligi bilan (ElevenLabs)
+  server/aqlon/skrinshot.py      Dasturchi skrinshotlari (Microlink → thum.io → mShots); saytlar.build bosqichma-bosqich yuboradi
+  Self-Check: core.ask — asbob natijasidagi raqamlar javob bilan solishtiriladi; Live Vision: ilovada 👁 (kamera/ekran kadri)
   app/index.html                 PWA: bosh, suhbat, ishlar, xarajatlar, telefon va noutbuk, Telegram/Instagram, sozlamalar
   pc_agent/hamroh_agent.py       noutbuk agenti (Windows / macOS / Linux)
   phone_agent/hamroh_phone.py    Android agenti (Termux + Termux:API)

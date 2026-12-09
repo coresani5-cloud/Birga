@@ -337,6 +337,51 @@ NEW_TOOLS = [
       "internetdan qayta yig'ish).",
       {"amal": {"type": "string", "enum": ["oqi", "yangila"]},
        "mavzu": {"type": "string", "enum": ["ai", "marketing_smm", "dasturlash", "ai_ijod"]}}, ["amal"]),
+    T("xotira_qidir", "SMART MEMORY: egasi haqida eslab qolinganlar va ESKI SUHBATLARDAN qidirish (kalit so'zlar bo'yicha). "
+      "'Oldin nima degandim?', 'o'tgan safar ... haqida gaplashganmiz', 'onamning tug'ilgan kuni qachon?' — avval shu.",
+      {"soz": {"type": "string", "description": "qidiriladigan so'zlar"}}, ["soz"]),
+    T("chuqur_tadqiqot", "SMART RESEARCH: mavzuni internetda CHUQUR o'rganish — bir nechta qidiruv, manba sahifalarini o'qish, "
+      "raqamlangan manbalar bilan hisobot va Word hujjat. 'Chuqur o'rganib ber', 'tadqiqot qil', 'bozor tahlili', 'X haqida "
+      "to'liq ma'lumot' deyilsa. Oddiy bitta fakt uchun internet_qidir yetarli.",
+      {"mavzu": {"type": "string", "description": "batafsil mavzu va nima kerakligi"},
+       "chuqurlik": {"type": "integer", "description": "qidiruv so'rovlari soni 2–6 (standart 4)"},
+       "hujjat": {"type": "boolean", "description": "Word hujjat ham yasalsinmi (standart true)"}}, ["mavzu"]),
+    T("jamoa", "MULTI-AGENT: HAMROH ofisidagi mutaxassislar (Menejer, Marketolog, Dasturchi, SMM mutaxassisi, Kreativ direktor) "
+      "bitta vazifa ustida PARALLEL ishlaydi, keyin koordinator yagona reja chiqaradi. Katta, ko'p qirrali ish uchun: biznes "
+      "g'oya, kampaniya, loyiha rejasi, brend, ishga tushirish. agentlar bo'sh — mavzuga qarab o'zi tanlaydi.",
+      {"vazifa": {"type": "string"}, "agentlar": {"type": "array", "items": {"type": "string", "enum":
+       ["menejer", "marketolog", "dasturchi", "smm", "kreativ"]}}}, ["vazifa"]),
+    T("autopilot", "AUTOPILOT: katta maqsadni HAMROH o'zi qadamlarga bo'lib ORQA FONDA mustaqil bajaradi (barcha asboblar bilan) "
+      "va har qadam natijasini egasining Telegramiga yuboradi. 'O'zing hal qil', 'oxirigacha o'zing qil', 'avtopilotda' "
+      "yoki ko'p bosqichli uzoq ish. amal: boshla (maqsad; qadamlar — ixtiyoriy tayyor reja) | holat (id ixtiyoriy) | "
+      "toxtat (id). Boshqalarga yuborish/o'chirish/to'lov kabi amallarni avtopilot bajarmaydi — tayyorlab qo'yadi.",
+      {"amal": {"type": "string", "enum": ["boshla", "holat", "toxtat"]}, "maqsad": {"type": "string"},
+       "qadamlar": {"type": "array", "items": {"type": "string"}}, "id": {"type": "integer"}}, ["amal"]),
+    T("ish_jarayoni", "WORKFLOW BUILDER: qayta ishlatiladigan ko'p qadamli ish jarayoni (har qadam oldingisining natijasini oladi). "
+      "Misol: 'Ertalabki jarayon: 1) ob-havo 2) bugungi ishlar 3) dollar kursi 4) hammasini bitta xabar qilib Telegramga'. "
+      "vaqt berilsa — avtomatik ishlaydi. amal: yarat (nom, qadamlar; vaqt HH:MM, takror, kun — ixtiyoriy) | royxat | "
+      "ishga_tushir (nom yoki id; kirish — ixtiyoriy ma'lumot) | ochir (nom yoki id).",
+      {"amal": {"type": "string", "enum": ["yarat", "royxat", "ishga_tushir", "ochir"]}, "nom": {"type": "string"},
+       "id": {"type": "integer"}, "qadamlar": {"type": "array", "items": {"type": "string"}},
+       "vaqt": {"type": "string", "description": "HH:MM yoki YYYY-MM-DD HH:MM"},
+       "takror": {"type": "string", "enum": ["har_kun", "ish_kunlari", "dam_olish", "haftalik", "har_soat", "bir_marta"]},
+       "kun": {"type": "string"}, "kirish": {"type": "string"}}, ["amal"]),
+    T("favqulodda", "EMERGENCY MODE: muhim/xavfli vaziyatda TEZKOR ogohlantirish — egasining Telegramiga takroriy 🚨 xabar, "
+      "telefonga bildirishnoma + tebranish + ovoz, noutbukka bildirishnoma, telefon joylashuvi. kontaktlarga=true — "
+      "favqulodda kontaktlarga SMS/Telegram (FAQAT egasi tasdiqlagach). 'Yordam!', 'favqulodda', 'SOS', 'shoshilinch "
+      "ogohlantir'. amal: yubor (xabar) | kontakt_qosh (ism, raqam yoki telegram) | kontaktlar | kontakt_ochir (ism).",
+      {"amal": {"type": "string", "enum": ["yubor", "kontakt_qosh", "kontaktlar", "kontakt_ochir"]},
+       "xabar": {"type": "string"}, "kontaktlarga": {"type": "boolean"}, "ism": {"type": "string"},
+       "raqam": {"type": "string"}, "telegram": {"type": "string"}, "tasdiqlandi": CONFIRM}, ["amal"]),
+    T("fayl_tahlil", "FILE INTELLIGENCE: katta hujjatni (PDF, Word, Excel, PowerPoint, CSV, TXT) TO'LIQ o'qib tahlil qilish — "
+      "shartnoma xavflari, hisobot raqamlari, taqdimot mazmuni, jadval xulosasi, aniq savolga javob (sahifa/slayd raqami "
+      "bilan). fayl — fayl ID (egasi yuborgan).",
+      {"fayl": {"type": "string"}, "savol": {"type": "string", "description": "nima kerak (bo'sh — umumiy tahlil)"}}, ["fayl"]),
+    T("ovoz_klon", "VOICE CLONE: HAMROH egasining O'Z ovozida gapirishi uchun ovozini klonlash (ElevenLabs). FAQAT egasining "
+      "o'z ovozi va aniq roziligi bilan (rozilik=true faqat egasi 'roziman' desa). Boshqa odam ovozini klonlama. "
+      "amal: klonla (fayl — 1–3 daqiqalik ovozli xabar ID(lar)i, nom) | holat | ochir.",
+      {"amal": {"type": "string", "enum": ["klonla", "holat", "ochir"]}, "fayl": {"type": "string"},
+       "nom": {"type": "string"}, "rozilik": {"type": "boolean"}}, ["amal"]),
     T("video_xabar", "Telegramning o'z YUMALOQ VIDEO XABARINI yuborish (bepul, AI video yasalmaydi, darhol keladi). "
       "'Yumaloq video yubor', 'video xabar yubor', 'krujok yubor' deyilsa — FAQAT shu asbob. fayl berilsa (egasi yuborgan "
       "video yoki rasm ID si) — o'sha yumaloq qilib yuboriladi; fayl bo'lmasa — HAMROH yuzi matnni ovoz bilan aytayotgan "
@@ -887,6 +932,55 @@ async def _personal_tool(name: str, a: dict):
             r = await yangiliklar.learn([a["mavzu"]] if a.get("mavzu") else None)
             return {**r, **yangiliklar.latest(a.get("mavzu"))}
         return yangiliklar.latest(a.get("mavzu"))
+    if name == "xotira_qidir":
+        from .. import zaxira
+        return zaxira.search(a.get("soz") or "")
+    if name == "chuqur_tadqiqot":
+        from .. import tadqiqot
+        return await tadqiqot.research(a.get("mavzu") or "", int(a.get("chuqurlik") or 4), a.get("hujjat", True) is not False)
+    if name == "jamoa":
+        from .. import jamoa
+        return await jamoa.run(a.get("vazifa") or "", a.get("agentlar"))
+    if name == "autopilot":
+        from .. import jarayon
+        am = a.get("amal") or "boshla"
+        if am == "holat":
+            return jarayon.autopilot_status(a.get("id"))
+        if am == "toxtat":
+            return jarayon.autopilot_stop(a.get("id") or 0)
+        return await jarayon.autopilot_start(a.get("maqsad") or "", a.get("qadamlar"))
+    if name == "ish_jarayoni":
+        from .. import jarayon
+        am = a.get("amal") or "royxat"
+        key = a.get("id") or a.get("nom")
+        if am == "yarat":
+            return jarayon.wf_create(a.get("nom") or "", a.get("qadamlar") or [], a.get("vaqt"), a.get("takror"), a.get("kun"))
+        if am == "ishga_tushir":
+            return await jarayon.wf_run(key, a.get("kirish") or "")
+        if am == "ochir":
+            return jarayon.wf_delete(key)
+        return jarayon.wf_list()
+    if name == "favqulodda":
+        from .. import favqulodda
+        am = a.get("amal") or "yubor"
+        if am == "kontakt_qosh":
+            return favqulodda.contact_add(a.get("ism") or "", a.get("raqam") or "", a.get("telegram") or "")
+        if am == "kontakt_ochir":
+            return favqulodda.contact_delete(a.get("ism") or "")
+        if am == "kontaktlar":
+            return {"ok": True, "kontaktlar": favqulodda.contacts()}
+        return await favqulodda.alert(a.get("xabar") or "", bool(a.get("kontaktlarga")), bool(a.get("tasdiqlandi")))
+    if name == "fayl_tahlil":
+        from .. import fayl_tahlil
+        return await fayl_tahlil.analyze(a.get("fayl"), a.get("savol") or "")
+    if name == "ovoz_klon":
+        from .. import ovoz_klon
+        am = a.get("amal") or "holat"
+        if am == "klonla":
+            return await ovoz_klon.clone(a.get("fayl"), a.get("nom") or "", bool(a.get("rozilik")))
+        if am == "ochir":
+            return await ovoz_klon.delete()
+        return ovoz_klon.status()
     if name == "qurilmalar":
         return {"ulangan": [{"nomi": n, "turi": hub.kind(n), "info": hub.info.get(n, {})} for n in hub.online],
                 "oxirgi_uzilish": hub.last_seen or db.kv_get("pc_last_seen")}

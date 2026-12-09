@@ -23,10 +23,16 @@ async def main():
                                             proxy_headers=True, forwarded_allow_ips="*"))
     from aqlon import tg_conn, vault
     await vault.restore()                             # sozlangan bo'lsa: akkaunt, qurilmalar va kalitlar ombordan qaytadi
-    from aqlon import kalitlar, ulanish
+    from aqlon import kalitlar, ulanish, zaxira
+    try:
+        zaxira.restore()                              # xotira, ishlar, xarajatlar, suhbatlar — deploydan keyin qaytadi
+    except Exception as e:  # noqa
+        logging.warning("Xotira zaxirasi tiklanmadi: %s", e)
     kalitlar.load()                                   # ilovadan kiritilgan AI va xizmat kalitlari (Gemini, fal.ai, email ...)
     ulanish.apply()                                   # ilovadan ulangan Instagram / Windsor
     tg_conn.apply()                                   # ilovadan qo'yilgan bot tokeni (bo'lmasa .env)
+    from aqlon import ovoz_klon
+    ovoz_klon.apply()                                 # egasining klon ovozi (roziligi bilan yaratilgan bo'lsa)
     tasks = [server.serve()]
     if settings.tg_token:
         await worker_bot.restart()

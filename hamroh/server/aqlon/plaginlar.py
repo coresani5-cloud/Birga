@@ -93,10 +93,23 @@ def _save(d: dict) -> None:
 
 
 def get(pid: str) -> dict | None:
-    return _all().get(pid)
+    p = _all().get(pid)
+    if p is not None:
+        t = db.kv_get(f"plagin_tools:{pid}")         # asboblar ro'yxati alohida (katta; omborga yuborilmaydi)
+        p = {**p, "tools": t.get("tools") if isinstance(t, dict) else p.get("tools"),
+             "tools_at": t.get("at") if isinstance(t, dict) else p.get("tools_at")}
+    return p
 
 
 def _put(pid: str, p: dict) -> None:
+    """Kalit va tokenlar — conn:plaginlar (shifrlangan omborga); asboblar ro'yxati — mahalliy kesh
+    (ombor 256 KB dan katta qiymatni qabul qilmaydi; deploydan keyin asboblar birinchi ishlatilganda qayta olinadi)."""
+    p = dict(p)
+    tools = p.pop("tools", None)
+    at = p.pop("tools_at", None)
+    if tools is not None:
+        db.kv_set(f"plagin_tools:{pid}", {"tools": tools, "at": at}, sync=False)
+    p["has_tools"] = tools is not None or p.get("has_tools", False)
     d = _all()
     d[pid] = p
     _save(d)
@@ -109,22 +122,26 @@ def _slug(s: str) -> str:
 
 def public(p: dict, pid: str) -> dict:
     return {"id": pid, "nom": p.get("nom"), "url": p.get("url"), "auth": p.get("auth"),
-            "ulangan": bool(p.get("tools") is not None and not p.get("xato")), "xato": p.get("xato"),
+            "ulangan": bool((p.get("tools") is not None or p.get("has_tools")) and not p.get("xato")), "xato": p.get("xato"),
             "asboblar_soni": len(p.get("tools") or []), "asboblar": [t["name"] for t in (p.get("tools") or [])][:80],
             "yangilangan": p.get("tools_at")}
 
 
 def listing() -> dict:
     d = _all()
-    return {"ulangan": [public(p, k) for k, p in d.items()],
+    return {"ulangan": [public(get(k), k) for k in d],
             "katalog": [{**k, "bor": k["id"] in d} for k in KATALOG]}
 
 
 def summary() -> str:
     """Agent uchun qisqa: qaysi plaginlar ulangan va ularda qanday asboblar bor."""
-    d = _all()
-    rows = [f"{k} ({p.get('nom')}): " + ", ".join(t["name"] for t in (p.get("tools") or [])[:25])
-            for k, p in d.items() if p.get("tools")]
+    rows = []
+    for k in _all():
+        p = get(k) or {}
+        if p.get("tools"):
+            rows.append(f"{k} ({p.get('nom')}): " + ", ".join(t["name"] for t in p["tools"][:25]))
+        elif p.get("has_tools") and not p.get("xato"):
+            rows.append(f"{k} ({p.get('nom')}): asboblarini ko'rish — plagin amal=asboblar")
     return "\n".join(rows)
 
 
@@ -357,6 +374,7 @@ def remove(pid: str) -> dict:
     d = _all()
     d.pop(pid, None)
     _save(d)
+    db.kv_set(f"plagin_tools:{pid}", None, sync=False)
     return {"ok": True}
 
 

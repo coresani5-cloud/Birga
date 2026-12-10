@@ -38,7 +38,16 @@ async def main():
         await worker_bot.restart()
     else:
         logging.warning("Telegram bot ulanmagan — Sozlamalar → API kalitlar ga token qo'ying")
-    await asyncio.gather(*tasks)
+    try:
+        await asyncio.gather(*tasks)
+    finally:
+        # yangi deploy ishga tushganda eski nusxa Telegram sessiyasini toza yopsin — ikki server bir sessiyani bir
+        # vaqtda ishlatsa Telegram uni bekor qilishi mumkin (shaxsiy akkaunt "chiqib ketadi")
+        from aqlon import tg_user
+        try:
+            await asyncio.wait_for(tg_user.close(), 5)
+        except Exception:  # noqa
+            pass
 
 
 if __name__ == "__main__":

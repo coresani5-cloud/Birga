@@ -122,8 +122,21 @@ async def _get():
                              device_model="HAMROH", app_version="1.0")
     await _client.connect()
     if not await _client.is_user_authorized():
+        log.warning("Shaxsiy Telegram sessiyasi bekor qilingan (Telegram > Qurilmalar dan chiqarilgan yoki boshqa joyda "
+                    "bir vaqtda ishlatilgan)")
         raise RuntimeError("Telegram sessiyasi tugagan — Sozlamalarda qayta ulang")
     return _client
+
+
+async def close() -> None:
+    """Server to'xtaganda: aloqani uzish (sessiya saqlanadi, chiqish emas)."""
+    global _client
+    if _client is not None:
+        try:
+            await _client.disconnect()
+        except Exception:  # noqa
+            pass
+        _client = None
 
 
 def _who(e) -> str:

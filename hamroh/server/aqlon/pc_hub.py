@@ -91,7 +91,14 @@ class PCHub:
 
     async def serve(self, ws: WebSocket, name: str):
         await ws.accept()
+        old = self.agents.get(name)
         self.agents[name] = ws
+        if old is not None and old is not ws:            # qurilma qayta ulandi — eski (o'lik) aloqani yopamiz
+            try:
+                await old.close()
+            except Exception:  # noqa
+                pass
+        log.info("Qurilma %s ulandi%s", name, " (qayta)" if old is not None else "")
         db.audit("pc:" + name, "connect", "")
         try:
             while True:
@@ -125,7 +132,11 @@ class PCHub:
         except Exception:
             pass
         finally:
-            self.agents.pop(name, None)
+            # MUHIM: qurilma allaqachon yangi aloqa bilan qayta ulangan bo'lsa, eski aloqa yopilganda yangisini
+            # o'chirib yubormaslik kerak (aks holda qurilma ulangan bo'lsa ham "uzilgan" ko'rinib qoladi)
+            if self.agents.get(name) is ws:
+                self.agents.pop(name, None)
+                log.info("Qurilma %s uzildi", name)
             self.last_seen = db.local_now().isoformat(timespec="seconds")
             db.kv_set("pc_last_seen", self.last_seen)
             db.audit("pc:" + name, "disconnect", "")

@@ -158,12 +158,18 @@ def test_tool_dispatch():
 
 
 def test_doimiy_roundtrip():
-    doimiy.flush()
-    snap = db.kv_get("conn:t:suppliers")
-    assert snap and any(r["name"] == "Grohe UZ" for r in snap["rows"])
+    import re
+    from aqlon import vault
+    doimiy.flush(force=True)
+    keys = [r["key"] for r in db.q("SELECT key FROM kv WHERE key LIKE 'conn:jadval%'")]
+    assert keys and len(keys) <= doimiy.MAX_PARTS
+    for k in keys:                                   # ombor (worker) cheklovlari: kalit nomi va 64 KB
+        assert re.fullmatch(r"[a-z0-9_-]{1,40}", k[len("conn:"):])
+        assert len(vault.seal(db.kv_get(k))) <= 65536
     db.ex("DELETE FROM suppliers")
     assert "suppliers" in doimiy.restore()
     assert db.q1("SELECT * FROM suppliers WHERE name='Grohe UZ'")
+    assert doimiy.flush() == []                      # o'zgarmagan — qayta yozilmaydi
 
 
 def test_employee_phone_telegram_and_invite():

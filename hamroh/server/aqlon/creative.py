@@ -124,12 +124,12 @@ async def _cloudflare(prompt: str, shakl: str, seed: int, errs: list):
     try:
         async with httpx.AsyncClient(timeout=120) as c:
             r = await c.post(settings.rasm_url, headers={"Authorization": f"Bearer {settings.rasm_token}"},
-                             json={"prompt": prompt[:2000], "model": "flux" if sq else "sdxl", "seed": seed,
+                             json={"prompt": prompt[:2000], "model": "flux" if sq else "lucid",
                                    "width": sw // 8 * 8, "height": sh // 8 * 8})
         mime = (r.headers.get("content-type") or "").split(";")[0]
         if r.status_code == 200 and mime.startswith("image/"):
             return r.content, mime
-        errs.append(f"cloudflare: HTTP {r.status_code} {r.text[:120] if not mime.startswith('image/') else ''}".strip())
+        errs.append(f"cloudflare: HTTP {r.status_code} {r.text[:600] if not mime.startswith('image/') else ''}".strip())
     except Exception as e:  # noqa
         errs.append(f"cloudflare: {type(e).__name__}")
     return None

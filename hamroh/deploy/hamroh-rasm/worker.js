@@ -4,6 +4,8 @@ const MODELS = {
   "flux": "@cf/black-forest-labs/flux-1-schnell",
   "sdxl": "@cf/bytedance/stable-diffusion-xl-lightning",
   "sdxl-base": "@cf/stabilityai/stable-diffusion-xl-base-1.0",
+  "lucid": "@cf/leonardo/lucid-origin",
+  "phoenix": "@cf/leonardo/phoenix-1.0",
 };
 function b64ToBytes(b64) {
   const bin = atob(b64); const u = new Uint8Array(bin.length);
@@ -32,12 +34,12 @@ export default {
     let a; try { a = await req.json(); } catch { return new Response("bad json", { status: 400 }); }
     const prompt = String(a.prompt || "").slice(0, 2000);
     if (prompt.length < 3) return new Response("prompt kerak", { status: 400 });
-    const all = ["flux", "sdxl", "sdxl-base"];
+    const all = ["flux", "lucid", "phoenix", "sdxl", "sdxl-base"];
     const order = a.model && MODELS[a.model] ? [a.model, ...all.filter(x => x !== a.model)] : all;
     const errs = [];
     for (const k of order) {
-      const inp = k === "flux" ? { prompt, steps: Math.min(Math.max(a.steps | 0 || 6, 1), 8), seed: a.seed | 0 || undefined }
-        : { prompt, width: Math.min(a.width | 0 || 1024, 2048), height: Math.min(a.height | 0 || 1024, 2048) };
+      const inp = k === "flux" ? { prompt, steps: Math.min(Math.max(a.steps | 0 || 6, 1), 8) }
+        : { prompt, width: Math.min(a.width | 0 || 1024, 1536), height: Math.min(a.height | 0 || 1024, 1536) };
       try {
         const b = await toBytes(await env.AI.run(MODELS[k], inp));
         const m = mimeOf(b);

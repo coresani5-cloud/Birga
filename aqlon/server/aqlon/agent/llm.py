@@ -271,7 +271,10 @@ DEADLINE = 110                                 # bitta javob uchun umumiy chegar
 async def _post(c: httpx.AsyncClient, url: str, body: dict, headers: dict) -> httpx.Response:
     """Tarmoq xatosi yoki timeout ham "band" (504) deb qaraladi — shunda keyingi modelga o'tiladi."""
     try:
-        return await c.post(url, json=body, headers=headers)
+        r = await c.post(url, json=body, headers=headers)
+        if r.status_code == 400 and "reasoning" in r.text.lower() and body.pop("reasoning_effort", None):
+            r = await c.post(url, json=body, headers=headers)      # model "o'ylash" sozlamasini qo'llamaydi
+        return r
     except (httpx.TimeoutException, httpx.TransportError) as e:
         log.warning("LLM '%s' tarmoq/timeout: %s", body.get("model"), type(e).__name__)
         return httpx.Response(504, text=f"{type(e).__name__}: javob kelmadi (timeout)")
@@ -284,6 +287,8 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> R
     body = {"max_tokens": max_tokens, "messages": to_openai_messages(system, messages), "temperature": TEMPERATURE}
     if tools:
         body["tools"] = to_openai_tools(tools)
+    if p["name"] == "gemini":
+        body["reasoning_effort"] = "low"          # uzoq "o'ylash" yo'q — javob tezroq (qo'llamasa olib tashlanadi)
     headers = {"Authorization": f"Bearer {p['key']}"}
     if p["name"] == "openrouter":
         headers.update({"HTTP-Referer": "https://aqlon.app", "X-Title": "MUDIR"})

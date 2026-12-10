@@ -147,7 +147,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (125 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (126 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,
@@ -165,6 +165,11 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - **Aniqlik**: `BOSS_PROMPT` dagi «Aniqlik» bo'limi (kompaniya faktlari faqat shu savoldagi asbobdan, eski raqamni qayta ishlatmaslik,
   asbob xatosini ochiq aytish, umumiy bilimda "aniq bilmayman", ovozdan xato tanilgan ismni aniqlashtirish); demo rejimda `DEMO_NOTE`;
   hafta kuni o'zbekcha; `llm.TEMPERATURE=0.4`.
+- **Javob tozaligi va tezlik**: `core.clean_answer` javobdan ichki eslatma/asbob nomlarini olib tashlaydi (tarixda `[ichki: ...]`),
+  ilova ham asbob nomlarini ko'rsatmaydi. Boshliq aniq buyursa (`core.explicit_command`: yubor/joyla/vazifa ber/ha ...) asbobga
+  `tasdiqlandi=true` o'zi qo'yiladi — qayta tasdiq so'ralmaydi (`kompyuter`/`telefon` bundan mustasno; pilot rejimi baribir to'xtatadi).
+  Gemini'ga `reasoning_effort=low` (qo'llamasa olib tashlanadi). Ilova `md()`: havola bosiladi, rasm/mp4/YouTube ko'rinadi;
+  ofis kartasida fayllar va tasdiq kartalari (`pendingCards`). Zoom: `touch-action: pan-x pan-y`, Ctrl+g'ildirak/klavisha bloklangan.
 - **Rasmlar** (`media.py`, `uploads` jadvali, fayllar bazaning yonidagi `uploads/` da): boshliq ilovada 📎 bilan rasm
   biriktiradi (`POST /api/upload`) -> `/api/chat {images:[id]}` -> agent rasmni ko'radi (vision) va `xodimga_xabar` /
   `telegram_post` / `boshliqqa_yuborish` ga `rasm` (ID) bilan yuboradi. Kompyuter ekran rasmi ham avtomatik saqlanadi (`rasm_id`).

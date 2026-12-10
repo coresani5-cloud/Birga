@@ -79,3 +79,14 @@ def test_restore_merges_phone_by_hodim_id():
     doimiy.restore()
     r = db.q1("SELECT phone, tg_id FROM employees WHERE id=?", (e,))
     assert r["phone"] == "+998 95 444 55 66" and r["tg_id"] == 77700033
+
+
+def test_answer_has_no_tool_names_and_command_detection():
+    from aqlon.agent.core import clean_answer, explicit_command
+    assert clean_answer("Ochildi, boshliq.\n\n[ichki: kompyuter(amal=open)]") == "Ochildi, boshliq."
+    assert clean_answer("Tayyor.\n🔧 Ishlatilgan asboblar: savdo_hisoboti") == "Tayyor."
+    assert clean_answer("Javob [ishlatilgan asboblar: x(a=1)] tugadi") == "Javob tugadi"
+    for t in ("guruhga yubor", "Ha", "kanalga joyla", "Akmalga vazifa ber", "ha, tasdiqlayman."):
+        assert explicit_command(t), t
+    for t in ("post va xabar", "bugungi hisobot", "qarzdorlar kim?"):
+        assert not explicit_command(t), t

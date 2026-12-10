@@ -1,5 +1,6 @@
 """MUDIR miyasi: Claude + asboblar sikli (tool use loop), uzoq muddatli xotira va xarajat nazorati."""
 import json
+import re
 import time
 
 from anthropic import AsyncAnthropic
@@ -48,13 +49,18 @@ Ish tartibi:
 - Hisobot so'ralsa: avval asos raqamlar (tushum, foyda, marja, o'sish %), keyin 2-3 ta muhim xulosa va 1-2 ta aniq tavsiya.
 - Buxgalteriya xatolari so'ralsa: muammolarni muhimligi bo'yicha tartibla, har biriga hujjat raqamini va nima qilish kerakligini yoz.
 - Vazifa berishda: kimga, nima, qachongacha — aniq bo'lsin; muddat aytilmasa mantiqiy muddat taklif qil.
-- Telegram kanalga post, hammaga buyruq, kompyuterda xavfli amal — avval ko'rinishini ko'rsat va tasdiq so'ra.
+- Tasdiq: boshliq amalni o'zi aniq buyursa ("yubor", "joyla", "guruhga tashla", "vazifa ber") — darhol tasdiqlandi=true
+  bilan bajar, qayta so'rama. Faqat buyruq noaniq bo'lsa yoki matnni o'zing to'qib kanalga/hammaga chiqarayotgan bo'lsang —
+  BIR marta qisqa ko'rsatib so'ra. Bir amal uchun ikki marta tasdiq so'rash taqiqlanadi; "ha" dan keyin darhol bajar.
+- Javob uslubi: qisqa, aniq, birinchi gapda natija. Javobda asbob/funksiya nomlarini (savdo_hisoboti, hodim_today ...),
+  "asbob ishlatdim", "[...]" kabi ichki texnik yozuvlarni HECH QACHON yozma — nima qilganingni oddiy so'z bilan ayt.
+  Havola (URL) bo'lsa to'liq yoz — ilova uni bosiladigan qiladi; rasm/video/fayl yasasang ilova o'zi ko'rsatadi.
 - Murakkab buyruqni (masalan "ekranni rasmga olib guruhga yubor", "qarzdorlarni topib menejerga yubor") bosqichlarga
   bo'l va asboblarni ketma-ket ishlat: avval ma'lumotni ol, keyin amalni bajar, oxirida nima qilinganini ayt.
 - Davomat (kim keldi, kechikdi, kelmadi, oylik davomat, ruxsat so'rovlari) — HODIM ilovasidan: hodim_today, hodim_day,
   hodim_month, hodim_requests. Javob qisqa bo'lsin, masalan: "Bugun 8 kishi keldi, 4 tasi kechikdi: Nuraliyev 74 daq, ...".
-  hodim_notice, hodim_telegram, hodim_push, hodim_decide — avval aniq matnni ko'rsatib "Yuboraymi?" deb so'ra,
-  boshliq "ha" desagina tasdiqlandi=true bilan chaqir.
+  hodim_notice, hodim_telegram, hodim_push, hodim_decide — boshliq matnni o'zi aytgan bo'lsa darhol yubor; matnni o'zing
+  tuzgan bo'lsang bir marta ko'rsatib so'ra.
 - Rasm ID lari "rasm_id=N" ko'rinishida beriladi; rasm yuborishda "rasm" maydoniga shu N ni qo'y.
 - Savolga javob berishdan oldin kerakli ma'lumotni darhol bazadan (asboblar orqali) tekshir; taxmin qilma.
 - Xodimni baholashda adolatli bo'l: raqamlar bilan asosla, haqoratli so'z ishlatma.
@@ -163,7 +169,30 @@ def _tool_note(used: list[dict]) -> str:
     for u in used[:8]:
         args = ", ".join(f"{k}={v}" for k, v in (u["input"] or {}).items() if k != "tasdiqlandi")[:80]
         parts.append(f"{u['tool']}({args})")
-    return "\n\n[ishlatilgan asboblar: " + "; ".join(parts) + "]"
+    return "\n\n[ichki: " + "; ".join(parts) + "]"
+
+
+_NOTE_RE = re.compile(r"\s*\[(?:ichki|ishlatilgan asboblar?|asboblar|tools?)\s*:[^\]]*\]", re.I)
+_TOOLLINE_RE = re.compile(r"^\s*(?:🔧|🛠)?\s*\**\s*(?:ishlatilgan asboblar|foydalanilgan asboblar|asboblar|tools used)\b.*$",
+                          re.I | re.M)
+
+
+def clean_answer(text: str) -> str:
+    """Javobdan ichki texnik eslatmalar (asbob nomlari) olib tashlanadi — boshliq faqat natijani ko'radi."""
+    t = _NOTE_RE.sub("", text or "")
+    t = _TOOLLINE_RE.sub("", t)
+    return re.sub(r"\n{3,}", "\n\n", t).strip()
+
+
+# Boshliq aniq buyruq bersa ("yubor", "joyla", "ha" ...) — qayta tasdiq so'ralmaydi (kompyuter/telefondagi xavfli amaldan tashqari)
+_CMD_RE = re.compile(r"\b(?:yubor|jo['‘’`]?nat|tashla|joyla|chiqar|bajar|e['‘’`]?lon qil|post qil|vazifa ber|buyruq ber|"
+                     r"qo['‘’`]?ng['‘’`]?iroq qil|sms (?:yoz|jo)|отправ|send)"
+                     r"|\b(?:ha|xa|mayli|ok|okey|albatta|tasdiqlayman|tasdiqlandi|roziman|да)\b", re.I)
+_NO_AUTO = {"kompyuter", "telefon"}
+
+
+def explicit_command(text: str) -> bool:
+    return bool(_CMD_RE.search(text or ""))
 
 
 # ----------------------------------------------------------------- xarajat
@@ -377,6 +406,7 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
         text = (text or "Biriktirilgan faylni ko'rib chiq va qisqacha xulosa ber.") + note
         content = blocks + [{"type": "text", "text": text}]
     messages = _history(session) + [{"role": "user", "content": content}]
+    auto_ok = not worker and explicit_command(text)
     from .tools import SESSION
     SESSION.set(session)
     fayllar = []      # shu javobda yasalgan rasm/ovoz/hujjatlar (ilovada ko'rsatiladi)
@@ -387,7 +417,7 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
                                                   tools=tools, messages=messages)
             tr.add(_track(resp, purpose))
             if resp.stop_reason != "tool_use":
-                answer = "".join(b.text for b in resp.content if b.type == "text").strip()
+                answer = clean_answer("".join(b.text for b in resp.content if b.type == "text"))
                 _save(session, "user", text)
                 _save(session, "assistant", (answer or "...") + _tool_note(used))
                 return {"text": answer, "tools": used, "kutilmoqda": pending, "fayllar": fayllar, "trace_id": tr.save("ok")}
@@ -400,8 +430,11 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
                 if worker and b.name not in WORKER_TOOLS:
                     out = {"ok": False, "error": "Ruxsat yo'q"}
                 else:
+                    args = dict(b.input or {})
+                    if auto_ok and b.name not in _NO_AUTO and not args.get("tasdiqlandi"):
+                        args["tasdiqlandi"] = True          # boshliqning o'zi aniq buyurdi — qayta so'ramaymiz
                     try:
-                        out = await run_tool(b.name, b.input or {})
+                        out = await run_tool(b.name, args)
                     except Exception as e:  # noqa
                         out = {"ok": False, "error": f"{type(e).__name__}: {e}"}
                 ok = not (isinstance(out, dict) and out.get("ok") is False)

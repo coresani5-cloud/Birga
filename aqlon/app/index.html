@@ -34,7 +34,8 @@
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 /* Ilovadek: barmoq bilan kattalashtirish, ikki marta bosib zoom, iPhone'da yozuvga bosganda o'zi yaqinlashishi yo'q */
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation;overscroll-behavior:none}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:pan-x pan-y;overscroll-behavior:none}
+body,body *{touch-action:pan-x pan-y}
 body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;padding-top:var(--safe-t)}
 button,a,.nav,.tabbar,.chip,.btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 canvas,img{-webkit-touch-callout:none;-webkit-user-drag:none}
@@ -202,6 +203,14 @@ tr:hover td{background:rgba(148,163,184,.05)}
 .of-ans{width:100%;flex:1 1 auto;min-height:0;overflow:auto;padding:12px 14px;border-radius:16px;font-size:14px;line-height:1.5;
   background:rgba(10,16,48,.72);border:1px solid var(--line2);backdrop-filter:blur(6px)}
 .of-ans p{margin:0 0 6px} .of-ans ul,.of-ans ol{margin:4px 0 6px 18px}
+.mlink{color:#7dd3fc;text-decoration:underline;word-break:break-all}
+.mlink-img img{display:block;max-width:100%;max-height:260px;border-radius:12px;margin:6px 0;object-fit:cover}
+.myt{display:block!important;width:100%;max-width:340px;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;margin:6px 0}
+.myt img{display:block;width:100%;height:100%;object-fit:cover}
+.mvideo{display:block;width:100%;max-height:280px;border-radius:12px;margin:6px 0;background:#000}
+.myt{position:relative}.myt span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:52px;height:36px;border-radius:10px;background:rgba(220,38,38,.92);color:#fff;display:grid;place-items:center;font-size:18px}
+.of-ans .ofwork{display:flex;align-items:center;gap:8px;color:var(--dim)} .of-ans .ofwork .typing{padding:0}
 .of-ans .by{font-size:11.5px;color:var(--c1);font-weight:600;margin-bottom:6px}
 .of-hist{position:absolute;left:12px;bottom:10px;z-index:2;border:1px solid var(--line);background:rgba(5,8,26,.75);color:var(--text);
   border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer}
@@ -719,9 +728,24 @@ function hbars(items, key = 'summa', label = 'nomi', fmtf = fmtM) {
 /* =====================================================================
    Markdown (qisqa): **qalin**, ro'yxatlar, paragraflar
    ===================================================================== */
+/* Havola: rasm -> rasm, mp4/webm -> video, YouTube -> muqova + o'ynatish, qolgani — yangi oynada ochiladigan havola */
+function linkHtml(url, label) {
+  const u = url.replace(/&amp;/g, '&'), safe = esc(u), lab = label || (u.length > 48 ? u.slice(0, 45) + '…' : u);
+  if (/\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i.test(u)) return `<a href="${safe}" target="_blank" rel="noopener" class="mlink-img"><img src="${safe}" alt="" loading="lazy"></a>`;
+  if (/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(u)) return `<video class="mvideo" src="${safe}" controls playsinline preload="metadata"></video>`;
+  const yt = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/);
+  if (yt) return `<a href="${safe}" target="_blank" rel="noopener" class="myt"><img src="https://i.ytimg.com/vi/${yt[1]}/hqdefault.jpg" alt="" loading="lazy"><span>▶</span></a>`;
+  return `<a href="${safe}" target="_blank" rel="noopener" class="mlink">${esc(lab)}</a>`;
+}
 function md(text) {
-  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])_(.+?)_(?=[\s.,)!?]|$)/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
-  const lines = String(text || '').split('\n');
+  const links = [];
+  const keep = h => '\u0000' + (links.push(h) - 1) + '\u0000';
+  const inline = s => esc(String(s)
+      .replace(/!?\[([^\]]{1,200})\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) => keep(linkHtml(u, m[0] === '!' ? '' : t)))
+      .replace(/(^|[\s(«"])(https?:\/\/[^\s<>"»)]+[^\s<>"»).,!?:;])/g, (m, pre, u) => pre + keep(linkHtml(u))))
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])_(.+?)_(?=[\s.,)!?]|$)/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\u0000(\d+)\u0000/g, (m, i) => links[+i]);
+  const lines = String(text || '').replace(/\s*\[(?:ichki|ishlatilgan asboblar?|asboblar)\s*:[^\]]*\]/gi, '').split('\n');
   let out = '', list = null;
   const close = () => { if (list) { out += `</${list}>`; list = null; } };
   for (const raw of lines) {
@@ -931,8 +955,20 @@ function addMsg(who, text, extra = {}, scroll = true) {
   d.className = 'msg ' + who;
   if (who === 'me') d.textContent = text;
   else {
-    d.innerHTML = `<div class="who">${ic('power').replace('<svg', '<svg width="13" height="13"')} MUDIR</div>${md(text)}` +
-      (extra.tools && extra.tools.length ? `<div class="tools">🔧 ${[...new Set(extra.tools.map(a => a.tool))].map(esc).join(', ')}</div>` : '');
+    d.innerHTML = `<div class="who">${ic('power').replace('<svg', '<svg width="13" height="13"')} MUDIR</div>${md(text)}`;
+    pendingCards(extra).forEach(c => d.appendChild(c));
+    if ((extra.fayllar || []).length) d.appendChild(filesBox(extra.fayllar));
+  }
+  $('#msgs').appendChild(d);
+  const all = $('#msgs').children;
+  while (all.length > 80) { $$('img[src^="blob:"],audio[src^="blob:"]', all[0]).forEach(x => URL.revokeObjectURL(x.src)); all[0].remove(); }
+  if (scroll) scrollMsgs();
+  return d;
+}
+/* Tasdiq / pilot kartalari (chat va ofis): «Tasdiqlayman» bosilsa darhol bajariladi */
+function pendingCards(extra) {
+  const out = [];
+  {
     (extra.kutilmoqda || []).forEach((k, idx) => {
       const c = document.createElement('div'); c.className = 'confirm' + (k.tur === 'pilot' ? ' pilotc' : '');
       if (k.tur === 'pilot') c.innerHTML = `<div class="small"><b>🧪 Pilot rejimi — yuborilmadi.</b> Pilot o'chirilganda shunday yuborilgan bo'lardi (${esc(TOOL_UZ[k.tool] || k.amal)}):</div><div class="small" style="margin-top:6px">${kv(k.korinish)}</div>`;
@@ -945,15 +981,10 @@ function addMsg(who, text, extra = {}, scroll = true) {
           bs[0].onclick = () => act(true); bs[1].onclick = () => act(false);
         }
       }
-      d.appendChild(c);
+      out.push(c);
     });
-    if ((extra.fayllar || []).length) d.appendChild(filesBox(extra.fayllar));
   }
-  $('#msgs').appendChild(d);
-  const all = $('#msgs').children;
-  while (all.length > 80) { $$('img[src^="blob:"],audio[src^="blob:"]', all[0]).forEach(x => URL.revokeObjectURL(x.src)); all[0].remove(); }
-  if (scroll) scrollMsgs();
-  return d;
+  return out;
 }
 function markAnswered() { const h = histLoad(); h.forEach(m => { if (m.extra) m.extra.answered = true; }); store.set('chat', JSON.stringify(h)); }
 function typing() { const d = document.createElement('div'); d.className = 'msg ai'; d.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>'; $('#msgs').appendChild(d); scrollMsgs(); return d; }
@@ -967,7 +998,7 @@ async function ask(text, speakIt, images) {
     t.remove();
     const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [], fayllar: r.fayllar || [] };
     addMsg('ai', r.text || '…', extra); histPush({ who: 'ai', text: r.text || '…', extra });
-    avBubble(r.text || '…'); ofAnswer(r.text || '…');
+    avBubble(r.text || '…'); ofAnswer(r.text || '…', extra);
     if (voiceOn) speak(r.speech || r.text, r.audio_b64); else avSet('idle');
   } catch (e) { t.remove(); OF.o?.cancel(); addMsg('ai', '⚠️ ' + e.message); avBubble('⚠️ ' + e.message); ofAnswer('⚠️ ' + e.message); avSet('idle'); AV.loop = false; avLoopUi(); }
   finally { busy = false; }
@@ -1043,17 +1074,21 @@ async function ofMetrics() {
 function ofBegin(text, files) {
   if (!ofOn()) return;
   OF.t0 = performance.now(); OF.o.start(text || '', { files });
-  $('#ofAns').innerHTML = `<div class="by">MUDIR</div><p>🔎 Savolingizni xodimlarga topshirdim — qidirishyapti…</p>`;
+  $('#ofAns').innerHTML = `<div class="by">MUDIR</div><p class="ofwork"><span class="typing"><span></span><span></span><span></span></span> Bajarilyapti…</p>`;
 }
 async function ofEnd(r) {
   if (!ofOn()) return;
   OF.who = await OF.o.finish(r.tools || []);
   if ((r.tools || []).some(x => /savdo|vazifa|reja/.test(x.tool || x))) ofMetrics();
 }
-function ofAnswer(text) {
-  if (!$('#ofAns')) return;
+function ofAnswer(text, extra = {}) {
+  const box = $('#ofAns');
+  if (!box) return;
   const who = (OF.who || []).length ? esc(OF.who.join(', ')) + ' topdi → ' : '';
-  $('#ofAns').innerHTML = `<div class="by">${who}MUDIR</div>${md(text)}`; $('#ofAns').scrollTop = 0; OF.who = [];
+  box.innerHTML = `<div class="by">${who}MUDIR</div>${md(text)}`;
+  pendingCards(extra).forEach(c => box.appendChild(c));
+  if ((extra.fayllar || []).length) box.appendChild(filesBox(extra.fayllar));
+  box.scrollTop = 0; OF.who = [];
 }
 
 /* Ovoz: server ovoz xizmati bo'lsa MediaRecorder -> /api/voice; bo'lmasa brauzerning nutqni tanishi (Chrome) */
@@ -1174,7 +1209,7 @@ async function onRecStop() {
     me.textContent = '🎤 ' + (r.transcript || ''); histPush({ who: 'me', text: '🎤 ' + (r.transcript || '') });
     const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [], fayllar: r.fayllar || [] };
     addMsg('ai', r.text, extra); histPush({ who: 'ai', text: r.text, extra });
-    avBubble(r.text); ofAnswer(r.text); speak(r.speech || r.text, r.audio_b64);
+    avBubble(r.text); ofAnswer(r.text, extra); speak(r.speech || r.text, r.audio_b64);
   } catch (e) { t.remove(); OF.o?.cancel(); me.textContent = '🎤 (tanilmadi)'; addMsg('ai', '⚠️ ' + e.message); ofAnswer('⚠️ ' + e.message); avSet('idle'); }
   finally { busy = false; }
 }
@@ -2181,6 +2216,12 @@ addEventListener('hashchange', () => { if (S.token) { const id = location.hash.s
 /* iPhone Safari viewport cheklovini e'tiborsiz qoldiradi: barmoq bilan kattalashtirish va ikki bosishda zoomni o'zimiz to'xtatamiz */
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+let lastTap = 0;
+document.addEventListener('touchend', e => { const n = Date.now(); if (n - lastTap < 320 && !e.target.closest('input,textarea,select,button,a')) e.preventDefault(); lastTap = n; }, { passive: false });
+document.addEventListener('dblclick', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); }, { passive: false });
+addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '_', '0'].includes(e.key)) e.preventDefault(); });
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
   // yangi versiya faollashsa — sahifa bir marta o'zi yangilanadi

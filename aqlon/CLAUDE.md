@@ -82,6 +82,28 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - **AI barqarorligi** (`llm._openai_call`): model band (429/5xx) yoki osilib qolsa (50 s timeout) keyingi modelga o'tadi,
   hammasi band bo'lsa kutib yana aylanadi (jami ≤110 s); 400 da tarixsiz qayta so'raydi. `api.safe_ask` — xato bo'lsa ham
   200 + tushunarli o'zbekcha javob (`xato: true`), xom xato matni ko'rsatilmaydi, istisno logga yoziladi.
+- **Qurilmalar (telefon va kompyuter)** — HAMROH'dan ko'chirilgan: `pc_hub.py` (`/ws/pc` ulangan, `/ws/pair` — ilova 6 belgili
+  ichki kod ko'rsatadi, boshliq «Qurilmalar → Qurilma ulash» ga yozadi, `POST /api/devices/pair`, `GET /api/devices[/waiting]`,
+  `DELETE /api/devices/{name}`). Kalit imzolangan (`hs1.`, `ulanish.signed_key`) — Render bazasi tozalansa ham qurilma qayta kiradi;
+  uzilgani `conn:pc_bekor`. `hub.kind()` telefon/kompyuter, `hub.pick()`; `hub.call(pc=None)` standart — ofis kompyuteri (1C/KSB).
+  Qurilmada "MUDIR, ..." ovozli buyruq -> `api.device_voice` (`hub.on_voice`). Asboblar: `kompyuter`, `telefon` (xavfli amallar,
+  `sms_send`/`call` — tasdiq bilan), `qurilmalar`.
+  Ilovalar: `android/` (Kotlin, `uz.mudir.app`, `Cfg.DEFAULT_SERVER = https://aqlon.onrender.com`, Accessibility orqali ekranni
+  boshqarish, `app/mudir.keystore` — doimiy imzo, `MUDIR_KEYSTORE_PASS` bilan almashtirish mumkin) va `pc_agent/mudir_app.py` +
+  `mudir_agent.py` + `mudir_ovoz.py` (Windows EXE, tray) + `mudir_1c.py` (1C COM, KSB eksport, events — eski `aqlon_pc_agent.py` dan).
+  EXE birinchi ochilganda yonidagi `config.json` (Sozlamalar → Ofis kompyuteri) ni oladi. `.github/workflows/mudir-ilovalar.yml`
+  -> `mudir-latest` relizi (MUDIR.apk, MUDIR.exe); server `/o/mudir.apk`, `/o/mudir.exe`, `/o/windows.bat` (redirect/yuklash).
+  PWA: «Qurilmalar» sahifasi — ulanganlar, ulash kodi, o'rnatish (APK/EXE/PWA `beforeinstallprompt`, iPhone ko'rsatmasi), avtomatlar.
+- **Ofis asboblari (HAMROH'dan)**: `internet_qidir` (`qidiruv.py`, Gemini Google qidiruv -> zaxira DuckDuckGo/RSS), `chuqur_tadqiqot`
+  (`tadqiqot.py`, Word hisobot), `fayl_tahlil` (`fayl_tahlil.py`, PDF/Word/Excel/PowerPoint to'liq, `media.full_text`, pypdf),
+  `ob_havo` (`obhavo.py`, Open-Meteo, standart Namangan), `youtube`, `email` (`pochta.py`, Gmail IMAP/SMTP, yuborish — tasdiq bilan),
+  `video_yasash`/`video_holati` (`videogen.py`, fal.ai yoki pullik Gemini Veo, tayyor video boshliq Telegramiga),
+  `avtomat_qosh`/`avtomatlar`/`avtomat_ozgartir` (`avtomat.py`, `kv conn:avtomat`, `scheduler.avtomat_job` har daqiqa, natija Telegramga;
+  `GET/POST /api/avtomat`, `PATCH /api/avtomat/{id}`), `hujjat_yasash` da `pptx` (taqdimot, `## Slayd` bilan).
+  **AI va xizmat kalitlari** (`kalitlar.py`, `kv conn:kalitlar`, `GET/POST /api/kalitlar`, `/api/kalitlar/tiklash`): Gemini, fal.ai,
+  Gmail, Groq, OpenRouter, Anthropic, ElevenLabs, Windsor — Sozlamalarda qo'yiladi, `main.py` da `kalitlar.load()`; ilova kalitni
+  telefonda ham saqlaydi va server tozalansa qayta yuboradi. **Akkaunt** (`account.py`): email + parol (PBKDF2), har qurilmaga
+  `hs_…` sessiya; `POST /api/login {email,password}`, `GET/POST /api/account`, `DELETE /api/account/session/{id}`; `api.auth` ikkalasini qabul qiladi.
 - `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,
@@ -100,7 +122,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (95 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (105 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,
@@ -130,7 +152,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   Boshqaruvchi) kompyuter, arxiv, kitob javoni, statistika doskasi, ombor yoki Hodim terminaliga boradi (asbob nomi -> joy, `hodim_*` ->
   Kadrlar + terminal); javobni zarrachali yuz ovoz bilan aytadi. Ofisda matn, ovoz, rasm va hujjat (PDF/Word/Excel/CSV/TXT, `media.py`).
   Pastki panel markazida — mikrofon (ovozli suhbat). PWA ikonkalari: `icons/mudir-*.png` (bosh belgisi).
-- `pc_agent/` — Windows agent (`aqlon_pc_agent.py`, `config.json`, `install.bat`).
+- `pc_agent/` — Windows: yangi `mudir_app.py`/`mudir_agent.py` (EXE) va eski ofis agenti `aqlon_pc_agent.py` (`config.json`, `install.bat`).
 - `app/index.html` — boshliq PWA (bitta fayl, tashqi kutubxonasiz): 11 sahifa — bosh, chat (+ovoz; server ovozi bo'lmasa
   brauzer nutq tanishi), xodimlar, vazifalar+buyruqlar, hisobotlar (+CSV), prognoz va buyurtma, ijtimoiy, ogohlantirishlar,
   xotira, kompyuter, sozlamalar/holat (xarajat, kuzatuv, zaxira, 1C solishtirish). Chat `kutilmoqda` kartalari: tasdiq / pilot.

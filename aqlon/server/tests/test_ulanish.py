@@ -87,7 +87,7 @@ def test_pc_key_and_ws_auth(net):
     assert ulanish.pc_auth(cfg["secret"]) and not ulanish.pc_auth("mudirpc_xato") and not ulanish.pc_auth("")
     lst = c.get("/api/ulanish", headers=H).json()
     assert lst["pc"]["qurilmalar"][0]["name"] == "ofis-1c" and cfg["secret"] not in str(lst)
-    assert set(db.kv_get("conn:pc")["qurilmalar"][0]) == {"name", "key", "qoshilgan"}   # 1C login/paroli serverda saqlanmaydi
+    assert set(db.kv_get("conn:pc")["qurilmalar"][0]) == {"name", "key", "turi", "qoshilgan"}   # 1C login/paroli serverda saqlanmaydi
     z = zipfile.ZipFile(io.BytesIO(c.get("/api/pc-agent.zip", headers=H).content))
     assert any(n.endswith("aqlon_pc_agent.py") for n in z.namelist()) and not any(n.endswith("config.json") for n in z.namelist())
     c.delete("/api/ulanish/pc?name=ofis-1c", headers=H)

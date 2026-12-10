@@ -72,6 +72,7 @@ a{color:var(--c1)}
 .b-info{color:var(--c1);border-color:rgba(56,189,248,.35);background:rgba(56,189,248,.1)}
 .b-pur{color:#bfdbfe;border-color:rgba(30,64,175,.4);background:rgba(30,64,175,.12)}
 
+a.btn{text-decoration:none}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:12px;
   font-weight:600;font-size:14px;background:var(--card2);border:1px solid var(--line2);transition:.15s;white-space:nowrap}
 .btn:hover{border-color:var(--c1);background:rgba(56,189,248,.08)}
@@ -437,8 +438,11 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
     <form id="loginForm" autocomplete="on">
       <label class="f" for="srv">Server manzili</label>
       <input class="input" id="srv" type="url" inputmode="url" placeholder="Bo'sh qoldiring — shu sayt" autocomplete="url">
-      <label class="f" for="pwd">Parol (token)</label>
+      <div id="mailBox" class="hidden"><label class="f" for="lmail">Email</label>
+      <input class="input" id="lmail" type="email" placeholder="email@misol.uz" autocomplete="username"></div>
+      <label class="f" for="pwd" id="pwdLbl">Parol (token)</label>
       <input class="input" id="pwd" type="password" placeholder="••••••••" autocomplete="current-password" required>
+      <div class="small" style="margin-top:8px"><a href="#" id="loginMode">Email bilan kirish</a></div>
       <button class="btn primary" style="width:100%;margin-top:18px;padding:13px" id="loginBtn">Kirish</button>
       <div class="err" id="loginErr"></div>
     </form>
@@ -745,7 +749,7 @@ const PAGES = [
   { id: 'ijtimoiy', t: 'Ijtimoiy tarmoqlar', i: 'social' },
   { id: 'ogoh', t: 'Ogohlantirishlar', i: 'bell' },
   { id: 'xotira', t: 'MUDIR xotirasi', i: 'brain' },
-  { id: 'kompyuter', t: 'Kompyuter', i: 'pc' },
+  { id: 'kompyuter', t: 'Qurilmalar', i: 'pc' },
   { id: 'sozlama', t: 'Sozlamalar / Holat', i: 'gear' },
 ];
 function buildNav() {
@@ -1646,26 +1650,116 @@ async function pXotira() {
    ===================================================================== */
 async function pKompyuter() {
   const el = $('#page-kompyuter');
-  const s = S.st, on = (s.pc_agents || []).length > 0;
-  const sync = s.sync || {};
+  if (!el.innerHTML) el.innerHTML = skel(2);
+  const [dv, wt, av] = await Promise.all([api('/api/devices').catch(() => ({ qurilmalar: [], ulangan: [] })),
+    api('/api/devices/waiting').catch(() => ({ kutmoqda: [] })), api('/api/avtomat').catch(() => ({ vazifalar: [] })), loadStatus()]);
+  const s = S.st, sync = s.sync || {}, online = dv.ulangan || [];
+  const office = online.find(d => d.turi !== 'telefon'), on = !!office;
+  const TUR = { telefon: '📱 Telefon', noutbuk: '💻 Noutbuk', kompyuter: '🖥 Kompyuter' };
+  const base = (S.server || location.origin).replace(/\/+$/, '');
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const TAKROR = { har_kun: 'har kuni', ish_kunlari: 'ish kunlari', dam_olish: 'dam olish kunlari', haftalik: 'haftada bir', har_soat: 'har soatda', bir_marta: 'bir marta' };
   el.innerHTML = `<div class="grid g2">
-    <div class="card"><h3>${ic('pc')} Ofis kompyuteri <span class="badge ${on ? 'b-ok' : 'b-bad'}">${on ? 'ulangan' : 'ulanmagan'}</span></h3>
-      <div class="small">${on ? 'Agentlar: ' + s.pc_agents.map(esc).join(', ') : 'Oxirgi aloqa: ' + esc(s.pc_last_seen || 'hech qachon')}</div>
-      <div class="row" style="margin-top:12px"><button class="btn" id="shotBtn" ${on ? '' : 'disabled'}>${ic('eye')} Ekranni ko'rish</button><button class="btn" id="infoBtn" ${on ? '' : 'disabled'}>${ic('pc')} Tizim ma'lumoti</button></div>
+    <div class="card"><h3>${ic('pc')} Ulangan qurilmalar <span class="badge ${online.length ? 'b-ok' : 'b-bad'}">${online.length} onlayn</span></h3>
+      <div class="list">${(dv.qurilmalar || []).map(d => `<div class="li"><span class="dot ${d.online ? 'on' : 'off'}"></span>
+        <div class="t"><b>${TUR[d.turi] || '🖥'} ${esc(d.name)}</b><div class="dim ellip">${d.online ? 'onlayn' : 'oflayn'}${d.info && d.info.ofis_1c ? ' · 1C/KSB' : ''}${d.info && d.info.ilova ? ' · ' + esc(d.info.ilova) : ''}${d.qoshilgan ? ' · ' + esc(String(d.qoshilgan).slice(0, 10)) : ''}</div></div>
+        ${d.online && d.turi !== 'telefon' ? `<button class="btn sm ghost" data-dshot="${esc(d.name)}">${ic('eye')}</button>` : ''}
+        <button class="btn sm ghost" data-ddel="${esc(d.name)}">Uzish</button></div>`).join('') || '<div class="small dim">Hali qurilma ulanmagan. Pastdagi «O\'rnatish» dan telefon yoki kompyuterga MUDIR ilovasini o\'rnating.</div>'}</div>
       <div id="pcOut" style="margin-top:12px"></div>
-      ${on ? '' : '<div class="small dim" style="margin-top:10px">Ofis kompyuterida pc_agent ni ishga tushiring (pc_agent/install.bat). Kalit .env dagi AQLON_PC_SECRET bilan bir xil bo\'lsin.</div>'}</div>
+      <div class="small dim" style="margin-top:8px">Ulangan qurilmani chatda yoki ovoz bilan boshqaring: «telefonimda Telegramni och», «kompyuterda 1C ni och», «ekranni ko'rsat», «MUDIR, ...».</div></div>
+    <div class="card"><h3>${ic('plus')} Qurilma ulash</h3>
+      <div class="small dim">Telefon yoki kompyuterda MUDIR ilovasini oching — u 6 belgili <b>ichki kod</b> ko'rsatadi. Kodni shu yerga yozing.</div>
+      <div class="row" style="margin-top:10px"><input class="input" id="pairCode" placeholder="ABC-123" maxlength="8" style="text-transform:uppercase;flex:1">
+        <button class="btn primary" id="pairBtn">Ulash</button></div>
+      ${(wt.kutmoqda || []).length ? `<div class="small" style="margin-top:12px"><b>Ulanishni kutayotganlar:</b></div><div class="list">${wt.kutmoqda.map(w => `<div class="li"><div class="t">${TUR[w.turi] || ''} ${esc(w.nomi)} <span class="dim">· ${esc(w.kod)} · ${w.daqiqa} daq</span></div><button class="btn sm primary" data-pairq="${esc(w.kod)}">Ulash</button></div>`).join('')}</div>` : ''}
+      <div id="pairOut" class="small" style="margin-top:10px"></div></div>
+    <div class="card"><h3>${ic('dl')} O'rnatish</h3>
+      <div class="list">
+        <div class="li"><div class="t"><b>📱 Android telefon</b><div class="dim">MUDIR.apk — telefonni boshqarish, «MUDIR, ...» ovozli buyruq, bildirishnomalar</div></div><a class="btn sm primary" href="${base}/o/mudir.apk">Yuklab olish</a></div>
+        <div class="li"><div class="t"><b>🖥 Windows kompyuter</b><div class="dim">MUDIR.exe — ekran, fayllar, dasturlar, ovoz; ofis kompyuterida 1C/KSB ham</div></div><a class="btn sm primary" href="${base}/o/mudir.exe">Yuklab olish</a></div>
+        <div class="li"><div class="t"><b>📲 Shu ilovani bosh ekranga</b><div class="dim">${standalone ? 'O\'rnatilgan ✅' : isIOS ? 'iPhone: Safari → «Ulashish» ⬆️ → «Bosh ekranga qo\'shish»' : 'Telefon yoki kompyuterda alohida ilova bo\'lib ochiladi'}</div></div>${!standalone && !isIOS ? '<button class="btn sm" id="pwaBtn">O\'rnatish</button>' : ''}</div></div>
+      <div class="small dim" style="margin-top:8px">Android: yuklangan faylni oching → «Noma'lum manbalarga ruxsat» → O'rnatish. Ilovada «Ruxsatlarni berish» va «Telefonni boshqarish»ni yoqing.
+        Windows: MUDIR.exe ni ishga tushiring («Baribir ishga tushirish» bosilishi mumkin) — u o'zini o'rnatadi va kompyuter yoqilganda o'zi ishlaydi.
+        Ofis kompyuteri (1C): Sozlamalar → Ulanishlar markazi → «Ofis kompyuteri» da yaratilgan <b>config.json</b> ni MUDIR.exe yoniga qo'ying.</div></div>
+    <div class="card"><h3>${ic('sync')} Avtomatlashtirish <span class="badge">${(av.vazifalar || []).length}</span></h3>
+      <div class="small dim">Belgilangan vaqtda MUDIR buyruqni o'zi bajaradi va natijani Telegramingizga yuboradi.</div>
+      <div class="list" style="margin-top:6px">${(av.vazifalar || []).map(v => `<div class="li"><span class="dot ${v.faol ? 'on' : 'off'}"></span>
+        <div class="t"><b>${esc(v.nom || v.buyruq)}</b><div class="dim ellip">${esc(TAKROR[v.takror] || v.takror)} ${esc(v.vaqt)}${v.kun ? ' · ' + esc(v.kun) : ''}${v.keyingi ? ' · keyingi: ' + esc(v.keyingi) : ''}</div>${v.natija ? `<div class="small dim ellip">↳ ${esc(v.natija)}</div>` : ''}</div>
+        <button class="btn sm ghost" data-avt="${v.id}" data-on="${v.faol ? 0 : 1}">${v.faol ? 'To\'xtatish' : 'Yoqish'}</button><button class="btn sm ghost" data-avdel="${v.id}">O'chirish</button></div>`).join('') || '<div class="small dim">Hali yo\'q. Masalan: «har kuni 9:00 da kechagi savdo va qarzdorlarni yubor».</div>'}</div>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px"><input class="input" id="avBuy" placeholder="Nima qilsin? (masalan: kechagi savdo xulosasi)" style="flex:2;min-width:180px">
+        <input class="input" id="avVaqt" type="time" value="09:00" style="flex:0 0 110px">
+        <select class="input" id="avTak" style="flex:0 0 140px">${Object.entries(TAKROR).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
+        <button class="btn primary" id="avAdd">Qo'shish</button></div></div>
     <div class="card"><h3>${ic('sync')} Sinxronlash</h3>
       <div class="list">${[['last_sync', 'Umumiy'], ['last_sync_1c', '1C'], ['last_sync_ksb', 'KSB'], ['last_sync_hodim', 'Hodim (davomat)']].map(([k, n]) => `<div class="li"><div class="t">${n}</div><span class="small dim">${sync[k] ? esc((sync[k].source ? sync[k].source + ' · ' : '') + (sync[k].at || '')) : '—'}</span></div>`).join('')}</div>
-      <div class="row" style="margin-top:12px"><button class="btn primary" id="syncBtn">${ic('sync')} Hozir sinxronlash (1C / KSB / Hodim)</button></div>
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="syncBtn">${ic('sync')} Hozir sinxronlash (1C / KSB / Hodim)</button>
+        <button class="btn" id="infoBtn" ${on ? '' : 'disabled'}>${ic('pc')} Ofis kompyuteri holati</button></div>
       <div id="syncOut" class="small" style="margin-top:10px"></div>
       <div class="small dim" style="margin-top:8px">1C ga hech qachon yozilmaydi — faqat o'qiladi. ${s.onec_odata ? '1C OData ulangan.' : ''}</div></div></div>`;
-  const pc = async (a, out) => { const o = $('#pcOut'); o.innerHTML = '<div class="skel" style="min-height:60px"></div>';
-    try { const r = await api('/api/pc/' + a, { body: {} }); if (!r.ok) { o.innerHTML = `<div class="small down">⚠️ ${esc(r.error)}</div>`; return; } out(o, r.data || {}); }
+  const pc = async (a, out, dev) => { const o = $('#pcOut'); o.innerHTML = '<div class="skel" style="min-height:60px"></div>';
+    try { const r = await api('/api/pc/' + a + (dev ? '?pc=' + encodeURIComponent(dev) : ''), { body: {} }); if (!r.ok) { o.innerHTML = `<div class="small down">⚠️ ${esc(r.error)}</div>`; return; } out(o, r.data || {}); }
     catch (e) { o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; } };
-  $('#shotBtn').onclick = () => pc('screenshot', (o, d) => o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Ekran">`);
-  $('#infoBtn').onclick = () => pc('system_info', (o, d) => o.innerHTML = `<div class="small">${kv({ Kompyuter: d.host, Tizim: d.os, 'CPU %': d['cpu_%'], 'RAM %': d['ram_%'], 'Bo\'sh disk (GB)': d.disk_free_gb, '1C ochiq': d.onec_running ? 'ha' : "yo'q" })}</div>`);
+  $$('[data-dshot]').forEach(b => b.onclick = () => pc('screenshot', (o, d) => o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Ekran">`, b.dataset.dshot));
+  $('#infoBtn').onclick = () => pc('system_info', (o, d) => o.innerHTML = `<div class="small">${kv({ Kompyuter: d.host, Tizim: d.os, 'CPU %': d['cpu_%'], 'RAM %': d['ram_%'], 'Bo\'sh disk (GB)': d.disk_free_gb, '1C ochiq': d.onec_running ? 'ha' : "yo'q" })}</div>`, office && office.name);
+  $$('[data-ddel]').forEach(b => b.onclick = async () => { if (!confirm(b.dataset.ddel + ' uzilsinmi? Qayta ulash uchun yangi kod kerak bo\'ladi.')) return;
+    await api('/api/devices/' + encodeURIComponent(b.dataset.ddel), { method: 'DELETE' }); pKompyuter(); });
+  const pair = async code => { const o = $('#pairOut'); o.textContent = 'Ulanmoqda…';
+    try { const r = await api('/api/devices/pair', { body: { code } }); o.innerHTML = `✅ ${esc(r.name)} ulandi`; toast('Qurilma ulandi'); setTimeout(pKompyuter, 2500); }
+    catch (e) { o.innerHTML = `<span class="down">⚠️ ${esc(e.message)}</span>`; } };
+  $('#pairBtn').onclick = () => { const c = $('#pairCode').value.trim(); if (c) pair(c); };
+  $$('[data-pairq]').forEach(b => b.onclick = () => pair(b.dataset.pairq));
+  const pw = $('#pwaBtn'); if (pw) pw.onclick = async () => { if (window._pwaEv) { _pwaEv.prompt(); await _pwaEv.userChoice.catch(() => {}); _pwaEv = null; }
+    else toast('Brauzer menyusidan «Ilovani o\'rnatish» / «Bosh ekranga qo\'shish» ni tanlang', 5000); };
+  $$('[data-avt]').forEach(b => b.onclick = async () => { await api('/api/avtomat/' + b.dataset.avt, { method: 'PATCH', body: { faol: b.dataset.on === '1' } }); pKompyuter(); });
+  $$('[data-avdel]').forEach(b => b.onclick = async () => { if (!confirm("Avtomatik vazifa o'chirilsinmi?")) return; await api('/api/avtomat/' + b.dataset.avdel, { method: 'PATCH', body: { ochirish: true } }); pKompyuter(); });
+  $('#avAdd').onclick = async () => { const buyruq = $('#avBuy').value.trim(); if (!buyruq) return toast('Nima qilish kerakligini yozing');
+    try { await api('/api/avtomat', { body: { buyruq, vaqt: $('#avVaqt').value || '09:00', takror: $('#avTak').value } }); toast("Qo'shildi"); pKompyuter(); } catch (e) { toast(e.message); } };
   $('#syncBtn').onclick = async () => { const b = $('#syncBtn'); b.disabled = true; $('#syncOut').textContent = 'Sinxronlanmoqda…';
     try { const r = await api('/api/sync', { method: 'POST' }); $('#syncOut').innerHTML = kv(r); await loadStatus(); } catch (e) { $('#syncOut').textContent = '⚠️ ' + e.message; } b.disabled = false; };
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); window._pwaEv = e; });
+
+/* AI va xizmat kalitlari (Gemini, fal.ai, email ...): server kalitni qaytarmaydi, faqat niqoblangan ko'rinishini.
+   Kalit telefonda ham saqlanadi — server bazasi tozalansa (Render bepul tarifi) ilova o'zi qayta tiklaydi. */
+const aiSaved = () => { try { return JSON.parse(store.get('aikeys') || '{}'); } catch (e) { return {}; } };
+async function loadAiKeys() {
+  const box = $('#aiKeys'); if (!box) return;
+  let d; try { d = await api('/api/kalitlar'); } catch (e) { box.innerHTML = `<h3>${ic('shield')} AI va xizmat kalitlari</h3><div class="small down">⚠️ ${esc(e.message)}</div>`; return; }
+  const saved = aiSaved(), miss = {};
+  for (const k of d.kalitlar) if (!k.bor && saved[k.id]) miss[k.id] = saved[k.id];
+  if (Object.keys(miss).length) { try { const r = await api('/api/kalitlar/tiklash', { body: { items: miss } }); if ((r.tiklandi || []).length) return loadAiKeys(); } catch (e) {} }
+  box.innerHTML = `<h3>${ic('shield')} AI va xizmat kalitlari</h3>
+    <div class="small dim">Render sozlamalariga kirmasdan shu yerdan qo'ying — darhol ishga tushadi. Internet qidiruv va rasm uchun Gemini, AI video uchun fal.ai, email uchun Gmail ilova paroli.</div>
+    <div class="list" style="margin-top:6px">${d.kalitlar.map(k => `<div class="li"><span class="dot ${k.bor ? 'on' : 'off'}"></span>
+      <div class="t"><b>${esc(k.nom)}</b>${k.muhim ? ' <span class="badge b-info">asosiy</span>' : ''}<div class="dim">${esc(k.tavsif)}${k.havola ? ` <a href="${esc(k.havola)}" target="_blank" rel="noopener">olish ↗</a>` : ''}</div>
+        ${k.bor ? `<div class="small">${esc(k.korinish || '')}${k.manba === 'render' ? ' · Render' : ''}</div>` : ''}</div>
+      <button class="btn sm ghost" data-aik="${esc(k.id)}" data-nom="${esc(k.nom)}" data-nam="${esc(k.namuna || '')}" data-mx="${k.maxfiy ? 1 : 0}">${k.bor ? "O'zgartirish" : "Qo'yish"}</button>
+      ${k.manba === 'ilova' ? `<button class="btn sm ghost" data-aikoff="${esc(k.id)}">O'chirish</button>` : ''}</div>`).join('')}</div>`;
+  $$('[data-aik]').forEach(b => b.onclick = () => {
+    modal(`<h3>${esc(b.dataset.nom)}</h3><input class="input" id="aikVal" type="${b.dataset.mx === '1' ? 'password' : 'text'}" placeholder="${esc(b.dataset.nam)}" autocomplete="off">
+      <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" id="aikCancel">Bekor</button><button class="btn primary" id="aikSave">Saqlash</button></div><div class="err" id="aikErr"></div>`);
+    $('#aikCancel').onclick = () => $('#modal').classList.add('hidden');
+    $('#aikSave').onclick = async () => { const v = $('#aikVal').value.trim(); if (!v) return; $('#aikSave').disabled = true;
+      try { await api('/api/kalitlar', { body: { id: b.dataset.aik, qiymat: v } }); const sv = aiSaved(); sv[b.dataset.aik] = v; store.set('aikeys', JSON.stringify(sv));
+        $('#modal').classList.add('hidden'); toast('Kalit saqlandi'); loadAiKeys(); loadStatus(); }
+      catch (e) { $('#aikErr').textContent = e.message; $('#aikSave').disabled = false; } };
+  });
+  $$('[data-aikoff]').forEach(b => b.onclick = async () => { if (!confirm("Kalit o'chirilsinmi?")) return;
+    await api('/api/kalitlar', { body: { id: b.dataset.aikoff, qiymat: '' } });
+    const sv = aiSaved(), keep = {}; for (const [k, v] of Object.entries(sv)) if (k !== b.dataset.aikoff) keep[k] = v;
+    store.set('aikeys', JSON.stringify(keep)); loadAiKeys(); });
+}
+async function loadAccount() {
+  const box = $('#accCard'); if (!box) return;
+  let a; try { a = await api('/api/account'); } catch (e) { box.innerHTML = ''; return; }
+  box.innerHTML = `<h3>${ic('users')} Akkaunt (email bilan kirish)</h3>
+    <div class="small dim">${a.bor ? `Email: <b>${esc(a.email)}</b>. Istalgan telefon yoki kompyuterdan email va parol bilan kiriladi — har bir qurilma o'z sessiyasini oladi.` : 'Email va parol qo\'ying — keyin uzun tokenni yozmasdan istalgan qurilmadan kirasiz.'}</div>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px"><input class="input" id="accMail" type="email" placeholder="email@misol.uz" value="${esc(a.email || '')}" style="flex:1;min-width:160px">
+      <input class="input" id="accPw" type="password" placeholder="Yangi parol (8+ belgi)" autocomplete="new-password" style="flex:1;min-width:140px"><button class="btn primary" id="accSave">${a.bor ? 'Yangilash' : 'Saqlash'}</button></div>
+    ${(a.sessiyalar || []).length ? `<div class="small" style="margin-top:12px"><b>Kirgan qurilmalar</b></div><div class="list">${a.sessiyalar.map(x => `<div class="li"><div class="t small ellip">${esc((x.qurilma || '').slice(0, 70) || 'qurilma')}<div class="dim">oxirgi: ${esc(x.last || '')}</div></div><button class="btn sm ghost" data-sout="${esc(x.id)}">Chiqarish</button></div>`).join('')}</div>` : ''}`;
+  $('#accSave').onclick = async () => { try { const r = await api('/api/account', { body: { email: $('#accMail').value.trim(), password: $('#accPw').value } });
+      if (r.token) { S.token = r.token; store.set('token', r.token); } toast('Akkaunt saqlandi'); loadAccount(); } catch (e) { toast(e.message, 4000); } };
+  $$('[data-sout]').forEach(b => b.onclick = async () => { await api('/api/account/session/' + b.dataset.sout, { method: 'DELETE' }); loadAccount(); });
 }
 
 /* =====================================================================
@@ -1710,6 +1804,8 @@ async function pSozlama() {
       <div class="row" style="margin-top:8px;gap:8px"><input class="input" id="kIn" type="password" autocomplete="off" placeholder="hodim_… kalit yoki Telegram bot tokeni" style="flex:1;min-width:0;padding:7px 10px">
         <button class="btn sm" id="kAdd">Ulash</button></div>
       <div id="kOut" class="small" style="margin-top:6px"></div></div>
+    <div class="card" id="aiKeys"><h3>${ic('shield')} AI va xizmat kalitlari</h3><div class="skel" style="min-height:60px"></div></div>
+    <div class="card" id="accCard"><h3>${ic('users')} Akkaunt (email bilan kirish)</h3><div class="skel" style="min-height:40px"></div></div>
     <div class="card"><h3>${ic('sync')} Ulanishlar markazi</h3>
       <div class="small dim">Bu yerda ulangan manbalardan MUDIR ma'lumotni o'zi oladi, tekshiradi va tahlil qiladi. Parol va kalitlar
         shifrlangan holda saqlanadi, ekranga faqat niqoblangan ko'rinishi chiqadi. 1C faqat o'qish rejimida ulanadi.</div>
@@ -1809,6 +1905,7 @@ async function pSozlama() {
     toast(r.tahlil); setTimeout(pSozlama, 600); } catch (x) { toast('⚠️ ' + x.message); } };
   $$('[data-udel]').forEach(b => b.onclick = async () => { if (!confirm("Ulanish o'chirilsinmi?")) return;
     await api('/api/ulanish/' + b.dataset.udel, { method: 'DELETE' }); pSozlama(); });
+  loadAiKeys(); loadAccount();
   $$('[data-pcdel]').forEach(b => b.onclick = async () => { if (!confirm(b.dataset.pcdel + " kompyuteri kaliti o'chirilsinmi? Agent uzildi.")) return;
     await api('/api/ulanish/pc?name=' + encodeURIComponent(b.dataset.pcdel), { method: 'DELETE' }); pSozlama(); });
   $('#pcNew').onclick = async () => {
@@ -1903,14 +2000,17 @@ $('#loginForm').onsubmit = async e => {
   e.preventDefault();
   const btn = $('#loginBtn'); btn.disabled = true; $('#loginErr').textContent = '';
   S.server = $('#srv').value.trim().replace(/\/+$/, '');
-  const tok = $('#pwd').value;
+  const tok = $('#pwd').value, mail = !$('#mailBox').classList.contains('hidden') && $('#lmail').value.trim();
   try {
-    await api('/api/login', { body: { token: tok }, noLogout: true });
-    S.token = tok; store.set('token', tok); store.set('server', S.server);
+    const r = await api('/api/login', { body: mail ? { email: mail, password: tok } : { token: tok }, noLogout: true });
+    const t = r.token || tok;
+    S.token = t; store.set('token', t); store.set('server', S.server);
     await showApp();
   } catch (er) { $('#loginErr').textContent = er.message; }
   finally { btn.disabled = false; }
 };
+$('#loginMode').onclick = e => { e.preventDefault(); const on = $('#mailBox').classList.toggle('hidden');
+  $('#pwdLbl').textContent = on ? 'Parol (token)' : 'Parol'; $('#loginMode').textContent = on ? 'Email bilan kirish' : 'Kirish kaliti (token) bilan'; };
 addEventListener('hashchange', () => { if (S.token) { const id = location.hash.slice(1); if (id !== S.page) go(id); } });
 /* iPhone Safari viewport cheklovini e'tiborsiz qoldiradi: barmoq bilan kattalashtirish va ikki bosishda zoomni o'zimiz to'xtatamiz */
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));

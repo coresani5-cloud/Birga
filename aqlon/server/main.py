@@ -30,6 +30,8 @@ async def main():
             asyncio.create_task(hodim.sync(1))
     from aqlon import ulanish
     ulanish.apply()                                   # ilovadan ulangan Instagram / 1C
+    from aqlon import kalitlar
+    kalitlar.load()                                   # ilovadan kiritilgan AI va xizmat kalitlari
     tg_conn.apply()                                   # ilovadan qo'yilgan bot tokeni (bo'lmasa .env)
     tasks = [server.serve()]
     if settings.tg_token:

@@ -122,6 +122,15 @@ async def weekly_housekeeping():
     await backup.send_backup_to_boss()
 
 
+async def avtomat_job():
+    """Boshliq oldindan buyurgan takroriy ishlar (avtomatlashtirish): vaqti kelganini agent o'zi bajaradi."""
+    from . import avtomat
+    try:
+        await avtomat.run_due()
+    except Exception as e:  # noqa
+        __import__("logging").getLogger("aqlon.avtomat").warning("Avtomat: %s", e)
+
+
 async def reminders_job():
     """Vaqti kelgan eslatmalarni yuborish: boshliqqa Telegram + ilova ogohlantirishi, xodimga Telegram."""
     now = db.local_now().strftime("%Y-%m-%d %H:%M")
@@ -178,6 +187,7 @@ def start() -> AsyncIOScheduler:
     s.add_job(morning_brief, "cron", day_of_week="mon-sat", hour=int(mh), minute=int(mm))
     s.add_job(alerts_job, "interval", minutes=20)
     s.add_job(reminders_job, "interval", minutes=1)
+    s.add_job(avtomat_job, "interval", minutes=1)
     s.add_job(self_ping, "interval", minutes=9)
     s.add_job(tg_record, "cron", hour=21, minute=5)
     s.add_job(debt_collection, "cron", day_of_week="mon", hour=10, minute=0)

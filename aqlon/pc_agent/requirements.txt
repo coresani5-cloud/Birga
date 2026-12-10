@@ -1,7 +1,14 @@
 websockets>=12
-pywin32>=306
+pywin32>=306; sys_platform == "win32"
 mss>=9
 pillow>=10
 psutil>=5.9
 openpyxl>=3.1
 pyautogui>=0.9
+pyperclip>=1.8
+plyer>=2.1; sys_platform == "win32"
+pycaw>=20230407; sys_platform == "win32"
+comtypes>=1.2; sys_platform == "win32"
+SpeechRecognition>=3.10
+sounddevice>=0.4.6
+numpy>=1.24

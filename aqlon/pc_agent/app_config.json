@@ -1,0 +1,9 @@
+{
+  "server_url": "https://aqlon.onrender.com",
+  "name": "kompyuter",
+  "secret": "",
+  "turi": "noutbuk",
+  "allowed_dirs": ["~/Documents", "~/Downloads", "~/Desktop", "~/Pictures"],
+  "apps": {"1c": "C:\\Program Files\\1cv8\\common\\1cestart.exe", "excel": "excel", "chrome": "chrome", "telegram": "telegram"},
+  "allow_commands": false
+}

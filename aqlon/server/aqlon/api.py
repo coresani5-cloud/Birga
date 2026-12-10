@@ -1,13 +1,15 @@
 """Boshliq ilovasi (noutbuk + telefon PWA) uchun API."""
 import base64
+import hmac
 import logging
+import os
 import time
 from datetime import timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -52,10 +54,16 @@ def _fail(ip: str):
     db.audit("api", "auth_fail", ip)
 
 
+def _token_ok(tok: str) -> bool:
+    """Kirish kaliti (AQLON_BOSS_TOKEN) yoki email+parol bilan olingan doimiy sessiya kaliti (hs_...)."""
+    from . import account
+    return bool(tok) and (hmac.compare_digest(tok, settings.boss_token) or account.session_ok(tok))
+
+
 def auth(request: Request, authorization: str = Header(default="")):
     ip = request.client.host if request.client else "?"
     _check_ip(ip)
-    if authorization.replace("Bearer ", "").strip() != settings.boss_token:
+    if not _token_ok(authorization.replace("Bearer ", "").strip()):
         _fail(ip)
         raise HTTPException(401, "Ruxsat yo'q")
 
@@ -101,12 +109,195 @@ class EmployeeIn(BaseModel):
 
 @app.post("/api/login")
 async def login(body: dict, request: Request):
+    """Kirish kaliti yoki email + parol (telefon/kompyuterning har biri o'z doimiy sessiyasini oladi)."""
+    from . import account
     ip = request.client.host if request.client else "?"
     _check_ip(ip)
-    if body.get("token") != settings.boss_token:
+    if body.get("email"):
+        if not account.check(body.get("email", ""), body.get("password", "")):
+            _fail(ip)
+            raise HTTPException(401, "Email yoki parol noto'g'ri")
+        tok = account.new_session(request.headers.get("user-agent", ""))
+        return {"ok": True, "token": tok, "email": account.get()["email"], "company": settings.company}
+    if not body.get("token") or not hmac.compare_digest(str(body.get("token")), settings.boss_token):
         _fail(ip)
         raise HTTPException(401, "Parol noto'g'ri")
-    return {"ok": True, "company": settings.company}
+    return {"ok": True, "token": body["token"], "company": settings.company, "akkaunt_bor": bool(account.get())}
+
+
+@app.get("/api/account/info")
+async def account_info():
+    """Kirish ekrani uchun: email bilan kirish yoqilganmi (emailning o'zi ko'rsatilmaydi)."""
+    from . import account
+    return {"email_kirish": bool(account.get())}
+
+
+class AccountIn(BaseModel):
+    email: str
+    password: str
+
+
+@app.get("/api/account", dependencies=[Depends(auth)])
+async def account_get():
+    from . import account
+    return account.public()
+
+
+@app.post("/api/account", dependencies=[Depends(auth)])
+async def account_set(b: AccountIn, request: Request):
+    from . import account
+    r = account.setup(b.email, b.password)
+    if not r.get("ok"):
+        raise HTTPException(400, r["error"])
+    r["token"] = account.new_session(request.headers.get("user-agent", ""))
+    return r
+
+
+@app.delete("/api/account/session/{sid}", dependencies=[Depends(auth)])
+async def account_session_del(sid: str):
+    from . import account
+    return account.revoke(sid)
+
+
+class PairIn(BaseModel):
+    code: str
+    name: str | None = None
+
+
+@app.post("/api/devices/pair", dependencies=[Depends(auth)])
+async def device_pair(b: PairIn):
+    """Telefon yoki kompyuterdagi MUDIR ilovasi ko'rsatgan 6 belgili ichki kod bilan ulash."""
+    from . import ulanish
+    r = await hub.pair(b.code, lambda n, t: ulanish.pc_make(b.name or n, t))
+    if not r.get("ok"):
+        raise HTTPException(400, r["error"])
+    return r
+
+
+@app.get("/api/devices/waiting", dependencies=[Depends(auth)])
+async def devices_waiting():
+    """Ulanishni kutayotgan qurilmalar (kodni yozmasdan bir bosishda ulash uchun)."""
+    now = __import__("asyncio").get_event_loop().time()
+    return {"kutmoqda": [{"kod": k[:3] + "-" + k[3:], "nomi": v["name"], "turi": v["turi"],
+                          "daqiqa": int((now - v["ts"]) // 60)} for k, v in hub.waiting.items()]}
+
+
+@app.get("/api/devices", dependencies=[Depends(auth)])
+async def devices_list():
+    from . import ulanish
+    return {"qurilmalar": [{"name": d["name"], "turi": d.get("turi") or hub.kind(d["name"]), "qoshilgan": d.get("qoshilgan"),
+                            "online": d["name"] in hub.online, "info": hub.info.get(d["name"], {})}
+                           for d in ulanish.pc_keys()],
+            "ulangan": [{"name": n, "turi": hub.kind(n)} for n in hub.online],
+            "yuklab_olish": {"android": "/o/mudir.apk", "windows": "/o/mudir.exe", "windows_bat": "/o/windows.bat"}}
+
+
+@app.delete("/api/devices/{name}", dependencies=[Depends(auth)])
+async def devices_remove(name: str):
+    from . import ulanish
+    return ulanish.pc_remove(name)
+
+
+@app.websocket("/ws/pair")
+async def ws_pair(ws: WebSocket, code: str = "", turi: str = "noutbuk", name: str = ""):
+    await hub.wait_pair(ws, code, turi, name or turi)
+
+
+RELEASE_URL = os.getenv("MUDIR_RELEASE_URL", "https://github.com/coresani5-cloud/Birga/releases/download/mudir-latest")
+
+
+@app.get("/o/mudir.apk")
+async def download_apk():
+    """MUDIR Android ilovasi."""
+    return RedirectResponse(f"{RELEASE_URL}/MUDIR.apk", status_code=302)
+
+
+@app.get("/o/mudir.exe")
+async def download_exe():
+    """MUDIR Windows ilovasi (Python o'rnatish shart emas)."""
+    return RedirectResponse(f"{RELEASE_URL}/MUDIR.exe", status_code=302)
+
+
+@app.get("/o/windows.bat")
+async def install_windows_bat(request: Request):
+    """Faqat cmd bilan o'rnatish: MUDIR.exe ni yuklab, ishga tushiradi."""
+    site = f"https://{request.headers.get('host', 'aqlon.onrender.com')}"
+    bat = ("@echo off\r\nchcp 65001 >nul\r\necho MUDIR yuklab olinmoqda...\r\n"
+           'if not exist "%LOCALAPPDATA%\\MUDIR" mkdir "%LOCALAPPDATA%\\MUDIR"\r\n'
+           f'curl -L -o "%LOCALAPPDATA%\\MUDIR\\MUDIR.exe" {site}/o/mudir.exe\r\n'
+           'start "" "%LOCALAPPDATA%\\MUDIR\\MUDIR.exe"\r\n')
+    return Response(bat, media_type="text/plain; charset=utf-8")
+
+
+class KalitIn(BaseModel):
+    id: str
+    qiymat: str = ""
+
+
+class KalitTiklashIn(BaseModel):
+    items: dict = {}
+
+
+@app.get("/api/kalitlar", dependencies=[Depends(auth)])
+async def kalitlar_list():
+    """AI va xizmat kalitlari (Gemini, fal.ai, email ...) — faqat bor/yo'qligi va niqoblangan ko'rinishi."""
+    from . import kalitlar
+    return {"kalitlar": kalitlar.listing()}
+
+
+@app.post("/api/kalitlar", dependencies=[Depends(auth)])
+async def kalitlar_set(b: KalitIn):
+    from . import kalitlar
+    r = await kalitlar.set_key(b.id, b.qiymat)
+    if not r.get("ok"):
+        raise HTTPException(400, r.get("error"))
+    return r
+
+
+@app.post("/api/kalitlar/tiklash", dependencies=[Depends(auth)])
+async def kalitlar_restore(b: KalitTiklashIn):
+    from . import kalitlar
+    return {"tiklandi": await kalitlar.restore(b.items)}
+
+
+class AvtomatIn(BaseModel):
+    buyruq: str
+    vaqt: str
+    takror: str = "har_kun"
+    kun: str | None = None
+    nom: str = ""
+
+
+class AvtomatPatch(BaseModel):
+    faol: bool | None = None
+    ochirish: bool = False
+
+
+@app.get("/api/avtomat", dependencies=[Depends(auth)])
+async def avtomat_list():
+    from . import avtomat
+    return avtomat.listing()
+
+
+@app.post("/api/avtomat", dependencies=[Depends(auth)])
+async def avtomat_add(b: AvtomatIn):
+    from . import avtomat
+    r = avtomat.add(b.buyruq, b.vaqt, b.takror, b.kun, b.nom)
+    if not r.get("ok", True):
+        raise HTTPException(400, r.get("error"))
+    return r
+
+
+@app.patch("/api/avtomat/{vid}", dependencies=[Depends(auth)])
+async def avtomat_patch(vid: int, b: AvtomatPatch):
+    from . import avtomat
+    return avtomat.update(vid, b.faol, b.ochirish)
+
+
+@app.get("/api/weather", dependencies=[Depends(auth)])
+async def weather(city: str = ""):
+    from . import obhavo
+    return await obhavo.weather(city)
 
 
 @app.get("/api/status", dependencies=[Depends(auth)])
@@ -231,7 +422,7 @@ async def pc_agent_zip():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(src.glob("*")):
-            if f.is_file() and f.name != "config.json":
+            if f.is_file() and not f.name.endswith("config.json") and f.suffix not in (".log", ".ico"):
                 z.write(f, "mudir_pc_agent/" + f.name)
     return Response(buf.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="mudir_pc_agent.zip"'})
@@ -563,13 +754,45 @@ async def pc_action(action: str, params: dict | None = None):
     return await hub.call(action, params or {})
 
 
+VOICE_NOTE = ("[Bu buyruq boshliqning {turi}idan ({name}) ovoz bilan, ilovani ochmasdan aytildi: \"MUDIR, ...\". Qurilmada "
+              "amal kerak bo'lsa AYNAN SHU qurilmada bajar ({asbob} asbobi, qurilma=\"{name}\"): sayt — open_url, ilova — "
+              "open_app. Javobing ovoz bilan o'qiladi: 1-2 qisqa jumla, ro'yxatsiz.]\n")
+
+
+async def device_voice(name: str, msg: dict) -> dict:
+    """Qurilmadagi uyg'otuvchi so'z ("MUDIR, ..."): matn (qurilmada tanilgan) yoki audio (serverda tanib olinadi)."""
+    text = (msg.get("text") or "").strip()
+    if not text and msg.get("b64"):
+        try:
+            text = await voice.stt(base64.b64decode(msg["b64"]), msg.get("fayl") or "voice.wav")
+        except Exception as e:  # noqa
+            return {"text": "Gapingizni tushunmadim, yana bir bor ayting.", "xato": str(e)[:200]}
+    if not text:
+        return {"text": "Gapingizni eshitmadim."}
+    turi = hub.kind(name)
+    note = VOICE_NOTE.format(turi="telefon" if turi == "telefon" else "kompyuter", name=name, asbob=turi)
+    res = await safe_ask(note + text, "ovoz:" + name)
+    out = {"text": res.get("text") or "", "transcript": text,
+           "savol": bool(res.get("kutilmoqda")) or (res.get("text") or "").rstrip().endswith("?")}
+    out["speech"] = voice.clean_for_speech(out["text"])
+    if msg.get("audio", True):
+        audio = await voice.tts(out["text"], human=True)
+        out["audio_b64"] = base64.b64encode(audio).decode() if audio else None
+    db.audit("pc:" + name, "voice", {"q": text[:200]})
+    return out
+
+
+hub.on_voice = device_voice
+
+
 @app.websocket("/ws/pc")
 async def ws_pc(ws: WebSocket, name: str = "ofis-pc", secret: str = ""):
     from . import ulanish
-    if not ulanish.pc_auth(secret):                   # .env dagi AQLON_PC_SECRET yoki ilovada yaratilgan kompyuter kaliti
+    dev = ulanish.pc_device(secret)                   # ichki kod bilan ulangan qurilma kaliti, Sozlamalardagi kalit yoki AQLON_PC_SECRET
+    if dev is None:
         await ws.close(code=4401)
         return
-    await hub.serve(ws, name)
+    await hub.serve(ws, dev.get("name") or name)      # qurilma nomi kalitga bog'langan
 
 
 @app.get("/healthz")

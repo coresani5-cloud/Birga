@@ -15,7 +15,8 @@ IMG_MAX = 8 * 1024 * 1024
 MIMES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
 DOCS = {"application/pdf": "pdf", "text/plain": "txt", "text/csv": "csv",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx"}
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx"}
 AV = {"video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "audio/mpeg": "mp3", "audio/ogg": "ogg",
       "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/wav": "wav", "audio/x-wav": "wav", "audio/webm": "weba",
       "audio/aac": "aac"}                 # AI ko'rmaydi/eshitmaydi — faqat Telegram orqali yuborish uchun
@@ -119,12 +120,55 @@ def _xlsx_text(data: bytes) -> str:
     return "\n".join(out)
 
 
-def doc_text(data: bytes, mime: str) -> str:
+def _pptx_text(data: bytes) -> str:
+    from pptx import Presentation
+    out = []
+    for i, slide in enumerate(Presentation(io.BytesIO(data)).slides, 1):
+        lines = []
+        for sh in slide.shapes:
+            if getattr(sh, "has_text_frame", False) and sh.text_frame.text.strip():
+                lines.append(sh.text_frame.text.strip())
+            if getattr(sh, "has_table", False):
+                lines += [" | ".join(c.text for c in r.cells) for r in sh.table.rows]
+        if slide.has_notes_slide and slide.notes_slide.notes_text_frame.text.strip():
+            lines.append("(izoh) " + slide.notes_slide.notes_text_frame.text.strip())
+        out.append(f"--- Slayd {i} ---\n" + "\n".join(lines))
+    return "\n".join(out)
+
+
+def pdf_text(data: bytes, max_pages: int = 300) -> str:
+    """PDF ichidagi matn (skanerlangan PDF bo'lsa bo'sh qaytadi)."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        return ""
+    try:
+        r = PdfReader(io.BytesIO(data))
+        return "\n".join(f"--- Sahifa {i} ---\n{(p.extract_text() or '').strip()}"
+                         for i, p in enumerate(r.pages[:max_pages], 1)).strip()
+    except Exception:  # noqa — shifrlangan yoki buzilgan PDF
+        return ""
+
+
+def full_text(data: bytes, mime: str) -> str:
+    """Hujjatning to'liq matni (qisqartirmasdan) — fayl tahlili uchun."""
+    if mime == "application/pdf":
+        return pdf_text(data)
+    if mime == "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+        return _pptx_text(data)
+    return doc_text(data, mime, limit=None)
+
+
+def doc_text(data: bytes, mime: str, limit: int | None = TEXT_LIMIT) -> str:
     try:
         if mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
             t = _docx_text(data)
         elif mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
             t = _xlsx_text(data)
+        elif mime == "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+            t = _pptx_text(data)
+        elif mime == "application/pdf":
+            t = pdf_text(data)
         else:
             for enc in ("utf-8-sig", "cp1251", "latin-1"):
                 try:
@@ -135,7 +179,7 @@ def doc_text(data: bytes, mime: str) -> str:
     except Exception as e:  # noqa — buzilgan fayl
         return f"(hujjatni o'qib bo'lmadi: {e})"
     t = t.strip()
-    return t if len(t) <= TEXT_LIMIT else t[:TEXT_LIMIT] + "\n...(qisqartirildi)"
+    return t if not limit or len(t) <= limit else t[:limit] + "\n...(qisqartirildi — to'liq tahlil uchun fayl_tahlil asbobi)"
 
 
 def content_block(rid) -> dict | None:
@@ -151,6 +195,10 @@ def content_block(rid) -> dict | None:
         return {"type": "text", "text": f"[{kind}: {name}, {len(data) // 1024} KB, fayl_id={rid}. Mazmunini ko'ra olmaysan, "
                                         f"lekin telegram_fayl_yubor bilan yubora olasan.]"}
     if mime == "application/pdf":
+        t = pdf_text(data)
+        if len(re.sub(r"--- Sahifa \d+ ---|\s", "", t)) > 200:     # matnli PDF — har qanday AI o'qiy oladi
+            t = t if len(t) <= TEXT_LIMIT else t[:TEXT_LIMIT] + "\n...(qisqartirildi — to'liq tahlil uchun fayl_tahlil asbobi)"
+            return {"type": "text", "text": f"[PDF hujjat: {name}, fayl_id={rid}]\n{t}"}
         return {"type": "document", "title": name[:100],
                 "source": {"type": "base64", "media_type": "application/pdf", "data": base64.b64encode(data).decode()}}
     return {"type": "text", "text": f"[Hujjat: {name}]\n{doc_text(data, mime)}"}

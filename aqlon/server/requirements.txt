@@ -11,3 +11,5 @@ python-multipart>=0.0.9
 # telethon>=1.36
 edge-tts>=7.0  # kalitsiz o'zbek ovozi (uz-UZ-SardorNeural)
 imageio-ffmpeg>=0.5  # MP3 -> OGG/Opus: Telegram ovozli xabari
+python-pptx>=1.0  # taqdimot (PowerPoint)
+pypdf>=4.0  # PDF matnini o'qish (fayl tahlili)

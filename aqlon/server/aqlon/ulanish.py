@@ -227,20 +227,77 @@ def pc_keys() -> list[dict]:
 
 
 def pc_auth(secret: str) -> bool:
-    ok = bool(secret) and hmac.compare_digest(secret, settings.pc_secret)
+    return pc_device(secret) is not None
+
+
+def _sign_root() -> bytes:
+    import hashlib
+    return hashlib.sha256(("mudir-qurilma|" + settings.boss_token + "|" + settings.pc_secret).encode()).digest()
+
+
+def signed_key(name: str, turi: str) -> str:
+    """Imzolangan qurilma kaliti: server bazasi tozalansa ham (Render bepul tarifi) qurilma o'zi qayta kira oladi."""
+    import base64
+    body = base64.urlsafe_b64encode(f"{name}|{turi}|{secrets.token_hex(4)}".encode()).decode().rstrip("=")
+    sig = hmac.new(_sign_root(), body.encode(), "sha256").hexdigest()[:40]
+    return f"hs1.{body}.{sig}"
+
+
+def _verify_signed(secret: str) -> dict | None:
+    import base64
+    try:
+        _, body, sig = secret.split(".")
+        if not hmac.compare_digest(sig, hmac.new(_sign_root(), body.encode(), "sha256").hexdigest()[:40]):
+            return None
+        name, turi, _n = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode().split("|")
+    except Exception:  # noqa
+        return None
+    if secret in (db.kv_get("conn:pc_bekor") or []):           # egasi uzgan qurilma
+        return None
+    return {"name": name, "key": secret, "turi": turi}
+
+
+def pc_device(secret: str) -> dict | None:
+    """Kalit egasi: qurilma yozuvi ({"name", "turi"}) yoki .env umumiy kaliti uchun {} ; noto'g'ri bo'lsa None."""
+    found = None
     for d in pc_keys():
-        ok = hmac.compare_digest(secret or "", d.get("key", "")) or ok
-    return ok
+        if hmac.compare_digest(secret or "", d.get("key", "")):
+            found = d
+    if found:
+        return found
+    if (secret or "").startswith("hs1."):
+        d = _verify_signed(secret)
+        if d:                                                    # baza tozalangan — qurilma ro'yxatga qaytadi
+            db.kv_set("conn:pc", {"app": "pc", "qurilmalar": [x for x in pc_keys() if x.get("name") != d["name"]] +
+                                  [{**d, "qoshilgan": db.now()}]})
+            return d
+    if secret and settings.pc_secret and hmac.compare_digest(secret, settings.pc_secret):
+        return {}
+    return None
+
+
+def pc_make(name: str, turi: str) -> dict:
+    """Ichki kod bilan ulangan qurilma uchun kalit (nom band bo'lsa raqam qo'shiladi)."""
+    base = re.sub(r"[^A-Za-z0-9_-]", "-", (name or turi).strip())[:26] or turi
+    names = {d["name"] for d in pc_keys()}
+    nm, i = base, 2
+    while nm in names:
+        nm, i = f"{base}-{i}", i + 1
+    key = signed_key(nm, turi)
+    db.kv_set("conn:pc", {"app": "pc", "qurilmalar": pc_keys() + [{"name": nm, "key": key, "turi": turi, "qoshilgan": db.now()}]})
+    db.audit("egasi", "pc_pair", {"name": nm, "turi": turi})
+    return {"name": nm, "key": key, "turi": turi}
 
 
 def pc_new(name: str, server_url: str, onec_path: str = "", onec_user: str = "", onec_password: str = "",
            ksb_dir: str = "") -> dict:
     name = re.sub(r"[^A-Za-z0-9_-]", "-", (name or "ofis-pc").strip())[:30] or "ofis-pc"
     key = "mudirpc_" + secrets.token_urlsafe(32)
-    devs = [d for d in pc_keys() if d.get("name") != name] + [{"name": name, "key": key, "qoshilgan": db.now()}]
+    devs = [d for d in pc_keys() if d.get("name") != name] + [{"name": name, "key": key, "turi": "kompyuter",
+                                                                    "qoshilgan": db.now()}]
     db.kv_set("conn:pc", {"app": "pc", "qurilmalar": devs})
     db.audit("boshliq", "pc_key_new", {"name": name})
-    cfg = {"server_url": server_url, "name": name, "secret": key,
+    cfg = {"server_url": server_url, "name": name, "secret": key, "turi": "kompyuter",
            "onec": {"com_progid": "V83.COMConnector",
                     "connection_string": (f'File="{onec_path}";Usr="{onec_user}";Pwd="{onec_password}"' if onec_path else "")},
            "ksb_export_dir": ksb_dir or "", "events_dir": "C:\\MUDIR\\events",
@@ -251,6 +308,9 @@ def pc_new(name: str, server_url: str, onec_path: str = "", onec_user: str = "",
 
 
 def pc_remove(name: str) -> dict:
+    gone = [d.get("key") for d in pc_keys() if d.get("name") == name and str(d.get("key", "")).startswith("hs1.")]
+    if gone:
+        db.kv_set("conn:pc_bekor", (db.kv_get("conn:pc_bekor") or []) + gone)
     db.kv_set("conn:pc", {"app": "pc", "qurilmalar": [d for d in pc_keys() if d.get("name") != name]})
     db.audit("boshliq", "pc_key_remove", {"name": name})
     return {"ok": True}
@@ -263,6 +323,6 @@ def listing() -> dict:
             "windsor": windsor_public(ws) if ws else {"app": "windsor", "ulangan": False, "yordam": WINDSOR_HELP}, "instagram": instagram_public(ig) if ig else {"app": "instagram", "ulangan": False, "yordam": IG_HELP},
             "onec": onec_public(oc) if oc else {"app": "onec", "ulangan": False, "yordam": ONEC_HELP,
                                                 "env": bool(_ENV.get("onec_odata_url"))},
-            "pc": {"app": "pc", "qurilmalar": [{"name": d["name"], "qoshilgan": d.get("qoshilgan"),
+            "pc": {"app": "pc", "qurilmalar": [{"name": d["name"], "qoshilgan": d.get("qoshilgan"), "turi": d.get("turi") or "kompyuter",
                                                 "online": d["name"] in hub.online} for d in pc_keys()],
                    "online": hub.online, "oxirgi": hub.last_seen or db.kv_get("pc_last_seen")}}

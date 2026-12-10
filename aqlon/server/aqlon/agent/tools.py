@@ -15,6 +15,7 @@ PERIOD = {"type": "string", "description": "bugun | kecha | hafta | otgan_hafta 
 DATE = {"type": "string", "description": "YYYY-MM-DD (ixtiyoriy, aniq sana oralig'i uchun)"}
 RASM = {"type": "string", "description": "Ixtiyoriy rasm: boshliq yuklagan yoki ekran rasmining ID si (masalan '12'). "
                                          "Rasm ID lari suhbatda 'rasm_id=N' ko'rinishida beriladi."}
+QURILMA = {"type": "string", "description": "qurilma nomi (qurilmalar asbobidan; bo'sh — mos birinchisi)"}
 CONFIRM = {"type": "boolean", "description": "Boshliq aniq 'ha/tasdiqlayman' degandagina true. Avval false bilan ko'rib chiqing."}
 
 
@@ -95,10 +96,12 @@ TOOLS = [
       {"query": {"type": "string"}, "params": {"type": "object"}}, ["query"]),
     T("sinxronlash", "1C, KSB, Hodim yoki Instagram ma'lumotlarini hozir yangilash.",
       {"manba": {"type": "string", "enum": ["1c", "ksb", "hodim", "instagram", "telegram", "hammasi"]}}),
-    T("kompyuter", "Ofisdagi Windows kompyuterda amal bajarish. Amallar: screenshot, system_info, open_app (name), "
-      "open_url (url), list_files (path), read_file (path), find_files (pattern), onec_report (report: sales|stock|"
-      "debts), print_file (path), run_command (cmd — xavfli, tasdiq kerak), type_text/hotkey/click (tasdiq kerak).",
-      {"amal": {"type": "string"}, "params": {"type": "object"}, "tasdiqlandi": CONFIRM}, ["amal"]),
+    T("kompyuter", "Kompyuterda amal (ofis Windows PC yoki boshliq noutbuki — MUDIR ilovasi). Amallar: screenshot, "
+      "system_info, open_app (name), open_url (url), list_files (path), read_file (path), find_files (pattern), "
+      "onec_report (report: sales|stock|debts — faqat ofis PC), print_file (path), notify (title,text), volume (level), "
+      "run_command (cmd — xavfli, tasdiq kerak), type_text/hotkey/click (tasdiq kerak), lock/shutdown (tasdiq kerak). "
+      "qurilma — qaysi kompyuter (bo'sh: ofis kompyuteri).",
+      {"amal": {"type": "string"}, "params": {"type": "object"}, "qurilma": QURILMA, "tasdiqlandi": CONFIRM}, ["amal"]),
     T("savdo_prognozi", "Keyingi N kun (7 yoki 30) savdo tushumi prognozi: kunlik qiymat, oraliq, trend, kuchli/kuchsiz kunlar.",
       {"kunlar": {"type": "integer", "description": "1-60, odatda 7 yoki 30"}}),
     T("savdo_rejasi", "Kunlik savdo rejasi: ko'rish yoki o'rnatish ('kunlik rejani 900 mln qil'). summa=0 — rejani prognozga qaytaradi. "
@@ -135,9 +138,10 @@ TOOLS = [
       ["belgilar", "qatorlar"]),
     T("ovoz_yasash", "Matnni o'zbekcha ovozli xabarga (MP3) aylantirish — e'lon, tabrik, eslatma, ko'rsatma.",
       {"matn": {"type": "string"}, "nom": {"type": "string"}, **SEND}, ["matn"]),
-    T("hujjat_yasash", "Hujjat yasash: pdf (faqat lotin yozuvi), docx (Word), xlsx (Excel), csv, txt. Hisobot, buyruq, "
-      "xat, ro'yxat, jadval. jadval — birinchi qator sarlavha.",
-      {"turi": {"type": "string", "enum": ["pdf", "docx", "xlsx", "csv", "txt"]}, "sarlavha": {"type": "string"},
+    T("hujjat_yasash", "Hujjat yasash: pdf (faqat lotin yozuvi), docx (Word), xlsx (Excel), pptx (taqdimot: matnda har "
+      "slayd '## Sarlavha' bilan boshlanadi, keyin punktlar), csv, txt. Hisobot, buyruq, xat, ro'yxat, jadval, "
+      "taqdimot. jadval — birinchi qator sarlavha.",
+      {"turi": {"type": "string", "enum": ["pdf", "docx", "xlsx", "pptx", "csv", "txt"]}, "sarlavha": {"type": "string"},
        "matn": {"type": "string"}, "jadval": {"type": "array", "items": {"type": "array", "items": {}}}, **SEND},
       ["turi", "sarlavha"]),
     T("telegram_tahlil", "Telegram kanal (obunachilar, o'sish, postlar soni/turi) va ishchilar guruhi (a'zolar, xabarlar, "
@@ -189,6 +193,57 @@ TOOLS = [
     T("hodim_report", "HODIM: oylik yoki haftalik davomat hisobot rasmini Telegram kanalga yuborish.",
       {"kind": {"type": "string", "enum": ["monthly", "weekly"]}, "ym": {"type": "string", "description": "YYYY-MM"}},
       ["kind"]),
+    # ---- HAMROH'dan ko'chirilgan ofis asboblari
+    T("internet_qidir", "Internetdan ANIQ va YANGI ma'lumot (Google qidiruv, manbalari bilan): raqobatchilar, narxlar, kurslar, "
+      "yetkazib beruvchilar, qonun va soliq o'zgarishlari, yangiliklar, 'bu rostmi?' tekshiruvi. Fakt so'ralsa va aniq "
+      "bilmasang yoki eskirgan bo'lishi mumkin bo'lsa — taxmin qilma, shu asbobni chaqir. Javobda manbalarni ko'rsat.",
+      {"q": {"type": "string", "description": "qidiruv so'rovi (aniq, kerak bo'lsa yil bilan)"}}, ["q"]),
+    T("chuqur_tadqiqot", "Mavzuni internetda CHUQUR o'rganish: bir nechta qidiruv, manba sahifalarini o'qish, raqamlangan "
+      "manbalar bilan hisobot va Word hujjat. 'Bozor tahlili', 'raqobatchilarni o'rganib ber', 'X haqida to'liq ma'lumot'.",
+      {"mavzu": {"type": "string"}, "chuqurlik": {"type": "integer", "description": "2–6 (standart 4)"},
+       "hujjat": {"type": "boolean", "description": "Word hujjat ham yasalsinmi (standart true)"}}, ["mavzu"]),
+    T("fayl_tahlil", "Katta hujjatni (PDF, Word, Excel, PowerPoint, CSV, TXT) TO'LIQ o'qib tahlil: shartnoma xavflari, "
+      "hisobot raqamlari, narx-navo jadvali, aniq savolga javob (sahifa/slayd raqami bilan). fayl — fayl ID.",
+      {"fayl": {"type": "string"}, "savol": {"type": "string", "description": "nima kerak (bo'sh — umumiy tahlil)"}}, ["fayl"]),
+    T("ob_havo", "Ob-havo: hozirgi holat va 3 kunlik prognoz (Open-Meteo). Shahar aytilmasa — Namangan.",
+      {"shahar": {"type": "string"}}),
+    T("youtube", "YouTube: kanalning oxirgi videosi (amal=kanal_oxirgi, q=kanal nomi yoki @handle) yoki video qidirish "
+      "(amal=qidir). Natijadagi url ni qurilmada ochish uchun keyin telefon/kompyuter asbobida open_url.",
+      {"amal": {"type": "string", "enum": ["kanal_oxirgi", "qidir"]}, "q": {"type": "string"},
+       "soni": {"type": "integer"}}, ["amal", "q"]),
+    T("email", "Kompaniya email pochtasi (Gmail): oqilmagan, oxirgi, qidir (q), yubor (kimga, mavzu, matn — AVVAL ko'rsatib "
+      "tasdiq so'ra). Xatlarni o'qib qisqa xulosa ber: kimdan, nima kerak, javob kerakmi.",
+      {"amal": {"type": "string", "enum": ["oqilmagan", "oxirgi", "qidir", "yubor"]}, "q": {"type": "string"},
+       "soni": {"type": "integer"}, "kimga": {"type": "string"}, "mavzu": {"type": "string"}, "matn": {"type": "string"},
+       "tasdiqlandi": CONFIRM}, ["amal"]),
+    T("video_yasash", "AI video yasash (reklama, mahsulot videosi, Reels): matndan yoki rasmdan (manba_rasm = fayl ID) 5–10 "
+      "soniyali video. Orqa fonda 1–5 daqiqa yasaladi va tayyor bo'lgach boshliqning Telegramiga o'zi yuboriladi. "
+      "Tavsifni INGLIZCHA, batafsil yoz: sahna, harakat, kamera, yorug'lik, uslub. fal.ai yoki pullik Gemini kaliti kerak.",
+      {"tavsif": {"type": "string"}, "shakl": {"type": "string", "enum": ["vertikal", "gorizontal", "kvadrat"]},
+       "sekund": {"type": "integer", "description": "5 yoki 10"}, "manba_rasm": {"type": "string"},
+       "izoh": {"type": "string"}}, ["tavsif"]),
+    T("video_holati", "Oxirgi AI video holati: tayyormi, xato bo'ldimi, fayl ID."),
+    T("avtomat_qosh", "Takroriy ishni avtomatlashtirish: belgilangan vaqtda MUDIR buyruqni O'ZI bajaradi (barcha asboblar "
+      "bilan) va natijani boshliq Telegramiga yuboradi. Misol: 'har kuni 9:00 da kechagi savdo va qarzdorlar', 'har "
+      "dushanba haftalik davomat tahlili', 'har kuni 18:00 bajarilmagan vazifalar', 'har soatda emailni tekshir'. "
+      "Oddiy eslatma uchun eslatma_qoy.",
+      {"buyruq": {"type": "string", "description": "vaqti kelganda nima qilish (to'liq buyruq)"},
+       "vaqt": {"type": "string", "description": "HH:MM (takroriy) yoki YYYY-MM-DD HH:MM"},
+       "takror": {"type": "string", "enum": ["har_kun", "ish_kunlari", "dam_olish", "haftalik", "har_soat", "bir_marta"]},
+       "kun": {"type": "string", "description": "haftalik uchun: dushanba ... yakshanba"}, "nom": {"type": "string"}},
+      ["buyruq", "vaqt"]),
+    T("avtomatlar", "Avtomatik vazifalar ro'yxati: keyingi ishga tushish vaqti, oxirgi natija."),
+    T("avtomat_ozgartir", "Avtomatik vazifani to'xtatish (faol=false), qayta yoqish (faol=true) yoki o'chirish (ID bo'yicha).",
+      {"id": {"type": "integer"}, "faol": {"type": "boolean"}, "ochirish": {"type": "boolean"}}, ["id"]),
+    T("telefon", "Boshliqning Android telefonida amal (MUDIR ilovasi). Amallar: battery, location, notify (title,text), "
+      "open_url (params.url; xarita 'geo:0,0?q=Manzil'), open_app (params.name: telegram, instagram, youtube, chrome, "
+      "xarita, kamera, click, payme ... yoki paket nomi), clipboard_get, clipboard_set (text), torch (on), volume (level "
+      "0-15), vibrate, tts (text), photo, wifi_info, contacts (q), sms_list, call_log, sms_send (raqam,text — tasdiq), "
+      "call (raqam — tasdiq). EKRAN: screen_text (avval shuni ko'r), click_text (text), tap (x,y), long_press, swipe, "
+      "scroll (yonalish, marta), type_text (text, enter), back, home, recents, notifications, lock, screenshot, wait, "
+      "steps (qadamlar: [{amal, params, kut}]).",
+      {"amal": {"type": "string"}, "params": {"type": "object"}, "qurilma": QURILMA, "tasdiqlandi": CONFIRM}, ["amal"]),
+    T("qurilmalar", "Qaysi qurilmalar (ofis kompyuteri, noutbuk, telefon) hozir MUDIR ga ulangan."),
 ]
 
 
@@ -386,17 +441,70 @@ async def run_tool(name: str, a: dict) -> dict:
     if name == "ai_xarajat":
         from .core import usage_report
         return usage_report(30)
-    if name == "kompyuter":
+    if name in ("kompyuter", "telefon"):
         act = a["amal"]
-        if act in RISKY_ACTIONS and not a.get("tasdiqlandi"):
-            return _confirm_needed({"amal": act, "params": a.get("params")})
-        res = await hub.call(act, a.get("params") or {}, timeout=90)
+        kind = name
+        dev = hub.pick(kind, a.get("qurilma"))
+        if (act in RISKY_ACTIONS or act in ("sms_send", "call")) and not a.get("tasdiqlandi"):
+            return _confirm_needed({"qurilma": dev or kind, "amal": act, "params": a.get("params")})
+        if not dev:
+            what = ("Telefon ulanmagan. Telefonga MUDIR ilovasini o'rnating va Sozlamalar → Qurilmalar da ichki kodni "
+                    "kiriting.") if kind == "telefon" else ("Kompyuter ulanmagan. Kompyuterda MUDIR ilovasi (yoki ofis PC "
+                    "agenti) ishlab turganini tekshiring (Sozlamalar → Qurilmalar).")
+            return {"ok": False, "error": what, "ulangan": hub.online}
+        long = act in ("steps", "scroll", "wait")
+        res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=600 if long else 90)
         data = res.get("data")
         if isinstance(data, dict) and data.get("image_b64"):
             rid = media.save(base64.b64decode(data["image_b64"]), data.get("mime", "image/jpeg"), f"ekran-{act}", "kompyuter")
+            data.pop("image_b64", None)
             data["rasm_id"] = rid
             res["eslatma"] = f"Ekran rasmi saqlandi: rasm_id={rid}. Uni xodimga, guruhga yoki boshliqqa yuborish mumkin."
         return res
+    if name == "qurilmalar":
+        return {"ulangan": [{"nomi": n, "turi": hub.kind(n), "info": hub.info.get(n, {})} for n in hub.online],
+                "oxirgi_uzilish": hub.last_seen or db.kv_get("pc_last_seen")}
+    if name == "internet_qidir":
+        from .. import qidiruv
+        return await qidiruv.search(a.get("q", ""))
+    if name == "chuqur_tadqiqot":
+        from .. import tadqiqot
+        r = await tadqiqot.research(a.get("mavzu") or "", int(a.get("chuqurlik") or 4), a.get("hujjat", True) is not False)
+        if isinstance(r, dict) and r.get("fayl_id"):
+            r["yuborildi"] = await _deliver([r["fayl_id"]], a)
+        return r
+    if name == "fayl_tahlil":
+        from .. import fayl_tahlil
+        return await fayl_tahlil.analyze(a.get("fayl"), a.get("savol") or "")
+    if name == "ob_havo":
+        from .. import obhavo
+        return await obhavo.weather(a.get("shahar") or "")
+    if name == "youtube":
+        from .. import youtube
+        n = int(a.get("soni") or 5)
+        q = a.get("q", "")
+        return await (youtube.channel_latest(q, n) if a.get("amal") == "kanal_oxirgi" else youtube.search(q, n))
+    if name == "email":
+        from .. import pochta
+        if a.get("amal") == "yubor" and not a.get("tasdiqlandi"):
+            return _confirm_needed({"kimga": a.get("kimga"), "mavzu": a.get("mavzu"), "matn": a.get("matn")})
+        return await pochta.run(a.get("amal") or "oqilmagan", a)
+    if name == "video_yasash":
+        from .. import videogen
+        return videogen.start(a.get("tavsif", ""), a.get("shakl") or "vertikal", int(a.get("sekund") or 5),
+                              a.get("manba_rasm"), False, a.get("izoh") or "")
+    if name == "video_holati":
+        from .. import videogen
+        return videogen.status()
+    if name == "avtomat_qosh":
+        from .. import avtomat
+        return avtomat.add(a.get("buyruq", ""), a.get("vaqt", ""), a.get("takror") or "har_kun", a.get("kun"), a.get("nom") or "")
+    if name == "avtomatlar":
+        from .. import avtomat
+        return avtomat.listing()
+    if name == "avtomat_ozgartir":
+        from .. import avtomat
+        return avtomat.update(int(a["id"]), a.get("faol"), bool(a.get("ochirish")))
     return {"ok": False, "error": f"Noma'lum asbob: {name}"}
 
 

@@ -105,6 +105,7 @@ class EmployeeIn(BaseModel):
     name: str
     role: str = "xodim"
     phone: str | None = None
+    tg_id: str | None = None
 
 
 @app.post("/api/login")
@@ -725,13 +726,34 @@ async def patch_task(tid: int, p: TaskPatch):
 
 @app.get("/api/employees", dependencies=[Depends(auth)])
 async def employees():
-    return {"xodimlar": db.q("SELECT id,name,role,phone,tg_id IS NOT NULL AS telegram,hodim_id FROM employees WHERE active=1"),
+    return {"xodimlar": db.q("SELECT id,name,role,phone,tg_id IS NOT NULL AS telegram,tg_id,hodim_id FROM employees WHERE active=1"),
             "kpi": reports.employee_kpi("30kun")["xodimlar"]}
 
 
 @app.post("/api/employees", dependencies=[Depends(auth)])
 async def add_emp(e: EmployeeIn):
-    return ops.add_employee(e.name, e.role, e.phone)
+    r = ops.add_employee(e.name, e.role, e.phone)
+    if e.tg_id:
+        ops.update_employee(r["id"], tg_id=e.tg_id)
+    return {**r, "taklif": ops.employee_invite(r["id"])}
+
+
+class EmployeeEditIn(BaseModel):
+    name: str | None = None
+    role: str | None = None
+    phone: str | None = None
+    tg_id: str | None = None
+    active: bool | None = None
+
+
+@app.patch("/api/employees/{eid}", dependencies=[Depends(auth)])
+async def edit_emp(eid: int, e: EmployeeEditIn):
+    return ops.update_employee(eid, e.name, e.role, e.phone, e.tg_id, e.active)
+
+
+@app.get("/api/employees/{eid}/taklif", dependencies=[Depends(auth)])
+async def emp_invite(eid: int):
+    return ops.employee_invite(eid)
 
 
 @app.get("/api/directives", dependencies=[Depends(auth)])
@@ -793,6 +815,171 @@ async def ws_pc(ws: WebSocket, name: str = "ofis-pc", secret: str = ""):
         await ws.close(code=4401)
         return
     await hub.serve(ws, dev.get("name") or name)      # qurilma nomi kalitga bog'langan
+
+
+# ------------------------------------------------------------------ boshqaruv: pul, haridorlar, xodim nazorati
+class TaminotchiIn(BaseModel):
+    nomi: str
+    telefon: str | None = None
+    limit: float | None = None
+    muddat_kun: int | None = None
+    izoh: str | None = None
+    faol: bool | None = None
+
+
+class TaminotchiAmalIn(BaseModel):
+    nomi: str
+    tur: str
+    summa: float
+    sana: str | None = None
+    muddat: str | None = None
+    izoh: str | None = None
+
+
+class XarajatIn(BaseModel):
+    tur: str = "boshqa"
+    summa: float
+    sana: str | None = None
+    izoh: str | None = None
+
+
+class NasiyaIn(BaseModel):
+    ids: list[int] = []
+
+
+class MurojaatJavobIn(BaseModel):
+    holat: str
+    javob: str | None = None
+
+
+@app.get("/api/moliya", dependencies=[Depends(auth)])
+async def moliya_get(period: str = "oy", date_from: str | None = None, date_to: str | None = None):
+    from . import moliya
+    return {**moliya.report(period, date_from, date_to), "prognoz_30": moliya.forecast(30)}
+
+
+@app.get("/api/taminotchilar", dependencies=[Depends(auth)])
+async def taminotchilar_get():
+    from . import moliya
+    return moliya.suppliers()
+
+
+@app.post("/api/taminotchilar", dependencies=[Depends(auth)])
+async def taminotchilar_post(b: TaminotchiIn):
+    from . import moliya
+    return moliya.supplier_save(b.nomi, b.telefon, b.limit, b.muddat_kun, b.izoh, b.faol)
+
+
+@app.post("/api/taminotchilar/amal", dependencies=[Depends(auth)])
+async def taminotchi_amal(b: TaminotchiAmalIn):
+    from . import moliya
+    return moliya.supplier_txn(b.nomi, b.tur, b.summa, b.sana, b.izoh, b.muddat)
+
+
+@app.get("/api/taminotchilar/tarix", dependencies=[Depends(auth)])
+async def taminotchi_tarix(nomi: str):
+    from . import moliya
+    return moliya.supplier_history(nomi)
+
+
+@app.delete("/api/taminotchilar/amal/{tid}", dependencies=[Depends(auth)])
+async def taminotchi_amal_del(tid: int):
+    from . import moliya
+    return moliya.txn_delete(tid)
+
+
+@app.get("/api/xarajatlar", dependencies=[Depends(auth)])
+async def xarajatlar_get(period: str = "oy"):
+    from . import moliya
+    return {**moliya.expenses(period), "turlar_royxati": moliya.XARAJAT_TURLARI}
+
+
+@app.post("/api/xarajatlar", dependencies=[Depends(auth)])
+async def xarajatlar_post(b: XarajatIn):
+    from . import moliya
+    return moliya.expense_add(b.tur, b.summa, b.sana, b.izoh)
+
+
+@app.delete("/api/xarajatlar/{eid}", dependencies=[Depends(auth)])
+async def xarajatlar_del(eid: int):
+    from . import moliya
+    return moliya.expense_delete(eid)
+
+
+@app.get("/api/mijozlar/toifalar", dependencies=[Depends(auth)])
+async def mijoz_toifalar(toifa: str | None = None, abc: str | None = None, bolim: str | None = None, limit: int = 50):
+    from . import mijozlar
+    return mijozlar.report(toifa, abc, bolim, limit)
+
+
+@app.get("/api/nasiya", dependencies=[Depends(auth)])
+async def nasiya_get():
+    from . import biznes, nasiya
+    return {"sms_kerak": nasiya.candidates(), **nasiya.history(20), "rejim": biznes.get()["nasiya_sms"],
+            "telefon_ulangan": bool(hub.pick("telefon"))}
+
+
+@app.post("/api/nasiya/yubor", dependencies=[Depends(auth)])
+async def nasiya_send(b: NasiyaIn):
+    from . import nasiya
+    return await nasiya.send(b.ids or None, tasdiqlandi=True)
+
+
+@app.get("/api/murojaatlar", dependencies=[Depends(auth)])
+async def murojaatlar_get(holat: str | None = None):
+    from . import nazorat
+    return nazorat.requests_list(holat, 50)
+
+
+@app.post("/api/murojaatlar/{rid}", dependencies=[Depends(auth)])
+async def murojaat_javob(rid: int, b: MurojaatJavobIn):
+    from . import nazorat
+    return await nazorat.request_answer(rid, b.holat, b.javob)
+
+
+@app.get("/api/maosh", dependencies=[Depends(auth)])
+async def maosh_get(oy: str | None = None):
+    from . import nazorat
+    return nazorat.payroll(oy)
+
+
+class MaoshIn(BaseModel):
+    xodim: str
+    oylik: float | None = None
+    savdo_foiz: float | None = None
+    kechikish_jarima: float | None = None
+    bonus: float | None = None
+    oy: str | None = None
+
+
+@app.post("/api/maosh", dependencies=[Depends(auth)])
+async def maosh_set(b: MaoshIn):
+    from . import nazorat
+    return nazorat.salary_set(b.xodim, b.oylik, b.savdo_foiz, b.kechikish_jarima, b.bonus, b.oy)
+
+
+@app.get("/api/xodim-kuni", dependencies=[Depends(auth)])
+async def xodim_kuni(xodim: str, sana: str | None = None):
+    from . import nazorat
+    return nazorat.employee_day(xodim, sana)
+
+
+@app.get("/api/boshqaruv", dependencies=[Depends(auth)])
+async def boshqaruv_get():
+    from . import biznes
+    return biznes.get()
+
+
+@app.post("/api/boshqaruv", dependencies=[Depends(auth)])
+async def boshqaruv_post(b: dict):
+    from . import biznes
+    return biznes.set(**{k: v for k, v in (b or {}).items() if k in biznes.DEFAULT})
+
+
+@app.get("/api/harakatlar", dependencies=[Depends(auth)])
+async def harakatlar(limit: int = 50, q: str | None = None):
+    from .agent.tools_biznes import audit_log
+    return audit_log(limit, q)
 
 
 @app.get("/healthz")

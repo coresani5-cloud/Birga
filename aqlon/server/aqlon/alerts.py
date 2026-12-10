@@ -118,9 +118,26 @@ def check_pc(now: datetime) -> list[str]:
     return [a] if a else []
 
 
+def check_money() -> list[str]:
+    """Ta'minotchi limiti va to'lov muddatlari, haridor limitdan oshishi."""
+    from . import moliya
+    out = []
+    try:
+        for key, text in moliya.check_alerts():
+            a = _new(key, text)
+            a and out.append(a)
+        for c in db.q("SELECT id, name, debt, credit_limit FROM clients WHERE credit_limit>0 AND debt>credit_limit"):
+            a = _new(f"clim:{c['id']}:{db.today()[:7]}", f"💳 *Haridor limitdan oshdi:* {c['name']} — qarzi {_fmt(c['debt'])} "
+                                                         f"so'm, limit {_fmt(c['credit_limit'])} so'm. Yangi nasiya bermang.")
+            a and out.append(a)
+    except Exception as e:  # noqa
+        __import__("logging").getLogger("aqlon.alerts").warning("pul tekshiruvi: %s", e)
+    return out
+
+
 async def run_checks(send: bool = True) -> list[str]:
     now = db.local_now()
-    alerts = check_revenue(now) + check_documents(now) + check_pc(now)
+    alerts = check_revenue(now) + check_documents(now) + check_pc(now) + check_money()
     if alerts and send:
         head = "🚨 *MUDIR ogohlantirishi*\n\n"
         for i in range(0, len(alerts), 12):   # juda ko'p bo'lsa bo'lib yuboradi

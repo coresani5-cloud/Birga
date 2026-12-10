@@ -93,6 +93,17 @@ def task_kb(task_id: int, status: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def request_kb(rid: int, kind: str) -> InlineKeyboardMarkup:
+    """Boshliq uchun: xodim murojaati — ruxsat/ta'til bo'lsa ruxsat berish/rad, aks holda «ko'rildi»."""
+    if kind in ("ruxsat", "tatil"):
+        row = [InlineKeyboardButton(text="✅ Ruxsat berish", callback_data=f"r:{rid}:qabul"),
+               InlineKeyboardButton(text="❌ Rad etish", callback_data=f"r:{rid}:rad")]
+    else:
+        row = [InlineKeyboardButton(text="👁 Ko'rdim", callback_data=f"r:{rid}:korildi"),
+               InlineKeyboardButton(text="✅ Qabul", callback_data=f"r:{rid}:qabul")]
+    return InlineKeyboardMarkup(inline_keyboard=[row])
+
+
 async def send_task(emp: dict, task_id: int) -> bool:
     t = db.q1("SELECT * FROM tasks WHERE id=?", (task_id,))
     from ..ops import PRIO_ICON

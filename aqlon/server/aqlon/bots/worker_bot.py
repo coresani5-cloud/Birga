@@ -5,8 +5,8 @@ import re
 
 from aiogram import Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import (BufferedInputFile, CallbackQuery, KeyboardButton, Message,
-                           ReplyKeyboardMarkup)
+from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup,
+                           KeyboardButton, Message, ReplyKeyboardMarkup)
 
 from .. import db, ops, voice
 from ..agent import core
@@ -16,10 +16,12 @@ from . import messenger
 dp = Dispatcher()
 log = logging.getLogger("aqlon.bot")
 _waiting_proof: dict[int, int] = {}   # tg_id -> task_id
+_waiting_req: dict[int, str] = {}     # tg_id -> murojaat turi (matnini kutyapmiz)
 
 WORKER_KB = ReplyKeyboardMarkup(resize_keyboard=True, keyboard=[
     [KeyboardButton(text="📋 Vazifalarim"), KeyboardButton(text="📜 Qoidalar")],
-    [KeyboardButton(text="🕘 Davomatim"), KeyboardButton(text="❓ Savol berish")]])
+    [KeyboardButton(text="🕘 Davomatim"), KeyboardButton(text="❓ Savol berish")],
+    [KeyboardButton(text="✉️ Rahbarga murojaat"), KeyboardButton(text="🏖 Ruxsat so'rash")]])
 BOSS_KB = ReplyKeyboardMarkup(resize_keyboard=True, keyboard=[
     [KeyboardButton(text="📊 Bugungi hisobot"), KeyboardButton(text="⚠️ Xatolar")],
     [KeyboardButton(text="👥 Davomat"), KeyboardButton(text="🏆 KPI")]])
@@ -52,6 +54,13 @@ async def start(m: Message):
         await m.answer("✅ Ulandingiz! Endi MUDIR sizga shu yerga hisobot, rasm, video, hujjat va ovozli xabar yuboradi. "
                        "Savolingizni yozing yoki ovoz yuboring.", reply_markup=BOSS_KB)
         return
+    if code.startswith("x") and m.chat.type == "private" and not is_boss(m.from_user.id):
+        e = ops.bind_employee(code, m.from_user.id)
+        if e:
+            await m.answer(f"✅ {e['name']}, siz MUDIR tizimiga ulandingiz! Vazifalar, buyruqlar va rejangiz shu yerga keladi.",
+                           reply_markup=WORKER_KB)
+            await messenger.notify_boss(f"👤 {e['name']} ({e['role']}) botga ulandi (taklif havolasi orqali).")
+            return
     if is_boss(m.from_user.id):
         await m.answer("Assalomu alaykum! Men *MUDIR* — sizning boshqaruv yordamchingizman. "
                        "Savolingizni yozing yoki ovozli xabar yuboring.", reply_markup=BOSS_KB)
@@ -86,7 +95,7 @@ async def task_cb(c: CallbackQuery):
     await c.message.edit_reply_markup(reply_markup=messenger.task_kb(int(tid), status))
     if status == "bajarildi":
         _waiting_proof[c.from_user.id] = int(tid)
-        await c.message.answer("👍 Rahmat! Agar bo'lsa, natija rasmini yuboring (yoki /skip).")
+        await c.message.answer("👍 Rahmat! Endi natija dalilini — rasm yoki video yuboring. Dalilsiz yopish: /skip (rahbarga bildiriladi).")
     await c.answer({"qabul": "Qabul qilindi", "jarayonda": "Omad!", "bajarildi": "Zo'r!", "rad": "Rad etildi"}.get(status, "OK"))
 
 
@@ -141,22 +150,106 @@ async def boss_media(m: Message):
     await reply_long(m, res["text"])
 
 
-@dp.message(F.photo)
-async def photo(m: Message):
+@dp.message(F.photo | F.video | F.document | F.video_note, F.from_user.func(lambda u: u.id in _waiting_proof))
+async def proof(m: Message):
+    """Vazifa bajarildi — natija dalili (rasm, video yoki hujjat) rahbarga boradi."""
     tid = _waiting_proof.pop(m.from_user.id, None)
     w = worker(m.from_user.id)
-    if tid and w:
-        fid = m.photo[-1].file_id
-        await ops.update_task(tid, proof=fid, actor=w["name"])
-        for bid in settings.tg_boss_ids:
-            await messenger.bot().send_photo(bid, fid, caption=f"📸 {w['name']}: vazifa #{tid} natijasi")
-        await m.answer("Rasm qabul qilindi ✅")
+    if not (tid and w):
+        return
+    if m.photo:
+        fid, send = m.photo[-1].file_id, "send_photo"
+    elif m.video:
+        fid, send = m.video.file_id, "send_video"
+    elif m.video_note:
+        fid, send = m.video_note.file_id, "send_video_note"
+    else:
+        fid, send = m.document.file_id, "send_document"
+    await ops.update_task(tid, proof=fid, actor=w["name"])
+    cap = f"📸 {w['name']}: vazifa #{tid} natijasi (dalil)"
+    for bid in settings.tg_boss_ids:
+        try:
+            fn = getattr(messenger.bot(), send)
+            await (fn(bid, fid) if send == "send_video_note" else fn(bid, fid, caption=cap))
+        except Exception as e:  # noqa
+            log.warning("dalil yuborilmadi: %s", e)
+    await m.answer("Dalil qabul qilindi ✅ Rahbarga yuborildi.")
+
+
+@dp.message(F.photo)
+async def photo(m: Message):
+    w = worker(m.from_user.id)
+    if w:
+        await m.answer("Rasm qaysi vazifaga tegishli? Avval «📋 Vazifalarim» dan vazifani «🏁 Bajarildi» qiling, keyin rasm yuboring.")
 
 
 @dp.message(Command("skip"))
 async def skip(m: Message):
-    _waiting_proof.pop(m.from_user.id, None)
-    await m.answer("Mayli 👌")
+    tid = _waiting_proof.pop(m.from_user.id, None)
+    w = worker(m.from_user.id)
+    if tid and w:
+        await messenger.notify_boss(f"⚠️ {w['name']} vazifa #{tid} ni *dalilsiz* (rasm/videosiz) yopdi.")
+        await m.answer("Mayli. Rahbarga vazifa dalilsiz yopilgani haqida xabar berildi.")
+    else:
+        await m.answer("Mayli 👌")
+
+
+REQ_KINDS = {"taklif": "💡 Taklif", "shikoyat": "⚠️ Shikoyat", "murojaat": "✉️ Boshqa murojaat",
+             "ruxsat": "🚪 Ruxsat (bir necha soat/kun)", "tatil": "🏖 Ta'til / dam olish"}
+
+
+@dp.message(F.text == "✉️ Rahbarga murojaat")
+async def req_menu(m: Message):
+    if not worker(m.from_user.id):
+        return
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=REQ_KINDS[k], callback_data=f"q:{k}")]
+                                               for k in ("taklif", "shikoyat", "murojaat")])
+    await m.answer("Murojaat turini tanlang:", reply_markup=kb)
+
+
+@dp.message(F.text == "🏖 Ruxsat so'rash")
+async def leave_menu(m: Message):
+    if not worker(m.from_user.id):
+        return
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=REQ_KINDS[k], callback_data=f"q:{k}")]
+                                               for k in ("ruxsat", "tatil")])
+    await m.answer("Nima so'raysiz?", reply_markup=kb)
+
+
+@dp.callback_query(F.data.startswith("q:"))
+async def req_kind(c: CallbackQuery):
+    kind = c.data.split(":")[1]
+    if not worker(c.from_user.id) or kind not in REQ_KINDS:
+        await c.answer()
+        return
+    _waiting_req[c.from_user.id] = kind
+    hint = ("Qaysi kun(lar), soat va sababini yozing. Masalan: «12-dekabr, 14:00–17:00, shifokorga boraman»"
+            if kind in ("ruxsat", "tatil") else "Matnini yozib yuboring. Bekor qilish: /bekor")
+    await c.message.answer(f"{REQ_KINDS[kind]}\n{hint}")
+    await c.answer()
+
+
+@dp.message(Command("bekor"))
+async def req_cancel(m: Message):
+    _waiting_req.pop(m.from_user.id, None)
+    await m.answer("Bekor qilindi.")
+
+
+@dp.callback_query(F.data.startswith("r:"))
+async def req_answer_cb(c: CallbackQuery):
+    """Boshliq xodim murojaatiga Telegramda javob beradi."""
+    if not is_boss(c.from_user.id):
+        await c.answer("Faqat rahbar javob bera oladi", show_alert=True)
+        return
+    _, rid, status = c.data.split(":")
+    from .. import nazorat
+    res = await nazorat.request_answer(int(rid), status)
+    try:
+        await c.message.edit_reply_markup(reply_markup=None)
+    except Exception:  # noqa
+        pass
+    await c.message.answer(f"#{rid}: {res.get('holat', 'xato')}" + ("" if res.get("xodimga_yuborildi") else " (xodimga yuborilmadi)"))
+    await c.answer("Saqlandi")
 
 
 @dp.message(F.text == "📋 Vazifalarim")
@@ -280,6 +373,14 @@ async def text_msg(m: Message):
         if settings.tg_group_id and str(m.chat.id) == str(settings.tg_group_id):
             from ..group_insights import log_message
             log_message(m.chat.id, m.from_user.full_name, m.from_user.id, m.text)
+        return
+    kind = _waiting_req.pop(m.from_user.id, None)
+    w = worker(m.from_user.id) if kind else None
+    if kind and w:
+        from .. import nazorat
+        dates = re.findall(r"\d{4}-\d{2}-\d{2}", m.text)
+        res = await nazorat.request_create(w, kind, m.text, dates[0] if dates else None, dates[1] if len(dates) > 1 else None)
+        await m.answer(f"✅ {REQ_KINDS[kind]} #{res['id']} rahbarga yuborildi. Javob shu yerga keladi.")
         return
     await _answer(m, m.text)
 

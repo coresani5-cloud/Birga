@@ -207,6 +207,53 @@ CREATE TABLE IF NOT EXISTS agent_traces (
     cache_write_tokens INTEGER,
     cost_usd REAL
 );
+CREATE TABLE IF NOT EXISTS suppliers (          -- mol yetkazib beruvchilar (ta'minotchilar)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL,
+    phone TEXT,
+    credit_limit REAL DEFAULT 0,                 -- bizga beriladigan qarz limiti
+    terms_days INTEGER DEFAULT 0,                -- to'lov muddati (kun)
+    note TEXT,
+    active INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS supplier_txn (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    supplier_id INTEGER,
+    date TEXT,
+    kind TEXT,                                   -- xarid | tolov
+    amount REAL,
+    due_date TEXT,
+    note TEXT,
+    source TEXT DEFAULT 'boshliq'
+);
+CREATE TABLE IF NOT EXISTS expenses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    date TEXT,
+    category TEXT,
+    amount REAL,
+    note TEXT,
+    source TEXT DEFAULT 'boshliq'
+);
+CREATE TABLE IF NOT EXISTS requests (            -- xodim murojaatlari: taklif, shikoyat, ruxsat, ta'til
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT,
+    employee_id INTEGER,
+    kind TEXT,
+    text TEXT,
+    date_from TEXT,
+    date_to TEXT,
+    status TEXT DEFAULT 'yangi',                 -- yangi | qabul | rad | korildi
+    answer TEXT,
+    answered_at TEXT
+);
+CREATE TABLE IF NOT EXISTS task_log (
+    task_id INTEGER, ts TEXT, status TEXT, actor TEXT
+);
+CREATE TABLE IF NOT EXISTS sms_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT, client_id INTEGER, phone TEXT, text TEXT, status TEXT
+);
 CREATE INDEX IF NOT EXISTS ix_sales_date ON sales(date);
 CREATE INDEX IF NOT EXISTS ix_traces_day ON agent_traces(day);
 CREATE INDEX IF NOT EXISTS ix_usage_day ON ai_usage(day);

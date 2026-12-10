@@ -511,6 +511,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
     <section id="page-vazifalar" class="page hidden"></section>
     <section id="page-hisobotlar" class="page hidden"></section>
     <section id="page-prognoz" class="page hidden"></section>
+    <section id="page-moliya" class="page hidden"></section>
     <section id="page-ijtimoiy" class="page hidden"></section>
     <section id="page-ogoh" class="page hidden"></section>
     <section id="page-xotira" class="page hidden"></section>
@@ -566,6 +567,7 @@ const I = {
   users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 14.2a5 5 0 0 1 6 4.8"/>',
   tasks:'<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  wallet:'<path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16" cy="14.5" r="1.3"/>',
   social:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01" stroke-width="3"/>',
   pc:'<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
   mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>',
@@ -744,6 +746,7 @@ const PAGES = [
   { id: 'ofis', t: 'MUDIR ofisi', i: 'office' },
   { id: 'xodimlar', t: 'Xodimlar', i: 'users' },
   { id: 'vazifalar', t: 'Vazifalar', i: 'tasks' },
+  { id: 'moliya', t: 'Moliya va nazorat', i: 'wallet' },
   { id: 'hisobotlar', t: 'Hisobotlar', i: 'chart' },
   { id: 'prognoz', t: 'Prognoz va buyurtma', i: 'trend' },
   { id: 'ijtimoiy', t: 'Ijtimoiy tarmoqlar', i: 'social' },
@@ -795,7 +798,7 @@ function go(id) {
 }
 async function render(force) {
   const fn = { bosh: pBosh, ofis: pChat, xodimlar: pXodimlar, vazifalar: pVazifalar, hisobotlar: pHisobotlar,
-    prognoz: pPrognoz, ijtimoiy: pIjtimoiy, ogoh: pOgoh, xotira: pXotira, kompyuter: pKompyuter, sozlama: pSozlama }[S.page];
+    prognoz: pPrognoz, moliya: pMoliya, ijtimoiy: pIjtimoiy, ogoh: pOgoh, xotira: pXotira, kompyuter: pKompyuter, sozlama: pSozlama }[S.page];
   const rb = $('#refreshBtn'); rb.classList.add('spin');
   try { if (force) await loadStatus(); await fn(force); }
   catch (e) { const el = $('#page-' + S.page); if (S.page !== 'ofis') el.innerHTML = `<div class="card"><div class="empty">⚠️ ${esc(e.message)}</div><div style="text-align:center"><button class="btn" onclick="render(true)">Qayta urinish</button></div></div>`; else toast(e.message); }
@@ -1392,17 +1395,57 @@ async function pXodimlar() {
         <div><div class="small dim">Vazifalar</div><b>${vz.done ?? 0}/${vz.total ?? 0}</b></div>
         <div><div class="small dim">Kechikish</div><b class="${dv.late_days ? 'down' : ''}">${dv.late_days ?? 0} kun</b></div>
         <div><div class="small dim">Kelmagan</div><b class="${dv.absent ? 'down' : ''}">${dv.absent ?? 0}</b></div></div>
-      <div class="small dim" style="margin-top:10px">${esc(x.phone || '')}${x.hodim_id ? ' · Hodim ID: ' + esc(x.hodim_id) : ''} · Buyruqlar: ${esc(k.buyruqlar_tanishgan || '—')}</div></div>`; }).join('')}</div>`;
+      <div class="small dim" style="margin-top:10px">${esc(x.phone || 'telefon yo\'q')}${x.hodim_id ? ' · Hodim ID: ' + esc(x.hodim_id) : ''} · Buyruqlar: ${esc(k.buyruqlar_tanishgan || '—')}</div>
+      <div class="row" style="margin-top:10px;gap:6px"><button class="btn sm" data-eedit="${x.id}">✏️ Telefon / Telegram</button>
+        ${x.telegram ? '' : `<button class="btn sm primary" data-einv="${x.id}">${ic('tg').replace('<svg', '<svg width="13" height="13"')} Botga ulash</button>`}</div></div>`; }).join('')}</div>
+  <div class="card" style="margin-top:14px"><h3>${ic('tg')} Xodimni botga qanday ulash</h3><div class="small dim">
+    1) <b>Havola</b> (eng oson): «Botga ulash» → havolani xodimga yuboring (SMS, Telegram). U bosib «Start» qilsa — avtomatik ulanadi.<br>
+    2) <b>Telefon raqami</b>: xodim kartasiga raqamini yozing; xodim botda /start bosib «📱 Raqamni yuborish» qilsa — raqam mos kelib ulanadi.<br>
+    3) <b>Telegram ID</b>: raqamli ID ni bilsangiz (@userinfobot ko'rsatadi) — shu yerga yozing. Bot xabar yubora olishi uchun xodim botda bir marta /start bosgan bo'lishi kerak.</div></div>`;
   $('#addEmp').onclick = () => {
     modal(`<h3>${ic('plus')} Yangi xodim</h3><form id="ef">
       <label class="f">Ism familiya</label><input class="input" name="name" required>
       <label class="f">Lavozim</label><select class="input" name="role">${['menejer', 'omborchi', 'kassir', 'haydovchi', 'buxgalter', 'operator', 'xodim'].map(r => `<option>${r}</option>`).join('')}</select>
       <label class="f">Telefon</label><input class="input" name="phone" placeholder="+998 90 123 45 67">
+      <label class="f">Telegram ID (ixtiyoriy)</label><input class="input" name="tg_id" inputmode="numeric" placeholder="123456789">
       <div class="row" style="margin-top:16px"><span class="spacer"></span><button type="button" class="btn" onclick="closeModal()">Bekor</button><button class="btn primary">Saqlash</button></div></form>`);
     $('#ef').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target);
-      try { const r = await api('/api/employees', { body: { name: f.get('name'), role: f.get('role'), phone: f.get('phone') || null } });
-        closeModal(); toast('✅ Qo\'shildi. ' + (r.eslatma || '')); render(true); } catch (er) { toast(er.message); } };
+      try { const r = await api('/api/employees', { body: { name: f.get('name'), role: f.get('role'), phone: f.get('phone') || null, tg_id: f.get('tg_id') || null } });
+        if (r.taklif && r.taklif.havola) showInvite(r.taklif); else { closeModal(); toast('✅ Qo\'shildi. ' + (r.eslatma || '')); }
+        pXodimlar(); } catch (er) { toast(er.message); } };
   };
+  $$('[data-einv]').forEach(b => b.onclick = async () => { try { const r = await api('/api/employees/' + b.dataset.einv + '/taklif');
+    if (!r.havola) return toast(r.error || 'Bot ulanmagan', 5000); showInvite(r); } catch (e) { toast(e.message); } });
+  $$('[data-eedit]').forEach(b => b.onclick = () => { const x = d.xodimlar.find(z => String(z.id) === b.dataset.eedit); if (!x) return;
+    modal(`<h3>✏️ ${esc(x.name)}</h3><form id="eef">
+      <label class="f">Ism familiya</label><input class="input" name="name" value="${esc(x.name)}">
+      <label class="f">Lavozim</label><input class="input" name="role" value="${esc(x.role || '')}">
+      <label class="f">Telefon raqami</label><input class="input" name="phone" value="${esc(x.phone || '')}" placeholder="+998 90 123 45 67">
+      <label class="f">Telegram ID</label><input class="input" name="tg_id" inputmode="numeric" value="${esc(x.tg_id || '')}" placeholder="123456789 (bo'sh — uzilgan)">
+      <div class="small dim" style="margin-top:6px">${x.telegram ? '✅ Botga ulangan.' : 'Botga ulanmagan — pastdagi «Havola» ni xodimga yuboring.'}</div>
+      <div class="err" id="eefErr"></div>
+      <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:6px"><button type="button" class="btn" id="eefInv">🔗 Havola</button>
+        <button type="button" class="btn ghost" id="eefOff">Faol emas</button><span class="spacer"></span>
+        <button type="button" class="btn" onclick="closeModal()">Bekor</button><button class="btn primary">Saqlash</button></div></form>`);
+    $('#eef').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target);
+      const r = await api('/api/employees/' + x.id, { method: 'PATCH', body: { name: f.get('name'), role: f.get('role'), phone: f.get('phone'), tg_id: f.get('tg_id') } }).catch(er => ({ error: er.message }));
+      if (!r.ok) { $('#eefErr').textContent = r.error || 'Xato'; return; } closeModal(); toast('Saqlandi'); pXodimlar(); };
+    $('#eefInv').onclick = async () => { const r = await api('/api/employees/' + x.id + '/taklif').catch(e => ({ error: e.message }));
+      if (!r.havola) { $('#eefErr').textContent = r.error || 'Bot ulanmagan'; return; } showInvite(r); };
+    $('#eefOff').onclick = async () => { if (!confirm(x.name + ' faol emas qilinsinmi? (ro\'yxatdan chiqadi)')) return;
+      await api('/api/employees/' + x.id, { method: 'PATCH', body: { active: false } }); closeModal(); pXodimlar(); };
+  });
+}
+function showInvite(r) {
+  modal(`<h3>${ic('tg')} ${esc(r.xodim)} — botga ulash havolasi</h3>
+    <div class="small dim">Shu havolani xodimga yuboring. U bosib Telegram'da «Start» ni bossa — MUDIR botiga avtomatik ulanadi.</div>
+    <input class="input" id="invLink" value="${esc(r.havola)}" readonly style="margin-top:10px">
+    <div class="row" style="margin-top:12px;gap:6px;flex-wrap:wrap"><button class="btn primary" id="invCopy">Nusxa olish</button>
+      ${navigator.share ? '<button class="btn" id="invShare">Ulashish</button>' : ''}
+      <a class="btn" href="https://t.me/share/url?url=${encodeURIComponent(r.havola)}&text=${encodeURIComponent('MUDIR botiga ulanish uchun bosing:')}" target="_blank" rel="noopener">Telegram orqali</a>
+      <span class="spacer"></span><button class="btn ghost" onclick="closeModal()">Yopish</button></div>`);
+  $('#invCopy').onclick = async () => { try { await navigator.clipboard.writeText(r.havola); toast('Nusxa olindi'); } catch (e) { $('#invLink').select(); } };
+  const sh = $('#invShare'); if (sh) sh.onclick = () => navigator.share({ title: 'MUDIR', text: 'MUDIR botiga ulanish:', url: r.havola }).catch(() => {});
 }
 function modal(html) { const m = $('#modal'); m.innerHTML = `<div class="card">${html}</div>`; m.classList.remove('hidden');
   m.onclick = e => { if (e.target === m) closeModal(); }; }
@@ -1571,6 +1614,122 @@ function bandChart(rows) {
   const pts = rows.map((r, i) => `<circle cx="${x(i)}" cy="${y(r.tushum)}" r="3.5" fill="#38bdf8"><title>${r.kun} ${r.sana}: ${fmt(r.tushum)} (${fmtM(r.past)}–${fmtM(r.yuqori)})</title></circle>`).join('');
   return `<div class="legend" style="margin-bottom:6px"><span><i style="background:#38bdf8"></i>Prognoz</span><span><i style="background:rgba(59,130,246,.35)"></i>Past–yuqori oraliq</span></div>
     <svg class="chart" viewBox="0 0 ${W} ${H}">${g}<path d="${top} ${bot} Z" fill="rgba(59,130,246,.22)"/><path d="${line}" fill="none" stroke="#38bdf8" stroke-width="2.5" style="filter:drop-shadow(0 0 6px #38bdf866)"/>${pts}</svg>`;
+}
+const so = x => x == null ? '—' : Math.round(x).toLocaleString('ru-RU').replace(/,/g, ' ');
+const TOLOV_T = { vaqtida_tolaydi: ['b-ok', "Vaqtida to'laydi"], qarzdor: ['b-info', 'Qarzdor'], muddati_otgan: ['b-warn', "Muddati o'tgan"],
+  limitdan_oshgan: ['b-bad', 'Limitdan oshgan'], umidsiz: ['b-bad', 'Umidsiz 90+'] };
+async function pMoliya() {
+  const el = $('#page-moliya');
+  if (!el.innerHTML) el.innerHTML = skel(4);
+  S.molP = S.molP || 'oy';
+  const [m, sup, ex, mj, ns, mr, bq, ms] = await Promise.all([
+    api('/api/moliya?period=' + S.molP), api('/api/taminotchilar'), api('/api/xarajatlar?period=' + S.molP),
+    api('/api/mijozlar/toifalar?limit=40' + (S.molT ? '&toifa=' + S.molT : '')), api('/api/nasiya'),
+    api('/api/murojaatlar'), api('/api/boshqaruv'), api('/api/maosh')]);
+  const j = m.joriy, ch = m.ozgarish_foiz || {}, pr = m.prognoz_30 || {};
+  const pct = v => v == null ? '' : `<span class="small ${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '▲' : '▼'} ${Math.abs(v)}%</span>`;
+  const PER = [['bugun', 'Bugun'], ['hafta', 'Hafta'], ['oy', 'Oy'], ['otgan_oy', "O'tgan oy"], ['yil', 'Yil']];
+  const tx = mj.xulosa.tolov_boyicha, ab = mj.xulosa.aylanma_boyicha;
+  el.innerHTML = `
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap;gap:6px">${PER.map(([k, n]) => `<button class="btn sm ${S.molP === k ? 'primary' : ''}" data-molp="${k}">${n}</button>`).join('')}
+    <span class="spacer"></span>${bq.ai_pauza ? '<span class="badge b-bad">⏸ AI to\'xtatilgan</span>' : ''}</div>
+  <div class="grid g4">
+    <div class="card"><div class="small dim">Tushum</div><b class="big">${so(j.tushum)}</b> ${pct(ch.tushum)}</div>
+    <div class="card"><div class="small dim">Xarajatlar</div><b class="big">${so(j.xarajatlar)}</b> ${pct(ch.xarajatlar)}</div>
+    <div class="card"><div class="small dim">Sof foyda</div><b class="big ${j.sof_foyda < 0 ? 'down' : ''}">${so(j.sof_foyda)}</b> ${pct(ch.sof_foyda)}<div class="small dim">marja ${j.sof_marja_foiz}%</div></div>
+    <div class="card"><div class="small dim">Kassaga tushgan / nasiyaga</div><b class="big">${so(j.kassaga_tushgan)}</b><div class="small dim">nasiya: ${so(j.nasiyaga_ketgan)}</div></div></div>
+  ${m.eslatma ? `<div class="small dim" style="margin:8px 2px">ℹ️ ${esc(m.eslatma)}</div>` : ''}
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>🏭 Ta'minotchilar va limitlar <span class="badge ${sup.limitdan_oshgan.length ? 'b-bad' : 'b-ok'}">qarzimiz ${so(sup.jami_qarzimiz)}</span></h3>
+      <div class="list">${sup.taminotchilar.map(t => { const p = t.limit_foiz || 0, cl = !t.limit ? '' : p > 100 ? 'var(--bad)' : p >= 90 ? 'var(--warn,#f59e0b)' : 'var(--ok,#22c55e)';
+        return `<div class="li" style="display:block"><div class="row"><b style="flex:1">${esc(t.nomi)}</b><span class="small">${so(t.qarz)}${t.limit ? ' / ' + so(t.limit) : ''} so'm</span></div>
+          ${t.limit ? `<div style="height:6px;border-radius:4px;background:rgba(255,255,255,.08);margin:6px 0;overflow:hidden"><div style="height:100%;width:${Math.min(100, p)}%;background:${cl}"></div></div>` : ''}
+          <div class="small dim">${t.limit ? `limit ${p}% · qoldi ${so(t.limitgacha_qoldi)}` : 'limit qo\'yilmagan'}${t.muddati_otgan ? ` · <span class="down">kechikkan ${so(t.muddati_otgan)}</span>` : ''}${t.keyingi_tolov ? ` · to'lov ${esc(t.keyingi_tolov.sana)}: ${so(t.keyingi_tolov.summa)}` : ''}</div>
+          <div class="row" style="margin-top:6px;gap:6px"><button class="btn sm" data-stx="${esc(t.nomi)}" data-k="xarid">+ Xarid</button><button class="btn sm" data-stx="${esc(t.nomi)}" data-k="tolov">+ To'lov</button><button class="btn sm ghost" data-sed="${esc(t.nomi)}" data-l="${t.limit || ''}" data-d="${t.muddat_kun || ''}" data-ph="${esc(t.telefon || '')}">Limit</button></div></div>`; }).join('') || '<div class="small dim">Hali ta\'minotchi yo\'q. Qo\'shing yoki MUDIR ga ayting: «Artel\'dan 40 mln ga mol oldik, limit 100 mln».</div>'}</div>
+      <button class="btn primary" id="supAdd" style="margin-top:10px">${ic('plus')} Ta'minotchi qo'shish</button></div>
+    <div class="card"><h3>🧾 Xarajatlar <span class="badge">${so(ex.jami)} so'm</span></h3>
+      <div class="list">${ex.turlar.map(t => `<div class="li"><div class="t">${esc(t.category)}</div><b class="small">${so(t.jami)}</b></div>`).join('') || '<div class="small dim">Bu davrda xarajat yo\'q.</div>'}</div>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px"><select class="input" id="exT" style="flex:0 0 130px">${ex.turlar_royxati.map(t => `<option>${t}</option>`).join('')}</select>
+        <input class="input" id="exS" inputmode="numeric" placeholder="Summa" style="flex:1;min-width:100px"><input class="input" id="exI" placeholder="Izoh" style="flex:1;min-width:100px">
+        <button class="btn primary" id="exAdd">Qo'shish</button></div>
+      ${ex.royxat.length ? `<details style="margin-top:8px"><summary class="small dim">Oxirgi yozuvlar</summary><div class="list">${ex.royxat.slice(0, 15).map(r => `<div class="li"><div class="t small">${esc(r.date)} · ${esc(r.category)}${r.note ? ' · ' + esc(r.note) : ''}</div><b class="small">${so(r.amount)}</b><button class="btn sm ghost" data-exdel="${r.id}">✕</button></div>`).join('')}</div></details>` : ''}</div>
+    <div class="card"><h3>📈 Pul oqimi — 30 kun (taxmin)</h3>
+      ${kv({ 'Kutilayotgan tushum': so(pr.kutilayotgan_tushum), 'Kutilayotgan xarajat': so(pr.kutilayotgan_xarajat), "Ta'minotchilarga to'lov": so(pr.taminotchilarga_tolov_kerak), 'Sof pul oqimi': so(pr.taxminiy_sof_pul_oqimi), 'Oraliq': so((pr.oraliq || {}).past) + ' … ' + so((pr.oraliq || {}).yuqori) })}
+      <div class="small dim" style="margin-top:6px">Haridorlar qarzi: <b>${so(m.haridorlar_qarzi)}</b> · Ta'minotchilarga qarzimiz: <b>${so(m.taminotchilarga_qarzimiz)}</b></div></div>
+    <div class="card"><h3>👥 Haridorlar toifalari <span class="badge">${mj.jami_mijoz}</span></h3>
+      <div class="row" style="flex-wrap:wrap;gap:6px">${Object.entries(TOLOV_T).map(([k, [c, n]]) => { const v = tx[k] || { soni: 0, qarz: 0 };
+        return `<button class="btn sm ${S.molT === k ? 'primary' : ''}" data-molt="${k}"><span class="badge ${c}">${v.soni}</span> ${n}</button>`; }).join('')}</div>
+      <div class="small dim" style="margin-top:8px">Aylanma (90 kun): ${['A', 'B', 'C', 'faol_emas'].map(g => `<b>${g === 'faol_emas' ? 'faol emas' : g}</b> ${ab[g].soni} ta`).join(' · ')}</div>
+      <div class="list" style="margin-top:6px;max-height:320px;overflow:auto">${mj.royxat.map(r => `<div class="li"><span class="badge ${TOLOV_T[r.tolov_toifa][0]}">${r.abc === 'faol_emas' ? '–' : r.abc}</span>
+        <div class="t"><b>${esc(r.nomi)}</b><div class="dim ellip">${esc(r.bolim)} · ${esc(r.turi)}${r.hudud ? ' · ' + esc(r.hudud) : ''}${r.muddat ? ' · muddat ' + esc(r.muddat) : ''}${r.otgan_kun ? ` <span class="down">(${r.otgan_kun} kun o'tdi)</span>` : ''}</div></div>
+        <div class="small" style="text-align:right">${r.qarz ? `<b class="${r.otgan_kun ? 'down' : ''}">${so(r.qarz)}</b>` : ''}<div class="dim">${so(r.aylanma_90_kun)}</div></div></div>`).join('') || '<div class="small dim">Bu toifada haridor yo\'q.</div>'}</div></div>
+    <div class="card"><h3>📱 Nasiya SMS <span class="badge ${ns.sms_kerak.length ? 'b-warn' : 'b-ok'}">${ns.sms_kerak.length} kerak</span></h3>
+      <div class="small dim">SMS telefoningizdagi MUDIR ilovasi orqali ketadi${ns.telefon_ulangan ? ' (telefon ulangan ✅)' : ' — <b>telefon ulanmagan</b> (Qurilmalar)'}.</div>
+      <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><span class="small">Rejim:</span>${[['ochiq', "O'chiq"], ['tasdiq', 'Tasdiq bilan'], ['avto', 'Avtomatik']].map(([k, n]) => `<button class="btn sm ${bq.nasiya_sms === k ? 'primary' : ''}" data-nsm="${k}">${n}</button>`).join('')}
+        <span class="small" style="margin-left:6px">Muddat:</span><input class="input" id="nsKun" type="number" min="1" max="365" value="${bq.nasiya_kun}" style="width:70px"><span class="small">kun</span></div>
+      <div class="list" style="margin-top:8px">${ns.sms_kerak.slice(0, 12).map(r => `<div class="li"><div class="t"><b>${esc(r.mijoz)}</b><div class="dim">${esc(r.telefon)} · ${so(r.qarz)} so'm · ${esc(r.muddat)} ${r.sabab === 'kechikdi' ? `<span class="down">(${r.otgan_kun} kun o'tdi)</span>` : r.sabab === 'bugun' ? '(bugun)' : '(yaqin)'}</div></div></div>`).join('') || '<div class="small dim">Hozir SMS kerak emas.</div>'}</div>
+      ${ns.sms_kerak.length ? '<button class="btn primary" id="nsSend" style="margin-top:8px">📤 Hammasiga SMS yuborish</button>' : ''}
+      <details style="margin-top:8px"><summary class="small dim">SMS matni</summary><textarea class="input" id="nsTpl" rows="3" style="margin-top:6px">${esc(bq.sms_shablon)}</textarea>
+        <div class="small dim">{ism}, {qarz}, {muddat}, {kompaniya}</div><button class="btn sm" id="nsTplSave" style="margin-top:6px">Saqlash</button></details>
+      <div id="nsOut" class="small" style="margin-top:6px"></div></div>
+    <div class="card"><h3>✉️ Xodim murojaatlari <span class="badge ${mr.javobsiz ? 'b-warn' : ''}">${mr.javobsiz} javobsiz</span></h3>
+      <div class="list">${mr.murojaatlar.slice(0, 12).map(r => `<div class="li" style="display:block"><div class="row"><b style="flex:1">${esc(r.xodim || '—')} · ${esc({ taklif: '💡 taklif', shikoyat: '⚠️ shikoyat', ruxsat: '🚪 ruxsat', tatil: '🏖 ta\'til', murojaat: '✉️ murojaat' }[r.tur] || r.tur)}</b><span class="small dim">${esc((r.ts || '').slice(5, 16))}</span></div>
+        <div class="small">${esc(r.text)}</div>${r.holat === 'yangi' ? `<div class="row" style="margin-top:6px;gap:6px"><button class="btn sm primary" data-rq="${r.id}" data-h="qabul">${['ruxsat', 'tatil'].includes(r.tur) ? 'Ruxsat berish' : 'Qabul'}</button><button class="btn sm" data-rq="${r.id}" data-h="rad">Rad</button><button class="btn sm ghost" data-rq="${r.id}" data-h="korildi">Ko'rdim</button></div>` : `<div class="small dim">→ ${esc(r.holat)}${r.answer ? ': ' + esc(r.answer) : ''}</div>`}</div>`).join('') || '<div class="small dim">Murojaat yo\'q. Xodimlar botda «✉️ Rahbarga murojaat» va «🏖 Ruxsat so\'rash» tugmalaridan yuboradi.</div>'}</div></div>
+    <div class="card"><h3>💵 Maosh — ${esc(ms.oy)} (taxminiy) <span class="badge">${so(ms.jami)}</span></h3>
+      <div class="list" style="max-height:300px;overflow:auto">${ms.xodimlar.map(r => `<div class="li"><div class="t"><b>${esc(r.xodim)}</b><div class="dim">${r.sozlanmagan ? 'oylik kiritilmagan' : `oylik ${so(r.oylik)} · ${r.kelgan_kun}/${r.ish_kuni} kun${r.savdo_bonusi ? ' · bonus ' + so(r.savdo_bonusi) : ''}${r.jarima ? ' · jarima ' + so(r.jarima) : ''}`}</div></div><b class="small">${so(r.hisoblandi)}</b><button class="btn sm ghost" data-sal="${esc(r.xodim)}" data-o="${r.oylik || ''}">✏️</button></div>`).join('')}</div>
+      <div class="small dim" style="margin-top:6px">${esc(ms.izoh)}</div></div>
+    <div class="card"><h3>🛡 Boshqaruv</h3>
+      <div class="li" style="display:flex"><div class="t"><b>AI ni to'xtatish</b><div class="dim">Yoqilsa MUDIR o'zicha hech narsa yubormaydi: avtomatlar, SMS, xodimlarga reja va eslatmalar to'xtaydi. Savollarga javob beradi.</div></div>
+        <button class="btn sm ${bq.ai_pauza ? 'primary' : ''}" id="aiPause">${bq.ai_pauza ? '▶️ Davom ettirish' : '⏸ To\'xtatish'}</button></div>
+      <div class="li" style="display:flex"><div class="t"><b>Xodimlarga ertalabki reja</b><div class="dim">Ish kunlari 08:40 da har bir xodimga botda bugungi vazifalari.</div></div>
+        <button class="btn sm ${bq.xodim_reja ? 'primary' : ''}" id="planTog">${bq.xodim_reja ? 'Yoqiq' : "O'chiq"}</button></div>
+      <div class="li" style="display:flex"><div class="t"><b>Limit ogohlantirishi</b><div class="dim">Ta'minotchi qarzi limitning shu foiziga yetsa.</div></div>
+        <input class="input" id="limPct" type="number" min="50" max="100" value="${bq.limit_foiz}" style="width:70px"><span class="small">%</span></div>
+      <button class="btn sm" id="actLog" style="margin-top:8px">📜 AI va foydalanuvchi harakatlari tarixi</button><div id="actOut" style="margin-top:8px"></div></div>
+  </div>`;
+  const reload = () => pMoliya();
+  const setB = async b => { try { await api('/api/boshqaruv', { body: b }); reload(); } catch (e) { toast(e.message); } };
+  $$('[data-molp]').forEach(b => b.onclick = () => { S.molP = b.dataset.molp; reload(); });
+  $$('[data-molt]').forEach(b => b.onclick = () => { S.molT = S.molT === b.dataset.molt ? '' : b.dataset.molt; reload(); });
+  $$('[data-nsm]').forEach(b => b.onclick = () => setB({ nasiya_sms: b.dataset.nsm }));
+  $('#nsKun').onchange = e => setB({ nasiya_kun: +e.target.value || 30 });
+  $('#limPct').onchange = e => setB({ limit_foiz: +e.target.value || 90 });
+  $('#aiPause').onclick = () => setB({ ai_pauza: !bq.ai_pauza });
+  $('#planTog').onclick = () => setB({ xodim_reja: !bq.xodim_reja });
+  $('#nsTplSave').onclick = () => setB({ sms_shablon: $('#nsTpl').value });
+  const nsb = $('#nsSend'); if (nsb) nsb.onclick = async () => { if (!confirm(ns.sms_kerak.length + " ta haridorga nasiya SMS yuborilsinmi?")) return;
+    nsb.disabled = true; const r = await api('/api/nasiya/yubor', { body: { ids: [] } }).catch(e => ({ error: e.message }));
+    $('#nsOut').innerHTML = r.yuborildi ? `✅ ${r.yuborildi} ta SMS yuborildi` : `<span class="down">⚠️ ${esc(r.error || r.izoh || 'Yuborilmadi')}</span>`; nsb.disabled = false; };
+  $('#exAdd').onclick = async () => { const summa = +String($('#exS').value).replace(/\D/g, ''); if (!summa) return toast('Summani yozing');
+    try { await api('/api/xarajatlar', { body: { tur: $('#exT').value, summa, izoh: $('#exI').value || null } }); toast("Qo'shildi"); reload(); } catch (e) { toast(e.message); } };
+  $$('[data-exdel]').forEach(b => b.onclick = async () => { if (!confirm("Xarajat o'chirilsinmi?")) return; await api('/api/xarajatlar/' + b.dataset.exdel, { method: 'DELETE' }); reload(); });
+  const supForm = (t = {}) => { modal(`<h3>🏭 ${t.nomi ? esc(t.nomi) : "Yangi ta'minotchi"}</h3><form id="sf">
+      <label class="f">Nomi</label><input class="input" name="nomi" value="${esc(t.nomi || '')}" ${t.nomi ? 'readonly' : 'required'}>
+      <label class="f">Qarz limiti (so'm)</label><input class="input" name="limit" inputmode="numeric" value="${t.limit || ''}" placeholder="100000000">
+      <label class="f">To'lov muddati (kun)</label><input class="input" name="muddat" type="number" value="${t.muddat || ''}" placeholder="15">
+      <label class="f">Telefon</label><input class="input" name="tel" value="${esc(t.tel || '')}">
+      <div class="row" style="margin-top:14px"><span class="spacer"></span><button type="button" class="btn" onclick="closeModal()">Bekor</button><button class="btn primary">Saqlash</button></div></form>`);
+    $('#sf').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target);
+      try { await api('/api/taminotchilar', { body: { nomi: f.get('nomi'), limit: +String(f.get('limit')).replace(/\D/g, '') || null, muddat_kun: +f.get('muddat') || null, telefon: f.get('tel') || null } });
+        closeModal(); reload(); } catch (er) { toast(er.message); } }; };
+  $('#supAdd').onclick = () => supForm();
+  $$('[data-sed]').forEach(b => b.onclick = () => supForm({ nomi: b.dataset.sed, limit: b.dataset.l, muddat: b.dataset.d, tel: b.dataset.ph }));
+  $$('[data-stx]').forEach(b => b.onclick = () => { const k = b.dataset.k;
+    modal(`<h3>${k === 'xarid' ? '📦 Mol oldik' : "💸 Pul to'ladik"} — ${esc(b.dataset.stx)}</h3><form id="tf">
+      <label class="f">Summa (so'm)</label><input class="input" name="summa" inputmode="numeric" required>
+      <label class="f">Sana</label><input class="input" name="sana" type="date" value="${new Date().toISOString().slice(0, 10)}">
+      <label class="f">Izoh</label><input class="input" name="izoh"><div class="err" id="tfErr"></div>
+      <div class="row" style="margin-top:14px"><span class="spacer"></span><button type="button" class="btn" onclick="closeModal()">Bekor</button><button class="btn primary">Saqlash</button></div></form>`);
+    $('#tf').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target);
+      const r = await api('/api/taminotchilar/amal', { body: { nomi: b.dataset.stx, tur: k, summa: +String(f.get('summa')).replace(/\D/g, ''), sana: f.get('sana'), izoh: f.get('izoh') || null } }).catch(er => ({ error: er.message }));
+      if (!r.ok) { $('#tfErr').textContent = r.error || 'Xato'; return; } closeModal(); if (r.ogohlantirish) toast('⚠️ ' + r.ogohlantirish, 7000); reload(); }; });
+  $$('[data-rq]').forEach(b => b.onclick = async () => { const javob = b.dataset.h === 'korildi' ? null : prompt('Izoh (ixtiyoriy):') || null;
+    await api('/api/murojaatlar/' + b.dataset.rq, { body: { holat: b.dataset.h, javob } }).catch(e => toast(e.message)); reload(); });
+  $$('[data-sal]').forEach(b => b.onclick = () => { const v = prompt(b.dataset.sal + ' — oylik (so\'m):', b.dataset.o || ''); if (v == null) return;
+    const f = prompt('Savdodan foiz (%, bo\'sh — yo\'q):', ''); const j = prompt('Kechikish jarimasi (so\'m / daqiqa, bo\'sh — yo\'q):', '');
+    api('/api/maosh', { body: { xodim: b.dataset.sal, oylik: +String(v).replace(/\D/g, '') || null, savdo_foiz: f ? +f : null, kechikish_jarima: j ? +j : null } }).catch(e => toast(e.message)).finally(reload); });
+  $('#actLog').onclick = async () => { const r = await api('/api/harakatlar?limit=40');
+    $('#actOut').innerHTML = `<div class="list" style="max-height:300px;overflow:auto">${r.harakatlar.map(h => `<div class="li"><div class="t small"><b>${esc(h.action)}</b> · ${esc(h.actor)}<div class="dim ellip">${esc(h.detail || '')}</div></div><span class="small dim">${esc((h.ts || '').slice(5, 16))}</span></div>`).join('')}</div>`; };
 }
 async function pPrognoz() {
   const el = $('#page-prognoz');

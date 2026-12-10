@@ -104,6 +104,24 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   Gmail, Groq, OpenRouter, Anthropic, ElevenLabs, Windsor — Sozlamalarda qo'yiladi, `main.py` da `kalitlar.load()`; ilova kalitni
   telefonda ham saqlaydi va server tozalansa qayta yuboradi. **Akkaunt** (`account.py`): email + parol (PBKDF2), har qurilmaga
   `hs_…` sessiya; `POST /api/login {email,password}`, `GET/POST /api/account`, `DELETE /api/account/session/{id}`; `api.auth` ikkalasini qabul qiladi.
+- **Boshqaruv (boshliq javoblari asosida, dekabr 2026)** — PWA «Moliya va nazorat» sahifasi + 21 asbob (`agent/tools_biznes.py`):
+  `moliya.py` — pul nazorati: ta'minotchilar (`suppliers`, `supplier_txn`: xarid/tolov, FIFO bilan qarz, limit %, muddati o'tgan,
+  keyingi to'lov), xarajatlar (`expenses`), `report()` sof foyda/kassa/nasiya/pul oqimi, `forecast()` 30 kun, `savings()`,
+  `check_alerts()` (alerts.py `check_money` — limitga yaqin/oshgan, to'lov muddati, haridor limitdan oshgan).
+  `mijozlar.py` — haridor toifalari: to'lov intizomi (vaqtida/qarzdor/muddati o'tgan/limitdan oshgan/umidsiz), ABC aylanma
+  (90 kun), bo'lim, ulgurji/chakana; nasiya muddati = oxirgi to'lovdan keyingi eng eski to'lanmagan savdo + `nasiya_kun`.
+  `nasiya.py` — haridorlarga nasiya SMS boshliq telefonidagi Android ilova orqali (`sms_send`), rejim ochiq/tasdiq/avto,
+  har 3 kunda 1 martadan ko'p emas, `sms_log`; `scheduler.nasiya_job` 10:30. `nazorat.py` — xodimga ertalabki reja (08:40, botga),
+  `employee_day` (kim nima qildi: davomat, `task_log`, savdo, guruh), murojaatlar (`requests`: taklif/shikoyat/ruxsat/ta'til —
+  bot tugmalari «✉️ Rahbarga murojaat», «🏖 Ruxsat so'rash»; boshliq Telegram inline yoki ilovada javob beradi), maosh
+  (`kv conn:maosh`, taxminiy). Vazifa bajarilganda bot dalil (rasm/video/hujjat) so'raydi, /skip — boshliqqa «dalilsiz».
+  `biznes.py` (`kv conn:biznes`) — `ai_pauza` (MUDIR o'zicha hech narsa yubormaydi), nasiya sozlamalari, `xodim_reja`, `limit_foiz`.
+  `GET /api/harakatlar` — audit tarixi. Dushanba 09:15 `weekly_insights` — biznes tahlili va takliflar. Prompt: uz/ru/en,
+  muhim qarorda 2–3 variant.
+  **Xodimni botga ulash** (Xodimlar sahifasi): telefon, Telegram ID (`PATCH /api/employees/{id}`) yoki shaxsiy havola
+  `t.me/<bot>?start=x<id>_<hmac>` (`ops.employee_invite`/`bind_employee`, `GET /api/employees/{id}/taklif`).
+  **Doimiy jadvallar** (`doimiy.py`): Render diski vaqtinchalik — xodimlar, vazifalar, buyruqlar, eslatmalar, xotira, ta'minotchilar,
+  xarajatlar, murojaatlar, SMS, suhbat har 2 daqiqada `kv conn:t:<jadval>` -> vault; ishga tushishda bo'sh jadval tiklanadi.
 - `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,
@@ -122,7 +140,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (105 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (118 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,
@@ -153,7 +171,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   Kadrlar + terminal); javobni zarrachali yuz ovoz bilan aytadi. Ofisda matn, ovoz, rasm va hujjat (PDF/Word/Excel/CSV/TXT, `media.py`).
   Pastki panel markazida — mikrofon (ovozli suhbat). PWA ikonkalari: `icons/mudir-*.png` (bosh belgisi).
 - `pc_agent/` — Windows: yangi `mudir_app.py`/`mudir_agent.py` (EXE) va eski ofis agenti `aqlon_pc_agent.py` (`config.json`, `install.bat`).
-- `app/index.html` — boshliq PWA (bitta fayl, tashqi kutubxonasiz): 11 sahifa — bosh, chat (+ovoz; server ovozi bo'lmasa
+- `app/index.html` — boshliq PWA (bitta fayl, tashqi kutubxonasiz): 12 sahifa (+ «Moliya va nazorat») — bosh, chat (+ovoz; server ovozi bo'lmasa
   brauzer nutq tanishi), xodimlar, vazifalar+buyruqlar, hisobotlar (+CSV), prognoz va buyurtma, ijtimoiy, ogohlantirishlar,
   xotira, kompyuter, sozlamalar/holat (xarajat, kuzatuv, zaxira, 1C solishtirish). Chat `kutilmoqda` kartalari: tasdiq / pilot.
 - `brand/mudir/` — TASDIQLANGAN yakuniy logo ("MUDIR" yozuvi, "I" — yoqish belgisi tayoqchasi kabi oq yonadi; bosh + piksel

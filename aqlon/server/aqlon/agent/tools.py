@@ -247,6 +247,10 @@ TOOLS = [
 ]
 
 
+from .tools_biznes import BIZ_NAMES, BIZ_TOOLS, run_biz  # noqa: E402
+TOOLS += BIZ_TOOLS
+
+
 def _confirm_needed(preview: dict) -> dict:
     return {"tasdiq_kerak": True, "korinish": preview,
             "korsatma": "Boshliqdan aniq tasdiq so'rang. U 'ha' desa, shu asbobni tasdiqlandi=true bilan qayta chaqiring."}
@@ -255,6 +259,8 @@ def _confirm_needed(preview: dict) -> dict:
 async def run_tool(name: str, a: dict) -> dict:
     if name.startswith("hodim_"):
         return await _hodim_tool(name, a)
+    if name in BIZ_NAMES:
+        return await run_biz(name, a)
     p = a.get("period") or "bugun"
     if name == "savdo_hisoboti":
         return reports.sales_report(p, a.get("date_from"), a.get("date_to"))

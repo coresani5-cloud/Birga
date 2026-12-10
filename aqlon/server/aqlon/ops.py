@@ -54,6 +54,7 @@ async def create_task(title: str, assignee: str | int, description: str = "", de
     tid = db.ex("""INSERT INTO tasks(title,description,assignee_id,deadline,priority,created_by,created_at)
                    VALUES (?,?,?,?,?,?,?)""", (title, description, emp["id"], deadline, priority, created_by, db.now()))
     db.audit(created_by, "task_create", {"id": tid, "title": title, "to": emp["name"]})
+    db.ex("INSERT INTO task_log(task_id, ts, status, actor) VALUES (?,?,?,?)", (tid, db.now(), "yangi", created_by))
     sent = await messenger.send_task(emp, tid)
     return {"ok": True, "task_id": tid, "xodim": emp["name"], "telegramga_yuborildi": sent}
 
@@ -76,6 +77,8 @@ async def update_task(task_id: int, status: str | None = None, comment: str | No
     if sets:
         db.ex(f"UPDATE tasks SET {', '.join(sets)} WHERE id=?", (*vals, task_id))
     db.audit(actor, "task_update", {"id": task_id, "status": status, "comment": comment})
+    if status:
+        db.ex("INSERT INTO task_log(task_id, ts, status, actor) VALUES (?,?,?,?)", (task_id, db.now(), status, actor))
     if actor != "boshliq" and status:
         await messenger.notify_boss(f"📌 Vazifa #{task_id} «{t['title']}» — holat: *{status}*"
                                     + (f"\n💬 {comment}" if comment else ""))
@@ -140,8 +143,72 @@ async def mark_overdue() -> list[dict]:
     rows = db.q("""SELECT t.*, e.name, e.tg_id FROM tasks t JOIN employees e ON e.id=t.assignee_id
                    WHERE t.status IN ('yangi','qabul','jarayonda') AND t.deadline IS NOT NULL AND t.deadline<?""",
                 (db.now()[:16],))
+    from . import biznes
     for t in rows:
         db.ex("UPDATE tasks SET status='kechikdi' WHERE id=?", (t["id"],))
-        if not settings.pilot_mode:
+        db.ex("INSERT INTO task_log(task_id, ts, status, actor) VALUES (?,?,?,?)", (t["id"], db.now(), "kechikdi", "MUDIR"))
+        db.ex("INSERT OR IGNORE INTO alerts_log(key, ts, text) VALUES (?,?,?)",
+              (f"task:{t['id']}", db.now(), f"⏰ Vazifa #{t['id']} «{t['title']}» bajarilmadi — {t['name']}, muddat {t['deadline']}"))
+        if not settings.pilot_mode and not biznes.paused():
             await messenger.send_text(t["tg_id"], f"⏰ Vazifa #{t['id']} «{t['title']}» muddati o'tdi! Iltimos, holatini yozing.")
     return rows
+
+
+# ------------------------------------------------------------------ xodimni botga ulash (ilovadan)
+def _emp_sig(eid: int) -> str:
+    import hashlib
+    import hmac
+    return hmac.new(settings.boss_token.encode(), f"xodim|{eid}".encode(), hashlib.sha256).hexdigest()[:10]
+
+
+def employee_invite(eid: int) -> dict:
+    """Xodim uchun shaxsiy havola: bosib /start qilsa — bot uni avtomatik taniydi (raqam so'ramaydi)."""
+    from . import tg_conn
+    e = db.q1("SELECT * FROM employees WHERE id=?", (eid,))
+    if not e:
+        return {"ok": False, "error": "Xodim topilmadi"}
+    bot = (tg_conn.get() or {}).get("bot")
+    code = f"x{eid}_{_emp_sig(eid)}"
+    return {"ok": bool(bot), "xodim": e["name"], "kod": code,
+            "havola": f"https://t.me/{bot}?start={code}" if bot else "",
+            **({} if bot else {"error": "Avval Telegram botni ulang (Sozlamalar → API kalitlar → @BotFather tokeni)"})}
+
+
+def bind_employee(code: str, uid: int) -> dict | None:
+    import secrets
+    if not code.startswith("x") or "_" not in code:
+        return None
+    sid, sig = code[1:].split("_", 1)
+    if not sid.isdigit() or not secrets.compare_digest(sig, _emp_sig(int(sid))):
+        return None
+    e = db.q1("SELECT * FROM employees WHERE id=?", (int(sid),))
+    if not e:
+        return None
+    db.ex("UPDATE employees SET tg_id=NULL WHERE tg_id=? AND id<>?", (uid, e["id"]))
+    db.ex("UPDATE employees SET tg_id=?, active=1 WHERE id=?", (uid, e["id"]))
+    db.audit(e["name"], "tg_xodim_ulandi", {"id": e["id"]})
+    return db.q1("SELECT * FROM employees WHERE id=?", (e["id"],))
+
+
+def update_employee(eid: int, name: str | None = None, role: str | None = None, phone: str | None = None,
+                    tg_id: str | int | None = None, active: bool | None = None) -> dict:
+    import re
+    e = db.q1("SELECT * FROM employees WHERE id=?", (eid,))
+    if not e:
+        return {"ok": False, "error": "Xodim topilmadi"}
+    tg = None
+    if tg_id is not None and str(tg_id).strip() != "":
+        d = re.sub(r"\D", "", str(tg_id))
+        if not d or len(d) < 5:
+            return {"ok": False, "error": "Telegram ID faqat raqamlardan iborat (masalan 123456789). @userinfobot dan bilish mumkin."}
+        tg = int(d)
+        other = db.q1("SELECT name FROM employees WHERE tg_id=? AND id<>?", (tg, eid))
+        if other:
+            return {"ok": False, "error": f"Bu Telegram ID allaqachon {other['name']} ga biriktirilgan"}
+    db.ex("""UPDATE employees SET name=COALESCE(?,name), role=COALESCE(?,role), phone=COALESCE(?,phone),
+             active=COALESCE(?,active) WHERE id=?""",
+          (name or None, role or None, phone if phone is not None else None, None if active is None else int(bool(active)), eid))
+    if tg_id is not None:
+        db.ex("UPDATE employees SET tg_id=? WHERE id=?", (tg, eid))     # bo'sh — uzish
+    db.audit("boshliq", "xodim_tahrir", {"id": eid, "telefon": phone, "tg": bool(tg)})
+    return {"ok": True, "xodim": db.q1("SELECT id,name,role,phone,tg_id,active FROM employees WHERE id=?", (eid,))}

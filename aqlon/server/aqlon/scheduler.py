@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from . import alerts, backup, db, group_insights, ops
+from . import alerts, backup, biznes, db, doimiy, group_insights, nasiya, nazorat, ops
 from .agent.core import summarize_report
 from .analytics import forecast, reports
 from .bots import messenger
@@ -51,7 +51,7 @@ async def hodim_morning():
 
 
 async def unacked_reminder():
-    if settings.pilot_mode:
+    if settings.pilot_mode or biznes.paused():
         return
     for d in ops.directive_status()["buyruqlar"][:5]:
         for name in d["tanishmagan"]:
@@ -88,7 +88,7 @@ async def morning_brief():
 
 async def debt_collection():
     """Har dushanba: 30 kundan beri to'lamagan qarzdorlar — oxirgi savdoni qilgan menejerga qo'ng'iroq vazifasi."""
-    if not settings.auto_debt_tasks:
+    if not settings.auto_debt_tasks or biznes.paused():
         return
     rows = reports.debt_report(30)["30_kundan_tolanmagan"]
     by_mgr: dict = {}
@@ -125,6 +125,8 @@ async def weekly_housekeeping():
 async def avtomat_job():
     """Boshliq oldindan buyurgan takroriy ishlar (avtomatlashtirish): vaqti kelganini agent o'zi bajaradi."""
     from . import avtomat
+    if biznes.paused():
+        return
     try:
         await avtomat.run_due()
     except Exception as e:  # noqa
@@ -171,6 +173,31 @@ async def tg_record():
     except Exception:  # noqa
         pass
 
+async def worker_plans():
+    """Ish kunlari ertalab: har bir xodimga botda bugungi rejasi; boshliqqa qisqa xulosa."""
+    res = await nazorat.send_daily_plans()
+    if res.get("tayyor"):
+        await messenger.notify_boss(f"🗓 Kunlik reja {res['tayyor']} xodim uchun tayyorlandi" +
+                                    (f", {res['yuborildi']} tasiga botda yuborildi." if not res.get("pilot")
+                                     else " (pilot rejimi — yuborilmadi)."))
+
+
+async def nasiya_job():
+    await nasiya.job()
+
+
+async def weekly_insights():
+    """Har dushanba: biznes tahlili — kuchli/zaif tomonlar, tejash, haridorlar, rivojlanish takliflari."""
+    from .agent.tools_biznes import business_review
+    data = await business_review()
+    await messenger.notify_boss(await summarize_report(
+        "Haftalik biznes tahlili va takliflar (kuchli/zaif tomonlar, xavflar, tejash, 3 ta aniq taklif)", data))
+
+
+def persist_job():
+    doimiy.flush()
+
+
 def start() -> AsyncIOScheduler:
     s = AsyncIOScheduler(timezone=settings.timezone)
     h, m = settings.report_daily_time.split(":")
@@ -193,6 +220,10 @@ def start() -> AsyncIOScheduler:
     s.add_job(debt_collection, "cron", day_of_week="mon", hour=10, minute=0)
     s.add_job(backup.daily_backup, "cron", hour=23, minute=30)
     s.add_job(weekly_housekeeping, "cron", day_of_week="sat", hour=18, minute=30)
+    s.add_job(worker_plans, "cron", day_of_week="mon-sat", hour=8, minute=40)
+    s.add_job(nasiya_job, "cron", day_of_week="mon-sat", hour=10, minute=30)
+    s.add_job(weekly_insights, "cron", day_of_week="mon", hour=9, minute=15)
+    s.add_job(persist_job, "interval", minutes=2)
     if not settings.demo_mode:
         s.add_job(sync_all, "interval", minutes=15)
     s.start()

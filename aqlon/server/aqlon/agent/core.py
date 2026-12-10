@@ -54,6 +54,7 @@ Ish tartibi:
   BIR marta qisqa ko'rsatib so'ra. Bir amal uchun ikki marta tasdiq so'rash taqiqlanadi; "ha" dan keyin darhol bajar.
 - Javob uslubi: qisqa, aniq, birinchi gapda natija. Javobda asbob/funksiya nomlarini (savdo_hisoboti, hodim_today ...),
   "asbob ishlatdim", "[...]" kabi ichki texnik yozuvlarni HECH QACHON yozma — nima qilganingni oddiy so'z bilan ayt.
+  "Tekshirib ko'raman", "hozir qilaman" deb to'xtama — o'sha javobning o'zida amalni bajar va natijani ayt.
   Havola (URL) bo'lsa to'liq yoz — ilova uni bosiladigan qiladi; rasm/video/fayl yasasang ilova o'zi ko'rsatadi.
 - Murakkab buyruqni (masalan "ekranni rasmga olib guruhga yubor", "qarzdorlarni topib menejerga yubor") bosqichlarga
   bo'l va asboblarni ketma-ket ishlat: avval ma'lumotni ol, keyin amalni bajar, oxirida nima qilinganini ayt.
@@ -151,7 +152,8 @@ def knowledge_block(categories: tuple | None = None, max_chars: int = 6000) -> s
 def _history(session: str, limit: int = 24) -> list[dict]:
     rows = db.q("SELECT role, content FROM chat_history WHERE session=? ORDER BY id DESC LIMIT ?", (session, limit))
     rows.reverse()
-    msgs = [{"role": r["role"], "content": r["content"]} for r in rows]
+    msgs = [{"role": r["role"], "content": clean_answer(r["content"]) if r["role"] == "assistant" else r["content"]}
+            for r in rows]
     while msgs and msgs[0]["role"] != "user":
         msgs.pop(0)
     return msgs
@@ -159,17 +161,6 @@ def _history(session: str, limit: int = 24) -> list[dict]:
 
 def _save(session: str, role: str, content: str):
     db.ex("INSERT INTO chat_history(session, role, content) VALUES (?,?,?)", (session, role, content))
-
-
-def _tool_note(used: list[dict]) -> str:
-    """Keyingi savollarda kontekst uzilmasligi uchun qaysi asboblar ishlatilgani tarixga yoziladi."""
-    if not used:
-        return ""
-    parts = []
-    for u in used[:8]:
-        args = ", ".join(f"{k}={v}" for k, v in (u["input"] or {}).items() if k != "tasdiqlandi")[:80]
-        parts.append(f"{u['tool']}({args})")
-    return "\n\n[ichki: " + "; ".join(parts) + "]"
 
 
 _NOTE_RE = re.compile(r"\s*\[(?:ichki|ishlatilgan asboblar?|asboblar|tools?)\s*:[^\]]*\]", re.I)
@@ -189,6 +180,10 @@ _CMD_RE = re.compile(r"\b(?:yubor|jo['‘’`]?nat|tashla|joyla|chiqar|bajar|e['
                      r"qo['‘’`]?ng['‘’`]?iroq qil|sms (?:yoz|jo)|отправ|send)"
                      r"|\b(?:ha|xa|mayli|ok|okey|albatta|tasdiqlayman|tasdiqlandi|roziman|да)\b", re.I)
 _NO_AUTO = {"kompyuter", "telefon"}
+
+
+_PROMISE_RE = re.compile(r"(ko['‘’`]?raman|tekshiraman|qidiraman|aniqlayman|bilib beraman|ochaman|yuboraman|qilaman|"
+                         r"keltiraman|hisoblayman)[\s.!…]*$", re.I)
 
 
 def explicit_command(text: str) -> bool:
@@ -410,6 +405,7 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
     from .tools import SESSION
     SESSION.set(session)
     fayllar = []      # shu javobda yasalgan rasm/ovoz/hujjatlar (ilovada ko'rsatiladi)
+    nudged = False
     used, pending = [], []   # pending: tasdiq kutayotgan yoki pilot rejimida to'xtatilgan amallar (ilova kartasi uchun)
     try:
         for _ in range(max_steps):
@@ -419,7 +415,12 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
             if resp.stop_reason != "tool_use":
                 answer = clean_answer("".join(b.text for b in resp.content if b.type == "text"))
                 _save(session, "user", text)
-                _save(session, "assistant", (answer or "...") + _tool_note(used))
+                if not used and not nudged and _PROMISE_RE.search(answer or ""):
+                    nudged = True                    # "tekshirib ko'raman" deb to'xtab qoldi — hozir bajarsin
+                    messages.append({"role": "assistant", "content": answer})
+                    messages.append({"role": "user", "content": "Va'da qilma — kerakli amalni hozir bajar va natijani ayt."})
+                    continue
+                _save(session, "assistant", answer or "...")
                 return {"text": answer, "tools": used, "kutilmoqda": pending, "fayllar": fayllar, "trace_id": tr.save("ok")}
             messages.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
             results = []

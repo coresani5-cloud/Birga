@@ -90,3 +90,25 @@ def test_answer_has_no_tool_names_and_command_detection():
         assert explicit_command(t), t
     for t in ("post va xabar", "bugungi hisobot", "qarzdorlar kim?"):
         assert not explicit_command(t), t
+
+
+async def test_promise_without_action_is_nudged(monkeypatch):
+    """'tekshirib ko'raman' deb to'xtasa — MUDIR o'sha javobda amalni bajarishga undaladi."""
+    from types import SimpleNamespace as B
+    from aqlon.agent import core
+    calls = []
+
+    class C:
+        class messages:
+            @staticmethod
+            async def create(**kw):
+                calls.append(kw)
+                u = B(input_tokens=1, output_tokens=1, cache_read_input_tokens=0, cache_creation_input_tokens=0)
+                if len(calls) == 1:
+                    return B(stop_reason="end_turn", usage=u, content=[B(type="text", text="Hozir ob-havoni tekshirib ko'raman.")])
+                return B(stop_reason="end_turn", usage=u, content=[B(type="text", text="Namanganda +5°, bulutli.")])
+    monkeypatch.setattr(core, "client", lambda: C)
+    from aqlon.agent import llm
+    monkeypatch.setattr(llm, "available", lambda: True)
+    r = await core.ask("ob havo qanaqa", session="t-promise")
+    assert r["text"] == "Namanganda +5°, bulutli." and len(calls) == 2

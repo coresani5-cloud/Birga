@@ -44,7 +44,7 @@ async def test_tool_loop_usage_and_history(ai_on):
     assert r["text"] == "Prognoz tayyor." and r["tools"][0]["tool"] == "savdo_prognozi"
     assert core.today_cost() > before
     last = db.q1("select content from chat_history where session='t-agent' and role='assistant' order by id desc")
-    assert "savdo_prognozi" in last["content"]
+    assert last["content"] == "Prognoz tayyor."          # tarixga asbob nomi yozilmaydi (model uni takrorlab yuborardi)
 
 
 @pytest.mark.asyncio

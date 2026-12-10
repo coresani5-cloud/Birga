@@ -34,6 +34,8 @@ async def main():
     from aqlon import ovoz_klon
     ovoz_klon.apply()                                 # egasining klon ovozi (roziligi bilan yaratilgan bo'lsa)
     tasks = [server.serve()]
+    from aqlon import creative
+    asyncio.get_running_loop().call_later(20, lambda: asyncio.ensure_future(creative.selftest()))
     if settings.tg_token:
         await worker_bot.restart()
     else:

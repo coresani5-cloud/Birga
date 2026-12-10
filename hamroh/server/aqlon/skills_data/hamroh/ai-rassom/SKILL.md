@@ -20,7 +20,10 @@ Egasi "rasm chiz/yasa" desa, oddiy tarjima qilib yuborma — rassom/art-direktor
    - Sifat: highly detailed, sharp focus, professional.
    Rasmda yozuv kerak bo'lsa — aniq matnni qo'shtirnoqda ber va qisqa tut (3-5 so'z).
 3. `rasm_yasash` ni shu prompt bilan chaqir. Reklama uchun 2-3 xil variant (turli kompozitsiya) taklif qil.
-4. Natijadan keyin: nima chizilganini 1 jumlada ayt va yaxshilash uchun 1-2 variant taklif qil
+4. HALOLLIK: asbob `ok: false` qaytarsa — rasm CHIZILMADI, "chizdim/tayyor" DEMA, sababini ayt. `tayyor` soni `soralgan`
+   dan kam bo'lsa — aynan nechta chiqqanini ayt ("4 tadan 1 tasi chiqdi").
+5. Natijadan keyin: nima chizilganini 1 jumlada ayt va yaxshilash uchun 1-2 variant taklif qil
    ("fonni yorqinroq qilaymi?", "vertikal story variantini ham yasaymi?").
-Batafsil usullar: image-prompt, flux-image-best-practices, flux-3-prompt-doctor, nano-banana, ideogram (logotip/yozuv),
+Logo — logo-dizayn skilli; yuborilgan rasmni o'zgartirish — rasm-tahrirlash skilli.
+Batafsil usullar: rasm-yasash, image-prompt, flux-image-best-practices, flux-3-prompt-doctor, nano-banana, ideogram (logotip/yozuv),
 gpt-image, ad-creative (reklama), thumbnail-design (muqova) skillari.

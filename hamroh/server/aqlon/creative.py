@@ -2,7 +2,8 @@
 
 Natija `media.save` bilan saqlanadi va fayl ID (`fayl_id`) qaytadi — keyin ilovada ko'rsatiladi yoki Telegramga yuboriladi.
 Tashqi kutubxonasiz:
-- rasm: Gemini rasm modeli (`GEMINI_API_KEY`) -> zaxira Pollinations (kalitsiz);
+- rasm: fal.ai Flux (`FAL_KEY`) -> Cloudflare Workers AI (`HAMROH_RASM_URL`, bepul Flux/SDXL) -> Gemini rasm modeli
+  -> Pollinations; har bir natija Pillow bilan tekshiriladi (rasm bo'lmasa — xato, "chizdim" deyilmaydi);
 - grafik: QuickChart (Chart.js, kalitsiz) PNG;
 - ovoz: `voice.tts` (Edge o'zbek neyron ovozi / ElevenLabs) MP3;
 - hujjatlar: PDF/DOCX/XLSX qo'lda yig'iladi (oddiy, lekin har qanday dasturda ochiladi).
@@ -20,7 +21,7 @@ import httpx
 from . import media, voice
 from .config import settings
 
-IMAGE_MODELS = ["gemini-2.5-flash-image", "gemini-2.5-flash-image-preview", "gemini-2.0-flash-preview-image-generation"]
+IMAGE_MODELS = ["gemini-2.5-flash-image", "gemini-3.1-flash-image-preview", "gemini-3-pro-image-preview"]
 # Formatlar (ijtimoiy tarmoq o'lchamlari): kvadrat 1:1, post 4:5 (Instagram lenta), vertikal 9:16 (story/reels),
 # gorizontal 16:9 (YouTube/taqdimot), banner 3:1 (sayt/Telegram sarlavha)
 SIZES = {"kvadrat": (1024, 1024), "post": (1080, 1350), "vertikal": (900, 1600), "gorizontal": (1600, 900),
@@ -83,6 +84,72 @@ async def _gemini_image(prompt: str, shakl: str, ref: tuple | None, errs: list):
     return None
 
 
+def _check_image(data: bytes, shakl: str) -> tuple[bytes, str] | None:
+    """Baytlar haqiqiy rasmmi — Pillow bilan ochib ko'riladi. Kerakli nisbatga (shakl) markazdan kesiladi va
+    PNG/JPEG qilib qayta saqlanadi. Rasm bo'lmasa None (buzilgan/joy egallovchi javoblar ilovada ochilmay qolmasin)."""
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(data))
+        im.load()
+        if im.width < 64 or im.height < 64:
+            return None
+        w, h = SIZES.get(shakl, (1024, 1024))
+        want, have = w / h, im.width / im.height
+        if abs(want - have) > 0.03:
+            if have > want:
+                nw = int(im.height * want)
+                x = (im.width - nw) // 2
+                im = im.crop((x, 0, x + nw, im.height))
+            else:
+                nh = int(im.width / want)
+                y = (im.height - nh) // 2
+                im = im.crop((0, y, im.width, y + nh))
+        out = io.BytesIO()
+        if im.mode in ("RGBA", "LA", "P"):
+            im.save(out, "PNG", optimize=True)
+            return out.getvalue(), "image/png"
+        im.convert("RGB").save(out, "JPEG", quality=92)
+        return out.getvalue(), "image/jpeg"
+    except Exception:  # noqa
+        return None
+
+
+async def _cloudflare(prompt: str, shakl: str, seed: int, errs: list):
+    """Cloudflare Workers AI (hamroh-rasm worker): bepul kunlik limit, Flux schnell / SDXL Lightning."""
+    if not (settings.rasm_url and settings.rasm_token):
+        return None
+    w, h = SIZES[shakl]
+    sq = abs(w / h - 1) < 0.05
+    sw, sh = (w, h) if w * h <= 2048 * 2048 else (1024, 1024)
+    try:
+        async with httpx.AsyncClient(timeout=120) as c:
+            r = await c.post(settings.rasm_url, headers={"Authorization": f"Bearer {settings.rasm_token}"},
+                             json={"prompt": prompt[:2000], "model": "flux" if sq else "sdxl", "seed": seed,
+                                   "width": sw // 8 * 8, "height": sh // 8 * 8})
+        mime = (r.headers.get("content-type") or "").split(";")[0]
+        if r.status_code == 200 and mime.startswith("image/"):
+            return r.content, mime
+        errs.append(f"cloudflare: HTTP {r.status_code} {r.text[:120] if not mime.startswith('image/') else ''}".strip())
+    except Exception as e:  # noqa
+        errs.append(f"cloudflare: {type(e).__name__}")
+    return None
+
+
+async def selftest():
+    """Ishga tushganda bir marta: Cloudflare rasm worker ishlayaptimi — natija logga (bepul limitdan 1 ta kichik rasm)."""
+    import logging
+    if not (settings.rasm_url and settings.rasm_token):
+        logging.warning("Rasm: HAMROH_RASM_URL/TOKEN sozlanmagan — Cloudflare bepul rasm manbasi o'chiq")
+        return
+    errs: list = []
+    got = await _cloudflare("a small red apple on a white table, simple photo", "kvadrat", 7, errs)
+    ok = _check_image(got[0], "kvadrat") if got else None
+    if ok:
+        logging.info("Rasm: Cloudflare worker ishlayapti (%s, %d bayt)", ok[1], len(ok[0]))
+    else:
+        logging.warning("Rasm: Cloudflare worker javob bermadi: %s", "; ".join(errs) or "rasm emas")
+
+
 async def _pollinations(prompt: str, shakl: str, seed: int, errs: list):
     w, h = SIZES[shakl]
     try:
@@ -129,29 +196,41 @@ async def image(prompt: str, shakl: str = "kvadrat", uslub: str = "", soni: int 
     errs: list = []
 
     async def one(i):
-        got, src = None, ""
         from . import videogen
+        var = f" Variation {i + 1}." if i else ""
+        seed = random.randint(1, 10 ** 9)
+        attempts = []
         if videogen.fal_key() and not ref:            # eng sifatli: Flux (fal.ai)
-            try:
-                got, src = await videogen.fal_image(full + (f" Variation {i + 1}." if i else ""), shakl), "Flux (fal.ai)"
-            except Exception as e:  # noqa
-                errs.append(f"fal: {e}")
-        if not got and settings.gemini_key:
-            got = await _gemini_image(full + (f" Variation {i + 1}." if i else ""), shakl, ref, errs)
-            src = "Gemini"
-        if not got:
-            got = await _pollinations(full, shakl, random.randint(1, 10 ** 9), errs)
-            src = "Pollinations"
-        if not got:
-            return None
-        nm = _fname(prompt[:30] + (f"_{i + 1}" if soni > 1 else ""), media.MIMES.get(got[1], "png"))
-        return media.save(got[0], got[1], nm, source="hamroh-ai"), src
+            async def _fal():
+                try:
+                    return await videogen.fal_image(full + var, shakl)
+                except Exception as e:  # noqa
+                    errs.append(f"fal: {e}")
+            attempts.append(("Flux (fal.ai)", _fal))
+        if not ref:                                   # bepul: Cloudflare Workers AI
+            attempts.append(("Flux (Cloudflare)", lambda: _cloudflare(full + var, shakl, seed, errs)))
+        if settings.gemini_key:
+            attempts.append(("Gemini", lambda: _gemini_image(full + var, shakl, ref, errs)))
+        attempts.append(("Pollinations", lambda: _pollinations(full, shakl, seed, errs)))
+        for src, fn in attempts:
+            got = await fn()
+            if got:
+                ok = _check_image(got[0], shakl)
+                if ok:
+                    nm = _fname(prompt[:30] + (f"_{i + 1}" if soni > 1 else ""), media.MIMES.get(ok[1], "png"))
+                    return media.save(ok[0], ok[1], nm, source="hamroh-ai"), src
+                errs.append(f"{src}: javob rasm emas")
+        return None
 
     res = [x for x in await asyncio.gather(*(one(i) for i in range(soni))) if x]
     if not res:
-        return {"ok": False, "error": "Rasm yasab bo'lmadi (" + "; ".join(errs[:4]) + "). Birozdan keyin qayta urinib ko'ring."}
+        return {"ok": False, "error": "Rasm yasab bo'lmadi (" + "; ".join(list(dict.fromkeys(errs))[:5]) + "). "
+                "Egangga ochiq ayt: rasm CHIZILMADI. 'Chizdim' yoki 'tayyor' DEMA."}
     out = {"ok": True, "fayl_id": res[0][0], "manba": res[0][1], "shakl": shakl, "olcham": "x".join(map(str, SIZES[shakl])),
-           "uslub": uslub or "erkin"}
+           "uslub": uslub or "erkin", "soralgan": soni, "tayyor": len(res)}
+    if len(res) < soni:
+        out["izoh_soni"] = (f"{soni} ta so'ralgan edi, faqat {len(res)} tasi chizildi — egangga aynan shu sonni ayt, "
+                            f"ko'pini va'da qilma.")
     if len(res) > 1:
         out["fayl_idlar"] = [r[0] for r in res]
     if style_ref:

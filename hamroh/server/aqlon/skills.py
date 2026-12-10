@@ -64,7 +64,10 @@ SINONIM = {
 }
 
 # aniq niyat -> eng to'g'ri skill (qidiruvda ustun turadi)
-BOOST = {"brifing": "ertalabki-brifing", "ertalabki": "ertalabki-brifing", "plagin": "plaginlar-ishlatish",
+BOOST = {"logo": "logo-dizayn", "logotip": "logo-dizayn", "logoni": "logo-dizayn", "brend": "logo-dizayn",
+         "chiz": "rasm-yasash", "chizib": "rasm-yasash", "rasm": "rasm-yasash", "afisha": "rasm-yasash",
+         "banner": "rasm-yasash", "fonini": "rasm-tahrirlash", "tahrirla": "rasm-tahrirlash", "tahrirlab": "rasm-tahrirlash",
+         "brifing": "ertalabki-brifing", "ertalabki": "ertalabki-brifing", "plagin": "plaginlar-ishlatish",
          "plaginlar": "plaginlar-ishlatish", "notion": "plaginlar-ishlatish", "zapier": "plaginlar-ishlatish",
          "canva": "plaginlar-ishlatish", "figma": "plaginlar-ishlatish", "kalendar": "plaginlar-ishlatish",
          "obuna": "obuna-bekor-qilish", "obunalar": "obuna-bekor-qilish", "kredit": "moliya-kalkulyator",

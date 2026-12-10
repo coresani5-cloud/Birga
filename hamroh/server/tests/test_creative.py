@@ -12,7 +12,15 @@ from aqlon.agent import tools
 from aqlon.bots import messenger
 from aqlon.config import settings
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 2000
+def _img(fmt: str, w: int = 256, h: int = 256) -> bytes:
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (w, h), (30, 90, 200)).save(b, fmt)
+    return b.getvalue()
+
+
+PNG = _img("PNG")
+JPG = _img("JPEG")
 
 
 @pytest.fixture
@@ -22,12 +30,16 @@ def net(monkeypatch):
     def handler(req: httpx.Request):
         calls.append(str(req.url))
         if "generativelanguage" in str(req.url):
-            if "flash-image" in str(req.url):
+            if "2.5-flash-image" in str(req.url):
                 return httpx.Response(429, json={"error": {"message": "quota"}})
             return httpx.Response(200, json={"candidates": [{"content": {"parts": [
                 {"text": "ok"}, {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(PNG).decode()}}]}}]})
         if "pollinations" in str(req.url):
-            return httpx.Response(200, content=b"\xff\xd8\xff" + b"1" * 3000, headers={"content-type": "image/jpeg"})
+            return httpx.Response(200, content=JPG, headers={"content-type": "image/jpeg"})
+        if "hamroh-rasm" in str(req.url):
+            if req.headers.get("authorization") != "Bearer t":
+                return httpx.Response(401)
+            return httpx.Response(200, content=_img("PNG", 512, 512), headers={"content-type": "image/png"})
         if "quickchart" in str(req.url):
             return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
         return httpx.Response(404)
@@ -44,7 +56,7 @@ def run(c):
 def test_image_gemini_then_fallback(net, monkeypatch):
     monkeypatch.setattr(settings, "gemini_key", "k")
     r = run(creative.image("A modern bathroom faucet poster, blue tones"))
-    assert r["ok"] and r["manba"] == "Gemini" and media.get(r["fayl_id"])[1] == "image/png"
+    assert r["ok"] and r["manba"] == "Gemini" and media.get(r["fayl_id"])[1] == "image/jpeg"
     monkeypatch.setattr(settings, "gemini_key", "")
     r = run(creative.image("faucet", "vertikal"))
     assert r["ok"] and r["manba"] == "Pollinations" and "height=1600" in net[-1]
@@ -191,3 +203,46 @@ def test_gemini_stt_and_ogg(monkeypatch):
     assert run(voice.stt(b"OggS" + b"0" * 100, "voice.ogg")) == "Bugun kim kelmadi?"
     assert len(seen) == 1 and "gemini-yaxshi" in seen[0]                            # ishlagani eslab qolindi
     assert voice.to_ogg(b"not an mp3") is None                                  # buzuq kirish — yiqilmaydi
+
+
+def test_image_cloudflare_first_and_cropped(net, monkeypatch):
+    monkeypatch.setattr(settings, "gemini_key", "k")
+    monkeypatch.setattr(settings, "rasm_url", "https://hamroh-rasm.example.workers.dev")
+    monkeypatch.setattr(settings, "rasm_token", "t")
+    r = run(creative.image("logo, handshake", "post", "minimalist", 2))
+    assert r["ok"] and r["manba"] == "Flux (Cloudflare)" and r["tayyor"] == 2 and "izoh_soni" not in r
+    from PIL import Image
+    im = Image.open(io.BytesIO(media.get(r["fayl_id"])[0]))
+    assert abs(im.width / im.height - 1080 / 1350) < 0.02           # 4:5 ga kesildi
+    assert not any("generativelanguage" in u for u in net)
+
+
+def test_image_broken_bytes_rejected_honestly(monkeypatch):
+    """Provayder 'image/jpeg' deb buzilgan bayt qaytarsa — saqlanmaydi, agentga 'chizilmadi' deyiladi."""
+    def handler(req):
+        if "pollinations" in str(req.url):
+            return httpx.Response(200, content=b"\xff\xd8\xff" + b"1" * 3000, headers={"content-type": "image/jpeg"})
+        return httpx.Response(402)
+    real = httpx.AsyncClient
+    monkeypatch.setattr(creative.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(settings, "gemini_key", "")
+    monkeypatch.setattr(settings, "rasm_url", "")
+    r = run(creative.image("logo", soni=4))
+    assert not r["ok"] and "CHIZILMADI" in r["error"] and "rasm emas" in r["error"]
+
+
+def test_image_partial_count_reported(monkeypatch):
+    n = {"i": 0}
+
+    def handler(req):
+        if "pollinations" in str(req.url):
+            n["i"] += 1
+            if n["i"] == 1:
+                return httpx.Response(200, content=JPG, headers={"content-type": "image/jpeg"})
+        return httpx.Response(402)
+    real = httpx.AsyncClient
+    monkeypatch.setattr(creative.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(settings, "gemini_key", "")
+    monkeypatch.setattr(settings, "rasm_url", "")
+    r = run(creative.image("logo", soni=4))
+    assert r["ok"] and r["tayyor"] == 1 and r["soralgan"] == 4 and "faqat 1" in r["izoh_soni"]

@@ -44,6 +44,8 @@ hamroh/
                                  /api/plaginlar/callback); `plagin` asbobi; o'zgartiruvchi asboblar tasdiq bilan
   skills_data/kundalik/          o'z skillarimiz: brifing, brauzer/kompyuter, hujjat, tadbir, moliya, xarid, plaginlar
   SKILLAR.md                     barcha asboblar, plaginlar va skillar ro'yxati (qayta yasash: skills_data dan)
+  deploy/hamroh-rasm/            Cloudflare worker (Workers AI, bepul Flux/SDXL rasm); HAMROH_RASM_URL + HAMROH_RASM_TOKEN.
+                                 creative.image: fal → Cloudflare → Gemini → Pollinations, har rasm Pillow bilan tekshiriladi
   server/aqlon/gemini_media.py   Gemini ko'zi va ovozi: YouTube/video tahlili (vaqt belgilari), TTS (WAV, 2 ovoz)
   server/aqlon/gmodel.py         Tezlik: ishlagan Gemini modelini eslab qolish, 404 modellarni o'tkazish, ElevenLabs to'xtatgich
   Dasturchi DEMO rejimi: yangi ilova /d/<slug>-<kalit>/ (maxfiy), egasi «joyla» desagina /s/<slug>/ ga chiqadi

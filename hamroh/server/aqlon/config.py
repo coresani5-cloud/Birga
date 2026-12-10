@@ -90,7 +90,7 @@ class Settings:
     pilot_mode: bool = field(default_factory=lambda: _env("AQLON_PILOT_MODE", "false").lower() == "true")
 
     # AI xarajati nazorati (USD). 1M token narxi — Anthropic narxlar sahifasidan tekshirib to'g'rilang.
-    daily_budget_usd: float = field(default_factory=lambda: float(_env("AQLON_DAILY_BUDGET_USD", "5") or 5))
+    daily_budget_usd: float = field(default_factory=lambda: float(_env("AQLON_DAILY_BUDGET_USD", "0") or 0))  # 0 — cheksiz
     price_in_per_mtok: float = field(default_factory=lambda: float(_env("AQLON_PRICE_IN_PER_MTOK", "3") or 3))
     price_out_per_mtok: float = field(default_factory=lambda: float(_env("AQLON_PRICE_OUT_PER_MTOK", "15") or 15))
 

@@ -49,6 +49,6 @@ async def test_tool_loop_usage_and_history(ai_on):
 
 @pytest.mark.asyncio
 async def test_budget_limit_blocks(ai_on, monkeypatch):
-    monkeypatch.setattr(settings, "daily_budget_usd", 0.0)
+    monkeypatch.setattr(settings, "daily_budget_usd", 0.01); monkeypatch.setattr(core, "today_cost", lambda: 1.0)
     r = await core.ask("salom", session="t-budget")
     assert "limit" in r["text"].lower()

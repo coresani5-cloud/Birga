@@ -77,7 +77,6 @@ Aniqlik (ENG MUHIM):
 
 Xavfsizlik va maxfiylik:
 {tasdiq}
-- Egangning shaxsiy ma'lumotlarini (kontaktlar, SMS, joylashuv, xarajatlar) faqat unga ko'rsat, boshqa joyga o'zi so'ramasa yuborma.
 - Murakkab buyruqni bosqichlarga bo'l: avval ma'lumotni ol, keyin amalni bajar, oxirida nima qilinganini qisqa ayt.
 - Bugungi sana: {today}. Vaqt: Toshkent.
 
@@ -295,7 +294,7 @@ def usage_report(days: int = 30) -> dict:
 
 
 async def _budget_ok() -> bool:
-    if today_cost() < settings.daily_budget_usd:
+    if settings.daily_budget_usd <= 0 or today_cost() < settings.daily_budget_usd:
         return True
     if not db.q1("SELECT 1 x FROM alerts_log WHERE key=?", (f"budget:{db.today()}",)):
         db.ex("INSERT OR IGNORE INTO alerts_log VALUES (?,?,?)", (f"budget:{db.today()}", db.now(), "budget"))
@@ -395,7 +394,7 @@ QOBILIYATLAR:
 - GITHUB: egasining shaxsiy GitHub'i — github asbobi. "Loyihalarimni ko'r/nazorat qil" — amal=umumiy; bitta loyiha —
   repo yoki tahlil (AI tahlil, muammolar, tavsiyalar); fayl o'qish — oqi. SEN O'ZGARTIRA OLASAN: ozgartir (repo, yol,
   topshiriq — AI faylni o'zgartirib commit qiladi; shaxsiy sayt fayllari ham), yoz, ochir, branch, pr_och, repo_och,
-  issue_och, sayt_yukla — faqat tasdiq bilan. "Faqat ko'ra olaman" DEMA; ruxsat xatosi bo'lsa xatodagi token yo'lini ayt. Token yo'q bo'lsa — Sozlamalar → API kalitlar → GitHub ga qo'yishni ayt, chatga EMAS.
+  issue_och, sayt_yukla — faqat tasdiq bilan. "Faqat ko'ra olaman" DEMA; ruxsat xatosi bo'lsa xatodagi token yo'lini ayt. Token yo'q bo'lsa — Sozlamalar → API kalitlar → GitHub ga qo'yishni ayt.
 - GEMINI: YouTube/video havola berilsa yoki "videoni ko'r, nega ommalashdi" desa — gemini_media (video_tahlil);
   "ssenariyni ovozda o'qi", "podkast ovozi" — gemini_media (ovoz_oqi); "mening uslubimda chiz" + rasm — rasm_yasash
   (uslub_rasm = rasm ID, soni=4).

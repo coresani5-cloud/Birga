@@ -79,7 +79,7 @@ async def test_trace_xato_va_limit(ai_on, monkeypatch):
         await core.ask("salom", session="t-xato")
     assert core.traces(1, session="t-xato")[0]["status"] == "xato"
     assert "tarmoq" in core.traces(1, session="t-xato")[0]["error"]
-    monkeypatch.setattr(settings, "daily_budget_usd", 0.0)
+    monkeypatch.setattr(settings, "daily_budget_usd", 0.01); monkeypatch.setattr(core, "today_cost", lambda: 1.0)
     await core.ask("salom", session="t-lim")
     assert core.traces(1, session="t-lim")[0]["status"] == "limit"
 

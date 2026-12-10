@@ -183,8 +183,8 @@ def test_employee_phone_telegram_and_invite():
     assert not c.patch(f"/api/employees/{emp['id']}", headers=H, json={"tg_id": "abc"}).json()["ok"]
     assert c.patch(f"/api/employees/{emp['id']}", headers=H, json={"tg_id": ""}).json()["xodim"]["tg_id"] is None
     inv = ops.employee_invite(other["id"])
-    assert inv["kod"].startswith(f"x{other['id']}_")
-    assert ops.bind_employee(inv["kod"], 55555)["tg_id"] == 55555
+    assert ops.bind_employee(inv["kod"], 55555)["id"] == other["id"]
+    assert db.q1("SELECT tg_id FROM employees WHERE id=?", (other["id"],))["tg_id"] == 55555
     assert ops.bind_employee(f"x{other['id']}_bad", 1) is None
     r = c.post("/api/employees", headers=H, json={"name": "Yangi Bot Xodim", "role": "kassir", "tg_id": "1234567"}).json()
     assert r["ok"] and db.q1("SELECT tg_id FROM employees WHERE id=?", (r["id"],))["tg_id"] == 1234567

@@ -20,12 +20,12 @@ async def main():
     db.conn()
     if settings.demo_mode and demo_data.seed():
         logging.info("Demo ma'lumotlar yuklandi (2100 mahsulot, 12 xodim)")
-    scheduler.start()
     server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=int(os.getenv("PORT", "8080")), log_level="info",
                                             proxy_headers=True, forwarded_allow_ips="*"))
     from aqlon import doimiy, tg_conn, vault
     restored = await vault.restore()
     doimiy.restore()                                  # vazifalar, xodimlar, ta'minotchilar, xarajatlar ... qaytadi
+    scheduler.start()                                 # tiklashdan KEYIN (sinxronlash xodimlarni oldin yaratib qo'ymasin)
     if restored:                         # Render bazasi tozalangan bo'lsa — kalitlar ombordan qaytadi
         if db.kv_get("conn:hodim"):
             from aqlon.integrations import hodim

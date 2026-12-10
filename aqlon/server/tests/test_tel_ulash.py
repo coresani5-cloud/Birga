@@ -48,3 +48,34 @@ def test_duplicate_phone_rejected():
     db.ex("UPDATE employees SET phone=? WHERE id=?", ("+998 97 111 22 33", a["id"]))
     r = ops.update_employee(b["id"], phone="97 111 22 33")
     assert not r["ok"] and a["name"] in r["error"]
+
+
+def test_invite_survives_id_shift_and_never_binds_neighbour():
+    """Baza tozalanib HODIM xodimlarni boshqa tartibda yaratsa ham havola faqat o'z egasiga ulaydi."""
+    a = ops.add_employee("Havola Egasi", "xodim")["id"]
+    b = ops.add_employee("Qo'shni Xodim", "xodim")["id"]
+    db.ex("UPDATE employees SET hodim_id='H-A' WHERE id=?", (a,))
+    db.ex("UPDATE employees SET hodim_id='H-B' WHERE id=?", (b,))
+    code = ops.employee_invite(a)["kod"]
+    # ID lar surildi: eski a ning o'rnida endi b turibdi
+    db.ex("UPDATE employees SET hodim_id='tmp' WHERE id=?", (a,))
+    db.ex("UPDATE employees SET hodim_id='H-A', name='Havola Egasi' WHERE id=?", (b,))
+    db.ex("UPDATE employees SET hodim_id='H-B', name='Qo''shni Xodim' WHERE id=?", (a,))
+    e = ops.bind_employee(code, 77700011)
+    assert e and e["name"] == "Havola Egasi" and e["id"] == b
+    # HODIM ID siz eski ID-havola: ism mos kelmasa — hech kimga ulanmaydi
+    c = ops.add_employee("Birinchi", "xodim")["id"]
+    old = ops.employee_invite(c)["kod"]
+    db.ex("UPDATE employees SET name='Boshqa Odam' WHERE id=?", (c,))
+    assert ops.bind_employee(old, 77700022) is None
+
+
+def test_restore_merges_phone_by_hodim_id():
+    from aqlon import doimiy
+    e = ops.add_employee("Tiklanuvchi", "xodim", phone="+998 95 444 55 66")["id"]
+    db.ex("UPDATE employees SET hodim_id='H-R', tg_id=77700033 WHERE id=?", (e,))
+    doimiy.flush(force=True)
+    db.ex("UPDATE employees SET phone=NULL, tg_id=NULL WHERE id=?", (e,))   # HODIM qayta yaratgandek
+    doimiy.restore()
+    r = db.q1("SELECT phone, tg_id FROM employees WHERE id=?", (e,))
+    assert r["phone"] == "+998 95 444 55 66" and r["tg_id"] == 77700033

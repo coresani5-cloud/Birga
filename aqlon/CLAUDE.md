@@ -119,7 +119,9 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   `GET /api/harakatlar` — audit tarixi. Dushanba 09:15 `weekly_insights` — biznes tahlili va takliflar. Prompt: uz/ru/en,
   muhim qarorda 2–3 variant.
   **Xodimni botga ulash** (Xodimlar sahifasi): telefon, Telegram ID (`PATCH /api/employees/{id}`) yoki shaxsiy havola
-  `t.me/<bot>?start=x<id>_<hmac>` (`ops.employee_invite`/`bind_employee`, `GET /api/employees/{id}/taklif`).
+  `t.me/<bot>?start=x<h+HODIM ID yoki id>_<hmac(kalit+ism)>` (`ops.employee_invite`/`bind_employee`, `GET /api/employees/{id}/taklif`) —
+  baza tozalanib ID lar surilsa ham faqat o'z egasiga ulaydi, ism mos kelmasa rad etadi va raqam so'raydi. `main.py`: scheduler
+  tiklashdan keyin ishga tushadi; `doimiy` xodimlar jadvali band bo'lsa telefon/Telegram ni HODIM ID bo'yicha qaytaradi.
   **Raqam bo'yicha**: botda «📱 Raqamni yuborish» -> `ops.bind_by_phone` (har raqamning oxirgi 9 ta raqami, bir kartada bir nechta
   raqam bo'lishi mumkin; faqat o'z kontakti). Topilmasa — `kv tg_kutish` + boshliqqa xabar; ilovada shu raqam kiritilishi bilan
   (`PATCH/POST /api/employees` -> `ops.bind_pending`) darhol ulanadi va botda kutib olinadi. `GET /api/employees` da `kutayotganlar`.
@@ -145,7 +147,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (123 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (125 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

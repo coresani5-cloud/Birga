@@ -102,6 +102,23 @@ def _load() -> dict:
     return json.loads(zlib.decompress(base64.urlsafe_b64decode("".join(parts).encode())))
 
 
+def _merge_employees(rows: list[dict]) -> int:
+    """Jadvalni HODIM sinxronlash allaqachon to'ldirgan bo'lsa: saqlangan telefon va Telegram ID ni HODIM ID bo'yicha
+    (ID lar surilgan bo'lishi mumkin) qaytaradi. Faqat bo'sh maydonlar to'ldiriladi."""
+    n = 0
+    for r in rows:
+        if not r.get("hodim_id") or not (r.get("phone") or r.get("tg_id")):
+            continue
+        cur = db.q1("SELECT id, phone, tg_id FROM employees WHERE hodim_id=?", (str(r["hodim_id"]),))
+        if not cur:
+            continue
+        if r.get("tg_id") and not cur["tg_id"] and not db.q1("SELECT 1 x FROM employees WHERE tg_id=?", (r["tg_id"],)):
+            db.ex("UPDATE employees SET tg_id=? WHERE id=?", (r["tg_id"], cur["id"])); n += 1
+        if r.get("phone") and not cur["phone"]:
+            db.ex("UPDATE employees SET phone=? WHERE id=?", (r["phone"], cur["id"])); n += 1
+    return n
+
+
 def restore() -> list[str]:
     """Jadval bo'sh bo'lsa, saqlangan to'plamdan qaytaradi (vault.restore() dan keyin chaqiriladi)."""
     try:
@@ -112,6 +129,10 @@ def restore() -> list[str]:
     done = []
     for t in TABLES:
         rows = bundle.get(t) or []
+        if t == "employees" and rows and db.q1("SELECT 1 x FROM employees LIMIT 1"):
+            if _merge_employees(rows):                  # HODIM avval to'ldirgan bo'lsa — telefon/Telegram qaytadi
+                done.append(t)
+            continue
         if not rows or db.q1(f"SELECT 1 x FROM {t} LIMIT 1"):
             continue
         cols = list(rows[0].keys())

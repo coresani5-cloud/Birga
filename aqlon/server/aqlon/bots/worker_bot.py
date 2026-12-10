@@ -61,6 +61,9 @@ async def start(m: Message):
                            reply_markup=WORKER_KB)
             await messenger.notify_boss(f"👤 {e['name']} ({e['role']}) botga ulandi (taklif havolasi orqali).")
             return
+        await m.answer("Bu havola eskirgan yoki noto'g'ri. Xavotir olmang — pastdagi «📱 Raqamni yuborish» tugmasini bosing, "
+                       "raqamingiz bo'yicha sizni taniyman.", reply_markup=PHONE_KB)
+        return
     if is_boss(m.from_user.id):
         await m.answer("Assalomu alaykum! Men *MUDIR* — sizning boshqaruv yordamchingizman. "
                        "Savolingizni yozing yoki ovozli xabar yuboring.", reply_markup=BOSS_KB)

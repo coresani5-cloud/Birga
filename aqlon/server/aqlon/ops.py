@@ -155,39 +155,49 @@ async def mark_overdue() -> list[dict]:
 
 
 # ------------------------------------------------------------------ xodimni botga ulash (ilovadan)
-def _emp_sig(eid: int) -> str:
+def _emp_key(e: dict) -> str:
+    """Barqaror kalit: HODIM ID (baza tozalanib xodimlar qayta yaratilsa ham o'zgarmaydi), bo'lmasa ichki ID."""
+    return f"h{e['hodim_id']}" if e.get("hodim_id") else str(e["id"])
+
+
+def _emp_sig(key: str, name: str) -> str:
     import hashlib
     import hmac
-    return hmac.new(settings.boss_token.encode(), f"xodim|{eid}".encode(), hashlib.sha256).hexdigest()[:10]
+    msg = f"xodim2|{key}|{(name or '').strip().lower()}"
+    return hmac.new(settings.boss_token.encode(), msg.encode(), hashlib.sha256).hexdigest()[:10]
 
 
 def employee_invite(eid: int) -> dict:
-    """Xodim uchun shaxsiy havola: bosib /start qilsa — bot uni avtomatik taniydi (raqam so'ramaydi)."""
+    """Xodim uchun shaxsiy havola: bosib /start qilsa — bot uni avtomatik taniydi (raqam so'ramaydi).
+    Havolada HODIM ID va imzoda ism bor — baza qayta tiklanib ID lar surilsa ham boshqa xodimga ulanib qolmaydi."""
     from . import tg_conn
     e = db.q1("SELECT * FROM employees WHERE id=?", (eid,))
     if not e:
         return {"ok": False, "error": "Xodim topilmadi"}
     bot = (tg_conn.get() or {}).get("bot")
-    code = f"x{eid}_{_emp_sig(eid)}"
+    key = _emp_key(e)
+    code = f"x{key}_{_emp_sig(key, e['name'])}"
     return {"ok": bool(bot), "xodim": e["name"], "kod": code,
             "havola": f"https://t.me/{bot}?start={code}" if bot else "",
             **({} if bot else {"error": "Avval Telegram botni ulang (Sozlamalar → API kalitlar → @BotFather tokeni)"})}
 
 
 def bind_employee(code: str, uid: int) -> dict | None:
+    """Faqat havola egasiga ulaydi: kalit (HODIM ID / ID) bo'yicha topilgan xodimning ismi imzoga mos kelishi shart.
+    Mos kelmasa (eski havola, ism o'zgargan) — None, bot raqam so'raydi."""
     import secrets
     if not code.startswith("x") or "_" not in code:
         return None
-    sid, sig = code[1:].split("_", 1)
-    if not sid.isdigit() or not secrets.compare_digest(sig, _emp_sig(int(sid))):
+    key, sig = code[1:].split("_", 1)
+    if key.startswith("h") and key[1:]:
+        e = db.q1("SELECT * FROM employees WHERE hodim_id=? ORDER BY active DESC LIMIT 1", (key[1:],))
+    elif key.isdigit():
+        e = db.q1("SELECT * FROM employees WHERE id=?", (int(key),))
+    else:
         return None
-    e = db.q1("SELECT * FROM employees WHERE id=?", (int(sid),))
-    if not e:
+    if not e or not secrets.compare_digest(sig, _emp_sig(key, e["name"])):
         return None
-    db.ex("UPDATE employees SET tg_id=NULL WHERE tg_id=? AND id<>?", (uid, e["id"]))
-    db.ex("UPDATE employees SET tg_id=?, active=1 WHERE id=?", (uid, e["id"]))
-    db.audit(e["name"], "tg_xodim_ulandi", {"id": e["id"]})
-    return db.q1("SELECT * FROM employees WHERE id=?", (e["id"],))
+    return _bind_uid(e, uid, "havola")
 
 
 def update_employee(eid: int, name: str | None = None, role: str | None = None, phone: str | None = None,

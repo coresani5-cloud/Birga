@@ -186,9 +186,13 @@ async def devices_waiting():
 @app.get("/api/devices", dependencies=[Depends(auth)])
 async def devices_list():
     from . import ulanish
-    return {"qurilmalar": [{"name": d["name"], "turi": d.get("turi") or hub.kind(d["name"]), "qoshilgan": d.get("qoshilgan"),
-                            "online": d["name"] in hub.online, "info": hub.info.get(d["name"], {})}
-                           for d in ulanish.pc_keys()],
+    keys = ulanish.pc_keys()
+    known = {d["name"].lower() for d in keys}
+    rows = [{"name": d["name"], "turi": d.get("turi") or hub.kind(d["name"]), "qoshilgan": d.get("qoshilgan"),
+             "online": hub.is_online(d["name"]), "info": hub.info.get(d["name"], {})} for d in keys]
+    rows += [{"name": n, "turi": hub.kind(n), "qoshilgan": None, "online": True, "info": hub.info.get(n, {})}
+             for n in hub.online if n.lower() not in known]      # ro'yxatda yo'q, lekin ulangan (umumiy kalit)
+    return {"qurilmalar": rows,
             "ulangan": [{"name": n, "turi": hub.kind(n)} for n in hub.online],
             "yuklab_olish": {"android": "/o/mudir.apk", "windows": "/o/mudir.exe", "windows_bat": "/o/windows.bat"}}
 

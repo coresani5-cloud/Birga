@@ -324,5 +324,5 @@ def listing() -> dict:
             "onec": onec_public(oc) if oc else {"app": "onec", "ulangan": False, "yordam": ONEC_HELP,
                                                 "env": bool(_ENV.get("onec_odata_url"))},
             "pc": {"app": "pc", "qurilmalar": [{"name": d["name"], "qoshilgan": d.get("qoshilgan"), "turi": d.get("turi") or "kompyuter",
-                                                "online": d["name"] in hub.online} for d in pc_keys()],
+                                                "online": hub.is_online(d["name"])} for d in pc_keys()],
                    "online": hub.online, "oxirgi": hub.last_seen or db.kv_get("pc_last_seen")}}

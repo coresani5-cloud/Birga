@@ -33,6 +33,10 @@ class PCHub:
     def online(self) -> list[str]:
         return list(self.agents)
 
+    def is_online(self, name: str) -> bool:
+        n = (name or "").strip().lower()
+        return any(a.lower() == n for a in self.agents)
+
     def kind(self, name: str) -> str:
         """Qurilma turi: agent hello xabarida 'turi' yuboradi (telefon | kompyuter); nomidan ham aniqlanadi."""
         t = (self.info.get(name) or {}).get("turi")
@@ -91,8 +95,14 @@ class PCHub:
 
     async def serve(self, ws: WebSocket, name: str):
         await ws.accept()
+        old = self.agents.get(name)
         self.agents[name] = ws
         db.audit("pc:" + name, "connect", "")
+        if old is not None and old is not ws:          # qayta ulandi — eski (o'lik) ulanishni yopamiz
+            try:
+                await old.close()
+            except Exception:
+                pass
         try:
             while True:
                 msg = json.loads(await ws.receive_text())
@@ -125,6 +135,8 @@ class PCHub:
         except Exception:
             pass
         finally:
+            if self.agents.get(name) is not ws:        # o'rniga yangi ulanish kelgan — uni o'chirmaymiz
+                return
             self.agents.pop(name, None)
             self.last_seen = db.local_now().isoformat(timespec="seconds")
             db.kv_set("pc_last_seen", self.last_seen)

@@ -205,6 +205,11 @@ def update_employee(eid: int, name: str | None = None, role: str | None = None, 
         other = db.q1("SELECT name FROM employees WHERE tg_id=? AND id<>?", (tg, eid))
         if other:
             return {"ok": False, "error": f"Bu Telegram ID allaqachon {other['name']} ga biriktirilgan"}
+    if phone:
+        keys = set(phone_keys(phone))
+        for o in db.q("SELECT name, phone FROM employees WHERE id<>? AND active=1 AND phone IS NOT NULL", (eid,)):
+            if keys & set(phone_keys(o["phone"])):
+                return {"ok": False, "error": f"Bu raqam allaqachon {o['name']} da yozilgan"}
     db.ex("""UPDATE employees SET name=COALESCE(?,name), role=COALESCE(?,role), phone=COALESCE(?,phone),
              active=COALESCE(?,active) WHERE id=?""",
           (name or None, role or None, phone if phone is not None else None, None if active is None else int(bool(active)), eid))
@@ -212,3 +217,72 @@ def update_employee(eid: int, name: str | None = None, role: str | None = None, 
         db.ex("UPDATE employees SET tg_id=? WHERE id=?", (tg, eid))     # bo'sh — uzish
     db.audit("boshliq", "xodim_tahrir", {"id": eid, "telefon": phone, "tg": bool(tg)})
     return {"ok": True, "xodim": db.q1("SELECT id,name,role,phone,tg_id,active FROM employees WHERE id=?", (eid,))}
+
+
+# ------------------------------------------------------------------ telefon raqami bo'yicha avtomatik ulash
+PENDING = "tg_kutish"          # botga raqam yuborgan, lekin ro'yxatda topilmaganlar: {oxirgi 9 raqam: {uid, ism, ts}}
+
+
+def phone_keys(s: str | None) -> list[str]:
+    """'+998 90 123-45-67, 91 765 43 21' -> ['901234567', '917654321'] (har raqamning oxirgi 9 ta raqami)."""
+    import re
+    out = []
+    for part in re.split(r"[,;/\n]|\bva\b", s or ""):
+        d = re.sub(r"\D", "", part)
+        if len(d) >= 9 and d[-9:] not in out:
+            out.append(d[-9:])
+    return out
+
+
+def _bind_uid(e: dict, uid: int, how: str) -> dict:
+    db.ex("UPDATE employees SET tg_id=NULL WHERE tg_id=? AND id<>?", (uid, e["id"]))
+    db.ex("UPDATE employees SET tg_id=?, active=1 WHERE id=?", (uid, e["id"]))
+    db.audit(e["name"], "tg_xodim_ulandi", {"id": e["id"], "usul": how})
+    return db.q1("SELECT * FROM employees WHERE id=?", (e["id"],))
+
+
+def find_by_phone(phone: str) -> dict | None:
+    keys = set(phone_keys(phone))
+    if not keys:
+        return None
+    for e in db.q("SELECT * FROM employees WHERE phone IS NOT NULL AND phone<>'' ORDER BY active DESC, id"):
+        if keys & set(phone_keys(e["phone"])):
+            return e
+    return None
+
+
+def bind_by_phone(phone: str, uid: int, tg_name: str = "") -> dict | None:
+    """Xodim botga raqamini yuborsa: ilovadagi telefonlar bilan solishtirib egasini topadi va ulaydi.
+    Topilmasa — kutish ro'yxatiga qo'yadi (boshliq shu raqamni ilovada kiritishi bilan darhol ulanadi)."""
+    e = find_by_phone(phone)
+    keys = phone_keys(phone)
+    wait = db.kv_get(PENDING) or {}
+    if e:
+        for k in keys:
+            wait.pop(k, None)
+        db.kv_set(PENDING, wait, sync=False)
+        return _bind_uid(e, uid, "telefon")
+    if keys:
+        wait = {k: v for k, v in wait.items() if v.get("uid") != uid}
+        wait[keys[0]] = {"uid": uid, "ism": tg_name, "tel": phone, "ts": db.now()}
+        db.kv_set(PENDING, dict(list(wait.items())[-200:]), sync=False)
+    return None
+
+
+def bind_pending(eid: int) -> dict | None:
+    """Boshliq xodimga telefon kiritganda: shu raqam bilan botga kirib kutayotgan odam bo'lsa — darhol ulaydi."""
+    e = db.q1("SELECT * FROM employees WHERE id=?", (eid,))
+    if not e or not e["phone"]:
+        return None
+    wait = db.kv_get(PENDING) or {}
+    for k in phone_keys(e["phone"]):
+        w = wait.pop(k, None)
+        if w and w.get("uid"):
+            db.kv_set(PENDING, wait, sync=False)
+            return _bind_uid(e, int(w["uid"]), "telefon_kutish")
+    return None
+
+
+def pending_list() -> list[dict]:
+    return [{"raqam": v.get("tel") or k, "ism": v.get("ism", ""), "vaqt": v.get("ts", "")}
+            for k, v in (db.kv_get(PENDING) or {}).items()]

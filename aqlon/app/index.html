@@ -1398,22 +1398,29 @@ async function pXodimlar() {
       <div class="small dim" style="margin-top:10px">${esc(x.phone || 'telefon yo\'q')}${x.hodim_id ? ' · Hodim ID: ' + esc(x.hodim_id) : ''} · Buyruqlar: ${esc(k.buyruqlar_tanishgan || '—')}</div>
       <div class="row" style="margin-top:10px;gap:6px"><button class="btn sm" data-eedit="${x.id}">✏️ Telefon / Telegram</button>
         ${x.telegram ? '' : `<button class="btn sm primary" data-einv="${x.id}">${ic('tg').replace('<svg', '<svg width="13" height="13"')} Botga ulash</button>`}</div></div>`; }).join('')}</div>
+  ${(d.kutayotganlar || []).length ? `<div class="card" style="margin-top:14px"><h3>📱 Botga kirib kutayotganlar</h3>
+    <div class="small dim" style="margin-bottom:8px">Bu raqamlar hech bir xodimda yozilmagan. Xodim kartasiga shu raqamni yozing yoki yangi xodim qo'shing — darhol ulanadi.</div>
+    <div class="list">${d.kutayotganlar.map(w => `<div class="li"><div class="t"><b>${esc(w.raqam)}</b> <span class="dim">· ${esc(w.ism || '')} · ${esc((w.vaqt || '').slice(0, 16))}</span></div>
+      <button class="btn sm primary" data-wadd="${esc(w.raqam)}">${ic('plus')} Xodim qilish</button></div>`).join('')}</div></div>` : ''}
   <div class="card" style="margin-top:14px"><h3>${ic('tg')} Xodimni botga qanday ulash</h3><div class="small dim">
     1) <b>Havola</b> (eng oson): «Botga ulash» → havolani xodimga yuboring (SMS, Telegram). U bosib «Start» qilsa — avtomatik ulanadi.<br>
-    2) <b>Telefon raqami</b>: xodim kartasiga raqamini yozing; xodim botda /start bosib «📱 Raqamni yuborish» qilsa — raqam mos kelib ulanadi.<br>
+    2) <b>Telefon raqami</b>: xodim kartasiga raqamini yozing; xodim botda /start bosib «📱 Raqamni yuborish» qilsa — MUDIR raqamni ro'yxat bilan solishtirib, egasini darhol topadi va ulaydi. Raqam hali kiritilmagan bo'lsa ham xavotir yo'q: u «Kutayotganlar» ga tushadi va siz raqamni yozishingiz bilan o'zi ulanadi.<br>
     3) <b>Telegram ID</b>: raqamli ID ni bilsangiz (@userinfobot ko'rsatadi) — shu yerga yozing. Bot xabar yubora olishi uchun xodim botda bir marta /start bosgan bo'lishi kerak.</div></div>`;
-  $('#addEmp').onclick = () => {
+  const addEmp = (ph = '') => {
     modal(`<h3>${ic('plus')} Yangi xodim</h3><form id="ef">
       <label class="f">Ism familiya</label><input class="input" name="name" required>
       <label class="f">Lavozim</label><select class="input" name="role">${['menejer', 'omborchi', 'kassir', 'haydovchi', 'buxgalter', 'operator', 'xodim'].map(r => `<option>${r}</option>`).join('')}</select>
-      <label class="f">Telefon</label><input class="input" name="phone" placeholder="+998 90 123 45 67">
+      <label class="f">Telefon</label><input class="input" name="phone" value="${esc(ph)}" placeholder="+998 90 123 45 67">
       <label class="f">Telegram ID (ixtiyoriy)</label><input class="input" name="tg_id" inputmode="numeric" placeholder="123456789">
       <div class="row" style="margin-top:16px"><span class="spacer"></span><button type="button" class="btn" onclick="closeModal()">Bekor</button><button class="btn primary">Saqlash</button></div></form>`);
     $('#ef').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target);
       try { const r = await api('/api/employees', { body: { name: f.get('name'), role: f.get('role'), phone: f.get('phone') || null, tg_id: f.get('tg_id') || null } });
-        if (r.taklif && r.taklif.havola) showInvite(r.taklif); else { closeModal(); toast('✅ Qo\'shildi. ' + (r.eslatma || '')); }
+        if (r.ulandi) { closeModal(); toast('✅ ' + r.xabar, 5000); }
+        else if (r.taklif && r.taklif.havola) showInvite(r.taklif); else { closeModal(); toast('✅ Qo\'shildi. ' + (r.eslatma || '')); }
         pXodimlar(); } catch (er) { toast(er.message); } };
   };
+  $('#addEmp').onclick = () => addEmp();
+  $$('[data-wadd]').forEach(b => b.onclick = () => addEmp(b.dataset.wadd));
   $$('[data-einv]').forEach(b => b.onclick = async () => { try { const r = await api('/api/employees/' + b.dataset.einv + '/taklif');
     if (!r.havola) return toast(r.error || 'Bot ulanmagan', 5000); showInvite(r); } catch (e) { toast(e.message); } });
   $$('[data-eedit]').forEach(b => b.onclick = () => { const x = d.xodimlar.find(z => String(z.id) === b.dataset.eedit); if (!x) return;
@@ -1429,7 +1436,7 @@ async function pXodimlar() {
         <button type="button" class="btn" onclick="closeModal()">Bekor</button><button class="btn primary">Saqlash</button></div></form>`);
     $('#eef').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target);
       const r = await api('/api/employees/' + x.id, { method: 'PATCH', body: { name: f.get('name'), role: f.get('role'), phone: f.get('phone'), tg_id: f.get('tg_id') } }).catch(er => ({ error: er.message }));
-      if (!r.ok) { $('#eefErr').textContent = r.error || 'Xato'; return; } closeModal(); toast('Saqlandi'); pXodimlar(); };
+      if (!r.ok) { $('#eefErr').textContent = r.error || 'Xato'; return; } closeModal(); toast(r.ulandi ? '✅ ' + r.xabar : 'Saqlandi', r.ulandi ? 5000 : undefined); pXodimlar(); };
     $('#eefInv').onclick = async () => { const r = await api('/api/employees/' + x.id + '/taklif').catch(e => ({ error: e.message }));
       if (!r.havola) { $('#eefErr').textContent = r.error || 'Bot ulanmagan'; return; } showInvite(r); };
     $('#eefOff').onclick = async () => { if (!confirm(x.name + ' faol emas qilinsinmi? (ro\'yxatdan chiqadi)')) return;

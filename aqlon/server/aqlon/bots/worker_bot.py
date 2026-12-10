@@ -5,7 +5,7 @@ import re
 
 from aiogram import Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup,
+from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardRemove,
                            KeyboardButton, Message, ReplyKeyboardMarkup)
 
 from .. import db, ops, voice
@@ -67,20 +67,31 @@ async def start(m: Message):
     elif worker(m.from_user.id):
         await m.answer("Xush kelibsiz! Vazifalaringiz shu yerga keladi.", reply_markup=WORKER_KB)
     else:
-        await m.answer("Assalomu alaykum! Xodim sifatida ulanish uchun telefon raqamingizni yuboring.",
-                       reply_markup=PHONE_KB)
+        await m.answer("Assalomu alaykum! Men MUDIR — SaniCore boshqaruv yordamchisiman.\n\n"
+                       "Xodim sifatida ulanish uchun pastdagi «📱 Raqamni yuborish» tugmasini bosing — raqamingizni "
+                       "ro'yxat bilan solishtirib, sizni darhol taniyman.", reply_markup=PHONE_KB)
 
 
 @dp.message(F.contact)
 async def contact(m: Message):
-    digits = re.sub(r"\D", "", m.contact.phone_number)[-9:]
-    for e in db.q("SELECT * FROM employees WHERE active=1"):
-        if e["phone"] and re.sub(r"\D", "", e["phone"])[-9:] == digits:
-            db.ex("UPDATE employees SET tg_id=? WHERE id=?", (m.from_user.id, e["id"]))
-            await m.answer(f"✅ {e['name']}, siz MUDIR tizimiga ulandingiz!", reply_markup=WORKER_KB)
-            await messenger.notify_boss(f"👤 {e['name']} ({e['role']}) botga ulandi.")
-            return
-    await m.answer("Bu raqam xodimlar ro'yxatida topilmadi. Rahbaringizga murojaat qiling.")
+    c = m.contact
+    if c.user_id and c.user_id != m.from_user.id:      # birovning kontaktini yuborib ulanib bo'lmaydi
+        await m.answer("Iltimos, o'zingizning raqamingizni pastdagi «📱 Raqamni yuborish» tugmasi bilan yuboring.",
+                       reply_markup=PHONE_KB)
+        return
+    tg_name = " ".join(x for x in (m.from_user.first_name, m.from_user.last_name) if x)
+    if m.from_user.username:
+        tg_name += f" (@{m.from_user.username})"
+    e = ops.bind_by_phone(c.phone_number, m.from_user.id, tg_name)
+    if e:
+        await m.answer(f"✅ {e['name']}, siz MUDIR tizimiga ulandingiz! Vazifalar, buyruqlar va rejangiz shu yerga keladi.",
+                       reply_markup=WORKER_KB)
+        await messenger.notify_boss(f"👤 {e['name']} ({e['role']}) botga ulandi — raqami {c.phone_number} bo'yicha topildi.")
+        return
+    await m.answer("Raqamingiz qabul qilindi ✅\nRahbaringiz ilovada sizning raqamingizni kiritishi bilan avtomatik ulanasiz "
+                   "— qayta hech narsa bosish shart emas.", reply_markup=ReplyKeyboardRemove())
+    await messenger.notify_boss(f"📱 Ro'yxatda yo'q raqam botga kirdi: {c.phone_number} — {tg_name or 'ismsiz'}.\n"
+                                "Ilovada Xodimlar → «✏️ Telefon / Telegram» ga shu raqamni yozsangiz, darhol ulanadi.")
 
 
 @dp.callback_query(F.data.startswith("t:"))
@@ -299,7 +310,7 @@ async def _answer(m: Message, text: str, as_voice: bool = False):
         else:
             w = worker(uid)
             if not w:
-                await m.answer("Avval /start bosib ro'yxatdan o'ting.")
+                await m.answer("Avval ulaning: pastdagi «📱 Raqamni yuborish» tugmasini bosing.", reply_markup=PHONE_KB)
                 return
             res = await core.ask(text, session=f"tgw:{uid}", worker=w)
     except Exception as e:  # noqa — AI band bo'lsa ham bot jim qolmaydi

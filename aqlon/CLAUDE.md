@@ -120,6 +120,10 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   muhim qarorda 2–3 variant.
   **Xodimni botga ulash** (Xodimlar sahifasi): telefon, Telegram ID (`PATCH /api/employees/{id}`) yoki shaxsiy havola
   `t.me/<bot>?start=x<id>_<hmac>` (`ops.employee_invite`/`bind_employee`, `GET /api/employees/{id}/taklif`).
+  **Raqam bo'yicha**: botda «📱 Raqamni yuborish» -> `ops.bind_by_phone` (har raqamning oxirgi 9 ta raqami, bir kartada bir nechta
+  raqam bo'lishi mumkin; faqat o'z kontakti). Topilmasa — `kv tg_kutish` + boshliqqa xabar; ilovada shu raqam kiritilishi bilan
+  (`PATCH/POST /api/employees` -> `ops.bind_pending`) darhol ulanadi va botda kutib olinadi. `GET /api/employees` da `kutayotganlar`.
+  Bir raqam ikki faol xodimga yozilmaydi.
   **Doimiy jadvallar** (`doimiy.py`): Render diski vaqtinchalik — xodimlar, vazifalar, buyruqlar, eslatmalar, xotira, ta'minotchilar,
   xarajatlar, murojaatlar, SMS, suhbat har 2 daqiqada `kv conn:t:<jadval>` -> vault; ishga tushishda bo'sh jadval tiklanadi.
 - `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
@@ -140,7 +144,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (118 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (123 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

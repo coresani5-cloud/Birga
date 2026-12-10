@@ -727,7 +727,22 @@ async def patch_task(tid: int, p: TaskPatch):
 @app.get("/api/employees", dependencies=[Depends(auth)])
 async def employees():
     return {"xodimlar": db.q("SELECT id,name,role,phone,tg_id IS NOT NULL AS telegram,tg_id,hodim_id FROM employees WHERE active=1"),
-            "kpi": reports.employee_kpi("30kun")["xodimlar"]}
+            "kpi": reports.employee_kpi("30kun")["xodimlar"], "kutayotganlar": ops.pending_list()}
+
+
+async def _after_phone(r: dict, eid: int) -> dict:
+    """Telefon saqlangach: shu raqam bilan botda kutayotgan odam bo'lsa — darhol ulab, botda kutib oladi."""
+    if not r.get("ok", True):
+        return r
+    e = ops.bind_pending(eid)
+    if e:
+        from .bots.messenger import send_text
+        from .bots.worker_bot import WORKER_KB
+        await send_text(e["tg_id"], f"✅ {e['name']}, siz MUDIR tizimiga ulandingiz! Vazifalar, buyruqlar va rejangiz "
+                                    "shu yerga keladi.", WORKER_KB)
+        r = {**r, "ulandi": True, "xabar": f"{e['name']} botga darhol ulandi (raqami bo'yicha topildi)",
+             "xodim": db.q1("SELECT id,name,role,phone,tg_id,active FROM employees WHERE id=?", (eid,))}
+    return r
 
 
 @app.post("/api/employees", dependencies=[Depends(auth)])
@@ -735,6 +750,7 @@ async def add_emp(e: EmployeeIn):
     r = ops.add_employee(e.name, e.role, e.phone)
     if e.tg_id:
         ops.update_employee(r["id"], tg_id=e.tg_id)
+    r = await _after_phone(r, r["id"])
     return {**r, "taklif": ops.employee_invite(r["id"])}
 
 
@@ -748,7 +764,8 @@ class EmployeeEditIn(BaseModel):
 
 @app.patch("/api/employees/{eid}", dependencies=[Depends(auth)])
 async def edit_emp(eid: int, e: EmployeeEditIn):
-    return ops.update_employee(eid, e.name, e.role, e.phone, e.tg_id, e.active)
+    r = ops.update_employee(eid, e.name, e.role, e.phone, e.tg_id, e.active)
+    return await _after_phone(r, eid) if e.phone else r
 
 
 @app.get("/api/employees/{eid}/taklif", dependencies=[Depends(auth)])

@@ -125,7 +125,8 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   (`PATCH/POST /api/employees` -> `ops.bind_pending`) darhol ulanadi va botda kutib olinadi. `GET /api/employees` da `kutayotganlar`.
   Bir raqam ikki faol xodimga yozilmaydi.
   **Doimiy jadvallar** (`doimiy.py`): Render diski vaqtinchalik — xodimlar, vazifalar, buyruqlar, eslatmalar, xotira, ta'minotchilar,
-  xarajatlar, murojaatlar, SMS, suhbat har 2 daqiqada `kv conn:t:<jadval>` -> vault; ishga tushishda bo'sh jadval tiklanadi.
+  xarajatlar, murojaatlar, SMS, suhbat har 2 daqiqada bitta siqilgan to'plam `kv conn:jadval0..3` -> vault (ombor: kalit
+  `[a-z0-9_-]`, ≤64 KB, ≤20 kalit); ishga tushishda bo'sh jadval tiklanadi.
 - `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,

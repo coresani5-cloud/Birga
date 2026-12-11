@@ -132,7 +132,7 @@ def test_bad_history_400_retries_last_question(monkeypatch):
     monkeypatch.setattr(settings, "llm", "gemini")
     seen = []
 
-    async def fake(p, model, mt, system, messages, tools):
+    async def fake(p, model, mt, system, messages, tools, quick=False):
         seen.append(len(messages))
         if len(messages) > 1:
             raise RuntimeError("gemini 400: invalid history")
@@ -177,6 +177,8 @@ def test_zaxira_provayderlar_va_limit(monkeypatch):
 
     async def fake_post(c, url, body, headers):
         calls.append((url, body["model"]))
+        if "cerebras" in url:
+            return httpx.Response(429, text='{"error":{"message":"rate limit, try later"}}')
         if "generativelanguage" in url:
             return httpx.Response(429, text='{"error":{"message":"You exceeded your current quota"}}')
         return httpx.Response(200, json={"choices": [{"message": {"content": "Tez javob"}}]})
@@ -189,12 +191,19 @@ def test_zaxira_provayderlar_va_limit(monkeypatch):
     monkeypatch.setattr(llm, "_post", fake_post)
     monkeypatch.setattr(llm, "_list_models", no_models)
     monkeypatch.setattr(asyncio, "sleep", no_sleep)
-    llm._cooldown.clear()
-    llm._auto_model.clear()
+    llm._cooldown.clear(); llm._auto_model.clear(); llm._speed.clear()
+    # tartib — eng tezidan: cerebras, gemini, gemini2, github
+    assert [p["name"] for p in llm._ordered(llm.providers())] == ["cerebras", "gemini", "gemini2", "github"]
     r = asyncio.run(llm.router.messages.create(messages=[{"role": "user", "content": "salom"}]))
-    assert r.content[0].text == "Tez javob" and r.provider == "cerebras"
-    assert "gemini" in llm._cooldown and "gemini2" in llm._cooldown
-    calls.clear()                                     # keyingi savol limitli Gemini'ni kutmaydi
+    assert r.content[0].text == "Tez javob" and r.provider == "github"
+    assert len(calls) == 4                            # har biriga bittadan urinish, kutishsiz
+    assert {"cerebras", "gemini", "gemini2"} <= set(llm._cooldown)
+    calls.clear()                                     # keyingi savol band AI larni kutmaydi
     r = asyncio.run(llm.router.messages.create(messages=[{"role": "user", "content": "yana"}]))
-    assert r.provider == "cerebras" and all("generativelanguage" not in u for u, _ in calls)
-    llm._cooldown.clear()
+    assert r.provider == "github" and len(calls) == 1
+    # o'lchangan tezlik tartibni o'zgartiradi
+    llm._cooldown.clear(); llm._speed.clear()
+    for _ in range(3):
+        llm.note_speed("cerebras", 6.0)
+    assert llm._ordered(llm.providers())[0]["name"] == "gemini"
+    llm._cooldown.clear(); llm._speed.clear()

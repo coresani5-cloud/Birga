@@ -96,10 +96,33 @@ def providers() -> list[dict]:
     return out
 
 
+# Tezlik bo'yicha tanlash: har provayderning o'rtacha javob vaqti (s). O'lchov bo'lmaguncha — taxminiy qiymat.
+PRIOR = {"cerebras": 0.8, "groq": 1.0, "gemini": 1.6, "gemini2": 1.7, "mistral": 2.2, "github": 2.5,
+         "anthropic": 3.0, "openrouter": 4.0}
+_speed: dict[str, float] = {}
+BUSY_PAUSE = 60                      # band/osilgan provayder shuncha soniya chetga suriladi
+QUICK_TIMEOUT = httpx.Timeout(25, connect=6)   # boshqa AI bor bo'lsa — uzoq kutmaymiz
+
+
+def note_speed(name: str, secs: float):
+    old = _speed.get(name)
+    _speed[name] = secs if old is None else old * 0.7 + secs * 0.3
+
+
+def speed_of(name: str) -> float:
+    return _speed.get(name, PRIOR.get(name, 3.0))
+
+
 def _ordered(ps: list[dict]) -> list[dict]:
-    """Limiti tugab "dam olayotgan" provayderlar oxiriga suriladi — javob kutib o'tirmasdan keyingisidan keladi."""
+    """Eng tez javob berayotgan AI birinchi. Band yoki limiti tugaganlari oxiriga — kutib o'tirmaymiz."""
     now = time.monotonic()
-    return sorted(ps, key=lambda p: _cooldown.get(p["name"], 0) > now)
+    return sorted(ps, key=lambda p: (_cooldown.get(p["name"], 0) > now, speed_of(p["name"])))
+
+
+def speed_table() -> list[dict]:
+    now = time.monotonic()
+    return [{"ai": p["name"], "soniya": round(speed_of(p["name"]), 2), "olchangan": p["name"] in _speed,
+             "dam_olmoqda": _cooldown.get(p["name"], 0) > now} for p in _ordered(providers())]
 
 
 def available() -> bool:
@@ -311,14 +334,14 @@ def _quota_out(r: httpx.Response) -> bool:
     return any(k in t for k in ("quota", "exceeded your current", "insufficient", "credits", "per day", "daily"))
 
 
-async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> Resp:
+async def _openai_call(p: dict, model, max_tokens, system, messages, tools, quick: bool = False) -> Resp:
     """Model band (503/429), osilib qolgan (timeout) yoki yo'q (404) bo'lsa: qayta urinadi, boshqa modellarga o'tadi,
     hammasi band bo'lsa biroz kutib yana bir aylanadi (umumiy chegara DEADLINE)."""
     import asyncio
     body = {"max_tokens": max_tokens, "messages": to_openai_messages(system, messages), "temperature": TEMPERATURE}
     if tools:
         body["tools"] = to_openai_tools(tools)
-    if kind(p) == "gemini":
+    if kind(p) == "gemini" or "gpt-oss" in str(p.get("model")):
         body["reasoning_effort"] = "low"          # uzoq "o'ylash" yo'q — javob tezroq (qo'llamasa olib tashlanadi)
     headers = {"Authorization": f"Bearer {p['key']}"}
     if p["name"] == "openrouter":
@@ -326,9 +349,15 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> R
     first = _auto_model.get(p["name"]) or p["model"]
     url = p["base"] + "/chat/completions"
     t0 = time.monotonic()
-    async with httpx.AsyncClient(timeout=CALL_TIMEOUT) as c:
+    async with httpx.AsyncClient(timeout=QUICK_TIMEOUT if quick else CALL_TIMEOUT) as c:
         body["model"] = first
         r = await _post(c, url, body, headers)
+        if quick and r.status_code in RETRY and r.status_code != 404:
+            # boshqa AI lar bor — bu band bo'lsa kutmasdan keyingisiga o'tamiz
+            _cooldown[p["name"]] = time.monotonic() + (COOLDOWN if _quota_out(r) else BUSY_PAUSE)
+            note_speed(p["name"], speed_of(p["name"]) + 3)
+            log.warning("%s band (%s) — keyingi AI", p["name"], r.status_code)
+            raise RuntimeError(f"{p['name']} {r.status_code}: band")
         if r.status_code in (429, 503):                      # vaqtincha band — 1,5 s kutib qayta
             await asyncio.sleep(1.5)
             r = await _post(c, url, body, headers)
@@ -369,8 +398,10 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> R
 class _Messages:
     async def create(self, model=None, max_tokens=1024, system=None, messages=None, tools=None, **kw):
         last: Exception | None = None
-        for p in _ordered(providers()):
+        order = _ordered(providers())
+        for i, p in enumerate(order):
             t0 = time.monotonic()
+            quick = i < len(order) - 1           # oxirgisi emas — band bo'lsa darhol keyingisiga
             try:
                 if p["name"] == "anthropic":
                     from .core import anthropic_client
@@ -380,11 +411,15 @@ class _Messages:
                         args["tools"] = tools
                     resp = await anthropic_client().messages.create(**args)
                 else:
-                    resp = await _openai_call(p, model, max_tokens, system, messages or [], tools)
+                    resp = await _openai_call(p, model, max_tokens, system, messages or [], tools, quick)
+                note_speed(p["name"], time.monotonic() - t0)
+                _cooldown.pop(p["name"], None)
                 log.info("LLM %s %.1fs", p["name"], time.monotonic() - t0)
                 return resp
             except Exception as e:  # noqa
                 last = e
+                if p["name"] not in _cooldown or _cooldown[p["name"]] < time.monotonic():
+                    _cooldown[p["name"]] = time.monotonic() + BUSY_PAUSE      # xato bergan — bir daqiqa chetda
                 log.warning("LLM %s ishlamadi (%s): %s", p["name"], type(e).__name__, str(e)[:300])
                 msgs = messages or []
                 if " 400" in str(e) and len(msgs) > 1 and isinstance(msgs[-1].get("content"), (str, list)) \

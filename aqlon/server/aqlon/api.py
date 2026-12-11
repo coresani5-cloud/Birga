@@ -315,7 +315,7 @@ async def status():
         "pc_last_seen": hub.last_seen or db.kv_get("pc_last_seen"),
         "reconcile_history": db.kv_get("reconcile_history", []),
         "voice": voice.stt_enabled(), "tts": voice.tts_enabled(), "telegram": bool(settings.tg_token),
-        "onec_odata": onec.odata.enabled, "pc_agents": hub.online, "pc_info": hub.info,
+        "ai_tezlik": __import__("aqlon.agent.llm", fromlist=["x"]).speed_table(), "onec_odata": onec.odata.enabled, "pc_agents": hub.online, "pc_info": hub.info,
         "hodim": hodim.enabled(), "instagram": instagram.enabled(),
         "sync": {k: db.kv_get(k) for k in ("last_sync", "last_sync_1c", "last_sync_ksb", "last_sync_hodim")},
         "ulanishlar": integrations_info(), "tizim": system_info(),

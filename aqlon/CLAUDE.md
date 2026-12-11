@@ -23,8 +23,9 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - `server/aqlon/analytics/reports.py` — savdo, ombor, qarz, buxgalteriya auditi, davomat, KPI, ijtimoiy, `dashboard()`.
 - `server/aqlon/agent/core.py` — Claude tool-use sikli (`ask()`), boshliq/ishchi rejimlari, `summarize_report()`.
 - `server/aqlon/agent/llm.py` — "miya" tanlovi: Anthropic -> tekin Gemini (`GEMINI_API_KEY`) -> Gemini 2-kalit (`GEMINI_API_KEY_2`) -> Groq ->
-  Cerebras (`CEREBRAS_API_KEY`) -> GitHub Models (`GITHUB_MODELS_TOKEN`) -> Mistral -> OpenRouter (`llm.EXTRA`; kunlik limit tugagan
-  provayder 15 daqiqa `_cooldown` da oxiriga suriladi — kutmasdan keyingisi javob beradi) (OpenAI-mos
+  Cerebras (`CEREBRAS_API_KEY`) -> GitHub Models (`GITHUB_MODELS_TOKEN`) -> Mistral -> OpenRouter (`llm.EXTRA`). **Tartib tezlik bo'yicha** (`llm._ordered`): har AI ning o'rtacha javob vaqti
+  `_speed` (EWMA, boshida `PRIOR`), eng tezi birinchi; oxirgisidan boshqasi `quick` — 429/5xx/timeout(25 s) bo'lsa kutmasdan keyingisiga,
+  band AI 60 s, limiti tugagani 15 daq `_cooldown` da; `/api/status` -> `ai_tezlik` (OpenAI-mos
   `/chat/completions`, Anthropic formatiga o'giriladi; kredit/kalit/limit xatosida keyingisiga o'tadi, `AQLON_LLM` bilan tartib). Tekinlarning narxi 0.
 - `server/aqlon/agent/tools.py` — 22 ta asbob. Xavfli amallar `tasdiqlandi=true` siz bajarilmaydi.
 - `server/aqlon/ops.py` — vazifa, buyruq/qonun, xodim amallari (agent, API va bot shu yerdan foydalanadi).

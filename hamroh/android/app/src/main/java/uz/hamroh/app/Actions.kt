@@ -151,7 +151,111 @@ object Actions {
         "screenshot" -> HamrohAccess.need().screenshot()
         "wait" -> { Thread.sleep((d(p, "sekund", "seconds", def = 1.0).coerceIn(0.0, 120.0) * 1000).toLong()); JSONObject().put("kutildi", true) }
         "steps" -> steps(svc, p.optJSONArray("qadamlar") ?: p.optJSONArray("steps") ?: JSONArray())
+        // ---- to'liq boshqaruv: ilovalar ro'yxati, istalgan intent, sozlamalar sahifalari, media, tizim tugmalari
+        "apps" -> apps(svc, str(p, "q", "nomi"))
+        "intent" -> intent(svc, p)
+        "settings" -> settingsPage(svc, str(p, "sahifa", "page", "nomi").ifBlank { "asosiy" })
+        "media" -> media(svc, str(p, "tugma", "key").ifBlank { "play_pause" })
+        "quick_settings" -> JSONObject().put("ok", HamrohAccess.need().global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS))
+        "power_dialog" -> JSONObject().put("ok", HamrohAccess.need().global(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG))
+        "split_screen" -> JSONObject().put("ok", HamrohAccess.need().global(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN))
+        "wake" -> wake(svc)
+        "foreground" -> JSONObject().put("ilova", HamrohAccess.instance?.foreground() ?: "")
         else -> throw IllegalArgumentException("Noma'lum amal: $action")
+    }
+
+    // ------------------------------------------------------------------ to'liq boshqaruv
+    private fun apps(svc: Context, q: String): JSONObject {
+        val key = q.trim().lowercase()
+        val arr = JSONArray()
+        launchable(svc).sortedBy { it.first.lowercase() }
+            .filter { key.isEmpty() || it.first.lowercase().contains(key) || it.second.lowercase().contains(key) }
+            .take(300).forEach { arr.put(JSONObject().put("nomi", it.first).put("package", it.second)) }
+        return JSONObject().put("soni", arr.length()).put("ilovalar", arr)
+    }
+
+    /** Istalgan Android intent: {"action": "android.intent.action.VIEW", "data": "...", "package": "...",
+     *  "type": "...", "category": "...", "extras": {"k": "v"}} — sozlamalar, xarita yo'nalishi, ulashish, chuqur havolalar. */
+    private fun intent(svc: Context, p: JSONObject): JSONObject {
+        val itn = Intent(str(p, "action", "amal").ifBlank { Intent.ACTION_VIEW })
+        val data = str(p, "data", "uri", "url")
+        val type = str(p, "type", "mime")
+        if (data.isNotBlank() && type.isNotBlank()) itn.setDataAndType(Uri.parse(data), type)
+        else if (data.isNotBlank()) itn.data = Uri.parse(data)
+        else if (type.isNotBlank()) itn.type = type
+        str(p, "package", "paket").takeIf { it.isNotBlank() }?.let { pk -> itn.setPackage(pk) }
+        str(p, "category", "kategoriya").takeIf { it.isNotBlank() }?.let { c -> itn.addCategory(c) }
+        p.optJSONObject("extras")?.let { ex ->
+            ex.keys().forEach { k ->
+                when (val v = ex.get(k)) {
+                    is Boolean -> itn.putExtra(k, v)
+                    is Int -> itn.putExtra(k, v)
+                    is Long -> itn.putExtra(k, v)
+                    is Double -> itn.putExtra(k, v)
+                    else -> itn.putExtra(k, v.toString())
+                }
+            }
+        }
+        itn.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val target = if (p.optBoolean("tanlash", false)) Intent.createChooser(itn, "HAMROH").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else itn
+        ctxFor(svc).startActivity(target)
+        return verify(itn.action ?: "intent").put("ochildi", true)
+    }
+
+    private val SETTINGS = mapOf(
+        "asosiy" to android.provider.Settings.ACTION_SETTINGS,
+        "wifi" to android.provider.Settings.ACTION_WIFI_SETTINGS,
+        "bluetooth" to android.provider.Settings.ACTION_BLUETOOTH_SETTINGS,
+        "internet" to android.provider.Settings.ACTION_WIRELESS_SETTINGS,
+        "mobil" to android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS,
+        "ekran" to android.provider.Settings.ACTION_DISPLAY_SETTINGS,
+        "ovoz" to android.provider.Settings.ACTION_SOUND_SETTINGS,
+        "ilovalar" to android.provider.Settings.ACTION_APPLICATION_SETTINGS,
+        "batareya" to android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS,
+        "joylashuv" to android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS,
+        "maxsus" to android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS,
+        "xavfsizlik" to android.provider.Settings.ACTION_SECURITY_SETTINGS,
+        "sana" to android.provider.Settings.ACTION_DATE_SETTINGS,
+        "til" to android.provider.Settings.ACTION_LOCALE_SETTINGS,
+        "xotira" to android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
+        "bildirishnoma" to android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+        "nfc" to android.provider.Settings.ACTION_NFC_SETTINGS,
+        "hotspot" to "android.settings.TETHER_SETTINGS",
+        "dasturchi" to android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
+    )
+
+    private fun settingsPage(svc: Context, name: String): JSONObject {
+        val key = name.trim().lowercase()
+        val act = SETTINGS[key] ?: SETTINGS.entries.firstOrNull { key.contains(it.key) }?.value
+            ?: if (key.startsWith("android.settings.")) key else android.provider.Settings.ACTION_SETTINGS
+        val it = Intent(act).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (act == android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS) it.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, svc.packageName)
+        ctxFor(svc).startActivity(it)
+        return verify(act).put("ochildi", true).put("sahifalar", JSONArray(SETTINGS.keys.toList()))
+    }
+
+    private fun media(svc: Context, key: String): JSONObject {
+        val code = when (key.lowercase()) {
+            "next", "keyingi" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+            "previous", "prev", "oldingi" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            "stop", "to'xtat" -> android.view.KeyEvent.KEYCODE_MEDIA_STOP
+            "play", "ijro" -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY
+            "pause", "pauza" -> android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
+            else -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+        }
+        val am = svc.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+        am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
+        return JSONObject().put("ok", true).put("tugma", key)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wake(svc: Context): JSONObject {
+        val pm = svc.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val wl = pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
+            "hamroh:wake")
+        wl.acquire(5000)
+        return JSONObject().put("yondi", true).put("ekran_qulfda", (svc.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked)
     }
 
     /** Ketma-ket amallar: [{"amal": "open_app", "params": {...}, "kut": 3}, ...] */

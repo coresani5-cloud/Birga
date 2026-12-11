@@ -485,12 +485,21 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
     USER_TEXT.set(text or "")
     fayllar = []      # shu javobda yasalgan rasm/ovoz/hujjatlar (ilovada ko'rsatiladi)
     evidence = []     # Self-Check: asboblar natijasi (javobdagi raqam/faktlar shu bilan solishtiriladi)
+    nudged = False   # amal so'ralib asbob chaqirilmasa — bir marta eslatiladi
     used, pending = [], []   # pending: tasdiq kutayotgan yoki pilot rejimida to'xtatilgan amallar (ilova kartasi uchun)
     try:
         for _ in range(max_steps):
             resp = await client().messages.create(model=settings.model, max_tokens=4096, system=system_blocks,
                                                   tools=tools, messages=messages)
             tr.add(_track(resp, purpose))
+            if resp.stop_reason != "tool_use" and not worker and not used and not nudged and _wants_action(text):
+                # buyruq berildi (och, kir, yoz, yubor ...), lekin model asbob chaqirmay faqat matn yozdi — "ochdim" deb
+                # aldab qo'ymasin: bir marta qat'iy eslatib, asbobni chaqirtiramiz
+                nudged = True
+                said = "".join(b.text for b in resp.content if b.type == "text").strip()
+                messages.append({"role": "assistant", "content": said or "..."})
+                messages.append({"role": "user", "content": NUDGE})
+                continue
             if resp.stop_reason != "tool_use":
                 answer = clean_answer("".join(b.text for b in resp.content if b.type == "text"))
                 if evidence and not worker and _needs_check(answer, session):
@@ -546,6 +555,23 @@ async def ask(text: str, session: str = "boss", worker: dict | None = None, max_
     tid = tr.save("qadam_kop")
     return {"text": "Kechirasiz, bu savol juda ko'p qadam talab qildi. Savolni aniqroq bering.", "tools": used,
             "kutilmoqda": pending, "trace_id": tid}
+
+
+_ACTION = re.compile(
+    r"\b(och(ib|gin|ing|sang|ib ber)?|kir(ib|gin|ing)?|yoz(ib|gin|ing)?|yubor(ib|gin|ing)?|qo'ng'iroq|bos(ib|gin|ing)?|"
+    r"o'chir(ib|gin|ing)?|yop(ib|gin|ing)?|ishga tushir\w*|qidir(ib|gin|ing)?|skrinshot\w*|screenshot|yuklab\w*|"
+    r"ijro\w*|eslat(ib|gin|ma qo'y)?\w*|aylantir\w*|scroll|chiz(ib|gin|ing)?|yasa(b|gin|ng)?)\b|"
+    r"\b(noutbuk|kompyuter|telefon)(da|ni|ga|im)\b",
+    re.I)
+NUDGE = ("[Tizim eslatmasi] Sen hech qanday asbob chaqirmading — demak hech narsa BAJARILMADI. Egang amal buyurdi: hozir "
+         "kerakli asbobni chaqirib, haqiqatan bajar (kompyuter/telefon: open_url, open_app, steps; telegram_shaxsiy; "
+         "rasm_yasash va h.k.). Agar bu oddiy savol bo'lib, asbob kerak bo'lmasa — javobingni o'zgartirmay qaytar, "
+         "lekin bajarilmagan ishni \"qildim\" dema.")
+
+
+def _wants_action(text: str) -> bool:
+    t = (text or "").lower().replace("‘", "'").replace("’", "'").replace("`", "'")
+    return bool(_ACTION.search(t))
 
 
 NO_CHECK_TOOLS = {"rasm_yasash", "ovoz_yasash", "video_yasash", "video_xabar", "skill", "eslab_qol", "unut", "telefon",

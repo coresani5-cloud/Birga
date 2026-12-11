@@ -52,3 +52,27 @@ async def test_budget_limit_blocks(ai_on, monkeypatch):
     monkeypatch.setattr(settings, "daily_budget_usd", 0.01); monkeypatch.setattr(core, "today_cost", lambda: 1.0)
     r = await core.ask("salom", session="t-budget")
     assert "limit" in r["text"].lower()
+
+
+@pytest.mark.asyncio
+async def test_amal_soralib_asbob_chaqirilmasa_eslatiladi(ai_on, monkeypatch):
+    """«Noutbukda YouTube och» — model asbobsiz «Ochdim» desa, bir marta eslatiladi va asbob chaqiriladi."""
+    usage = B(input_tokens=10, output_tokens=5)
+    seen = []
+
+    async def fake_run(name, inp):
+        seen.append(name)
+        return {"ok": True}
+    monkeypatch.setattr(core, "run_tool", fake_run)
+    core._client = fake_client([
+        lambda kw: B(stop_reason="end_turn", usage=usage, content=[B(type="text", text="Ochdim.")]),
+        lambda kw: ("Tizim eslatmasi" in kw["messages"][-1]["content"]) and
+        B(stop_reason="tool_use", usage=usage,
+          content=[B(type="tool_use", id="t1", name="kompyuter", input={"amal": "open_url"})]),
+        lambda kw: B(stop_reason="end_turn", usage=usage, content=[B(type="text", text="YouTube ochildi.")]),
+    ])
+    r = await core.ask("noutbukda youtube och", session="t-nudge")
+    assert seen == ["kompyuter"] and r["text"] == "YouTube ochildi."
+    # oddiy suhbatda eslatma yo'q — bitta chaqiruv
+    core._client = fake_client([lambda kw: B(stop_reason="end_turn", usage=usage, content=[B(type="text", text="Yaxshi!")])])
+    assert (await core.ask("salom qalaysan", session="t-nudge2"))["text"] == "Yaxshi!"

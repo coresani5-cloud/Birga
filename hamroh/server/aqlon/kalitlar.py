@@ -13,7 +13,7 @@ from .config import settings
 
 KV = "conn:kalitlar"
 KEYS = [
-    {"id": "GEMINI_API_KEY", "attr": "gemini_key", "nom": "Google Gemini", "muhim": True,
+    {"id": "GEMINI_API_KEY", "attr": "gemini_key", "nom": "Google Gemini", "muhim": True, "bolim": "miya",
      "tavsif": "Asosiy AI «miya»: suhbat, Google qidiruv, rasm yasash, ovozni tanish. Bepul.",
      "havola": "https://aistudio.google.com/apikey", "namuna": "AIza..."},
     {"id": "FAL_KEY", "attr": None, "nom": "fal.ai (video va Flux rasm)",
@@ -24,11 +24,25 @@ KEYS = [
     {"id": "EMAIL_APP_PASSWORD", "attr": None, "nom": "Email ilova paroli",
      "tavsif": "Oddiy parol emas: Google akkaunt → Xavfsizlik → 2 bosqichli tasdiq → Ilova parollari (16 harf).",
      "havola": "https://myaccount.google.com/apppasswords", "namuna": "abcd efgh ijkl mnop"},
-    {"id": "GROQ_API_KEY", "attr": "groq_key", "nom": "Groq (zaxira AI)",
+    {"id": "GEMINI_API_KEY_2", "attr": "gemini_key2", "nom": "Gemini 2-kalit (qo'shimcha miya)", "bolim": "miya",
+     "tavsif": "Boshqa Google akkaunt yoki yangi loyihadan olingan Gemini kaliti — limiti alohida, birinchisi tugasa shu ishlaydi. Bepul.",
+     "havola": "https://aistudio.google.com/apikey", "namuna": "AIza..."},
+    {"id": "CEREBRAS_API_KEY", "attr": "cerebras_key", "nom": "Cerebras (eng tez miya)", "bolim": "miya",
+     "tavsif": "Eng tez javob beradigan bepul AI (kuniga ~1 mln token). Kartasiz.",
+     "havola": "https://cloud.cerebras.ai/platform", "namuna": "csk-..."},
+    {"id": "GITHUB_MODELS_TOKEN", "attr": "github_models_key", "nom": "GitHub Models (qo'shimcha miya)", "bolim": "miya",
+     "tavsif": "GitHub akkauntingiz bilan bepul GPT-4.1 mini. «olish» → Token name: HAMROH → Expiration: No expiration → "
+               "Permissions → «Models: Read-only» → Generate token → nusxalab shu yerga qo'ying.",
+     "havola": "https://github.com/settings/personal-access-tokens/new", "namuna": "github_pat_..."},
+    {"id": "MISTRAL_API_KEY", "attr": "mistral_key", "nom": "Mistral (qo'shimcha miya)", "bolim": "miya",
+     "tavsif": "Bepul. «olish» → ro'yxatdan o'ting → «Experiment» (bepul) tarifni tanlang, telefon raqamni tasdiqlang → "
+               "«Create new key» → nusxalab shu yerga qo'ying.",
+     "havola": "https://console.mistral.ai/api-keys", "namuna": ""},
+    {"id": "GROQ_API_KEY", "attr": "groq_key", "nom": "Groq (tez miya)", "bolim": "miya",
      "tavsif": "Gemini band bo'lganda tez zaxira AI. Bepul.", "havola": "https://console.groq.com/keys", "namuna": "gsk_..."},
-    {"id": "OPENROUTER_API_KEY", "attr": "openrouter_key", "nom": "OpenRouter (zaxira AI)",
+    {"id": "OPENROUTER_API_KEY", "attr": "openrouter_key", "nom": "OpenRouter (qo'shimcha miya)", "bolim": "miya",
      "tavsif": "Yana bir zaxira AI (bepul modellar bor).", "havola": "https://openrouter.ai/keys", "namuna": "sk-or-..."},
-    {"id": "ANTHROPIC_API_KEY", "attr": "anthropic_key", "nom": "Anthropic Claude",
+    {"id": "ANTHROPIC_API_KEY", "attr": "anthropic_key", "nom": "Anthropic Claude (eng aqlli, pullik)", "bolim": "miya",
      "tavsif": "Eng aqlli AI (pullik). Qo'yilsa — asosiy miya shu bo'ladi.", "havola": "https://console.anthropic.com/settings/keys",
      "namuna": "sk-ant-..."},
     {"id": "ELEVENLABS_API_KEY", "attr": "eleven_key", "nom": "ElevenLabs (jonli ovoz)",
@@ -90,9 +104,15 @@ def listing() -> list[dict]:
     for k in KEYS:
         v = os.getenv(k["id"], "")
         out.append({"id": k["id"], "nom": k["nom"], "tavsif": k["tavsif"], "havola": k["havola"], "namuna": k["namuna"],
-                    "muhim": bool(k.get("muhim")), "maxfiy": k.get("maxfiy", True), "bor": bool(v),
+                    "muhim": bool(k.get("muhim")), "bolim": k.get("bolim", "xizmat"), "maxfiy": k.get("maxfiy", True), "bor": bool(v),
                     "manba": "ilova" if saved.get(k["id"]) else ("render" if v else ""), "korinish": _mask(k, v)})
     return out
+
+
+_OPENAI_CHECK = {"GROQ_API_KEY": "https://api.groq.com/openai/v1/models",
+                 "CEREBRAS_API_KEY": "https://api.cerebras.ai/v1/models",
+                 "MISTRAL_API_KEY": "https://api.mistral.ai/v1/models",
+                 "GITHUB_MODELS_TOKEN": "https://models.github.ai/catalog/models"}
 
 
 async def check(kid: str, v: str) -> str | None:
@@ -101,8 +121,10 @@ async def check(kid: str, v: str) -> str | None:
         async with httpx.AsyncClient(timeout=15) as c:
             if kid == "GEMINI_API_KEY":
                 r = await c.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": v})
-            elif kid == "GROQ_API_KEY":
-                r = await c.get("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {v}"})
+            elif kid == "GEMINI_API_KEY_2":
+                r = await c.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": v})
+            elif kid in _OPENAI_CHECK:
+                r = await c.get(_OPENAI_CHECK[kid], headers={"Authorization": f"Bearer {v}"})
             elif kid in ("ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID"):
                 key = v if kid == "ELEVENLABS_API_KEY" else settings.eleven_key
                 voice = v if kid == "ELEVENLABS_VOICE_ID" else settings.eleven_voice
@@ -148,6 +170,8 @@ async def set_key(kid: str, value: str, tekshir: bool = True) -> dict:
     db.kv_set(KV, saved)
     _apply(kid, value or _ORIG.get(kid, ""))
     db.audit("boshliq", "kalit", {"id": kid, "holat": "qo'yildi" if value else "o'chirildi"})
+    from .agent import llm
+    llm.reset()                                       # yangi kalit — chetga surilgan miyalar qayta sinaladi
     return {"ok": True, "kalit": next(x for x in listing() if x["id"] == kid)}
 
 

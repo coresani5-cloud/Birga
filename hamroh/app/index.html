@@ -2010,10 +2010,9 @@ async function pSozlama() {
         <input class="input" name="password" type="password" required minlength="8" placeholder="${acc.bor ? 'Yangi parol' : 'Parol (kamida 8 belgi)'}" autocomplete="new-password" style="flex:1;min-width:160px;padding:7px 10px">
         <button class="btn sm primary">${acc.bor ? 'Yangilash' : 'Ulash'}</button></form>
       <div id="accOut" class="small" style="margin-top:4px"></div></div>
-    <div class="card" id="kalitCard"><h3>🔑 AI va xizmat kalitlari <span class="badge ${(ak.kalitlar || []).some(x => x.muhim && !x.bor) ? 'b-bad' : 'b-ok'}">${(ak.kalitlar || []).filter(x => x.bor).length}/${(ak.kalitlar || []).length} qo'yilgan</span></h3>
-      <div class="small dim">Kalitni shu yerga qo'ying — darhol ishlaydi, Render'ga kirish shart emas. Kalit serverda saqlanadi, ekranda faqat oxirgi 4 belgisi
-        ko'rinadi. «Kalitni olish» — kalit olinadigan sayt.</div>
-      <div class="list" style="margin-top:6px">${(ak.kalitlar || []).map(x => `<div class="li" style="flex-wrap:wrap;align-items:flex-start">
+    ${(() => { const all = ak.kalitlar || [], miya = all.filter(x => x.bolim === 'miya'), xiz = all.filter(x => x.bolim !== 'miya');
+      const tz = (S.st && S.st.ai_tezlik) || [];
+      const row = x => `<div class="li" style="flex-wrap:wrap;align-items:flex-start">
         <span class="dot ${x.bor ? 'on' : 'off'}" style="margin-top:6px"></span>
         <div class="t" style="flex:1;min-width:200px"><b>${esc(x.nom)}</b>${x.muhim ? ' <span class="badge">asosiy</span>' : ''}
           <span class="small ${x.bor ? '' : 'dim'}"> · ${x.bor ? 'qo‘yilgan ' + esc(x.korinish) + (x.manba === 'render' ? ' (Render)' : '') : 'qo‘yilmagan'}</span>
@@ -2021,7 +2020,16 @@ async function pSozlama() {
           <div class="row" style="margin-top:6px;gap:6px"><input class="input" data-kin="${esc(x.id)}" type="${x.maxfiy ? 'password' : 'text'}" autocomplete="off"
             placeholder="${esc(x.namuna || 'kalit')}" style="flex:1;min-width:0;padding:6px 9px">
             <button class="btn sm" data-ksave="${esc(x.id)}">Saqlash</button>${x.manba === 'ilova' ? `<button class="btn sm ghost" data-kclr="${esc(x.id)}">O'chirish</button>` : ''}</div>
-          <div class="small" data-kout="${esc(x.id)}"></div></div></div>`).join('')}</div></div>
+          <div class="small" data-kout="${esc(x.id)}"></div></div></div>`;
+      return `<div class="card" id="miyaCard"><h3>🧠 AI miyalar <span class="badge ${miya.some(x => x.bor) ? 'b-ok' : 'b-bad'}">${miya.filter(x => x.bor).length}/${miya.length} ulangan</span></h3>
+      <div class="small dim">Har bir qo'shimcha miya — alohida bepul limit. HAMROH har savolda eng tez javob berayotgan miyani tanlaydi; biri band
+        bo'lsa yoki limiti tugasa, kutmasdan keyingisiga o'tadi. Qancha ko'p ulansa — shuncha tez va uzluksiz. Eng tezlari: Cerebras, Groq, Gemini 2-kalit.</div>
+      ${tz.length ? `<div class="small" style="margin-top:6px">⚡ Hozirgi tartib: ${tz.map(t => `<b>${esc(t.ai)}</b> ${t.dam_olmoqda ? '(dam olmoqda)' : '~' + t.soniya + 's'}`).join(' → ')}</div>` : ''}
+      <div class="list" style="margin-top:6px">${miya.map(row).join('')}</div></div>
+    <div class="card" id="kalitCard"><h3>🔑 Xizmat kalitlari <span class="badge ${xiz.some(x => x.muhim && !x.bor) ? 'b-bad' : 'b-ok'}">${xiz.filter(x => x.bor).length}/${xiz.length} qo'yilgan</span></h3>
+      <div class="small dim">Kalitni shu yerga qo'ying — darhol ishlaydi, Render'ga kirish shart emas. Kalit serverda saqlanadi, ekranda faqat oxirgi 4 belgisi
+        ko'rinadi. «Kalitni olish» — kalit olinadigan sayt.</div>
+      <div class="list" style="margin-top:6px">${xiz.map(row).join('')}</div></div>`; })()}
     <div class="card"><h3>${ic('tg')} Shaxsiy Telegram akkaunti <span class="badge ${tu.ulangan ? 'b-ok' : ''}">${tu.ulangan ? '@' + esc(tu.username || tu.ism || '') : 'ulanmagan'}</span></h3>
       ${tu.ulangan ? `<div class="small">${esc(tu.ism || '')} · ${esc(tu.telefon || '')} — HAMROH o'qilmagan xabarlaringizni o'qiydi, xulosa qiladi, qidiradi va siz tasdiqlagach nomingizdan javob yozadi.</div>
         <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn sm" data-askq="Telegramda o'qilmagan xabarlarimni ko'rib, muhimlarini qisqa ayt">📨 O'qilmaganlar xulosasi</button><button class="btn sm ghost" id="tuOff">Uzish</button></div>`

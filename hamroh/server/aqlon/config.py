@@ -51,6 +51,13 @@ class Settings:
     groq_model: str = field(default_factory=lambda: _env("GROQ_MODEL", "openai/gpt-oss-120b"))
     openrouter_key: str = field(default_factory=lambda: _env("OPENROUTER_API_KEY"))
     openrouter_model: str = field(default_factory=lambda: _env("OPENROUTER_MODEL", "openrouter/free"))
+    gemini_key2: str = field(default_factory=lambda: _env("GEMINI_API_KEY_2"))
+    cerebras_key: str = field(default_factory=lambda: _env("CEREBRAS_API_KEY"))
+    cerebras_model: str = field(default_factory=lambda: _env("CEREBRAS_MODEL", "gpt-oss-120b"))
+    github_models_key: str = field(default_factory=lambda: _env("GITHUB_MODELS_TOKEN"))
+    github_model: str = field(default_factory=lambda: _env("GITHUB_MODEL", "openai/gpt-4.1-mini"))
+    mistral_key: str = field(default_factory=lambda: _env("MISTRAL_API_KEY"))
+    mistral_model: str = field(default_factory=lambda: _env("MISTRAL_MODEL", "mistral-small-latest"))
 
     eleven_key: str = field(default_factory=lambda: _env("ELEVENLABS_API_KEY"))
     eleven_voice: str = field(default_factory=lambda: _env("ELEVENLABS_VOICE_ID"))

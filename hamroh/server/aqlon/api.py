@@ -453,6 +453,14 @@ async def download_apk():
                             headers={"Cache-Control": "no-store"})
 
 
+@app.get("/o/hamroh-versiya")
+async def apk_version():
+    """Android ilovasi o'zini yangilash uchun: eng so'nggi versionCode (CI run raqami)."""
+    import time as _t
+    return RedirectResponse(f"{RELEASE_URL}/HAMROH-versiya.txt?v={int(_t.time())}", status_code=302,
+                            headers={"Cache-Control": "no-store"})
+
+
 @app.get("/o/hamroh.exe")
 async def download_exe():
     """HAMROH Windows ilovasi (Python va cmd kerak emas)."""

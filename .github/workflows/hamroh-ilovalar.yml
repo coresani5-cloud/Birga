@@ -36,12 +36,14 @@ jobs:
           set -o pipefail
           gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/android-build.log"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/HAMROH.apk"
+          echo "$GITHUB_RUN_NUMBER" > "$RUNNER_TEMP/HAMROH-versiya.txt"
       - name: Relizga joylash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view hamroh-latest >/dev/null 2>&1 || gh release create hamroh-latest --prerelease --title "HAMROH ilovalari" --notes "Android (HAMROH.apk) va Windows (HAMROH.exe) — har yangilanishda o'zi almashadi." --target "$GITHUB_SHA" || true
           gh release upload hamroh-latest "$RUNNER_TEMP/HAMROH.apk" --clobber
+          gh release upload hamroh-latest "$RUNNER_TEMP/HAMROH-versiya.txt" --clobber
       - name: Xato jurnali
         if: failure()
         env:

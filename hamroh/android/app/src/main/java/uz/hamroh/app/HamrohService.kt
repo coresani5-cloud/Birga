@@ -74,6 +74,14 @@ class HamrohService : Service() {
         } catch (_: Exception) {}
         connect()
         startVoice()
+        main.postDelayed(updateLoop, 30_000)          // o'z-o'zini yangilash: ishga tushgach va har 6 soatda
+    }
+
+    private val updateLoop: Runnable = object : Runnable {
+        override fun run() {
+            exec.execute { try { Updater.check(this@HamrohService) } catch (_: Exception) {} }
+            main.postDelayed(this, 6 * 3600_000L)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -85,6 +93,7 @@ class HamrohService : Service() {
 
     override fun onDestroy() {
         instance = null
+        main.removeCallbacks(updateLoop)
         gen++
         ws?.close(1000, "bye")
         voice?.stop()

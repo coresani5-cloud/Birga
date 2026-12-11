@@ -120,6 +120,8 @@ object Actions {
         "tts" -> { svc.tts.say(str(p, "text", "matn")); JSONObject().put("spoken", true) }
         "photo" -> photo(svc, p)
         "video" -> video(svc, p)
+        "yangilan", "update" -> Updater.check(svc)
+        "versiya", "version" -> JSONObject().put("hozirgi", Updater.current(svc)).put("serverda", Updater.latest() ?: JSONObject.NULL)
         "wifi_info" -> wifi(svc)
         "contacts" -> contacts(svc, str(p, "q", "ism"))
         "sms_list" -> smsList(svc, i(p, "soni", def = 10), str(p, "tur").ifBlank { "inbox" })

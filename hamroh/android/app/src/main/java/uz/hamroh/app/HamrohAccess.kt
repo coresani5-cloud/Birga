@@ -238,6 +238,19 @@ class HamrohAccess : AccessibilityService() {
             .put("ekran", "${w}x$h").put("elementlar", items)
     }
 
+    /** Aynan shu yozuvli bosiladigan tugmani bosadi (katta-kichik harf farqsiz). */
+    fun clickExact(vararg texts: String): Boolean {
+        val want = texts.map { it.lowercase() }
+        var hit: AccessibilityNodeInfo? = null
+        for (r in roots()) {
+            walk(r) { n ->
+                if (n.isVisibleToUser && n.isEnabled && label(n).lowercase() in want) { hit = n; true } else false
+            }
+            if (hit != null) break
+        }
+        return hit?.let { clickNode(it) } ?: false
+    }
+
     fun foreground(): String = rootInActiveWindow?.packageName?.toString() ?: currentPackage
 
     fun screenshot(maxW: Int = 1280): JSONObject {

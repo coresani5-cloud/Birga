@@ -109,6 +109,21 @@ class MainActivity : Activity() {
             addView(box(tv("Holat", 13f, dim), status, code,
                 tv("Kod chiqsa — HAMROH saytida: Telefon va noutbuk → «Qurilma ulash» ga shu kodni yozing.", 13f, dim)))
             addView(btn("HAMROH'ni ochish  →") { showWeb(true) })
+            addView(box(tv("Yangilanish", 13f, dim), tv("", 13f, text).also { updTv = it },
+                tv("Ilova yangi versiyani o'zi tekshirib, o'zi o'rnatadi (har 6 soatda). Birinchi marta Android «Noma'lum ilovalarni o'rnatish» ruxsatini so'raydi — HAMROH uchun yoqing.", 12f, dim),
+                btn("Yangilanishni hozir tekshirish") {
+                    updTv?.text = "Tekshirilmoqda…"
+                    Thread {
+                        val r = Updater.check(this@MainActivity)
+                        runOnUiThread {
+                            updTv?.text = when {
+                                r.optBoolean("yangilanmoqda") -> "Yangi versiya o'rnatilmoqda…"
+                                r.has("xato") -> "⚠️ " + r.optString("xato")
+                                else -> "✅ Eng yangi versiya o'rnatilgan (v1." + r.optLong("hozirgi") + ")"
+                            }
+                        }
+                    }.start()
+                }))
             addView(box(tv("Server", 13f, dim), tv(Cfg.server, 13f, text).also { serverTv = it },
                 Button(this@MainActivity).apply {
                     this.text = "Server manzilini o'zgartirish"; isAllCaps = false; setOnClickListener { editServer() }
@@ -200,6 +215,7 @@ class MainActivity : Activity() {
     }
 
     private var serverTv: TextView? = null
+    private var updTv: TextView? = null
 
     override fun onResume() {
         super.onResume()
@@ -235,6 +251,7 @@ class MainActivity : Activity() {
         code.visibility = if (Bus.code.isEmpty()) View.GONE else View.VISIBLE
         voiceNote.text = Bus.voiceNote
         serverTv?.text = Cfg.server
+        if (Updater.note.isNotEmpty()) updTv?.text = Updater.note
         mark(accessBtn, accessOn(), "1. Telefonni boshqarishni yoqish")
         mark(permBtn, permsOk(), "2. Ruxsatlarni berish")
         mark(batBtn, batteryOk(), "3. Uxlab qolmasligi uchun (batareya)")

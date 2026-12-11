@@ -25,6 +25,7 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -91,6 +92,9 @@
                 android:resource="@xml/hamroh_access" />
         </service>
 
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false" />
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

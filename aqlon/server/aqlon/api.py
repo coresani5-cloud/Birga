@@ -613,7 +613,7 @@ async def file_get(rid: int):
 @app.post("/api/tts", dependencies=[Depends(auth)])
 async def tts(body: TtsIn):
     """Matnni o'zbekcha ovozga aylantirish (avatar salomi va qayta o'qish uchun)."""
-    audio = await voice.tts(body.text[:2500], human=body.human)
+    audio = await (voice.tts(body.text[:2500], human=True) if body.human else voice.tts(body.text[:2500]))
     return {"audio_b64": base64.b64encode(audio).decode() if audio else None}
 
 

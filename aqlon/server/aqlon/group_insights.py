@@ -61,7 +61,8 @@ async def weekly_digest(days: int = 7, send: bool = True) -> str:
         "o'zbek tilida qisqa xulosa yoz (Telegram, *qalin* markdown, 12-18 qator):\n"
         "1) Eng ko'p takrorlangan savollar va muammolar\n2) Shikoyatlar va ziddiyatlar (kim, nima haqida)\n"
         "3) Javobsiz qolgan yoki hal qilinmagan masalalar\n4) Ijobiy holatlar\n5) Boshliq uchun 2-3 ta aniq tavsiya "
-        "(masalan, qaysi qoidani aniqlashtirish kerak).\nShaxsiy hayotga oid narsalarni xulosaga kiritma.\n\n"
+        "(masalan, qaysi qoidani aniqlashtirish kerak).\nXabar boshidagi «#Nom:» — forum mavzusi; muhim mavzular bo'yicha ham alohida 1-2 qator yoz.\n"
+        "Shaxsiy hayotga oid narsalarni xulosaga kiritma.\n\n"
         + text_block, purpose="guruh_tahlili", max_tokens=1400)
     if not summary:
         summary = f"Guruhda {len(rows)} ta xabar. Eng faollar: {top}. (Batafsil tahlil uchun AI kaliti kerak.)"

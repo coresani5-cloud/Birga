@@ -144,3 +144,16 @@ def test_ulash_guruh_admini_ham(tgmock, monkeypatch):
     assert "egasi/admini" in answers[-1] and settings.tg_group_id != "-100321"
     asyncio.run(worker_bot.bind_group(make("creator")))
     assert settings.tg_group_id == "-100321" and "ulandi" in answers[-1] and "boshliq havolasi" in answers[-1]
+
+
+def test_forum_mavzu_nomi_yoziladi(tgmock):
+    from aiogram.types import ForumTopicCreated
+    asyncio.run(connections.add(TOKEN))
+    db.ex("DELETE FROM group_messages"); db.kv_del("tg_mavzular")
+    tg_conn.bind_group(-100500, "Ishchilar")
+    root = _gmsg(-100500, forum_topic_created=ForumTopicCreated(name="Ombor", icon_color=1), message_thread_id=7)
+    asyncio.run(worker_bot.group_watch(_gmsg(-100500, "Yuk keldi", is_topic_message=True, message_thread_id=7,
+                                             reply_to_message=root)))
+    asyncio.run(worker_bot.group_watch(_gmsg(-100500, "Narx?", is_topic_message=True, message_thread_id=7)))
+    assert [r["text"] for r in db.q("SELECT text FROM group_messages ORDER BY id")] == ["#Ombor: Yuk keldi", "#Ombor: Narx?"]
+    db.ex("DELETE FROM group_messages")

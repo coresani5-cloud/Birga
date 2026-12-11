@@ -146,7 +146,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,
   kredit limiti, PC uzilishi); `alerts_log` jadvali takrorlanishni oldini oladi.
 - `server/aqlon/group_insights.py` — ishchilar guruhi xabarlari (60 kun saqlanadi, `doimiy` omborda 2500 tagacha) va haftalik xulosa.
-  `worker_bot.group_watch` (`dp.message.outer_middleware`) guruhdagi har xabarni (matn, izohli rasm/video/fayl -> `[rasm] ...`)
+  `worker_bot.group_watch` (`dp.message.outer_middleware`) guruhdagi har xabarni (matn, izohli rasm/video/fayl -> `[rasm] ...`; forum mavzusi -> `#Nom: ...`, nomlar `kv tg_mavzular`)
   yozadi; guruh ulanmagan va havola yo'q bo'lsa birinchi guruh o'zi ulanadi (`tg_conn.bind_first_group`); supergroup'ga aylansa
   (`migrate_to_chat_id`) ID va xabarlar ko'chadi (`tg_conn.migrate`). Privacy yoqiq va bot admin bo'lmasa Telegram oddiy xabarni
   yubormaydi — `tg_conn.group_access` (getMe `can_read_all_group_messages` + getChatMember) tekshiradi, `/ulash` javobi va
@@ -164,7 +164,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (140 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (141 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

@@ -55,9 +55,29 @@ async def group_watch(m: Message) -> None:
     kind = next((name for attr, name in MEDIA_KIND if getattr(m, attr, None)), "")
     if kind:
         text = f"[{kind}] {text}".strip()
+    topic = _topic_name(m)
     if text and not text.startswith("/"):
         from ..group_insights import log_message
-        log_message(m.chat.id, m.from_user.full_name, m.from_user.id, text)
+        log_message(m.chat.id, m.from_user.full_name, m.from_user.id, (f"#{topic}: " if topic else "") + text)
+        log.info("guruh xabari yozildi (mavzu: %s)", topic or "umumiy")
+
+
+def _topic_name(m: Message) -> str:
+    """Forum (mavzuli) guruhda xabar qaysi mavzudan — nomi `kv tg_mavzular` da eslab qolinadi."""
+    if not getattr(m, "is_topic_message", None) or not m.message_thread_id:
+        return ""
+    names = db.kv_get("tg_mavzular") or {}
+    key = str(m.message_thread_id)
+    for src in (m, m.reply_to_message):
+        created = getattr(src, "forum_topic_created", None) if src else None
+        if created and created.name and names.get(key) != created.name:
+            names[key] = created.name
+            db.kv_set("tg_mavzular", names)
+    edited = getattr(m, "forum_topic_edited", None)
+    if edited and edited.name:
+        names[key] = edited.name
+        db.kv_set("tg_mavzular", names)
+    return names.get(key) or f"mavzu {key}"
 
 
 @dp.message.outer_middleware()

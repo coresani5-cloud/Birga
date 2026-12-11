@@ -355,7 +355,7 @@ async def _answer(m: Message, text: str, as_voice: bool = False):
         await reply_long(m, answer)
 
 
-@dp.message(F.voice | F.audio.func(lambda a: (a.duration or 0) <= 300) & F.chat.type.in_({"private"}) & ~F.caption)
+@dp.message((F.voice | F.audio.func(lambda a: a is not None and (a.duration or 0) <= 300)) & F.chat.type.in_({"private"}) & ~F.caption)
 async def voice_msg(m: Message):
     """Ovozli xabar -> agent kaliti (Gemini) bilan matnga -> javob ovoz bilan, xuddi ilovadagidek."""
     obj = m.voice or m.audio

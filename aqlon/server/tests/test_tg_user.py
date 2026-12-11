@@ -34,10 +34,14 @@ class FakeClient:
     async def iter_dialogs(self, limit=None):
         yield NS(id=GID, entity=NS(title="SaniCore ishchilar", forum=True))
 
-    async def iter_messages(self, ent, min_id=0, limit=None):
+    async def iter_messages(self, ent, min_id=0, offset_id=0, limit=None):
         self.min_ids.append(min_id)
+        n = 0
         for m in sorted(self.msgs, key=lambda x: -x.id):
-            if m.id > min_id:
+            if m.id > min_id and (not offset_id or m.id < offset_id):
+                if limit and n >= limit:
+                    return
+                n += 1
                 yield m
 
     async def download_media(self, msg, file=None):
@@ -119,3 +123,22 @@ def test_api_holat_va_himoya(tu):
     r = c.post("/api/tg-user/start", headers=h, json={"api_id": "x", "api_hash": "y", "phone": "1"}).json()
     assert not r["ok"] and "my.telegram.org" in r["error"]
     assert not c.post("/api/tg-user/code", headers=h, json={"code": "12345"}).json()["ok"]
+
+
+def test_katta_arxiv_bolib_oqiladi(tu):
+    jalol = NS(first_name="Jalol", last_name="Aka", bot=False)
+    msgs = [_msg(i, f"xabar {i}", jalol, minutes_ago=100 - i) for i in range(1, 8)]
+    fc = FakeClient(msgs)
+    tu.setattr(tg_user, "_client", lambda *a, **k: fc)
+    tu.setattr(tg_user, "MAX_MESSAGES", 3)
+    r = asyncio.run(tg_user.sync(media=False))
+    assert r["qoshildi"] == 3 and not r["arxiv_toliq"]                      # 7, 6, 5
+    r = asyncio.run(tg_user.sync(media=False))                              # yangi yo'q -> eskilari davom: 4, 3, 2
+    assert r["qoshildi"] == 3 and not r["arxiv_toliq"]
+    r = asyncio.run(tg_user.sync(media=False))                              # 1 — oxiri
+    assert r["qoshildi"] == 1 and r["arxiv_toliq"]
+    assert db.q1("SELECT COUNT(*) n FROM group_messages")["n"] == 7
+    # baza tozalansa (Render) — arxiv qaytadan o'qiladi
+    db.ex("DELETE FROM group_messages")
+    r = asyncio.run(tg_user.sync(media=False))
+    assert r["qoshildi"] == 3

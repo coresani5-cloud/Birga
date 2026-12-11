@@ -243,24 +243,29 @@ class _Known:
         self.d.setdefault((author, text), []).append(ts)
 
 
-def store(chat_id: int, items: list[dict], topics: dict[int, str]) -> tuple[int, list]:
-    """items: {id, ts, author, bot, text, kind, topic} -> group_messages. (qo'shildi, [(rowid, item)])."""
+def store(chat_id: int, items: list[dict], topics: dict[int, str], stat: dict | None = None) -> tuple[int, list]:
+    """items: {id, ts, author, bot, text, kind, topic} -> group_messages. (qo'shildi, [(rowid, item)]).
+    `stat` ga o'tkazilganlar sababi bilan yoziladi: bot, bosh (matnsiz/buyruq), takror."""
+    stat = stat if stat is not None else {}
     known = _Known(chat_id)
     emp = {r["name"].lower(): r["id"] for r in db.q("SELECT id, name FROM employees")}
     added, rows = 0, []
     for it in sorted(items, key=lambda x: x["id"]):
         if it.get("bot"):
+            stat["bot"] = stat.get("bot", 0) + 1
             continue
         text = (it.get("text") or "").strip()
         if it.get("kind"):
             text = f"[{it['kind']}] {text}".strip()
         if not text or text.startswith("/"):
+            stat["bosh"] = stat.get("bosh", 0) + 1
             continue
         tname = topics.get(it["topic"]) if it.get("topic") is not None else ""
         if it.get("topic") == 1 and not tname:
             tname = "General"
         text = (f"#{tname}: " if tname else "") + text
         if known.has(it["ts"], it["author"], text):
+            stat["takror"] = stat.get("takror", 0) + 1
             continue
         rid = db.ex("INSERT INTO group_messages(chat_id, ts, author, employee_id, text) VALUES (?,?,?,?,?)",
                     (chat_id, it["ts"], it["author"], emp.get(it["author"].lower()), text[:3000]))
@@ -346,6 +351,25 @@ async def _analyze(cl, rows: list, limit: int) -> int:
     return done
 
 
+async def _read(cl, ent, forum: bool, topics: dict, since: str, items: list, **kw) -> tuple[int, int, bool]:
+    """Xabarlarni `items` ga yig'adi. (eng katta id, eng kichik id, davr boshigacha yetdimi)."""
+    hi, lo, n = 0, 0, 0
+    async for msg in cl.iter_messages(ent, limit=MAX_MESSAGES, **kw):
+        n += 1
+        if local_ts(msg.date) < since:
+            return hi, lo, True
+        hi, lo = max(hi, msg.id), min(lo or msg.id, msg.id)
+        act = getattr(msg, "action", None)
+        if act is not None:                      # xizmat xabari: yangi mavzu nomi va h.k.
+            if type(act).__name__ == "MessageActionTopicCreate" and getattr(act, "title", None):
+                topics.setdefault(msg.id, act.title)
+            continue
+        author, is_bot = author_of(msg.sender)
+        items.append({"id": msg.id, "ts": local_ts(msg.date), "author": author, "bot": is_bot,
+                      "text": msg.message or "", "kind": media_kind(msg), "topic": topic_id(msg, forum), "_msg": msg})
+    return hi, lo, n < MAX_MESSAGES          # chegaraga yetmay tugadi — guruh boshigacha o'qildi
+
+
 async def _find_group(cl):
     gid = str(settings.tg_group_id or "").strip()
     if not gid.lstrip("-").isdigit():
@@ -387,35 +411,41 @@ async def sync(days: int = 0, media: bool = True, media_max: int = MEDIA_MAX) ->
             chat_id = int(settings.tg_group_id)
             forum = bool(getattr(ent, "forum", False))
             topics = await _topics(cl, ent) if forum else {}
-            last_id = int((c.get("last_id") or {}).get(str(chat_id)) or 0)
-            since = db.local_now() - timedelta(days=days)
-            items, max_id = [], last_id
-            async for msg in cl.iter_messages(ent, min_id=last_id, limit=MAX_MESSAGES):
-                if local_ts(msg.date) < since.strftime("%Y-%m-%d %H:%M:%S"):
-                    break
-                max_id = max(max_id, msg.id)
-                act = getattr(msg, "action", None)
-                if act is not None:                      # xizmat xabari: yangi mavzu nomi va h.k.
-                    if type(act).__name__ == "MessageActionTopicCreate" and getattr(act, "title", None):
-                        topics.setdefault(msg.id, act.title)
-                    continue
-                author, is_bot = author_of(msg.sender)
-                items.append({"id": msg.id, "ts": local_ts(msg.date), "author": author, "bot": is_bot,
-                              "text": msg.message or "", "kind": media_kind(msg), "topic": topic_id(msg, forum),
-                              "_msg": msg})
-            added, rows = store(chat_id, items, topics)
+            key = str(chat_id)
+            last_id = int((c.get("last_id") or {}).get(key) or 0)
+            back = (c.get("eski") or {}).get(key) or {}
+            if last_id and key not in (c.get("eski") or {}):    # eski versiya: qayerda to'xtagani yozilmagan — taxminan
+                back = {"id": max(1, last_id - MAX_MESSAGES), "tayyor": False}
+            have = db.q1("SELECT COUNT(*) n FROM group_messages WHERE chat_id=?", (chat_id,))["n"]
+            if last_id and have < 0.5 * int((c.get("bazada") or {}).get(key) or 0):
+                log.info("tg akkaunt: baza tozalangan (%s ta qolgan) — arxiv qayta o'qiladi", have)
+                last_id, back = 0, {}
+            since_s = (db.local_now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+            items: list = []
+            hi, lo, full = await _read(cl, ent, forum, topics, since_s, items, min_id=last_id)
+            max_id = max(last_id, hi)
+            if not last_id:                                    # birinchi o'qish
+                back = {"id": lo, "tayyor": full}
+            elif back and not back.get("tayyor") and back.get("id"):   # avvalgi safar chegaraga yetgan — eskilarini davom
+                _, lo2, full2 = await _read(cl, ent, forum, topics, since_s, items, offset_id=int(back["id"]))
+                back = {"id": lo2 or back["id"], "tayyor": full2}
+            stat: dict = {}
+            added, rows = store(chat_id, items, topics, stat)
             _state["natija"] = {"ok": True, "korildi": len(items), "qoshildi": added, "mavzular": sorted(set(topics.values())),
                                 "fayl_tahlili": 0, "jarayonda": bool(media and rows), "guruh": getattr(ent, "title", ""),
                                 "vaqt": db.now()}
-            log.info("tg akkaunt arxivi: %s xabar o'qildi, %s qo'shildi, %s mavzu; fayllar tahlil qilinmoqda",
-                     len(items), added, len(set(topics.values())))
+            log.info("tg akkaunt arxivi: %s xabar o'qildi, %s qo'shildi (o'tkazildi: %s), %s mavzu, arxiv to'liq: %s",
+                     len(items), added, stat, len(set(topics.values())), back.get("tayyor"))
             analysed = await _analyze(cl, rows, media_max) if media and rows else 0
             c = get() or c
-            c.setdefault("last_id", {})[str(chat_id)] = max_id
+            c.setdefault("last_id", {})[key] = max_id
+            c.setdefault("eski", {})[key] = back
+            c.setdefault("bazada", {})[key] = db.q1("SELECT COUNT(*) n FROM group_messages WHERE chat_id=?", (chat_id,))["n"]
             c.update(oxirgi_sinx=db.now(), jami=int(c.get("jami") or 0) + added, xato="")
             db.kv_set(KEY, c)
             res = {"ok": True, "korildi": len(items), "qoshildi": added, "mavzular": sorted(set(topics.values())),
-                   "fayl_tahlili": analysed, "guruh": getattr(ent, "title", "")}
+                   "fayl_tahlili": analysed, "guruh": getattr(ent, "title", ""), "otkazildi": stat,
+                   "arxiv_toliq": bool(back.get("tayyor"))}
             _state["natija"] = {**res, "vaqt": db.now()}
             log.info("tg akkaunt arxivi: %s ko'rildi, %s qo'shildi, %s fayl tahlili", len(items), added, analysed)
             return res

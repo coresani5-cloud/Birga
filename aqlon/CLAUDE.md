@@ -161,7 +161,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   `StringSession` `kv conn:tg_user` da (doimiy omborda shifrlangan, tashqariga chiqmaydi; `GET /api/tg-user` faqat holat).
   `sync()` ulangan guruhni topadi, forum mavzulari (`messages.GetForumTopicsRequest`, General = 1), 180 kungacha butun tarix,
   botlar o'tkaziladi, bot jonli yozgan nusxa bilan takrorlanmaydi (muallif+matn, ±3 daq), fayl ichi (`_analyze`, birinchi safar 200 tagacha);
-  keyingi safar faqat `last_id` dan keyingilari. `scheduler` har 30 daq `auto_sync`; `weekly_digest`/`guruh_tahlili` oldidan `fresh()`.
+  keyingi safar `last_id` dan keyingilari; bir o'qishda 20 000 tagacha, chegaraga yetsa qolgan eskilari keyingi safar (`eski`), baza tozalansa qayta o'qiladi (`bazada`). `scheduler` har 30 daq `auto_sync`; `weekly_digest`/`guruh_tahlili` oldidan `fresh()`.
   `POST /api/tg-user/sync {kunlar}`, `DELETE /api/tg-user` (Telegramdan log_out). Sozlamalar → Telegram → «👤 Telegram akkaunt orqali arxiv».
 - `server/aqlon/backup.py` — kunlik SQLite zaxira (gzip, 14 ta), shanba kuni boshliq Telegramiga.
 - Uzoq muddatli xotira: `knowledge` jadvali, `eslab_qol`/`unut` asboblari; system promptga qo'shiladi
@@ -176,7 +176,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (146 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (147 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

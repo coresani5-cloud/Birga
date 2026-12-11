@@ -644,7 +644,7 @@ async def ovozim_learn(file: UploadFile = File(...)):
 @app.patch("/api/ovozim", dependencies=[Depends(auth)])
 async def ovozim_set(b: OvozimIn):
     from . import ovozim
-    r = ovozim.set_opts(b.tau, b.yoqiq)
+    r = ovozim.set_opts(yoqiq=b.yoqiq)
     if not r.get("ok"):
         raise HTTPException(400, r["error"])
     return r
@@ -658,16 +658,17 @@ async def ovozim_del():
 
 @app.post("/api/ovozim/sinov", dependencies=[Depends(auth)])
 async def ovozim_test(b: OvozimIn):
-    """Sinov gapini tanlangan tau bilan aytadi (saqlamaydi) — boshliq 0.2 / 0.3 / 0.5 ni solishtiradi."""
+    """Sinov gapini boshliq ovozida aytadi (o'chiq bo'lsa ham) — qaysi xizmat va necha soniyada ishlaganini qaytaradi."""
     from . import ovozim
     mp3, src = await voice._tts_raw("Assalomu alaykum! Men MUDIR, sizning shaxsiy yordamchingizman.")
     if not mp3:
         raise HTTPException(400, "Asl ovoz yasalmadi (Edge/ElevenLabs ishlamayapti)")
     t0 = time.monotonic()
-    out = await ovozim.convert(mp3, src, tau=b.tau, force=True)
+    out = await ovozim.convert(mp3, src, force=True, budget=150)
     if not out:
-        raise HTTPException(502, "Ovoz xizmati javob bermadi — u uyg'onayotgan bo'lishi mumkin, 1–2 daqiqadan keyin qayta bosing")
-    return {"audio_b64": base64.b64encode(out).decode(), "soniya": round(time.monotonic() - t0, 1)}
+        raise HTTPException(400, "Ovoz xizmatlari hozir javob bermadi (band yoki uyg'onmoqda) — 1–2 daqiqadan keyin qayta bosing")
+    return {"audio_b64": base64.b64encode(out).decode(), "soniya": round(time.monotonic() - t0, 1),
+            "xizmat": ovozim.last.get("xizmat")}
 
 
 @app.post("/api/voice", dependencies=[Depends(auth)])

@@ -50,6 +50,10 @@ KEYS = [
      "havola": "https://elevenlabs.io/app/settings/api-keys", "namuna": "sk_..."},
     {"id": "ELEVENLABS_VOICE_ID", "attr": "eleven_voice", "nom": "ElevenLabs ovoz ID", "maxfiy": False,
      "tavsif": "ElevenLabs'dagi tanlangan ovoz ID si.", "havola": "https://elevenlabs.io/app/voice-library", "namuna": ""},
+    {"id": "HF_TOKEN", "attr": None, "nom": "Hugging Face (Mening ovozim)",
+     "tavsif": "Ixtiyoriy, bepul. «Mening ovozim» tezroq ishlashi uchun: Hugging Face akkauntingizning tekin GPU vaqti ishlatiladi. "
+               "«olish» → Create new token → Token type: Read → Create → nusxalab shu yerga qo'ying.",
+     "havola": "https://huggingface.co/settings/tokens", "namuna": "hf_..."},
     {"id": "WINDSOR_API_KEY", "attr": "windsor_key", "nom": "Windsor.ai (Instagram tahlili)",
      "tavsif": "Instagram statistikasi (obunachilar, qamrov, postlar).", "havola": "https://onboard.windsor.ai/", "namuna": ""},
 ]
@@ -57,7 +61,8 @@ BY_ID = {k["id"]: k for k in KEYS}
 _OPENAI_CHECK = {"GROQ_API_KEY": "https://api.groq.com/openai/v1/models",
                  "CEREBRAS_API_KEY": "https://api.cerebras.ai/v1/models",
                  "MISTRAL_API_KEY": "https://api.mistral.ai/v1/models",
-                 "GITHUB_MODELS_TOKEN": "https://models.github.ai/catalog/models"}
+                 "GITHUB_MODELS_TOKEN": "https://models.github.ai/catalog/models",
+                 "HF_TOKEN": "https://huggingface.co/api/whoami-v2"}
 _ORIG = {k["id"]: os.getenv(k["id"], "") for k in KEYS}       # Render Environment dagi qiymat (o'chirilsa shunga qaytadi)
 
 

@@ -1955,20 +1955,19 @@ let ovRec = null;
 async function loadOvozim() {
   const box = $('#ovozimCard'); if (!box) return;
   let o; try { o = await api('/api/ovozim'); } catch (e) { box.innerHTML = `<h3>🎙 Mening ovozim</h3><div class="small down">⚠️ ${esc(e.message)}</div>`; return; }
-  const sel = t => Math.abs((o.tau || 0) - t) < 0.01;
-  const tb = t => `<div class="row" style="gap:6px;align-items:center;margin-top:6px"><span class="badge ${sel(t) ? 'b-ok' : ''}" style="min-width:64px">tau ${t}</span>
-      <button class="btn sm ghost" data-ovtest="${t}">▶ Eshitish</button>${sel(t) ? '<span class="small">✓ tanlangan</span>' : `<button class="btn sm" data-ovtau="${t}">Tanlash</button>`}</div>`;
+  const ox = o.oxirgi || {};
   box.innerHTML = `<h3>🎙 Mening ovozim</h3>
-    <div class="small dim">MUDIR javoblarini sizning ovozingizda aytadi — ilova, Telegram, telefon va kompyuterda bir xil. 30 soniya – 2 daqiqa
-      tinch joyda oddiy gapirib yozib oling (yoki tayyor yozuv yuklang). Faylning o'zi saqlanmaydi — faqat ovoz tembri.</div>
+    <div class="small dim">MUDIR javoblarini sizning ovozingizda aytadi — ilova, Telegram, telefon va kompyuterda bir xil (o'girish bulutda,
+      bepul xizmatlarda). 30 soniya – 2 daqiqa tinch joyda oddiy gapirib yozib oling yoki tayyor yozuv yuklang — eng toza 18 soniyasi saqlanadi.</div>
     ${o.bor ? `<div class="li" style="margin-top:8px"><span class="dot ${o.yoqiq ? 'on' : 'off'}"></span><div class="t small"><b>${o.yoqiq ? 'Yoqilgan' : "O'chirilgan"}</b> · namuna ${o.soniya || '?'} s · ${esc(String(o.sana || '').slice(0, 16))}</div>
-        <button class="btn sm ghost" id="ovToggle">${o.yoqiq ? "O'chirish" : 'Yoqish'}</button></div>
-      <div class="small dim" style="margin-top:8px">Tau — o'xshashlik: kichigi tiniqroq, kattasi sizga ko'proq o'xshaydi. Har birini eshitib tanlang
-        (xizmat uxlab qolgan bo'lsa birinchi marta ~1–2 daqiqa).</div>${(o.taular || [0.2, 0.3, 0.5]).map(tb).join('')}` : ''}
+        <button class="btn sm" id="ovToggle">${o.yoqiq ? "O'chirish" : 'Yoqish'}</button></div>
+      <div class="row" style="gap:8px;margin-top:8px;align-items:center"><button class="btn sm" id="ovTest">▶ Ovozimni eshitish</button>
+        <span class="small dim">${ox.vaqt ? (ox.xato ? '⚠️ oxirgi urinish o\'tmadi' : `oxirgisi ${ox.soniya} s da`) : ''}</span></div>
+      ${o.hf_token ? '' : `<div class="small dim" style="margin-top:6px">💡 Tezroq bo'lishi uchun «AI va xizmat kalitlari» ga bepul Hugging Face tokenini qo'ying.</div>`}` : ''}
     <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
       <button class="btn sm" id="ovRec">⏺ ${o.bor ? 'Qayta yozib olish' : 'Ovozimni yozib olish'}</button>
-      <label class="btn sm ghost" style="cursor:pointer">📁 Fayl yuklash<input type="file" id="ovFile" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm" hidden></label>
-      ${o.bor ? `<button class="btn sm ghost" id="ovDel">🗑 Ovozni o'chirish</button>` : ''}</div>
+      <label class="btn sm" style="cursor:pointer">📁 Fayl yuklash<input type="file" id="ovFile" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm" hidden></label>
+      ${o.bor ? `<button class="btn sm" id="ovDel">🗑 Ovozni o'chirish</button>` : ''}</div>
     <div id="ovOut" class="small" style="margin-top:6px"></div>`;
   const out = t => { $('#ovOut').innerHTML = t; };
   const send = async (blob, name) => {
@@ -1990,12 +1989,11 @@ async function loadOvozim() {
       send(new Blob(chunks, { type: mt }), 'namuna.' + (mt.includes('mp4') ? 'm4a' : mt.includes('ogg') ? 'ogg' : 'webm')); };
     rec.start(1000); $('#ovRec').textContent = '⏹ Tugatish'; out('🔴 Yozilmoqda: 0 s');
   };
-  box.querySelectorAll('[data-ovtest]').forEach(b => b.onclick = async () => {
-    b.disabled = true; out(`⏳ tau ${b.dataset.ovtest} tayyorlanmoqda…`);
-    try { const r = await api('/api/ovozim/sinov', { body: { tau: +b.dataset.ovtest } });
-      new Audio(audioUrl(r.audio_b64)).play(); out(`▶ tau ${b.dataset.ovtest} · ${r.soniya} s da o'girildi`); }
-    catch (e) { out('⚠️ ' + esc(e.message)); } b.disabled = false; });
-  box.querySelectorAll('[data-ovtau]').forEach(b => b.onclick = async () => { await api('/api/ovozim', { method: 'PATCH', body: { tau: +b.dataset.ovtau } }); loadOvozim(); });
+  if ($('#ovTest')) $('#ovTest').onclick = async () => {
+    const b = $('#ovTest'); b.disabled = true; out("⏳ Tayyorlanmoqda… (birinchi marta 1–2 daqiqa olishi mumkin)");
+    try { const r = await api('/api/ovozim/sinov', { body: {} });
+      new Audio(audioUrl(r.audio_b64)).play(); out(`▶ ${r.soniya} s da tayyor bo'ldi`); }
+    catch (e) { out('⚠️ ' + esc(e.message)); } b.disabled = false; };
   if ($('#ovToggle')) $('#ovToggle').onclick = async () => { await api('/api/ovozim', { method: 'PATCH', body: { yoqiq: !o.yoqiq } }); loadOvozim(); };
   if ($('#ovDel')) $('#ovDel').onclick = async () => { if (!confirm("Ovozingiz o'chirilsinmi? MUDIR yana oddiy ovozda gapiradi.")) return;
     await api('/api/ovozim', { method: 'DELETE' }); loadOvozim(); };

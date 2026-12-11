@@ -136,7 +136,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - **Mening ovozim** (`aqlon/ovozim.py`, Sozlamalar → «🎙 Mening ovozim»): boshliq namunani yozadi/yuklaydi -> eng toza 18 s
   OGG/Opus 16k (`kv conn:ovozim` `ref`, ≈40 KB, doimiy omborda). `voice.tts` har javobni Hugging Face'dagi ochiq, tekin Gradio
   xizmatlari orqali boshliq ovoziga o'giradi (server tomonda — hamma qurilmada bir xil): `Plachta/Seed-VC` (ZeroGPU; `HF_TOKEN` kalit
-  bo'lsa boshliq akkauntining tekin GPU kvotasi) -> `Uniaff/Seed-VC` -> `Chuatury/OpenVoice` (CPU). `/gradio_api/info` dan 2 audio parametrli eng
+  bo'lsa boshliq akkauntining tekin GPU kvotasi) (boshqa nusxalar — `Uniaff/Seed-VC` 404, `Chuatury/OpenVoice` xato bergani uchun ro'yxatdan olindi; sinovda 5–6 s). `/gradio_api/info` dan 2 audio parametrli eng
   qisqa usul tanlanadi (yorliqda Reference -> namuna), upload -> call -> SSE -> fayl. Jami ≤45 s, band xizmat 3 daq (kvota 30 daq) dam,
   hammasi band bo'lsa asl ovoz. `AQLON_OVOZ_SPACES` — ro'yxat, `AQLON_OVOZ_SELFTEST=1` — ishga tushganda log sinovi.
   `GET/POST/PATCH {yoqiq}/DELETE /api/ovozim`, `POST /api/ovozim/sinov` -> `{audio_b64, soniya, xizmat}`; `device_voice` javobida `ovozim: true`.

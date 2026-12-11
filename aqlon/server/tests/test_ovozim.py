@@ -35,6 +35,7 @@ INFO = {
 
 
 def _gradio(monkeypatch, broken=()):
+    monkeypatch.setenv("AQLON_OVOZ_SPACES", ",".join(INFO))
     calls, wav = [], _tone(2)
     hosts = {ovozim._base(s).split("//")[1]: s for s in INFO}
 

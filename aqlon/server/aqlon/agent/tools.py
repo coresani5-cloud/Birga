@@ -147,7 +147,8 @@ TOOLS = [
     T("telegram_tahlil", "Telegram kanal (obunachilar, o'sish, postlar soni/turi) va ishchilar guruhi (a'zolar, xabarlar, "
       "eng faollar, faol soat, savollar) tahlili — haqiqiy Telegram ma'lumoti. Ko'rishlar soni yo'q.",
       {"kim": {"type": "string", "enum": ["kanal", "guruh", "hammasi"]}, "kunlar": {"type": "integer"}}),
-    T("guruh_tahlili", "Ishchilar Telegram guruhidagi yozishmalar xulosasi: savollar, shikoyatlar, hal qilinmagan masalalar.",
+    T("guruh_tahlili", "Ishchilar Telegram guruhidagi yozishmalar xulosasi (hamma forum mavzulari, rasm/ovoz/video ichi bilan; "
+      "akkaunt ulangan bo'lsa arxivdan ham, 180 kungacha): savollar, shikoyatlar, hal qilinmagan masalalar.",
       {"kunlar": {"type": "integer"}}),
     T("solishtirish_1c", "Pilot tekshiruvi: MUDIR bazasidagi kunlik savdo summasini 1C dagi bilan solishtiradi.",
       {"sana": {"type": "string", "description": "YYYY-MM-DD, bo'sh bo'lsa kecha"}}),

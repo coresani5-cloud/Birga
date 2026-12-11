@@ -145,7 +145,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,
   kredit limiti, PC uzilishi); `alerts_log` jadvali takrorlanishni oldini oladi.
-- `server/aqlon/group_insights.py` — ishchilar guruhi xabarlari (60 kun saqlanadi, `doimiy` omborda 2500 tagacha) va haftalik xulosa.
+- `server/aqlon/group_insights.py` — ishchilar guruhi xabarlari (180 kun saqlanadi, `doimiy` omborda 2500 tagacha) va haftalik xulosa.
   `worker_bot.group_watch` (`dp.message.outer_middleware`) guruhdagi har xabarni (matn, izohli rasm/video/fayl -> `[rasm] ...`; forum mavzusi -> `#Nom: ...`, nomlar `kv tg_mavzular`)
   yozadi; guruh ulanmagan va havola yo'q bo'lsa birinchi guruh o'zi ulanadi (`tg_conn.bind_first_group`); supergroup'ga aylansa
   (`migrate_to_chat_id`) ID va xabarlar ko'chadi (`tg_conn.migrate`). Privacy yoqiq va bot admin bo'lmasa Telegram oddiy xabarni
@@ -155,7 +155,14 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   fonda (`worker_bot._log_media`), yozuvga `— mazmuni: …`; ≤19 MB, kuniga 400 ta (`kv guruh_media_kun`).
   Eski yozishmalar (Telegram botga tarix bermaydi): Telegram Desktop eksporti (`result.json` yoki media bilan ZIP) ->
   `POST /api/guruh/import` (`group_insights.import_export`: forum mavzulari `topic_created` + `reply_to_message_id` zanjiri,
-  60 kun, takrorsiz; 80 tagacha rasm/ovoz ichi `analyze_imported` fonda); Sozlamalar → Telegram → «📥 Eski yozishmalarni yuklash».
+  takrorsiz; 80 tagacha rasm/ovoz ichi `analyze_imported` fonda); Sozlamalar → Telegram → «📥 Eski yozishmalarni yuklash».
+  **Akkaunt orqali arxiv** (`aqlon/tg_user.py`, Telethon/MTProto, faqat o'qiydi): boshliq my.telegram.org dan `api_id`/`api_hash` +
+  telefon -> `POST /api/tg-user/start` (kod Telegramga) -> `POST /api/tg-user/code {code, password}` (2 bosqichli parol bo'lsa);
+  `StringSession` `kv conn:tg_user` da (doimiy omborda shifrlangan, tashqariga chiqmaydi; `GET /api/tg-user` faqat holat).
+  `sync()` ulangan guruhni topadi, forum mavzulari (`messages.GetForumTopicsRequest`, General = 1), 180 kungacha butun tarix,
+  botlar o'tkaziladi, bot jonli yozgan nusxa bilan takrorlanmaydi (muallif+matn, ±3 daq), fayl ichi (`_analyze`, birinchi safar 200 tagacha);
+  keyingi safar faqat `last_id` dan keyingilari. `scheduler` har 30 daq `auto_sync`; `weekly_digest`/`guruh_tahlili` oldidan `fresh()`.
+  `POST /api/tg-user/sync {kunlar}`, `DELETE /api/tg-user` (Telegramdan log_out). Sozlamalar → Telegram → «👤 Telegram akkaunt orqali arxiv».
 - `server/aqlon/backup.py` — kunlik SQLite zaxira (gzip, 14 ta), shanba kuni boshliq Telegramiga.
 - Uzoq muddatli xotira: `knowledge` jadvali, `eslab_qol`/`unut` asboblari; system promptga qo'shiladi
   (ishchilarga faqat `qoida` kategoriyasi). AI xarajati: `ai_usage` jadvali, kunlik limit `AQLON_DAILY_BUDGET_USD`.
@@ -169,7 +176,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (143 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (146 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

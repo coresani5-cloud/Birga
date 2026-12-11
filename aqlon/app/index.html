@@ -2023,8 +2023,8 @@ async function loadAccount() {
 async function pSozlama() {
   const el = $('#page-sozlama');
   if (!el.innerHTML) el.innerHTML = skel(2);
-  const [u, tr, kk, ux] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), api('/api/keys'),
-    api('/api/ulanish').catch(() => ({})), loadStatus()]);
+  const [u, tr, kk, ux, tu] = await Promise.all([api('/api/usage?days=30'), api('/api/traces?limit=10'), api('/api/keys'),
+    api('/api/ulanish').catch(() => ({})), api('/api/tg-user').catch(() => ({})), loadStatus()]);
   const ig = ux.instagram || {}, oc = ux.onec || {}, pc = ux.pc || { qurilmalar: [] }, sz = ux.sozlama || {}, ws = ux.windsor || {};
   const tgc = (kk.kalitlar || []).find(x => x.app === 'telegram' && x.ulangan);
   const s = S.st, pct = Math.min(100, (u.bugun_usd || 0) / (u.kunlik_limit_usd || 1) * 100), k = u.kuzatuv_7_kun || {}, ev = u.oxirgi_baholash;
@@ -2054,6 +2054,24 @@ async function pSozlama() {
         <div class="small dim" style="margin-top:6px">📥 Eski yozishmalar (bot qo'shilishidan oldingi, hamma mavzular): Telegram Desktop → guruh → ⋮ → <b>Export chat history</b> → format <b>JSON</b> (rasm/ovozli xabarlar belgilansa — ichi ham tahlil qilinadi), papkani ZIP qilib shu yerga yuklang.</div>
         <div class="row" style="margin-top:6px;gap:8px"><input type="file" id="tgImpF" accept=".json,.zip,application/json,application/zip" class="hidden">
           <button class="btn sm ghost" id="tgImp">📥 Eski yozishmalarni yuklash</button><span class="small dim" id="tgImpR"></span></div>
+        <div class="tgbox" style="margin-top:8px"><div class="small"><b>👤 Telegram akkaunt orqali arxiv</b> — bot eski xabarlarni ko'ra olmaydi; akkauntingiz ulansa MUDIR guruhning
+          oxirgi 180 kunlik butun arxivini, hamma mavzularini, rasm/ovoz/video ichini o'zi o'qiydi va har 30 daqiqada yangilaydi (faqat o'qiydi, hech narsa yubormaydi).</div>
+          ${tu.ulangan ? `<div class="small" style="margin-top:6px"><span class="badge ${tu.xato ? '' : 'b-ok'}">${tu.xato ? 'xato' : 'ulangan'}</span> <b>${esc(tu.ism)}</b> ${esc(tu.telefon || '')}
+              · oxirgi o'qish: ${tu.oxirgi_sinx ? when(tu.oxirgi_sinx) : (tu.ishlayapti ? "o'qilmoqda…" : '—')} · jami ${tu.jami || 0} xabar
+              ${tu.xato ? `<div style="color:#fbbf24">⚠️ ${esc(tu.xato)}</div>` : ''}
+              ${tu.natija && tu.natija.ok ? `<div class="dim">Oxirgi: ${tu.natija.qoshildi} ta yangi xabar${tu.natija.mavzular?.length ? ', mavzular: ' + esc(tu.natija.mavzular.join(', ')) : ''}${tu.natija.fayl_tahlili ? ', ' + tu.natija.fayl_tahlili + ' ta fayl ichi' : ''}</div>` : ''}</div>
+            <div class="row" style="margin-top:6px;gap:8px"><button class="btn sm ghost" id="tuSync">🔄 Arxivni hozir o'qish</button><button class="btn sm ghost" id="tuDel">Akkauntni uzish</button></div>`
+          : tu.mavjud === false ? '<div class="small dim">Serverda Telethon o\'rnatilmagan.</div>' : `<div class="small dim" style="margin-top:6px">1) <a target="_blank" rel="noopener" href="https://my.telegram.org/apps">my.telegram.org/apps</a> ga telefon raqamingiz bilan kiring → «API development tools» → istalgan nom yozib <b>api_id</b> va <b>api_hash</b> ni oling.
+              2) Shu yerga yozib «Kod yuborish» → Telegramga kelgan kodni yozing. Akkaunt guruh a'zosi bo'lishi kerak.</div>
+            <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><input class="input" id="tuId" placeholder="api_id" inputmode="numeric" style="width:110px;padding:7px 10px">
+              <input class="input" id="tuHash" placeholder="api_hash" autocomplete="off" style="flex:1;min-width:150px;padding:7px 10px">
+              <input class="input" id="tuPh" placeholder="+998901234567" inputmode="tel" style="width:150px;padding:7px 10px">
+              <button class="btn sm" id="tuStart">Kod yuborish</button></div>
+            <div class="row ${tu.kod_kutilmoqda ? '' : 'hidden'}" id="tuCodeRow" style="margin-top:6px;gap:6px;flex-wrap:wrap"><input class="input" id="tuCode" placeholder="Telegram kodi" inputmode="numeric" autocomplete="one-time-code" style="width:130px;padding:7px 10px">
+              <input class="input ${tu.parol_kerak ? '' : 'hidden'}" id="tuPw" type="password" placeholder="2 bosqichli parol" autocomplete="off" style="width:170px;padding:7px 10px">
+              <button class="btn sm" id="tuOk">Ulash</button></div>
+            <div class="small dim" style="margin-top:4px">🔒 Sessiya serverda shifrlangan holda saqlanadi va hech qayerda ko'rsatilmaydi. Istalgan vaqt «Akkauntni uzish» yoki Telegram → Sozlamalar → Qurilmalar dan chiqarish mumkin.</div>`}
+          <div class="small" id="tuOut" style="margin-top:4px"></div></div>
         <div class="row" style="margin-top:6px;gap:8px"><input class="input" id="tgCh" placeholder="3) Kanal: https://t.me/… havola, @kanal yoki -100…" value="${esc(tgc.kanal_nomi ? (tgc.kanal || '') : '')}" style="flex:1;min-width:0;padding:7px 10px">
           <button class="btn sm ghost" id="tgChSave">Saqlash</button></div>
         <div class="small dim" style="margin-top:4px">${tgc.kanal_nomi ? 'Kanal: <b>' + esc(tgc.kanal_nomi) + '</b>' : tgc.kanal_havola ? '<span class="badge">kutilmoqda</span> botni kanalga admin qilib qo\'shing — o\'zi ulanadi' : 'Kanalga botni admin qilib qo\'shing, so\'ng havolasi yoki nomini yozing.'}</div>
@@ -2213,6 +2231,17 @@ async function pSozlama() {
       if (r.ok) setTimeout(pSozlama, 1500); } catch (e) { $('#tgOut').textContent = '⚠️ ' + e.message; } };
   if ($('#tgChSave')) $('#tgChSave').onclick = () => tgSave('channel', '#tgCh');
   if ($('#tgGrSave')) $('#tgGrSave').onclick = () => tgSave('group', '#tgGr');
+  if ($('#tuStart')) $('#tuStart').onclick = async () => { const o = $('#tuOut'); o.textContent = 'Yuborilmoqda…';
+    try { const r = await api('/api/tg-user/start', { body: { api_id: $('#tuId').value.trim(), api_hash: $('#tuHash').value.trim(), phone: $('#tuPh').value.trim() } });
+      o.textContent = r.ok ? '✅ ' + r.izoh : '⚠️ ' + r.error; if (r.ok) { $('#tuCodeRow').classList.remove('hidden'); $('#tuCode').focus(); } } catch (e) { o.textContent = '⚠️ ' + e.message; } };
+  if ($('#tuOk')) $('#tuOk').onclick = async () => { const o = $('#tuOut'); o.textContent = 'Tekshirilmoqda…';
+    try { const r = await api('/api/tg-user/code', { body: { code: $('#tuCode').value.trim(), password: $('#tuPw').value } });
+      if (r.parol_kerak) $('#tuPw').classList.remove('hidden');
+      o.textContent = r.ok ? '✅ ' + r.ism + ' ulandi. ' + r.izoh : '⚠️ ' + r.error; if (r.ok) { $('#tuPw').value = ''; setTimeout(pSozlama, 2500); } } catch (e) { o.textContent = '⚠️ ' + e.message; } };
+  if ($('#tuSync')) $('#tuSync').onclick = async () => { const o = $('#tuOut');
+    try { const r = await api('/api/tg-user/sync', { body: {} }); o.textContent = r.ok ? '✅ ' + r.izoh : '⚠️ ' + r.error; } catch (e) { o.textContent = '⚠️ ' + e.message; } };
+  if ($('#tuDel')) $('#tuDel').onclick = async () => { if (!confirm("Telegram akkaunt uzilsinmi? MUDIR guruh arxivini o'qishni to'xtatadi.")) return;
+    try { await api('/api/tg-user', { method: 'DELETE' }); pSozlama(); } catch (e) { $('#tuOut').textContent = '⚠️ ' + e.message; } };
   if ($('#tgImp')) {
     $('#tgImp').onclick = () => $('#tgImpF').click();
     $('#tgImpF').onchange = async () => {

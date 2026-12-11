@@ -10,7 +10,7 @@ from . import db
 from .bots import messenger
 from .config import settings
 
-KEEP_DAYS = 60
+KEEP_DAYS = 180
 
 
 def log_message(chat_id: int, author: str, tg_id: int, text: str) -> None:
@@ -34,6 +34,8 @@ def _messages(days: int) -> list[dict]:
 
 
 async def weekly_digest(days: int = 7, send: bool = True) -> str:
+    from . import tg_user
+    await tg_user.fresh()                      # akkaunt ulangan bo'lsa — eng yangi xabarlar va mavzular arxivdan
     rows = _messages(days)
     if not rows:
         from . import tg_conn
@@ -49,7 +51,8 @@ async def weekly_digest(days: int = 7, send: bool = True) -> str:
         if acc and not acc.get("guruh_oqiydi"):
             return acc["maslahat"]
         return (f"«{c.get('group_title') or 'guruh'}» ulangan, lekin oxirgi {days} kunda saqlangan xabar yo'q. "
-                "Xabarlar bot ulangandan keyin yozila boshlaydi.")
+                "Bot faqat ulangandan keyingi xabarlarni ko'radi. Eski yozishmalar va hamma mavzular uchun Sozlamalar → "
+                "Telegram → «👤 Telegram akkaunt orqali arxiv» ni ulang.")
     active = {}
     for r in rows:
         active[r["author"]] = active.get(r["author"], 0) + 1

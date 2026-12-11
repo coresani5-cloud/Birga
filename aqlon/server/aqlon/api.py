@@ -7,7 +7,7 @@ import time
 from datetime import timedelta
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile, WebSocket
+from fastapi import Depends, FastAPI, Body, File, Header, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -614,6 +614,46 @@ async def guruh_import(file: UploadFile = File(...)):
     if pending:
         asyncio.create_task(group_insights.analyze_imported(pending))
     return r
+
+
+@app.get("/api/tg-user", dependencies=[Depends(auth)])
+async def tg_user_get():
+    """Telegram akkaunt (guruh arxivini o'qish) holati — sessiya/kalit tashqariga chiqmaydi."""
+    from . import tg_user
+    return tg_user.public()
+
+
+@app.post("/api/tg-user/start", dependencies=[Depends(auth)])
+async def tg_user_start(body: dict = Body(...)):
+    from . import tg_user
+    return await tg_user.start(body.get("api_id"), body.get("api_hash", ""), body.get("phone", ""))
+
+
+@app.post("/api/tg-user/code", dependencies=[Depends(auth)])
+async def tg_user_code(body: dict = Body(...)):
+    from . import tg_user
+    return await tg_user.confirm(str(body.get("code") or ""), str(body.get("password") or ""))
+
+
+@app.post("/api/tg-user/sync", dependencies=[Depends(auth)])
+async def tg_user_sync(body: dict = Body(default={})):
+    """Arxivni qayta o'qish (fonda). Natija `GET /api/tg-user` -> `natija`."""
+    import asyncio
+    from . import tg_user
+    if not tg_user.get().get("session"):
+        return {"ok": False, "error": "Telegram akkaunt ulanmagan"}
+    if tg_user._lock.locked():
+        return {"ok": True, "izoh": "Arxiv allaqachon o'qilmoqda"}
+    from .group_insights import KEEP_DAYS
+    days = max(1, min(int(body.get("kunlar") or KEEP_DAYS), KEEP_DAYS))
+    asyncio.create_task(tg_user.sync_safe(days=days, media_max=200))
+    return {"ok": True, "izoh": f"Oxirgi {days} kunlik arxiv fonda o'qilmoqda"}
+
+
+@app.delete("/api/tg-user", dependencies=[Depends(auth)])
+async def tg_user_del():
+    from . import tg_user
+    return await tg_user.remove()
 
 
 @app.get("/api/file/{rid}", dependencies=[Depends(auth)])

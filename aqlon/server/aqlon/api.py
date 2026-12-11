@@ -77,6 +77,7 @@ class ChatIn(BaseModel):
 
 class TtsIn(BaseModel):
     text: str
+    human: bool = False
 
 
 class TaskIn(BaseModel):
@@ -612,7 +613,7 @@ async def file_get(rid: int):
 @app.post("/api/tts", dependencies=[Depends(auth)])
 async def tts(body: TtsIn):
     """Matnni o'zbekcha ovozga aylantirish (avatar salomi va qayta o'qish uchun)."""
-    audio = await voice.tts(body.text[:2500])
+    audio = await voice.tts(body.text[:2500], human=body.human)
     return {"audio_b64": base64.b64encode(audio).decode() if audio else None}
 
 

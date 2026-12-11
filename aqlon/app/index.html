@@ -993,13 +993,13 @@ async function ask(text, speakIt, images) {
   try {
     const voiceOn = !!(speakIt || AV.sound);
     avSet('thinking'); ofBegin(text, (images || []).length);
-    const r = await api('/api/chat', { body: { text, session: SESSION, images: images || [], speak: voiceOn && !!(S.st.tts || S.st.voice) } });
+    const r = await api('/api/chat', { body: { text, session: SESSION, images: images || [], speak: false } });
     await ofEnd(r);
     t.remove();
     const extra = { tools: r.tools || [], kutilmoqda: r.kutilmoqda || [], fayllar: r.fayllar || [] };
     addMsg('ai', r.text || '…', extra); histPush({ who: 'ai', text: r.text || '…', extra });
     avBubble(r.text || '…'); ofAnswer(r.text || '…', extra);
-    if (voiceOn) speak(r.speech || r.text, r.audio_b64); else avSet('idle');
+    if (voiceOn) speakFast(r); else avSet('idle');   /* matn darhol, ovoz keyin */
   } catch (e) { t.remove(); OF.o?.cancel(); addMsg('ai', '⚠️ ' + e.message); avBubble('⚠️ ' + e.message); ofAnswer('⚠️ ' + e.message); avSet('idle'); AV.loop = false; avLoopUi(); }
   finally { busy = false; }
 }
@@ -1219,6 +1219,12 @@ function audioUrl(b64) {               // base64 -> Blob URL; oldingisini bo'sha
     if (lastAudioUrl) URL.revokeObjectURL(lastAudioUrl);
     return (lastAudioUrl = URL.createObjectURL(new Blob([u8], { type: 'audio/mpeg' }))); }
   catch (e) { return 'data:audio/mpeg;base64,' + b64; }
+}
+async function speakFast(r) {
+  if (r.xato || !(S.st.tts || S.st.voice)) return speak(r.speech || r.text, null);
+  let b64 = null;
+  try { b64 = (await api('/api/tts', { body: { text: r.text || '', human: true } })).audio_b64; } catch (e) {}
+  speak(r.speech || r.text, b64);
 }
 function speak(text, b64) {
   try { curAudio?.pause(); speechSynthesis?.cancel(); } catch (e) {}

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import logging
 import time
 import uuid
@@ -66,7 +67,9 @@ EXTRA = [
     ("mistral", "mistral_key", "https://api.mistral.ai/v1", "mistral_model"),
     ("openrouter", "openrouter_key", "https://openrouter.ai/api/v1", "openrouter_model"),
 ]
-FREE = {"gemini"} | {e[0] for e in EXTRA}
+FREE = {"gemini", "gemini-lite", "gemini2-lite"} | {e[0] for e in EXTRA}
+LITE = os.getenv("AQLON_GEMINI_LITE", "1") != "0"
+LITE_MODEL = "gemini-flash-lite-latest"
 _cooldown: dict[str, float] = {}     # provayder -> shu vaqtgacha chaqirilmaydi (kunlik limit tugagan)
 COOLDOWN = 15 * 60
 
@@ -89,6 +92,9 @@ def providers() -> list[dict]:
         key = getattr(s, attr, "")
         if key:
             out.append({"name": name, "base": base, "key": key, "model": getattr(s, mattr)})
+    if LITE:                                        # har Gemini kalitiga yengil, eng tez model — alohida navbat/limit
+        for g in [p for p in out if kind(p) == "gemini"]:
+            out.insert(out.index(g) + 1, {**g, "name": g["name"] + "-lite", "model": LITE_MODEL})
     pref = (s.llm or "auto").lower()
     if pref in FREE:                                # tekin rejim: Anthropic umuman chaqirilmaydi
         out = [p for p in out if p["name"] != "anthropic"]
@@ -98,7 +104,7 @@ def providers() -> list[dict]:
 
 
 # Tezlik bo'yicha tanlash: har provayderning o'rtacha javob vaqti (s). O'lchov bo'lmaguncha — taxminiy qiymat.
-PRIOR = {"cerebras": 0.8, "groq": 1.0, "gemini": 1.6, "gemini2": 1.7, "mistral": 2.2, "github": 2.5,
+PRIOR = {"cerebras": 0.8, "gemini-lite": 0.9, "gemini2-lite": 1.0, "groq": 1.0, "gemini": 1.6, "gemini2": 1.7, "mistral": 2.2, "github": 2.5,
          "anthropic": 3.0, "openrouter": 4.0}
 _speed: dict[str, float] = {}
 BUSY_PAUSE = 60                      # band/osilgan provayder shuncha soniya chetga suriladi
@@ -119,7 +125,7 @@ def reset(name: str | None = None):
     """Yangi kalit qo'yilganda — chetga surilganlar qayta sinaladi."""
     for d in (_cooldown, _fails):
         d.clear() if name is None else d.pop(name, None)
-QUICK_TIMEOUT = httpx.Timeout(25, connect=6)   # boshqa AI bor bo'lsa — uzoq kutmaymiz
+QUICK_TIMEOUT = httpx.Timeout(15, connect=5)   # boshqa AI bor bo'lsa — uzoq kutmaymiz
 
 
 def note_speed(name: str, secs: float):
@@ -360,7 +366,7 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools, quic
     if tools:
         body["tools"] = to_openai_tools(tools)
     if kind(p) == "gemini" or "gpt-oss" in str(p.get("model")):
-        body["reasoning_effort"] = "low"          # uzoq "o'ylash" yo'q — javob tezroq (qo'llamasa olib tashlanadi)
+        body["reasoning_effort"] = "none" if "lite" in str(_auto_model.get(p["name"]) or p.get("model")) else "low"          # uzoq "o'ylash" yo'q — javob tezroq (qo'llamasa olib tashlanadi)
     headers = {"Authorization": f"Bearer {p['key']}"}
     if p["name"] == "openrouter":
         headers.update({"HTTP-Referer": "https://aqlon.app", "X-Title": "MUDIR"})
@@ -413,11 +419,11 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools, quic
 
 
 # ------------------------------------------------------------------ Anthropic bilan bir xil interfeys
-HEDGE_MIN, HEDGE_MAX = 2.5, 6.0   # shu vaqtda javob bo'lmasa keyingi AI ham parallel so'raladi
+HEDGE_MIN, HEDGE_MAX = 1.2, 4.0   # shu vaqtda javob bo'lmasa keyingi AI ham parallel so'raladi
 
 
 def _hedge_after(name: str) -> float:
-    return max(HEDGE_MIN, min(HEDGE_MAX, speed_of(name) * 1.6))
+    return max(HEDGE_MIN, min(HEDGE_MAX, speed_of(name) * 1.4))
 
 
 class _Messages:

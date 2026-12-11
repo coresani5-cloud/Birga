@@ -250,3 +250,19 @@ def test_sekin_ai_parallel_tezi_yutadi(monkeypatch):
     r = asyncio.run(llm.router.messages.create(messages=[{"role": "user", "content": "salom"}]))
     assert r.provider == "github" and time.monotonic() - t0 < 2
     llm.reset(); llm._speed.clear()
+
+
+def test_gemini_lite_alohida_navbat(monkeypatch):
+    from aqlon.agent import llm
+    for a in ("anthropic_key", "gemini_key", "gemini_key2", "groq_key", "cerebras_key", "github_models_key",
+              "mistral_key", "openrouter_key"):
+        monkeypatch.setattr(settings, a, "")
+    monkeypatch.setattr(settings, "llm", "auto")
+    monkeypatch.setattr(settings, "gemini_key", "g1")
+    monkeypatch.setattr(settings, "gemini_key2", "g2")
+    monkeypatch.setattr(llm, "LITE", True)
+    ps = llm.providers()
+    assert [p["name"] for p in ps] == ["gemini", "gemini-lite", "gemini2", "gemini2-lite"]
+    assert ps[1]["model"] == llm.LITE_MODEL and ps[1]["key"] == "g1" and llm.kind(ps[3]) == "gemini"
+    llm._speed.clear(); llm.reset()
+    assert llm._ordered(ps)[0]["name"] == "gemini-lite"      # eng tezi birinchi

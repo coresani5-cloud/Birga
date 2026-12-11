@@ -24,7 +24,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - `server/aqlon/agent/core.py` — Claude tool-use sikli (`ask()`), boshliq/ishchi rejimlari, `summarize_report()`.
 - `server/aqlon/agent/llm.py` — "miya" tanlovi: Anthropic -> tekin Gemini (`GEMINI_API_KEY`) -> Gemini 2-kalit (`GEMINI_API_KEY_2`) -> Groq ->
   Cerebras (`CEREBRAS_API_KEY`) -> GitHub Models (`GITHUB_MODELS_TOKEN`) -> Mistral -> OpenRouter (`llm.EXTRA`). **Tartib tezlik bo'yicha** (`llm._ordered`): har AI ning o'rtacha javob vaqti
-  `_speed` (EWMA, boshida `PRIOR`), eng tezi birinchi; **poyga**: u `_hedge_after` (o'rtacha×1,6, 2,5–6 s) ichida javob bermasa keyingisi ham parallel so'raladi, birinchi javob olinadi, qolgani bekor; xato bo'lsa darhol keyingisi; noto'g'ri kalit (401/402/403) 6 soat chetda; oxirgisidan boshqasi `quick` — 429/5xx/timeout(25 s) bo'lsa kutmasdan keyingisiga,
+  `_speed` (EWMA, boshida `PRIOR`), eng tezi birinchi; har Gemini kalitiga `-lite` egizak (`gemini-flash-lite-latest`, o'ylashsiz, alohida limit; `AQLON_GEMINI_LITE=0` — o'chirish); **poyga**: u `_hedge_after` (o'rtacha×1,4, 1,2–4 s) ichida javob bermasa keyingisi ham parallel so'raladi, birinchi javob olinadi, qolgani bekor; xato bo'lsa darhol keyingisi; noto'g'ri kalit (401/402/403) 6 soat chetda; oxirgisidan boshqasi `quick` — 429/5xx/timeout(25 s) bo'lsa kutmasdan keyingisiga,
   band AI 60 s, limiti tugagani 15 daq `_cooldown` da; `/api/status` -> `ai_tezlik` (OpenAI-mos
   `/chat/completions`, Anthropic formatiga o'giriladi; kredit/kalit/limit xatosida keyingisiga o'tadi, `AQLON_LLM` bilan tartib). Tekinlarning narxi 0.
 - `server/aqlon/agent/tools.py` — 22 ta asbob. Xavfli amallar `tasdiqlandi=true` siz bajarilmaydi.
@@ -159,7 +159,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (136 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (137 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,
@@ -167,7 +167,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   ovoz tahlili bo'lmasa tasodifiy bo'g'in. Ko'z pirpiraydi, atrofdagi halqa, nur va zarrachalar ovozga mos harakatlanadi (`--amp`).
   `icons/avatar.webp` — eski surat-avatar, endi ishlatilmaydi.
   Ovoz: `voice.tts()` — ElevenLabs (kalit bo'lsa) -> Edge o'zbek neyron ovozi `uz-UZ-SardorNeural` (kalitsiz, `AQLON_EDGE_TTS`,
-  `EDGE_TTS_VOICE`) -> brauzerdagi faqat o'zbek ovozi. `POST /api/tts {text}` -> `{audio_b64}`; `/api/status` da `tts`.
+  `EDGE_TTS_VOICE`) -> brauzerdagi faqat o'zbek ovozi. `POST /api/tts {text, human}` -> `{audio_b64}` (ilova chatda avval matnni ko'rsatadi, ovozni keyin shu yerdan oladi); `/api/status` da `tts`.
   **Talaffuz** (`speech_uz.normalize`, `clean_for_speech` ichida): raqam/sana/vaqt/foiz/valyuta/qisqartma -> o'zbekcha so'z
   (`0`->nol, `mln`->million, `12,4`->o'n ikki butun o'ndan to'rt, `2026-12-04`->...yil to'rtinchi dekabr, `4-dekabr`->to'rtinchi,
   `10–20`->o'ndan yigirmagacha, `$`->dollar, telefon guruhlab). `/api/chat` va `/api/voice` javobida `speech` — brauzer ovozi uchun.

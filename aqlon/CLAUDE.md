@@ -46,7 +46,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   serverda (HMAC-SHA256 oqim + MAC), kalit va ombor nomi `AQLON_BOSS_TOKEN` dan; token o'zgarsa eski nusxa o'qilmaydi.
   `main.py` ishga tushishda `vault.restore()`. `AQLON_VAULT_URL=""` — o'chiq (testlarda shunday).
 - **Telegram bot ilovadan** (`aqlon/tg_conn.py`): @BotFather tokeni «API kalitlar» ga qo'yiladi → getMe; boshliq
-  `t.me/<bot>?start=<kod>` havolasi bilan bog'lanadi; guruhda `/ulash` yoki Sozlamalarda guruh/kanal havolasi (`t.me/+…` yopiq
+  `t.me/<bot>?start=<kod>` havolasi bilan bog'lanadi; guruhda `/ulash` (boshliq yoki guruh egasi/admini) yoki Sozlamalarda guruh/kanal havolasi (`t.me/+…` yopiq
   taklif havolasi saqlanadi va bot shu chatga qo'shilganda/birinchi xabarda `tg_conn.maybe_bind` o'zi ulaydi; `t.me/nom` -> `@nom`); kanal Sozlamalarda. Asbob `telegram_fayl_yubor`
   (rasm/video/audio/hujjat; boshliqdan boshqaga — tasdiq bilan). Ilovaga video/audio yuklash 45 MB gacha.
 - **Ulanishlar markazi** (Sozlamalar; `aqlon/ulanish.py`, `GET/POST/DELETE /api/ulanish/{instagram|onec|pc}`): Instagram tokeni
@@ -164,7 +164,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (139 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (140 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

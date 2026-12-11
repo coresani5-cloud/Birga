@@ -433,13 +433,25 @@ async def bind_group(m: Message):
     if m.chat.type not in ("group", "supergroup"):
         await m.answer("Bu buyruqni ishchilar guruhida yozing (avval botni guruhga qo'shing).")
         return
-    if not is_boss(m.from_user.id):
-        await m.answer("Faqat boshliq guruhni ulay oladi.")
+    allowed = is_boss(m.from_user.id)
+    if not allowed:                                  # boshliq botga hali bog'lanmagan — guruh egasi/admini ham ulay oladi
+        try:
+            mem = await m.bot.get_chat_member(m.chat.id, m.from_user.id)
+            allowed = mem.status in ("creator", "administrator")
+        except Exception as e:  # noqa
+            log.warning("guruh a'zoligi tekshirilmadi: %s", e)
+    if not allowed:
+        await m.answer("Guruhni faqat boshliq yoki shu guruhning egasi/admini ulay oladi.")
         return
     tg_conn.bind_group(m.chat.id, m.chat.title or "")
+    db.audit("boshliq" if is_boss(m.from_user.id) else "guruh_admin", "tg_guruh_ulash",
+             {"chat": m.chat.id, "nom": m.chat.title, "tg_id": m.from_user.id})
     acc = await tg_conn.refresh_access()
     note = ("\n\n⚠️ " + acc["maslahat"]) if acc and not acc.get("guruh_oqiydi") else \
         "\nGuruh yozishmalari haftalik tahlil uchun saqlanadi."
+    if not settings.tg_boss_ids:
+        note += ("\n\nℹ️ Boshliq hali botga bog'lanmagan: MUDIR ilovasi → Sozlamalar → Telegram dagi «boshliq havolasi» ni "
+                 "oching va Start bosing — hisobot va ogohlantirishlar sizga keladi.")
     await m.answer("✅ Guruh MUDIR ga ulandi. Endi e'lon, rasm, video va hujjatlar shu yerga yuboriladi." + note)
 
 

@@ -125,3 +125,22 @@ def test_guruhni_oqiy_olmasa_maslahat(tgmock):
     tg_conn.bind_group(-100500, "Ishchilar")
     acc = asyncio.run(tg_conn.group_access(tg_conn.get()))
     assert not acc["guruh_oqiydi"] and "ADMIN" in acc["maslahat"]
+
+
+def test_ulash_guruh_admini_ham(tgmock, monkeypatch):
+    from types import SimpleNamespace as NS
+    asyncio.run(connections.add(TOKEN))
+    answers = []
+
+    def make(status):
+        async def gcm(chat, uid):
+            return NS(status=status)
+
+        async def answer(t):
+            answers.append(t)
+        return NS(chat=NS(id=-100321, type="supergroup", title="Ishchilar"), from_user=NS(id=999),
+                  bot=NS(get_chat_member=gcm), answer=answer)
+    asyncio.run(worker_bot.bind_group(make("member")))
+    assert "egasi/admini" in answers[-1] and settings.tg_group_id != "-100321"
+    asyncio.run(worker_bot.bind_group(make("creator")))
+    assert settings.tg_group_id == "-100321" and "ulandi" in answers[-1] and "boshliq havolasi" in answers[-1]

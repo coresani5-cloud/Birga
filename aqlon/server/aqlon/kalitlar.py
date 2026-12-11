@@ -16,14 +16,6 @@ KEYS = [
     {"id": "GEMINI_API_KEY", "attr": "gemini_key", "nom": "Google Gemini", "muhim": True,
      "tavsif": "Asosiy AI «miya»: suhbat, Google qidiruv, rasm yasash, ovozni tanish. Bepul.",
      "havola": "https://aistudio.google.com/apikey", "namuna": "AIza..."},
-    {"id": "FAL_KEY", "attr": None, "nom": "fal.ai (video va Flux rasm)",
-     "tavsif": "AI video (Kling, Hailuo, Veo) va eng sifatli rasm (Flux). Pullik: video ~0,3–1,5 $.",
-     "havola": "https://fal.ai/dashboard/keys", "namuna": "xxxxxxxx-...:xxxx"},
-    {"id": "EMAIL_ADDRESS", "attr": None, "nom": "Email manzil", "maxfiy": False,
-     "tavsif": "Gmail manzilingiz (xatlarni o'qish va yuborish uchun).", "havola": "", "namuna": "ism@gmail.com"},
-    {"id": "EMAIL_APP_PASSWORD", "attr": None, "nom": "Email ilova paroli",
-     "tavsif": "Oddiy parol emas: Google akkaunt → Xavfsizlik → 2 bosqichli tasdiq → Ilova parollari (16 harf).",
-     "havola": "https://myaccount.google.com/apppasswords", "namuna": "abcd efgh ijkl mnop"},
     {"id": "GEMINI_API_KEY_2", "attr": "gemini_key2", "nom": "Gemini 2-kalit (zaxira)",
      "tavsif": "Boshqa Google akkaunt yoki yangi loyihadan olingan Gemini kaliti — limiti alohida. Bepul.",
      "havola": "https://aistudio.google.com/apikey", "namuna": "AIza..."},
@@ -31,11 +23,12 @@ KEYS = [
      "tavsif": "Eng tez javob beradigan bepul AI (kuniga ~1 mln token). Kartasiz.",
      "havola": "https://cloud.cerebras.ai/platform", "namuna": "csk-..."},
     {"id": "GITHUB_MODELS_TOKEN", "attr": "github_models_key", "nom": "GitHub Models (zaxira AI)",
-     "tavsif": "GitHub akkauntingiz bilan bepul GPT-4.1 mini. Token: Settings → Developer settings → Fine-grained token, "
-               "«Models: read» ruxsati bilan.", "havola": "https://github.com/settings/personal-access-tokens/new",
+     "tavsif": "GitHub akkauntingiz bilan bepul GPT-4.1 mini. «olish» → Token name: MUDIR → Expiration: No expiration → "
+               "Permissions → «Models: Read-only» → Generate token → nusxalab shu yerga qo'ying.", "havola": "https://github.com/settings/personal-access-tokens/new",
      "namuna": "github_pat_..."},
     {"id": "MISTRAL_API_KEY", "attr": "mistral_key", "nom": "Mistral (zaxira AI)",
-     "tavsif": "Bepul «Experiment» tarifi (telefon raqam bilan tasdiqlanadi).",
+     "tavsif": "Bepul. «olish» → ro'yxatdan o'ting → «Experiment» (bepul) tarifni tanlang, telefon raqamni tasdiqlang → "
+               "«Create new key» → nusxalab shu yerga qo'ying.",
      "havola": "https://console.mistral.ai/api-keys", "namuna": ""},
     {"id": "GROQ_API_KEY", "attr": "groq_key", "nom": "Groq (zaxira AI)",
      "tavsif": "Gemini band bo'lganda tez zaxira AI. Bepul.", "havola": "https://console.groq.com/keys", "namuna": "gsk_..."},
@@ -44,6 +37,14 @@ KEYS = [
     {"id": "ANTHROPIC_API_KEY", "attr": "anthropic_key", "nom": "Anthropic Claude",
      "tavsif": "Eng aqlli AI (pullik). Qo'yilsa — asosiy miya shu bo'ladi.", "havola": "https://console.anthropic.com/settings/keys",
      "namuna": "sk-ant-..."},
+    {"id": "FAL_KEY", "attr": None, "nom": "fal.ai (video va Flux rasm)",
+     "tavsif": "AI video (Kling, Hailuo, Veo) va eng sifatli rasm (Flux). Pullik: video ~0,3–1,5 $.",
+     "havola": "https://fal.ai/dashboard/keys", "namuna": "xxxxxxxx-...:xxxx"},
+    {"id": "EMAIL_ADDRESS", "attr": None, "nom": "Email manzil", "maxfiy": False,
+     "tavsif": "Gmail manzilingiz (xatlarni o'qish va yuborish uchun).", "havola": "", "namuna": "ism@gmail.com"},
+    {"id": "EMAIL_APP_PASSWORD", "attr": None, "nom": "Email ilova paroli",
+     "tavsif": "Oddiy parol emas: Google akkaunt → Xavfsizlik → 2 bosqichli tasdiq → Ilova parollari (16 harf).",
+     "havola": "https://myaccount.google.com/apppasswords", "namuna": "abcd efgh ijkl mnop"},
     {"id": "ELEVENLABS_API_KEY", "attr": "eleven_key", "nom": "ElevenLabs (jonli ovoz)",
      "tavsif": "Tabiiyroq ovoz va nutqni tanish. Ixtiyoriy — bo'lmasa bepul Edge ovozi ishlaydi.",
      "havola": "https://elevenlabs.io/app/settings/api-keys", "namuna": "sk_..."},
@@ -106,6 +107,32 @@ def listing() -> list[dict]:
     return out
 
 
+async def _eleven_why(c: httpx.AsyncClient, key: str, r: httpx.Response) -> str:
+    """ElevenLabs rad etsa — sababini o'zbekcha va o'z akkauntida ishlaydigan ovozlar ro'yxati bilan."""
+    import logging
+    logging.getLogger("mudir.kalit").warning("ElevenLabs %s: %s", r.status_code, r.text[:300])
+    t = r.text.lower()
+    if r.status_code == 401 or "invalid_api_key" in t:
+        return "ElevenLabs API kaliti noto'g'ri — qaytadan nusxalab qo'ying."
+    ok = []
+    try:
+        v = await c.get("https://api.elevenlabs.io/v1/voices", headers={"xi-api-key": key})
+        ok = [f"{x.get('name')} — {x.get('voice_id')}" for x in (v.json().get("voices") or [])
+              if x.get("category") in ("premade", "cloned", "generated", "professional")][:8]
+    except Exception:  # noqa
+        pass
+    tip = (" Akkauntingizda ishlaydigan ovozlar: " + "; ".join(ok) + ".") if ok else ""
+    if r.status_code == 402 or "paid" in t or "library" in t:
+        return ("Bu ovoz ElevenLabs «Voice Library» dan — bepul tarifda kutubxona ovozlari API orqali ishlamaydi (pullik "
+                "Starter, 5 $/oy kerak). Bepul variant: ElevenLabs'dagi standart (premade) ovoz ID sini qo'ying yoki "
+                "«Voice Design» da o'z ovozingizni yarating." + tip)
+    if r.status_code == 404 or "voice_not_found" in t:
+        return "Bunday ovoz ID topilmadi — ElevenLabs → Voices → ovoz → «ID» ni nusxalang." + tip
+    if "quota" in t or "credits" in t:
+        return "ElevenLabs oylik belgi limiti tugagan." + tip
+    return f"ElevenLabs ovoz ID ni qabul qilmadi (HTTP {r.status_code})." + tip
+
+
 async def check(kid: str, v: str) -> str | None:
     """Kalitni tez tekshirish (mumkin bo'lganlarda). Xato bo'lsa — tushunarli matn, aks holda None."""
     try:
@@ -123,9 +150,9 @@ async def check(kid: str, v: str) -> str | None:
                     return None
                 r = await c.post(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}", headers={"xi-api-key": key},
                                  json={"text": "Salom", "model_id": settings.eleven_tts_model})
-                if r.status_code >= 400:
-                    return f"ElevenLabs kalit yoki ovoz ID ni qabul qilmadi (HTTP {r.status_code})."
-                return None
+                if r.status_code < 400:
+                    return None
+                return await _eleven_why(c, key, r)
             elif kid == "OPENROUTER_API_KEY":
                 r = await c.get("https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {v}"})
             else:

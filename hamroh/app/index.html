@@ -307,6 +307,27 @@ code.cmd{flex:1;min-width:0;display:block;padding:9px 12px;border-radius:10px;ba
   th,td{padding:8px 10px}
 }
 @media (max-width:380px){ .g4{grid-template-columns:1fr 1fr} .stat .val{font-size:18px} }
+/* Telefon: ixchamroq dizayn, yozish qulay (matn maydoni to'liq kenglikda), klaviatura ochilganda pastki menyu yashirinadi */
+@media (max-width:860px){
+  body{font-size:13.5px}
+  main{padding:10px 10px calc(var(--tab) + 18px + var(--safe-b))}
+  header.top{margin-bottom:10px} header.top h1{font-size:18px} header.top .mlogo{height:26px}
+  .card{padding:12px;border-radius:14px} .btn{padding:8px 12px;font-size:13px} .btn.sm{padding:6px 10px;font-size:12px}
+  .msg{padding:9px 12px;border-radius:15px;font-size:13.5px}
+  .composer{flex-wrap:wrap;gap:4px;padding:6px;border-radius:16px}
+  .composer textarea{order:-1;flex:1 1 100%;min-height:42px;padding:8px 10px;font-size:16px}
+  .composer .attach{width:36px;height:36px}
+  .composer .send,.composer .mic,.send,.mic{width:40px;height:40px}
+  .composer .send{margin-left:auto}
+  .of-stage{min-height:320px}
+  .av-stage,.av-stage #avCv{width:240px!important;height:232px!important} .av-rings{width:190px!important;height:190px!important}
+  :root{--tab:62px} .tabbar .tb{font-size:10px} .tabbar .tb svg{width:20px;height:20px}
+  .tabbar .center{width:56px;height:56px;margin-top:-24px} .tabbar .center svg{width:24px;height:24px}
+  body.kb .tabbar{display:none}
+  body.kb main{padding-bottom:10px}
+  body.kb .of-stage{min-height:0;height:150px}
+  body.kb #page-ofis{height:calc(100dvh - 60px - var(--safe-t))}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* Yoqish belgisi (⏻) — HAMROH tugmasi: bosilganda oq tayoqcha yonadi */
 .mic svg .pw-bar,.tabbar .center svg .pw-bar{transition:.2s}
@@ -1810,7 +1831,8 @@ async function pXotira() {
 /* =====================================================================
    10. Telefon va noutbuk
    ===================================================================== */
-const PH_ACT = [['battery', '🔋 Batareya'], ['location', '📍 Joylashuv'], ['wifi_info', '📶 Wi-Fi'], ['photo', '📷 Rasm olish'],
+const PH_ACT = [['battery', '🔋 Batareya'], ['location', '📍 Joylashuv'], ['wifi_info', '📶 Wi-Fi'], ['photo', '📷 Orqa kamera'], ['photo', '🤳 Oldi kamera', { kamera: 'oldi' }],
+  ['video', '🎥 Video 1 daq (orqa)', { kamera: 'orqa', soniya: 60 }], ['video', '🎥 Video 1 daq (oldi)', { kamera: 'oldi', soniya: 60 }],
   ['screenshot', '🖼 Ekran'], ['torch', '🔦 Fonar', { on: true }], ['torch', '🔦 O‘chirish', { on: false }],
   ['vibrate', '📳 Topish (tebranish)', { ms: 1500 }], ['home', '🏠 Bosh ekran'], ['back', '↩️ Orqaga']];
 const PC_ACT = [['screenshot', '🖥 Ekran'], ['system_info', 'ℹ️ Holat'], ['clipboard_get', '📋 Bufer'], ['lock', '🔒 Qulflash']];
@@ -1909,7 +1931,8 @@ async function pQurilmalar() {
       a.download = 'hamroh_' + b.dataset.zip + '_agent.zip'; a.click(); } catch (e) { toast('⚠️ ' + e.message); } });
   const show = (kind, d) => { const o = $(`[data-out="${kind}"]`);
     if (d && 'image_b64' in d && !d.image_b64) o.innerHTML = `<div class="small down">⚠️ Rasm kelmadi: HAMROH ilovasiga kamera ruxsatini bering (Sozlamalar → Ilovalar → HAMROH → Ruxsatlar).</div>`;
-    else if (d && d.image_b64) o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Rasm">`;
+    else if (d && d.image_b64) o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Rasm">${d.galereya ? `<div class="small dim">Galereyaga saqlandi: ${esc(d.galereya)}</div>` : ''}`;
+    else if (d && d.saqlandi && d.galereya) o.innerHTML = `<div class="small up">🎥 Video yozildi (${esc(d.soniya)} s, ${esc(d.kamera)} kamera) — galereyada: ${esc(d.galereya)}</div>`;
     else if (d && d.latitude) o.innerHTML = `<div class="small">${kv({ Kenglik: d.latitude, Uzunlik: d.longitude, 'Aniqlik (m)': Math.round(d.accuracy || 0) })}</div><a class="btn sm" target="_blank" rel="noopener" href="https://maps.google.com/?q=${d.latitude},${d.longitude}">🗺 Xaritada ochish</a>`;
     else o.innerHTML = `<div class="small">${kv(typeof d === 'object' ? d : { natija: d })}</div>`; };
   const call = async (kind, act, params) => { const o = $(`[data-out="${kind}"]`);
@@ -2289,6 +2312,13 @@ addEventListener('hashchange', () => { if (S.token) { const id = location.hash.s
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
 if ('serviceWorker' in navigator) {
+/* Klaviatura ochilganda (telefon) pastki menyuni yashirish — yozish joyi kattaroq */
+(function () {
+  if (!matchMedia('(max-width:860px)').matches) return;
+  const isField = t => t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|file|range)$/.test(t.type)));
+  document.addEventListener('focusin', e => { if (isField(e.target)) document.body.classList.add('kb'); });
+  document.addEventListener('focusout', e => { if (isField(e.target)) setTimeout(() => { if (!isField(document.activeElement)) document.body.classList.remove('kb'); }, 120); });
+})();
   addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
   // yangi versiya faollashsa — sahifa bir marta o'zi yangilanadi
   let swReload = false; const hadSw = !!navigator.serviceWorker.controller;   // birinchi tashrifda qayta yuklanmaydi

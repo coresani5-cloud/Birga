@@ -810,7 +810,7 @@ async def sync_now():
 
 @app.post("/api/pc/{action}", dependencies=[Depends(auth)])
 async def pc_action(action: str, params: dict | None = None, pc: str | None = None):
-    return await hub.call(action, params or {}, pc=pc or None)
+    return await hub.call(action, params or {}, pc=pc or None, timeout=(120 if action == "video" else 60))
 
 
 VOICE_NOTE = ("[Bu buyruq egamning {turi}idan ({name}) ovoz bilan, ilovani ochmasdan aytildi: \"HAMROH, ...\". Amalni AYNAN SHU "

@@ -55,6 +55,7 @@ class MainActivity : Activity() {
             Manifest.permission.SEND_SMS, Manifest.permission.READ_CALL_LOG, Manifest.permission.CALL_PHONE,
         )
         if (Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT < 29) l.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         l.toTypedArray()
     }
 

@@ -119,6 +119,7 @@ object Actions {
         "vibrate" -> vibrate(svc, i(p, "ms", def = 600).toLong())
         "tts" -> { svc.tts.say(str(p, "text", "matn")); JSONObject().put("spoken", true) }
         "photo" -> photo(svc, p)
+        "video" -> video(svc, p)
         "wifi_info" -> wifi(svc)
         "contacts" -> contacts(svc, str(p, "q", "ism"))
         "sms_list" -> smsList(svc, i(p, "soni", def = 10), str(p, "tur").ifBlank { "inbox" })
@@ -417,10 +418,39 @@ object Actions {
         return JSONObject().put("vibrated", true)
     }
 
+    private fun front(p: JSONObject) =
+        str(p, "kamera", "camera").lowercase() in listOf("old", "oldi", "oldingi", "front", "1", "selfi", "selfie")
+
     private fun photo(svc: Context, p: JSONObject): JSONObject {
         need(svc, Manifest.permission.CAMERA, "Kamera")
-        val bytes = CameraShot.take(svc, if (str(p, "kamera", "camera") in listOf("old", "front", "1", "selfi")) 1 else 0)
-        return JSONObject().put("image_b64", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("mime", "image/jpeg")
+        val fr = front(p)
+        val bytes = CameraShot.take(svc, if (fr) 1 else 0)
+        val out = JSONObject().put("image_b64", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("mime", "image/jpeg")
+            .put("kamera", if (fr) "oldi" else "orqa")
+        if (p.optBoolean("saqla", true)) {
+            try { out.put("galereya", Gallery.saveImage(svc, bytes, if (fr) "oldi" else "orqa")) }
+            catch (e: Exception) { out.put("galereya_xato", e.message ?: e.toString()) }
+        }
+        return out
+    }
+
+    /** Video: oldi/orqa kamera, 60 soniyagacha, ovoz bilan — galereyaga (Movies/HAMROH). */
+    private fun video(svc: HamrohService, p: JSONObject): JSONObject {
+        need(svc, Manifest.permission.CAMERA, "Kamera")
+        val fr = front(p)
+        val sec = i(p, "soniya", "sekund", "seconds", def = 60).coerceIn(3, 60)
+        val audio = p.optBoolean("ovoz", true) &&
+            svc.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        // «HAMROH, …» tinglash mikrofonni band qilmasin — video vaqtida to'xtatamiz
+        val v = svc.voice
+        if (audio && v != null) { onMain { v.stop() }; Thread.sleep(400) }
+        try {
+            val (path, s) = VideoRec.record(svc, if (fr) 1 else 0, sec, audio)
+            return JSONObject().put("saqlandi", true).put("galereya", path).put("soniya", s)
+                .put("kamera", if (fr) "oldi" else "orqa").put("ovoz", audio)
+        } finally {
+            if (audio && v != null && svc.voice === v) onMain { v.start() }
+        }
     }
 
     @Suppress("DEPRECATION")

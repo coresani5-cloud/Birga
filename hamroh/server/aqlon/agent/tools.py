@@ -289,7 +289,7 @@ NEW_TOOLS = [
       "ilova nomi: youtube, telegram, instagram, whatsapp, tiktok, chrome, xarita, yandex, kamera, sozlamalar, galereya, click, "
       "payme ... yoki paket nomi), "
       "clipboard_get, clipboard_set (text), torch (on: true/false), volume (level 0-15), vibrate, tts (text — telefon "
-      "ovoz bilan aytadi), photo (orqa kamera rasmi), wifi_info, contacts (qidiruv: q), sms_list (soni), "
+      "ovoz bilan aytadi), photo (rasm; params.kamera: 'orqa' yoki 'oldi'/selfi; galereyaga ham saqlanadi), video (params.kamera 'orqa'/'oldi', params.soniya 3–60, sukut 60; ovoz bilan; galereyaga Movies/HAMROH saqlanadi, natijada galereya manzili), wifi_info, contacts (qidiruv: q), sms_list (soni), "
       "call_log (soni), sms_send (raqam,text), call (raqam). "
       "EKRANNI BOSHQARISH (HAMROH ilovasi): screen_text (ekrandagi yozuvlar, tugmalar va ularning x,y joyi — avval shuni "
       "ko'r), click_text (text — shu yozuvli tugma/elementni bosadi; index), tap (x,y — piksel yoki 0..1 ulush), long_press, "
@@ -689,7 +689,7 @@ async def run_tool(name: str, a: dict) -> dict:
             return {"ok": False, "error": what, "ulangan": hub.online}
         if (act in RISKY_ACTIONS or act in PHONE_RISKY) and not a.get("tasdiqlandi"):
             return _confirm_needed({"qurilma": dev, "amal": act, "params": a.get("params")})
-        res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=(600 if act in ("steps", "scroll", "press", "wait") else 90))
+        res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=(600 if act in ("steps", "scroll", "press", "wait", "video") else 90))
         data = res.get("data")
         if isinstance(data, dict) and data.get("image_b64"):
             rid = media.save(base64.b64decode(data["image_b64"]), data.get("mime", "image/jpeg"), f"ekran-{act}", "kompyuter")

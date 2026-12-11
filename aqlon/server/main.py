@@ -14,6 +14,8 @@ from aqlon.bots import worker_bot
 from aqlon.config import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)      # so'rov manzilida bot tokeni bor — logga chiqmasin
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 async def main():

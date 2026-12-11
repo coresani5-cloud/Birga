@@ -18,7 +18,7 @@ def log_message(chat_id: int, author: str, tg_id: int, text: str) -> None:
         return
     emp = db.q1("SELECT id FROM employees WHERE tg_id=?", (tg_id,))
     db.ex("INSERT INTO group_messages(chat_id, ts, author, employee_id, text) VALUES (?,?,?,?,?)",
-          (chat_id, db.now(), author, emp["id"] if emp else None, text[:2000]))
+          (chat_id, db.now(), author, emp["id"] if emp else None, text[:3000]))
 
 
 def cleanup() -> int:
@@ -61,7 +61,8 @@ async def weekly_digest(days: int = 7, send: bool = True) -> str:
         "o'zbek tilida qisqa xulosa yoz (Telegram, *qalin* markdown, 12-18 qator):\n"
         "1) Eng ko'p takrorlangan savollar va muammolar\n2) Shikoyatlar va ziddiyatlar (kim, nima haqida)\n"
         "3) Javobsiz qolgan yoki hal qilinmagan masalalar\n4) Ijobiy holatlar\n5) Boshliq uchun 2-3 ta aniq tavsiya "
-        "(masalan, qaysi qoidani aniqlashtirish kerak).\nXabar boshidagi «#Nom:» — forum mavzusi; muhim mavzular bo'yicha ham alohida 1-2 qator yoz.\n"
+        "(masalan, qaysi qoidani aniqlashtirish kerak).\n"
+        "«[rasm]/[ovozli xabar]/[video]/[fayl] ... — mazmuni: ...» — fayl ichidagi narsa (rasm tavsifi, ovoz matni); ularni ham tahlil qil.\nXabar boshidagi «#Nom:» — forum mavzusi; muhim mavzular bo'yicha ham alohida 1-2 qator yoz.\n"
         "Shaxsiy hayotga oid narsalarni xulosaga kiritma.\n\n"
         + text_block, purpose="guruh_tahlili", max_tokens=1400)
     if not summary:

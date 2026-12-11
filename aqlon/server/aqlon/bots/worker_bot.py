@@ -56,10 +56,29 @@ async def group_watch(m: Message) -> None:
     if kind:
         text = f"[{kind}] {text}".strip()
     topic = _topic_name(m)
-    if text and not text.startswith("/"):
-        from ..group_insights import log_message
-        log_message(m.chat.id, m.from_user.full_name, m.from_user.id, (f"#{topic}: " if topic else "") + text)
-        log.info("guruh xabari yozildi (mavzu: %s)", topic or "umumiy")
+    if not text or text.startswith("/"):
+        return
+    prefix = f"#{topic}: " if topic else ""
+    from .. import guruh_media
+    if guruh_media.pick(m) and m.bot:           # rasm/ovoz/video/hujjat — mazmuni fonda tahlil qilinib yoziladi
+        import asyncio
+        asyncio.create_task(_log_media(m, prefix + text, topic))
+        return
+    from ..group_insights import log_message
+    log_message(m.chat.id, m.from_user.full_name, m.from_user.id, prefix + text)
+    log.info("guruh xabari yozildi (mavzu: %s)", topic or "umumiy")
+
+
+async def _log_media(m: Message, text: str, topic: str):
+    from .. import guruh_media
+    from ..group_insights import log_message
+    about = ""
+    try:
+        about = await guruh_media.understand(m.bot, m)
+    except Exception as e:  # noqa
+        log.warning("guruh fayli: %s", e)
+    log_message(m.chat.id, m.from_user.full_name, m.from_user.id, text + (f" — mazmuni: {about}" if about else ""))
+    log.info("guruh fayli yozildi (mavzu: %s, tahlil: %s)", topic or "umumiy", "ha" if about else "yo'q")
 
 
 def _topic_name(m: Message) -> str:

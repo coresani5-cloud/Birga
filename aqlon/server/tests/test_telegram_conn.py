@@ -157,3 +157,32 @@ def test_forum_mavzu_nomi_yoziladi(tgmock):
     asyncio.run(worker_bot.group_watch(_gmsg(-100500, "Narx?", is_topic_message=True, message_thread_id=7)))
     assert [r["text"] for r in db.q("SELECT text FROM group_messages ORDER BY id")] == ["#Ombor: Yuk keldi", "#Ombor: Narx?"]
     db.ex("DELETE FROM group_messages")
+
+
+def test_guruh_rasm_mazmuni_tahlil(tgmock, monkeypatch):
+    from aiogram.types import PhotoSize, Voice
+    from aqlon import guruh_media
+    asyncio.run(connections.add(TOKEN))
+    db.ex("DELETE FROM group_messages"); db.kv_del("guruh_media_kun")
+    tg_conn.bind_group(-100500, "Ishchilar")
+    monkeypatch.setattr(settings, "gemini_key", "g")
+
+    class Bot:
+        async def download(self, fid, destination):
+            destination.write(b"\xff\xd8rasm")
+
+    async def fake_gemini(data, mime, prompt):
+        return "Singan smesitel qutisi, ustida 'Grohe' yozuvi."
+
+    async def fake_stt(data, name):
+        return "Ertaga yuk keladi"
+    monkeypatch.setattr(guruh_media, "_gemini", fake_gemini)
+    monkeypatch.setattr("aqlon.voice.stt", fake_stt)
+    photo = _gmsg(-100500, caption="Brak", photo=[PhotoSize(file_id="f", file_unique_id="u", width=1, height=1)])
+    voice = _gmsg(-100500, voice=Voice(file_id="v", file_unique_id="vu", duration=3, mime_type="audio/ogg"))
+    asyncio.run(worker_bot._log_media(photo.as_(Bot()), "[rasm] Brak", ""))
+    asyncio.run(worker_bot._log_media(voice.as_(Bot()), "[ovozli xabar]", ""))
+    rows = [r["text"] for r in db.q("SELECT text FROM group_messages ORDER BY id")]
+    assert rows == ["[rasm] Brak — mazmuni: Singan smesitel qutisi, ustida 'Grohe' yozuvi.",
+                    "[ovozli xabar] — mazmuni: Ertaga yuk keladi"]
+    db.ex("DELETE FROM group_messages")

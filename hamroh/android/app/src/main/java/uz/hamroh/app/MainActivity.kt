@@ -124,7 +124,7 @@ class MainActivity : Activity() {
         setupView = ScrollView(this).apply { setBackgroundColor(bg); addView(root) }
         web = makeWeb()
         toggle = Button(this).apply {
-            isAllCaps = false; textSize = 13f; setTextColor(text)
+            isAllCaps = false; textSize = 13f; setTextColor(this@MainActivity.text)
             background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(card) }
             setOnClickListener { showWeb(setupView.visibility == View.VISIBLE) }
         }

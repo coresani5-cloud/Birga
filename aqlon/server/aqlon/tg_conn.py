@@ -71,7 +71,9 @@ def public(c: dict) -> dict:
             "guruh": c.get("group") or "", "guruh_nomi": c.get("group_title") or "", "kanal": c.get("channel") or "",
             "kanal_nomi": c.get("channel_title") or "",
             "guruh_havola": c.get("group_link") or "", "kanal_havola": c.get("channel_link") or "", "boshliq_havola": link(c), "qoshilgan": c.get("qoshilgan"),
-            "tekshirilgan": c.get("tekshirilgan"), "holat": c.get("holat", "ok")}
+            "tekshirilgan": c.get("tekshirilgan"), "holat": c.get("holat", "ok"),
+            "guruh_oqiydi": (c.get("guruh_kirish") or {}).get("guruh_oqiydi"),
+            "guruh_maslahat": (c.get("guruh_kirish") or {}).get("maslahat", "")}
 
 
 async def add(token: str) -> dict:
@@ -174,6 +176,60 @@ async def maybe_bind(chat_id: int, title: str, chat_type: str) -> str | None:
     return field
 
 
+def bind_first_group(chat_id: int, title: str) -> bool:
+    """Guruh ham, taklif havolasi ham yo'q — bot qo'shilgan birinchi guruh ishchilar guruhi deb olinadi."""
+    c = get()
+    if not c or c.get("group") or c.get("group_link") or c.get("channel_link"):
+        return False
+    bind_group(chat_id, title)
+    db.audit("tizim", "tg_guruh_ulandi", {"chat": chat_id, "nom": title})
+    return True
+
+
+def migrate(old_id: int, new_id: int) -> None:
+    """Guruh supergroup'ga aylandi — Telegram yangi ID beradi; saqlangan xabarlar ham ko'chadi."""
+    c = get()
+    if c and str(c.get("group")) == str(old_id):
+        c["group"] = str(new_id)
+        db.kv_set("conn:telegram", c)
+        apply()
+    db.ex("UPDATE group_messages SET chat_id=? WHERE chat_id=?", (new_id, old_id))
+    db.audit("tizim", "tg_guruh_kochdi", {"eski": old_id, "yangi": new_id})
+
+
+async def group_access(c: dict) -> dict:
+    """Bot guruhdagi oddiy xabarlarni ko'ra oladimi: privacy o'chiq yoki bot guruhda admin bo'lishi kerak."""
+    me = await tg(c["key"], "getMe")
+    read_all = bool((me.get("result") or {}).get("can_read_all_group_messages"))
+    admin = False
+    if c.get("group"):
+        try:
+            r = await tg(c["key"], "getChatMember", chat_id=c["group"], user_id=c.get("bot_id"))
+            admin = (r.get("result") or {}).get("status") in ("administrator", "creator")
+        except Exception:  # noqa
+            pass
+    ok = read_all or admin
+    return {"guruh_oqiydi": ok, "privacy_ochiq": read_all, "guruhda_admin": admin,
+            "maslahat": "" if ok else ("Bot guruhdagi oddiy xabarlarni ko'rmayapti. Yo'li: guruhda botni ADMIN qiling "
+                                       "yoki @BotFather → /mybots → bot → Bot Settings → Group Privacy → Turn off, "
+                                       "keyin botni guruhdan chiqarib qayta qo'shing.")}
+
+
+async def refresh_access() -> dict:
+    """Guruhni o'qiy olishini tekshirib saqlaydi (Sozlamalarda ogohlantirish uchun)."""
+    c = get()
+    if not c:
+        return {}
+    try:
+        acc = await group_access(c)
+    except Exception:  # noqa
+        return {}
+    c = get() or c
+    c["guruh_kirish"] = acc
+    db.kv_set("conn:telegram", c)
+    return acc
+
+
 def bind_group(chat_id: int, title: str) -> None:
     c = get()
     if c:
@@ -188,6 +244,11 @@ async def check() -> dict:
         return {"ok": False, "error": "Ulanmagan"}
     me = await tg(c["key"], "getMe")
     c["tekshirilgan"], c["holat"] = db.now(), "ok" if me.get("ok") else str(me.get("description"))
+    if me.get("ok"):
+        try:
+            c["guruh_kirish"] = await group_access(c)
+        except Exception:  # noqa
+            pass
     db.kv_set("conn:telegram", c)
     return {"ok": bool(me.get("ok")), "ulanish": public(c), **({} if me.get("ok") else {"error": c["holat"]})}
 

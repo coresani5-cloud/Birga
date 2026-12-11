@@ -36,8 +36,20 @@ def _messages(days: int) -> list[dict]:
 async def weekly_digest(days: int = 7, send: bool = True) -> str:
     rows = _messages(days)
     if not rows:
-        return ("Guruhda saqlangan xabar yo'q. Botni ishchilar guruhiga qo'shing va BotFather'da "
-                "/setprivacy -> Disable qiling.")
+        from . import tg_conn
+        c = tg_conn.get() or {}
+        if not c.get("group"):
+            return ("Ishchilar guruhi hali ulanmagan. Botni guruhga qo'shing va guruhda /ulash yozing "
+                    "(yoki Sozlamalar → Telegram ga guruh havolasini qo'ying).")
+        acc = {}
+        try:
+            acc = await tg_conn.group_access(c)
+        except Exception:  # noqa
+            pass
+        if acc and not acc.get("guruh_oqiydi"):
+            return acc["maslahat"]
+        return (f"«{c.get('group_title') or 'guruh'}» ulangan, lekin oxirgi {days} kunda saqlangan xabar yo'q. "
+                "Xabarlar bot ulangandan keyin yozila boshlaydi.")
     active = {}
     for r in rows:
         active[r["author"]] = active.get(r["author"], 0) + 1

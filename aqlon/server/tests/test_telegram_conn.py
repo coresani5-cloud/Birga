@@ -91,3 +91,37 @@ def test_fayl_yuborish_asbobi(tgmock, monkeypatch):
     r = asyncio.run(tools.run_tool("telegram_fayl_yubor", {"fayl": str(vid), "kimga": "kanal"}))
     assert not r.get("ok") and ("tasdiq_kerak" in r or "error" in r)       # kanalga — tasdiqsiz yuborilmaydi
     assert "video «reklama.mp4»" in media.describe(vid)
+
+
+def _gmsg(chat_id, text=None, **kw):
+    from datetime import datetime
+    from aiogram.types import Chat, Message, User
+    return Message(message_id=1, date=datetime.now(), chat=Chat(id=chat_id, type="supergroup", title="Ishchilar"),
+                   from_user=User(id=555, is_bot=False, first_name="Ali"), text=text, **kw)
+
+
+def test_guruh_xabarlari_yoziladi_va_kochadi(tgmock):
+    from aiogram.types import PhotoSize
+    asyncio.run(connections.add(TOKEN))
+    db.ex("DELETE FROM group_messages")
+    # guruh ham, havola ham yo'q — birinchi guruh o'zi ulanadi va xabar yoziladi
+    asyncio.run(worker_bot.group_watch(_gmsg(-100500, "Bugun yuk keladimi?")))
+    assert settings.tg_group_id == "-100500"
+    asyncio.run(worker_bot.group_watch(_gmsg(-100500, caption="Mana tovar",
+                                             photo=[PhotoSize(file_id="f", file_unique_id="u", width=1, height=1)])))
+    asyncio.run(worker_bot.group_watch(_gmsg(-100500, "/ulash")))                       # buyruq yozilmaydi
+    asyncio.run(worker_bot.group_watch(_gmsg(-100600, "Boshqa guruh")))                 # ulanmagan guruh
+    rows = db.q("SELECT chat_id, author, text FROM group_messages ORDER BY id")
+    assert [r["text"] for r in rows] == ["Bugun yuk keladimi?", "[rasm] Mana tovar"] and rows[0]["author"] == "Ali"
+    # guruh supergroup'ga aylandi — ID va saqlangan xabarlar ko'chadi
+    asyncio.run(worker_bot.group_watch(_gmsg(-100500, migrate_to_chat_id=-100777)))
+    assert settings.tg_group_id == "-100777"
+    assert {r["chat_id"] for r in db.q("SELECT chat_id FROM group_messages")} == {-100777}
+    db.ex("DELETE FROM group_messages")
+
+
+def test_guruhni_oqiy_olmasa_maslahat(tgmock):
+    asyncio.run(connections.add(TOKEN))
+    tg_conn.bind_group(-100500, "Ishchilar")
+    acc = asyncio.run(tg_conn.group_access(tg_conn.get()))
+    assert not acc["guruh_oqiydi"] and "ADMIN" in acc["maslahat"]

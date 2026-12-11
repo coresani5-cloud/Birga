@@ -145,7 +145,12 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,
   kredit limiti, PC uzilishi); `alerts_log` jadvali takrorlanishni oldini oladi.
-- `server/aqlon/group_insights.py` — ishchilar guruhi xabarlari (60 kun saqlanadi) va haftalik xulosa.
+- `server/aqlon/group_insights.py` — ishchilar guruhi xabarlari (60 kun saqlanadi, `doimiy` omborda 2500 tagacha) va haftalik xulosa.
+  `worker_bot.group_watch` (`dp.message.outer_middleware`) guruhdagi har xabarni (matn, izohli rasm/video/fayl -> `[rasm] ...`)
+  yozadi; guruh ulanmagan va havola yo'q bo'lsa birinchi guruh o'zi ulanadi (`tg_conn.bind_first_group`); supergroup'ga aylansa
+  (`migrate_to_chat_id`) ID va xabarlar ko'chadi (`tg_conn.migrate`). Privacy yoqiq va bot admin bo'lmasa Telegram oddiy xabarni
+  yubormaydi — `tg_conn.group_access` (getMe `can_read_all_group_messages` + getChatMember) tekshiradi, `/ulash` javobi va
+  Sozlamalar (`guruh_oqiydi`, `guruh_maslahat`) ogohlantiradi. `allowed_updates` aniq ro'yxat (message, chat_member ...).
 - `server/aqlon/backup.py` — kunlik SQLite zaxira (gzip, 14 ta), shanba kuni boshliq Telegramiga.
 - Uzoq muddatli xotira: `knowledge` jadvali, `eslab_qol`/`unut` asboblari; system promptga qo'shiladi
   (ishchilarga faqat `qoida` kategoriyasi). AI xarajati: `ai_usage` jadvali, kunlik limit `AQLON_DAILY_BUDGET_USD`.
@@ -159,7 +164,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (137 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (139 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

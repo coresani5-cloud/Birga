@@ -22,10 +22,10 @@ log = logging.getLogger("aqlon.doimiy")
 TABLES = {
     "employees": 500, "tasks": 1500, "task_log": 4000, "directives": 300, "directive_acks": 5000,
     "reminders": 500, "knowledge": 1000, "suppliers": 500, "supplier_txn": 6000, "expenses": 6000,
-    "requests": 1500, "sms_log": 3000, "chat_history": 300,
+    "requests": 1500, "sms_log": 3000, "chat_history": 300, "group_messages": 2500,
 }
 # joy yetmasa birinchi shu tartibda qisqartiriladi (kamroq muhimlari avval)
-_TRIM = ["chat_history", "sms_log", "task_log", "directive_acks", "knowledge", "tasks", "supplier_txn", "expenses",
+_TRIM = ["group_messages", "chat_history", "sms_log", "task_log", "directive_acks", "knowledge", "tasks", "supplier_txn", "expenses",
          "requests", "reminders", "directives", "employees", "suppliers"]
 _ORDER = {"task_log": "rowid", "directive_acks": "rowid"}
 KEY = "conn:jadval"

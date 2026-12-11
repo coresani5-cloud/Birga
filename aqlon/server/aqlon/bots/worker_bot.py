@@ -29,6 +29,47 @@ PHONE_KB = ReplyKeyboardMarkup(resize_keyboard=True, one_time_keyboard=True,
                                keyboard=[[KeyboardButton(text="📱 Raqamni yuborish", request_contact=True)]])
 
 
+GROUP_TYPES = ("group", "supergroup")
+MEDIA_KIND = (("photo", "rasm"), ("video", "video"), ("document", "fayl"), ("voice", "ovozli xabar"), ("audio", "audio"),
+              ("video_note", "video xabar"), ("sticker", "stiker"), ("animation", "gif"), ("poll", "so'rovnoma"),
+              ("location", "joylashuv"), ("contact", "kontakt"))
+
+
+async def group_watch(m: Message) -> None:
+    """Guruhdagi HAR bir xabar (matn, izohli rasm/video/fayl ...) haftalik tahlil uchun yoziladi.
+    Guruh supergroup'ga aylansa (ID o'zgaradi) — yangi ID ga o'tkaziladi; guruh hali ulanmagan bo'lsa — ulanadi."""
+    from .. import tg_conn
+    if m.migrate_to_chat_id:                       # eski guruh -> supergroup
+        tg_conn.migrate(m.chat.id, m.migrate_to_chat_id)
+        return
+    if m.migrate_from_chat_id:
+        tg_conn.migrate(m.migrate_from_chat_id, m.chat.id)
+        return
+    if not settings.tg_group_id:
+        if await tg_conn.maybe_bind(m.chat.id, m.chat.title or "", m.chat.type) or \
+                tg_conn.bind_first_group(m.chat.id, m.chat.title or ""):
+            await tg_conn.refresh_access()
+    if not settings.tg_group_id or str(m.chat.id) != str(settings.tg_group_id) or not m.from_user or m.from_user.is_bot:
+        return
+    text = m.text or m.caption or ""
+    kind = next((name for attr, name in MEDIA_KIND if getattr(m, attr, None)), "")
+    if kind:
+        text = f"[{kind}] {text}".strip()
+    if text and not text.startswith("/"):
+        from ..group_insights import log_message
+        log_message(m.chat.id, m.from_user.full_name, m.from_user.id, text)
+
+
+@dp.message.outer_middleware()
+async def _group_mw(handler, event, data):
+    if isinstance(event, Message) and event.chat.type in GROUP_TYPES:
+        try:
+            await group_watch(event)
+        except Exception as e:  # noqa
+            log.warning("guruh xabari yozilmadi: %s", e)
+    return await handler(event, data)
+
+
 def is_boss(uid: int) -> bool:
     return uid in settings.tg_boss_ids
 
@@ -133,8 +174,13 @@ async def added_to_chat(u: ChatMemberUpdated):
         return
     from .. import tg_conn
     field = await tg_conn.maybe_bind(u.chat.id, u.chat.title or "", u.chat.type)
-    if field == "group":
-        await u.bot.send_message(u.chat.id, "✅ Guruh MUDIR ga ulandi. Endi e'lon, rasm, video va hujjatlar shu yerga yuboriladi.")
+    if not field and u.chat.type in GROUP_TYPES and tg_conn.bind_first_group(u.chat.id, u.chat.title or ""):
+        field = "group"
+    if u.chat.type in GROUP_TYPES and str(u.chat.id) == str(settings.tg_group_id):
+        acc = await tg_conn.refresh_access()          # bot admin qilinganda ham qayta tekshiriladi
+        if field == "group":
+            note = ("\n\n⚠️ " + acc["maslahat"]) if acc and not acc.get("guruh_oqiydi") else ""
+            await u.bot.send_message(u.chat.id, "✅ Guruh MUDIR ga ulandi. Endi e'lon, rasm, video va hujjatlar shu yerga yuboriladi." + note)
 
 
 @dp.channel_post()
@@ -204,7 +250,7 @@ async def proof(m: Message):
     await m.answer("Dalil qabul qilindi ✅ Rahbarga yuborildi.")
 
 
-@dp.message(F.photo)
+@dp.message(F.photo, F.chat.type == "private")
 async def photo(m: Message):
     w = worker(m.from_user.id)
     if w:
@@ -391,20 +437,16 @@ async def bind_group(m: Message):
         await m.answer("Faqat boshliq guruhni ulay oladi.")
         return
     tg_conn.bind_group(m.chat.id, m.chat.title or "")
-    await m.answer("✅ Guruh MUDIR ga ulandi. Endi e'lon, rasm, video va hujjatlar shu yerga yuboriladi.")
+    acc = await tg_conn.refresh_access()
+    note = ("\n\n⚠️ " + acc["maslahat"]) if acc and not acc.get("guruh_oqiydi") else \
+        "\nGuruh yozishmalari haftalik tahlil uchun saqlanadi."
+    await m.answer("✅ Guruh MUDIR ga ulandi. Endi e'lon, rasm, video va hujjatlar shu yerga yuboriladi." + note)
 
 
 @dp.message(F.text)
 async def text_msg(m: Message):
     if m.chat.type != "private":
-        if not settings.tg_group_id:                 # havola bilan kutilayotgan guruh — birinchi xabarda ulanadi
-            from .. import tg_conn
-            await tg_conn.maybe_bind(m.chat.id, m.chat.title or "", m.chat.type)
-        # Guruhda suhbatga aralashmaydi — faqat ishchilar guruhi xabarlarini haftalik tahlil uchun saqlaydi
-        if settings.tg_group_id and str(m.chat.id) == str(settings.tg_group_id):
-            from ..group_insights import log_message
-            log_message(m.chat.id, m.from_user.full_name, m.from_user.id, m.text)
-        return
+        return          # guruhda suhbatga aralashmaydi — xabar `group_watch` da tahlil uchun yozilgan
     kind = _waiting_req.pop(m.from_user.id, None)
     w = worker(m.from_user.id) if kind else None
     if kind and w:
@@ -420,7 +462,15 @@ async def run():
     b = messenger.bot()
     if not b:
         return
-    await dp.start_polling(b, handle_signals=False, allowed_updates=dp.resolve_used_update_types())
+    try:
+        from .. import tg_conn
+        if (tg_conn.get() or {}).get("group"):
+            await tg_conn.refresh_access()               # privacy/admin holati Sozlamalarda ko'rinadi
+    except Exception:  # noqa
+        pass
+    updates = sorted(set(dp.resolve_used_update_types()) | {"message", "edited_message", "callback_query", "my_chat_member",
+                                                            "chat_member", "channel_post"})
+    await dp.start_polling(b, handle_signals=False, allowed_updates=updates)
 
 
 _task = None

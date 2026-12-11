@@ -58,6 +58,8 @@ class Settings:
     github_model: str = field(default_factory=lambda: _env("GITHUB_MODEL", "openai/gpt-4.1-mini"))
     mistral_key: str = field(default_factory=lambda: _env("MISTRAL_API_KEY"))
     mistral_model: str = field(default_factory=lambda: _env("MISTRAL_MODEL", "mistral-small-latest"))
+    deepseek_key: str = field(default_factory=lambda: _env("DEEPSEEK_API_KEY"))
+    deepseek_model: str = field(default_factory=lambda: _env("DEEPSEEK_MODEL", "deepseek-chat"))
 
     eleven_key: str = field(default_factory=lambda: _env("ELEVENLABS_API_KEY"))
     eleven_voice: str = field(default_factory=lambda: _env("ELEVENLABS_VOICE_ID"))

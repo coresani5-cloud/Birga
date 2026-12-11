@@ -38,6 +38,10 @@ KEYS = [
      "tavsif": "Bepul. «olish» → ro'yxatdan o'ting → «Experiment» (bepul) tarifni tanlang, telefon raqamni tasdiqlang → "
                "«Create new key» → nusxalab shu yerga qo'ying.",
      "havola": "https://console.mistral.ai/api-keys", "namuna": ""},
+    {"id": "DEEPSEEK_API_KEY", "attr": "deepseek_key", "nom": "DeepSeek (qo'shimcha miya)", "bolim": "miya",
+     "tavsif": "Arzon, pullik (kamida 2$ to'ldiriladi). «olish» → ro'yxatdan o'ting → Top up → «API keys» → «Create new API key» → "
+               "nusxalab shu yerga qo'ying.",
+     "havola": "https://platform.deepseek.com/api_keys", "namuna": "sk-..."},
     {"id": "GROQ_API_KEY", "attr": "groq_key", "nom": "Groq (tez miya)", "bolim": "miya",
      "tavsif": "Gemini band bo'lganda tez zaxira AI. Bepul.", "havola": "https://console.groq.com/keys", "namuna": "gsk_..."},
     {"id": "OPENROUTER_API_KEY", "attr": "openrouter_key", "nom": "OpenRouter (qo'shimcha miya)", "bolim": "miya",
@@ -112,6 +116,7 @@ def listing() -> list[dict]:
 _OPENAI_CHECK = {"GROQ_API_KEY": "https://api.groq.com/openai/v1/models",
                  "CEREBRAS_API_KEY": "https://api.cerebras.ai/v1/models",
                  "MISTRAL_API_KEY": "https://api.mistral.ai/v1/models",
+                 "DEEPSEEK_API_KEY": "https://api.deepseek.com/models",
                  "GITHUB_MODELS_TOKEN": "https://models.github.ai/catalog/models"}
 
 

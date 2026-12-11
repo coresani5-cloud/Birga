@@ -65,6 +65,7 @@ EXTRA = [
     ("cerebras", "cerebras_key", "https://api.cerebras.ai/v1", "cerebras_model"),
     ("github", "github_models_key", "https://models.github.ai/inference", "github_model"),
     ("mistral", "mistral_key", "https://api.mistral.ai/v1", "mistral_model"),
+    ("deepseek", "deepseek_key", "https://api.deepseek.com/v1", "deepseek_model"),
     ("openrouter", "openrouter_key", "https://openrouter.ai/api/v1", "openrouter_model"),
 ]
 FREE = {"gemini", "gemini-lite", "gemini2-lite"} | {e[0] for e in EXTRA}
@@ -104,7 +105,7 @@ def providers() -> list[dict]:
 
 
 # Tezlik bo'yicha tanlash: har provayderning o'rtacha javob vaqti (s). O'lchov bo'lmaguncha — taxminiy qiymat.
-PRIOR = {"cerebras": 0.8, "gemini-lite": 0.9, "gemini2-lite": 1.0, "groq": 1.0, "gemini": 1.6, "gemini2": 1.7, "mistral": 2.2, "github": 2.5,
+PRIOR = {"cerebras": 0.8, "gemini-lite": 0.9, "gemini2-lite": 1.0, "groq": 1.0, "gemini": 1.6, "gemini2": 1.7, "mistral": 2.2, "deepseek": 2.4, "github": 2.5,
          "anthropic": 3.0, "openrouter": 4.0}
 _speed: dict[str, float] = {}
 BUSY_PAUSE = 60                      # band/osilgan provayder shuncha soniya chetga suriladi

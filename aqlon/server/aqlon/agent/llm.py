@@ -366,7 +366,8 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools, quic
     if tools:
         body["tools"] = to_openai_tools(tools)
     if kind(p) == "gemini" or "gpt-oss" in str(p.get("model")):
-        body["reasoning_effort"] = "none" if "lite" in str(_auto_model.get(p["name"]) or p.get("model")) else "low"          # uzoq "o'ylash" yo'q — javob tezroq (qo'llamasa olib tashlanadi)
+        if "lite" not in str(_auto_model.get(p["name"]) or p.get("model")):
+            body["reasoning_effort"] = "low"      # lite modelda o'ylash o'zi o'chiq; boshqasida qisqa o'ylash
     headers = {"Authorization": f"Bearer {p['key']}"}
     if p["name"] == "openrouter":
         headers.update({"HTTP-Referer": "https://aqlon.app", "X-Title": "MUDIR"})
@@ -493,9 +494,7 @@ class _Messages:
                     running.pop(t)
                     if t.exception() is None:
                         return t.result()
-                    last = t.exception()
-                    if not _fallback_worthy(last):
-                        raise last
+                    last = t.exception()     # har qanday xato — boshqa AI baribir javob berishi mumkin
                 if nxt < len(order):
                     p_last = launch()            # biri yiqildi — darhol keyingisi
         finally:

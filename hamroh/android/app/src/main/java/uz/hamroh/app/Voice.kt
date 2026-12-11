@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
@@ -97,6 +98,20 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
     private var player: MediaPlayer? = null
     private var lang: String? = "uz-UZ"
     private var errors = 0
+    private var handled = false                       // shu tinglash siklida buyruq qayta ishlandi (partial/final takrorlanmasin)
+    private val audio by lazy { svc.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private var sysMuted = false
+
+    /** Nutq tanish «bip» tovushini o'chirish: tizim/bildirishnoma oqimlarini jimlatamiz.
+     *  Media (video, ovozli xabar) oqimiga TEGMAYMIZ — faqat hech narsa ijro etilmayotganda media bipini ham jimlatamiz. */
+    private fun muteSys(on: Boolean) {
+        val streams = mutableListOf(AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION)
+        if (on && !audio.isMusicActive) streams.add(AudioManager.STREAM_MUSIC)
+        for (st in streams) try {
+            audio.adjustStreamVolume(st, if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0)
+        } catch (_: Exception) {}
+        sysMuted = on
+    }
 
     private fun state(text: String, heard: String? = null) {
         Bus.set(voice = text)
@@ -121,6 +136,7 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
             return
         }
         running = true
+        muteSys(true)
         sr = recognizer().also { it.setRecognitionListener(this) }
         svc.tts.onDone = { speaking = false; listenSoon(300) }
         state("🎙 Tinglamoqda — «HAMROH, …» deb buyruq bering")
@@ -129,6 +145,7 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
 
     fun stop() {
         running = false
+        if (sysMuted) muteSys(false)
         main.removeCallbacksAndMessages(null)
         try { sr?.destroy() } catch (_: Exception) {}
         sr = null
@@ -144,27 +161,45 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
         if (!running || speaking) return
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 8)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)          // shovqinda uyg'otuvchini ertaroq ilg'ash uchun
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
         lang?.let { i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) }
         i
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, svc.packageName)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 900L)
+        handled = false
+        if (!sysMuted && running) muteSys(true)
         try { sr?.startListening(i) } catch (_: Exception) { listenSoon(3000) }
     }
 
     override fun onResults(results: Bundle?) {
+        if (handled) { listenSoon(150); return }
         val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
-        var cmd: String? = null
         errors = 0
-        list.firstOrNull()?.let { svc.sendVoiceState("🎙 Tinglamoqda", it) }
-        for (t in list.take(5)) { cmd = splitWake(t); if (cmd != null) break }
+        act(list, final = true)
+    }
+
+    /** Uyg'otuvchi so'z va buyruqni aniqlab, bir marta ishga tushiradi. */
+    private fun act(list: List<String>, final: Boolean) {
+        if (handled || list.isEmpty()) { if (final) listenSoon(150); return }
+        var cmd: String? = null
+        for (t in list.take(8)) { cmd = splitWake(t); if (cmd != null) break }
         if (cmd == null && System.currentTimeMillis() < followUntil) cmd = list.firstOrNull()
         when {
-            cmd == null -> listenSoon(150)
-            cmd.isEmpty() -> { followUntil = System.currentTimeMillis() + FOLLOW_MS; speakLocal("Labbay") }
+            cmd == null -> if (final) listenSoon(150)         // uyg'otuvchi yo'q — jimgina qayta tinglaymiz
+            cmd.isEmpty() -> {                                 // faqat "HAMROH" — javob beramiz (video/media ijrosida bezovta qilmaymiz)
+                handled = true
+                followUntil = System.currentTimeMillis() + FOLLOW_MS
+                svc.sendVoiceState("🎙 Tinglamoqda", list.first())
+                if (audio.isMusicActive) listenSoon(300) else speakLocal("Labbay")
+            }
             else -> {
+                handled = true
                 followUntil = 0
+                svc.sendVoiceState("🎙 Tinglamoqda", list.first())
                 Bus.set(voice = "🗣 $cmd")
                 svc.sendVoice(cmd)
                 listenSoon(400)
@@ -195,6 +230,7 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
 
     fun speakLocal(text: String) {
         speaking = true
+        if (sysMuted) muteSys(false)                 // javob eshitilishi uchun jimlikni ochamiz
         try { sr?.cancel() } catch (_: Exception) {}
         svc.tts.say(text)
     }
@@ -205,6 +241,7 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
         if (m.optBoolean("savol")) followUntil = System.currentTimeMillis() + FOLLOW_MS + 30_000
         val b64 = m.optString("audio_b64", "")
         speaking = true
+        if (sysMuted) muteSys(false)
         try { sr?.cancel() } catch (_: Exception) {}
         if (b64.isEmpty() || b64 == "null") { svc.tts.say(text); return }
         try {
@@ -233,6 +270,11 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}
-    override fun onPartialResults(partialResults: Bundle?) {}
+    override fun onPartialResults(partialResults: Bundle?) {
+        if (handled) return
+        val list = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return
+        // Buyruqni faqat uyg'otuvchidan keyingi so'z aniq bo'lsa ishga tushiramiz (shovqinda erta javob)
+        for (t in list.take(3)) { val c = splitWake(t); if (c != null && c.isNotEmpty()) { try { sr?.stopListening() } catch (_: Exception) {}; act(list, final = false); break } }
+    }
     override fun onEvent(eventType: Int, params: Bundle?) {}
 }

@@ -132,6 +132,11 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   **Doimiy jadvallar** (`doimiy.py`): Render diski vaqtinchalik — xodimlar, vazifalar, buyruqlar, eslatmalar, xotira, ta'minotchilar,
   xarajatlar, murojaatlar, SMS, suhbat har 2 daqiqada bitta siqilgan to'plam `kv conn:jadval0..3` -> vault (ombor: kalit
   `[a-z0-9_-]`, ≤64 KB, ≤20 kalit); ishga tushishda bo'sh jadval tiklanadi.
+- **Mening ovozim** (`aqlon/ovozim.py`, Sozlamalar → «🎙 Mening ovozim»): boshliq ovoz namunasini yuklaydi/yozadi -> OpenVoice v2
+  xizmati (`deploy/ovoz_space/`, FastAPI: `POST /se`, `POST /convert`; manzil `AQLON_OVOZ_URL`, ixtiyoriy `AQLON_OVOZ_KEY`) tembr beradi
+  (`kv conn:ovozim`, fayl saqlanmaydi). `voice.tts` har javobni shu tembrga o'giradi (xato/uzoq bo'lsa asl ovoz, 2 daq dam).
+  `GET/POST/PATCH/DELETE /api/ovozim`, `POST /api/ovozim/sinov {tau}`; `device_voice` javobida `ovozim: true`. Xizmat joylashuvi hal qilinmagan
+  (HF Docker Space endi PRO talab qiladi).
 - `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,
@@ -150,7 +155,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (129 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (132 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

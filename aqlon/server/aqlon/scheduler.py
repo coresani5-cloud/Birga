@@ -216,6 +216,8 @@ def start() -> AsyncIOScheduler:
     s.add_job(reminders_job, "interval", minutes=1)
     s.add_job(avtomat_job, "interval", minutes=1)
     s.add_job(self_ping, "interval", minutes=9)
+    from . import ovozim
+    s.add_job(ovozim.wake, "interval", hours=6)          # bepul HF Space uxlab qolmasin
     s.add_job(tg_record, "cron", hour=21, minute=5)
     s.add_job(debt_collection, "cron", day_of_week="mon", hour=10, minute=0)
     s.add_job(backup.daily_backup, "cron", hour=23, minute=30)

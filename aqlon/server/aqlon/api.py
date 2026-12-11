@@ -616,6 +616,60 @@ async def tts(body: TtsIn):
     return {"audio_b64": base64.b64encode(audio).decode() if audio else None}
 
 
+# ------------------------------------------------------------------ boshliqning o'z ovozi (OpenVoice, HF Space)
+class OvozimIn(BaseModel):
+    tau: float | None = None
+    yoqiq: bool | None = None
+
+
+@app.get("/api/ovozim", dependencies=[Depends(auth)])
+async def ovozim_get():
+    from . import ovozim
+    return ovozim.public()
+
+
+@app.post("/api/ovozim", dependencies=[Depends(auth)])
+async def ovozim_learn(file: UploadFile = File(...)):
+    """Ovoz namunasi (10 s – 5 daq, wav/mp3/m4a/webm) -> tembr. Faylning o'zi saqlanmaydi."""
+    from . import ovozim
+    data = await file.read()
+    if len(data) > 40 * 1024 * 1024:
+        raise HTTPException(413, "Fayl 40 MB dan katta")
+    r = await ovozim.learn(data, file.filename or "namuna.wav")
+    if not r.get("ok"):
+        raise HTTPException(400, r["error"])
+    return r
+
+
+@app.patch("/api/ovozim", dependencies=[Depends(auth)])
+async def ovozim_set(b: OvozimIn):
+    from . import ovozim
+    r = ovozim.set_opts(b.tau, b.yoqiq)
+    if not r.get("ok"):
+        raise HTTPException(400, r["error"])
+    return r
+
+
+@app.delete("/api/ovozim", dependencies=[Depends(auth)])
+async def ovozim_del():
+    from . import ovozim
+    return ovozim.remove()
+
+
+@app.post("/api/ovozim/sinov", dependencies=[Depends(auth)])
+async def ovozim_test(b: OvozimIn):
+    """Sinov gapini tanlangan tau bilan aytadi (saqlamaydi) — boshliq 0.2 / 0.3 / 0.5 ni solishtiradi."""
+    from . import ovozim
+    mp3, src = await voice._tts_raw("Assalomu alaykum! Men MUDIR, sizning shaxsiy yordamchingizman.")
+    if not mp3:
+        raise HTTPException(400, "Asl ovoz yasalmadi (Edge/ElevenLabs ishlamayapti)")
+    t0 = time.monotonic()
+    out = await ovozim.convert(mp3, src, tau=b.tau, force=True)
+    if not out:
+        raise HTTPException(502, "Ovoz xizmati javob bermadi — u uyg'onayotgan bo'lishi mumkin, 1–2 daqiqadan keyin qayta bosing")
+    return {"audio_b64": base64.b64encode(out).decode(), "soniya": round(time.monotonic() - t0, 1)}
+
+
 @app.post("/api/voice", dependencies=[Depends(auth)])
 async def voice_chat(file: UploadFile = File(...), session: str = Query("app"), speak: bool = Query(True)):
     raw = await file.read()
@@ -821,6 +875,8 @@ async def device_voice(name: str, msg: dict) -> dict:
     if msg.get("audio", True):
         audio = await voice.tts(out["text"], human=True)
         out["audio_b64"] = base64.b64encode(audio).decode() if audio else None
+        from . import ovozim
+        out["ovozim"] = bool(audio) and ovozim.active()   # server o'zi o'girdi — qurilma qayta o'girmasin
     db.audit("pc:" + name, "voice", {"q": text[:200]})
     return out
 

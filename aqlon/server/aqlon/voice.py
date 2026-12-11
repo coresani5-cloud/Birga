@@ -145,21 +145,31 @@ async def _edge(text: str, human: bool = False) -> bytes | None:
     return await _edge_one(text, settings.edge_rate, settings.edge_pitch) or None
 
 
-async def tts(text: str, human: bool = False) -> bytes | None:
-    """MP3 qaytaradi: ElevenLabs (kalit bo'lsa) -> Edge o'zbek neyron ovozi -> None (ilova brauzer ovozi).
+async def tts(text: str, human: bool = False, own: bool = True) -> bytes | None:
+    """MP3. Boshliq o'z ovozini qo'ygan bo'lsa (`ovozim`) — javob uning tembriga o'giriladi (hamma qurilmada bir xil)."""
+    mp3, src = await _tts_raw(text, human)
+    if mp3 and own:
+        from . import ovozim
+        if ovozim.active():
+            return await ovozim.convert(mp3, src) or mp3
+    return mp3
+
+
+async def _tts_raw(text: str, human: bool = False) -> tuple[bytes | None, str]:
+    """(MP3, manba) qaytaradi: ElevenLabs (kalit bo'lsa) -> Edge o'zbek neyron ovozi -> None (ilova brauzer ovozi).
     human=True — suhbat javobi: o'ylanish so'zlari, pauzalar va jonli ohang (speech_uz.humanize)."""
     text = clean_for_speech(text)
     if human:
         text = speech_uz.humanize(text)
     if not text:
-        return None
+        return None, ""
     if not (settings.eleven_key and settings.eleven_voice):
         if settings.edge_tts and _edge_available():
             try:
-                return await _edge(text, human)
+                return await _edge(text, human), "edge:" + settings.edge_voice
             except Exception as e:  # tarmoq yoki xizmat xatosi — ilova jim qolmaydi, brauzer ovoziga o'tadi
                 log.warning("Edge TTS xatosi: %s", e)
-        return None
+        return None, ""
     async with httpx.AsyncClient(timeout=120) as c:
         r = await c.post(f"{EL}/text-to-speech/{settings.eleven_voice}",
                          headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},
@@ -170,4 +180,4 @@ async def tts(text: str, human: bool = False) -> bytes | None:
                              headers={"xi-api-key": settings.eleven_key, "accept": "audio/mpeg"},
                              json={"text": text[:2500], "model_id": settings.eleven_tts_model})
         r.raise_for_status()
-        return r.content
+        return r.content, "eleven:" + settings.eleven_voice

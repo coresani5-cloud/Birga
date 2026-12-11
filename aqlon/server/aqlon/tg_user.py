@@ -339,6 +339,8 @@ async def _analyze(cl, rows: list, limit: int) -> int:
             if row:
                 db.ex("UPDATE group_messages SET text=? WHERE id=?", ((row["text"] + f" — mazmuni: {about}")[:3000], rid))
                 done += 1
+                if isinstance(_state.get("natija"), dict):
+                    _state["natija"]["fayl_tahlili"] = done
     return done
 
 
@@ -400,6 +402,11 @@ async def sync(days: int = 0, media: bool = True, media_max: int = MEDIA_MAX) ->
                               "text": msg.message or "", "kind": media_kind(msg), "topic": topic_id(msg, forum),
                               "_msg": msg})
             added, rows = store(chat_id, items, topics)
+            _state["natija"] = {"ok": True, "korildi": len(items), "qoshildi": added, "mavzular": sorted(set(topics.values())),
+                                "fayl_tahlili": 0, "jarayonda": bool(media and rows), "guruh": getattr(ent, "title", ""),
+                                "vaqt": db.now()}
+            log.info("tg akkaunt arxivi: %s xabar o'qildi, %s qo'shildi, %s mavzu; fayllar tahlil qilinmoqda",
+                     len(items), added, len(set(topics.values())))
             analysed = await _analyze(cl, rows, media_max) if media and rows else 0
             c = get() or c
             c.setdefault("last_id", {})[str(chat_id)] = max_id

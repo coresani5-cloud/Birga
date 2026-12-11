@@ -690,6 +690,10 @@ async def run_tool(name: str, a: dict) -> dict:
         if (act in RISKY_ACTIONS or act in PHONE_RISKY) and not a.get("tasdiqlandi"):
             return _confirm_needed({"qurilma": dev, "amal": act, "params": a.get("params")})
         res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=(600 if act in ("steps", "scroll", "press", "wait", "video") else 90))
+        if kind == "telefon" and "Noma'lum amal" in str(res.get("error", "")):
+            res["error"] = (f"Telefondagi HAMROH ilovasi eski — «{act}» amalini bilmaydi. Egangga ayt: ilovani bir marta "
+                            "yangilasin: https://github.com/coresani5-cloud/Birga/releases/download/hamroh-latest/HAMROH.apk "
+                            "(keyingi yangilanishlar o'zi o'rnatiladi). Telefonda «yangilan» amalini ham sinab ko'r.")
         data = res.get("data")
         if isinstance(data, dict) and data.get("image_b64"):
             rid = media.save(base64.b64decode(data["image_b64"]), data.get("mime", "image/jpeg"), f"ekran-{act}", "kompyuter")

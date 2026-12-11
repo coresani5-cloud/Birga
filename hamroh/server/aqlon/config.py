@@ -60,6 +60,13 @@ class Settings:
     mistral_model: str = field(default_factory=lambda: _env("MISTRAL_MODEL", "mistral-small-latest"))
     deepseek_key: str = field(default_factory=lambda: _env("DEEPSEEK_API_KEY"))
     deepseek_model: str = field(default_factory=lambda: _env("DEEPSEEK_MODEL", "deepseek-chat"))
+    # yana bepul miyalar (OpenAI-mos, haqiqiy bepul limit — Gemini tugaganda zaxira bo'ladi)
+    sambanova_key: str = field(default_factory=lambda: _env("SAMBANOVA_API_KEY"))
+    sambanova_model: str = field(default_factory=lambda: _env("SAMBANOVA_MODEL", "Meta-Llama-3.3-70B-Instruct"))
+    nvidia_key: str = field(default_factory=lambda: _env("NVIDIA_API_KEY"))
+    nvidia_model: str = field(default_factory=lambda: _env("NVIDIA_MODEL", "meta/llama-3.3-70b-instruct"))
+    chutes_key: str = field(default_factory=lambda: _env("CHUTES_API_KEY"))
+    chutes_model: str = field(default_factory=lambda: _env("CHUTES_MODEL", "deepseek-ai/DeepSeek-V3-0324"))
 
     eleven_key: str = field(default_factory=lambda: _env("ELEVENLABS_API_KEY"))
     eleven_voice: str = field(default_factory=lambda: _env("ELEVENLABS_VOICE_ID"))

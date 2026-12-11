@@ -44,6 +44,15 @@ KEYS = [
      "havola": "https://platform.deepseek.com/api_keys", "namuna": "sk-..."},
     {"id": "GROQ_API_KEY", "attr": "groq_key", "nom": "Groq (tez miya)", "bolim": "miya",
      "tavsif": "Gemini band bo'lganda tez zaxira AI. Bepul.", "havola": "https://console.groq.com/keys", "namuna": "gsk_..."},
+    {"id": "SAMBANOVA_API_KEY", "attr": "sambanova_key", "nom": "SambaNova (tez bepul miya)", "bolim": "miya",
+     "tavsif": "Juda tez, bepul (Llama 3.3 70B). Kartasiz. «olish» → ro'yxatdan o'ting → «API Keys» → «Generate new key» → "
+               "nusxalab shu yerga qo'ying.", "havola": "https://cloud.sambanova.ai/apis", "namuna": ""},
+    {"id": "NVIDIA_API_KEY", "attr": "nvidia_key", "nom": "NVIDIA NIM (bepul miya)", "bolim": "miya",
+     "tavsif": "NVIDIA bepul AI (Llama 3.3 70B va b.). Kartasiz, saxiy limit. «olish» → ro'yxatdan o'ting → istalgan modelda "
+               "«Get API Key» → «Generate Key» → nusxalab shu yerga qo'ying.", "havola": "https://build.nvidia.com/", "namuna": "nvapi-..."},
+    {"id": "CHUTES_API_KEY", "attr": "chutes_key", "nom": "Chutes (bepul miya)", "bolim": "miya",
+     "tavsif": "Bepul ochiq AI (DeepSeek V3, GLM va b.). «olish» → ro'yxatdan o'ting → «API Keys» → yangi kalit → "
+               "nusxalab shu yerga qo'ying.", "havola": "https://chutes.ai/app/api", "namuna": "cpk_..."},
     {"id": "OPENROUTER_API_KEY", "attr": "openrouter_key", "nom": "OpenRouter (qo'shimcha miya)", "bolim": "miya",
      "tavsif": "Yana bir zaxira AI (bepul modellar bor).", "havola": "https://openrouter.ai/keys", "namuna": "sk-or-..."},
     {"id": "ANTHROPIC_API_KEY", "attr": "anthropic_key", "nom": "Anthropic Claude (eng aqlli, pullik)", "bolim": "miya",
@@ -117,6 +126,9 @@ _OPENAI_CHECK = {"GROQ_API_KEY": "https://api.groq.com/openai/v1/models",
                  "CEREBRAS_API_KEY": "https://api.cerebras.ai/v1/models",
                  "MISTRAL_API_KEY": "https://api.mistral.ai/v1/models",
                  "DEEPSEEK_API_KEY": "https://api.deepseek.com/models",
+                 "SAMBANOVA_API_KEY": "https://api.sambanova.ai/v1/models",
+                 "NVIDIA_API_KEY": "https://integrate.api.nvidia.com/v1/models",
+                 "CHUTES_API_KEY": "https://llm.chutes.ai/v1/models",
                  "GITHUB_MODELS_TOKEN": "https://models.github.ai/catalog/models"}
 
 

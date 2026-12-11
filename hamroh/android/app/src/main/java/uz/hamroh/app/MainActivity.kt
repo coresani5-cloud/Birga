@@ -19,7 +19,13 @@ import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -94,15 +100,14 @@ class MainActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(22), dp(18), dp(28))
+            setPadding(dp(18), dp(10), dp(18), dp(28))
             setBackgroundColor(bg)
-            addView(tv("HAMROH", 30f, accent, true))
-            addView(tv("Shaxsiy AI yordamchingiz — telefonni siz uchun boshqaradi", 14f, dim))
+            addView(tv("Bir martalik sozlash — 3 ta tugmani ketma-ket bosing", 17f, text, true))
+            addView(tv("Hammasi ✅ bo'lgach HAMROH telefonda ilova ochadi, reels aylantiradi, Telegram'da yozadi, rasm oladi.", 13f, dim))
+            addView(box(accessBtn, permBtn, batBtn, voiceBox, voiceNote))
             addView(box(tv("Holat", 13f, dim), status, code,
-                tv("Kod chiqsa — HAMROH saytida: Telefon va noutbuk → «Qurilma ulash» ga yozing yoki «Ulash» tugmasini bosing.", 13f, dim)))
-            addView(box(tv("Bir martalik sozlash", 16f, text, true),
-                tv("Hammasini yoqsangiz HAMROH telefonda ilova ochadi, reels aylantiradi, Telegram'da yozadi, rasm oladi.", 13f, dim),
-                accessBtn, permBtn, batBtn, voiceBox, voiceNote))
+                tv("Kod chiqsa — HAMROH saytida: Telefon va noutbuk → «Qurilma ulash» ga shu kodni yozing.", 13f, dim)))
+            addView(btn("HAMROH'ni ochish  →") { showWeb(true) })
             addView(box(tv("Server", 13f, dim), tv(Cfg.server, 13f, text).also { serverTv = it },
                 Button(this@MainActivity).apply {
                     this.text = "Server manzilini o'zgartirish"; isAllCaps = false; setOnClickListener { editServer() }
@@ -116,9 +121,81 @@ class MainActivity : Activity() {
                     }
                 }))
         }
-        setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(root) })
+        setupView = ScrollView(this).apply { setBackgroundColor(bg); addView(root) }
+        web = makeWeb()
+        toggle = Button(this).apply {
+            isAllCaps = false; textSize = 13f; setTextColor(text)
+            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(card) }
+            setOnClickListener { showWeb(setupView.visibility == View.VISIBLE) }
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(8)); setBackgroundColor(bg)
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.mipmap.ic_launcher)
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            })
+            addView(tv("  HAMROH", 24f, accent, true).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(toggle)
+        }
+        val full = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(bg)
+            addView(header)
+            addView(setupView, full)
+            addView(web, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        })
+        // Sozlash tugagan bo'lsa — darhol HAMROH (zarrachali yuz, suhbat); bo'lmasa — 3 ta tugma
+        showWeb(accessOn() && permsOk() && batteryOk() && Bus.code.isEmpty())
         HamrohService.start(this)
         Bus.listener = Runnable { refresh() }
+    }
+
+    private lateinit var setupView: ScrollView
+    private lateinit var web: WebView
+    private lateinit var toggle: Button
+    private var webLoaded = false
+
+    private fun showWeb(on: Boolean) {
+        setupView.visibility = if (on) View.GONE else View.VISIBLE
+        web.visibility = if (on) View.VISIBLE else View.GONE
+        toggle.text = if (on) "⚙ Sozlash" else "HAMROH →"
+        if (on && !webLoaded) { webLoaded = true; web.loadUrl(Cfg.server.trimEnd('/') + "/") }
+    }
+
+    @Suppress("SetJavaScriptEnabled")
+    private fun makeWeb() = WebView(this).apply {
+        setBackgroundColor(bg)
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.databaseEnabled = true
+        settings.mediaPlaybackRequiresUserGesture = false
+        settings.allowFileAccess = false
+        val host = Uri.parse(Cfg.server).host
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                if (req.url.host == host) return false
+                try { startActivity(Intent(Intent.ACTION_VIEW, req.url)) } catch (_: Exception) {}
+                return true
+            }
+        }
+        webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                // mikrofon/kamera: faqat o'z saytimizga va ilova ruxsati berilgan bo'lsa
+                if (request.origin.host == host) request.grant(request.resources) else request.deny()
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when {
+            web.visibility == View.VISIBLE && web.canGoBack() -> web.goBack()
+            setupView.visibility == View.VISIBLE && webLoaded -> showWeb(true)
+            else -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
     }
 
     private var serverTv: TextView? = null

@@ -283,7 +283,7 @@ NEW_TOOLS = [
       "'Bugun nima qilishim kerak?', 'kunim qanday?' savollari uchun."),
     T("ob_havo", "Ob-havo: hozirgi holat va 3 kunlik prognoz (Open-Meteo). Shahar aytilmasa — egasining shahri.",
       {"shahar": {"type": "string"}}),
-    T("telefon", "Egasining Android telefonida amal (HAMROH ilovasi yoki Termux agenti). Amallar: battery (batareya), "
+    T("telefon", "Egasining Android telefonida amal (HAMROH Android ilovasi, Termux kerak emas). Amallar: battery (batareya), "
       "location (joylashuv), notify (title,text — telefonga bildirishnoma), open_url (params.url — sayt, YouTube video/kanal "
       "havolasi, xaritada joy 'geo:0,0?q=Chorsu bozori', yo'l ko'rsatish 'google.navigation:q=Manzil'), open_app (params.name — "
       "ilova nomi: youtube, telegram, instagram, whatsapp, tiktok, chrome, xarita, yandex, kamera, sozlamalar, galereya, click, "
@@ -683,8 +683,8 @@ async def run_tool(name: str, a: dict) -> dict:
         kind = "telefon" if name == "telefon" else "kompyuter"
         dev = hub.pick(kind, a.get("qurilma"))
         if not dev:
-            what = ("Telefon agenti ulanmagan. Telefonda Termux + HAMROH telefon agentini ishga tushiring "
-                    "(Sozlamalar → Qurilmalar → Telefon).") if kind == "telefon" else (
+            what = ("Telefon ulanmagan. Telefonga HAMROH ilovasini o'rnating (sayt/o/hamroh.apk), ochib «Telefonni boshqarish» "
+                    "(Maxsus imkoniyatlar) ni yoqing va ekrandagi ichki kodni «Telefon va noutbuk → Qurilma ulash» ga yozing.") if kind == "telefon" else (
                     "Noutbuk/kompyuter agenti ulanmagan. Kompyuterda HAMROH agentini ishga tushiring (Sozlamalar → Qurilmalar).")
             return {"ok": False, "error": what, "ulangan": hub.online}
         if (act in RISKY_ACTIONS or act in PHONE_RISKY) and not a.get("tasdiqlandi"):

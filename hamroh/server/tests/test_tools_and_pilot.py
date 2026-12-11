@@ -26,7 +26,7 @@ async def test_confirmation_required_for_post_and_risky_device(monkeypatch):
     assert (await run_tool("telegram_shaxsiy", {"amal": "yubor", "chat": "Onam", "matn": "salom"}))["tasdiq_kerak"]
     # qurilma ulanmagan bo'lsa — tushunarli xato
     r = await run_tool("telefon", {"amal": "battery"})
-    assert r["ok"] is False and "Telefon agenti ulanmagan" in r["error"]
+    assert r["ok"] is False and "Telefon ulanmagan" in r["error"]
     monkeypatch.setitem(hub.agents, "noutbuk", object())
     monkeypatch.setitem(hub.agents, "telefon", object())
     monkeypatch.setitem(hub.info, "telefon", {"turi": "telefon"})

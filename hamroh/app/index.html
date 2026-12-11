@@ -1819,9 +1819,6 @@ async function pQurilmalar() {
   await loadStatus();
   const q = S.st.qurilmalar || [], tel = q.filter(x => x.turi === 'telefon'), pcs = q.filter(x => x.turi !== 'telefon');
   const box = (title, icn, list, acts, kind) => `<div class="card"><h3>${ic(icn)} ${title} <span class="badge ${list.length ? 'b-ok' : 'b-bad'}">${list.length ? list.map(x => esc(x.nomi)).join(', ') : 'ulanmagan'}</span></h3>
-    ${list.some(x => x.termux_api === false) ? `<div class="small down" style="margin-bottom:8px">⚠️ Telefonda <b>Termux:API</b> ishlamayapti — batareya, fonar, kamera, tebranish bajarilmaydi.
-      «Termux:API» ilovasini F-Droid'dan o'rnating (Termux bilan bir joydan), Termux'da <code>pkg install termux-api</code> yozing va
-      Sozlamalar → Ilovalar → Termux:API → Ruxsatlar'ni yoqing. Keyin Termux'ni qayta oching.</div>` : ''}
     ${list.map(x => `<div class="small" style="margin-bottom:8px">🎙 <b>${esc(x.nomi)}</b> — «HAMROH, …» chaqiruvi:
       ${x.ovoz === false ? '<span class="down">o\'chiq</span>' : x.ovoz ? '<span class="up">yoqilgan</span>' : '<span class="dim">noma\'lum (ilovani yangilang)</span>'}
       ${x.ovoz_holat ? ` · ${esc(x.ovoz_holat)}` : ''}${x.eshitildi ? `<br><span class="dim">Oxirgi eshitilgan gap: «${esc(x.eshitildi)}»</span>` : ''}</div>`).join('')}
@@ -1836,7 +1833,7 @@ async function pQurilmalar() {
           2) HAMROH ni oching → 3 ta tugmani bosing: <b>Telefonni boshqarish</b> (Maxsus imkoniyatlar → HAMROH → Yoqish),
           <b>Ruxsatlar</b>, <b>Batareya</b>.<br>3) Ekrandagi kodni pastga yozing. Shundan keyin HAMROH telefonda ilova ochadi,
           reels aylantiradi, Telegram'da yozadi, rasm oladi.<br><i>Samsung: «Cheklangan sozlama» desa — Sozlamalar → Ilovalar → HAMROH → ⋮ →
-          «Cheklangan sozlamalarga ruxsat berish».</i> Eski Termux agentini o'chirib qo'ying.
+          «Cheklangan sozlamalarga ruxsat berish».</i> Termux kerak emas — eski Termux agentini o'chirib qo'ying.
           <details style="margin-top:6px"><summary><b>O'rnatilmayaptimi?</b></summary>
           • Chrome «Fayl zararli bo'lishi mumkin» desa — «Baribir yuklab olish».<br>
           • <b>Play Protect</b> «Xavfli ilova bloklandi» desa — «Batafsil» → <b>«Baribir o'rnatish»</b> (HAMROH ekranni boshqaradi,
@@ -1867,12 +1864,8 @@ async function pQurilmalar() {
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
         <button class="btn sm ghost" data-zip="telefon">⬇️ Telefon agenti (Android)</button>
         <button class="btn sm ghost" data-zip="noutbuk">⬇️ Noutbuk agenti (Windows / macOS / Linux)</button></div>
-      <details style="margin-top:14px"><summary class="small dim">Boshqa usul: Termux (telefon) yoki cmd buyrug'i (kompyuter)</summary>
+      <details style="margin-top:14px"><summary class="small dim">Boshqa usul: cmd buyrug'i (kompyuter)</summary>
       <div class="steps" style="margin-top:8px">
-        <div class="small"><b>📱 Telefon (Android):</b> Play Market emas, <b>F-Droid</b> dan <b>Termux</b> va <b>Termux:API</b> ni o'rnating.
-          Termux'ni ochib, shu qatorni nusxalab qo'ying va Enter bosing — kod o'zi chiqadi:</div>
-        <div class="row" style="gap:8px;margin:6px 0 12px"><code class="cmd" id="cmdTel">curl -sL ${esc(location.origin)}/o/telefon | bash</code>
-          <button class="btn sm" data-copy="cmdTel">📋 Nusxa</button></div>
         <div class="small"><b>💻 Kompyuter (Windows):</b> Pusk → <b>cmd</b> yoki <b>PowerShell</b> ni oching, shu qatorni qo'ying va Enter bosing (Python bo'lmasa o'zi o'rnatadi):</div>
         <div class="row" style="gap:8px;margin:6px 0 4px"><code class="cmd" id="cmdWin">powershell -ExecutionPolicy Bypass -Command "irm ${esc(location.origin)}/o/windows | iex"</code>
           <button class="btn sm" data-copy="cmdWin">📋 Nusxa</button></div>
@@ -1915,7 +1908,7 @@ async function pQurilmalar() {
       if (!r.ok) throw new Error('HTTP ' + r.status); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob());
       a.download = 'hamroh_' + b.dataset.zip + '_agent.zip'; a.click(); } catch (e) { toast('⚠️ ' + e.message); } });
   const show = (kind, d) => { const o = $(`[data-out="${kind}"]`);
-    if (d && 'image_b64' in d && !d.image_b64) o.innerHTML = `<div class="small down">⚠️ Rasm kelmadi: Termux:API ga kamera ruxsatini bering (Sozlamalar → Ilovalar → Termux:API → Ruxsatlar).</div>`;
+    if (d && 'image_b64' in d && !d.image_b64) o.innerHTML = `<div class="small down">⚠️ Rasm kelmadi: HAMROH ilovasiga kamera ruxsatini bering (Sozlamalar → Ilovalar → HAMROH → Ruxsatlar).</div>`;
     else if (d && d.image_b64) o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Rasm">`;
     else if (d && d.latitude) o.innerHTML = `<div class="small">${kv({ Kenglik: d.latitude, Uzunlik: d.longitude, 'Aniqlik (m)': Math.round(d.accuracy || 0) })}</div><a class="btn sm" target="_blank" rel="noopener" href="https://maps.google.com/?q=${d.latitude},${d.longitude}">🗺 Xaritada ochish</a>`;
     else o.innerHTML = `<div class="small">${kv(typeof d === 'object' ? d : { natija: d })}</div>`; };

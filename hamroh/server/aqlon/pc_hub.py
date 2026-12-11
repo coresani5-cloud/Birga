@@ -45,7 +45,10 @@ class PCHub:
     def pick(self, kind: str, name: str | None = None) -> str | None:
         if name and name in self.agents:
             return name
-        return next((n for n in self.agents if self.kind(n) == kind), None)
+        found = [n for n in self.agents if self.kind(n) == kind]
+        # HAMROH ilovasi (to'liq boshqaruv) Termux agentidan ustun
+        found.sort(key=lambda n: "termux" in str((self.info.get(n) or {}).get("os", "")).lower())
+        return found[0] if found else None
 
     @staticmethod
     def norm_code(code: str) -> str:

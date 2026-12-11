@@ -229,7 +229,7 @@ def test_ilova_havolalari():
     from aqlon import api
     c = TestClient(api.app)
     r = c.get("/o/hamroh.apk", follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"].endswith("/HAMROH.apk")
+    assert r.status_code == 302 and "/HAMROH.apk?v=" in r.headers["location"]
     assert c.get("/o/hamroh.exe", follow_redirects=False).headers["location"].endswith("/HAMROH.exe")
     names = {t["name"]: t for t in TOOLS}
     assert "click_text" in names["telefon"]["description"] and "steps" in names["telefon"]["description"]

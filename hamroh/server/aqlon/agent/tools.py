@@ -289,7 +289,7 @@ NEW_TOOLS = [
       "ilova nomi: youtube, telegram, instagram, whatsapp, tiktok, chrome, xarita, yandex, kamera, sozlamalar, galereya, click, "
       "payme ... yoki paket nomi), "
       "clipboard_get, clipboard_set (text), torch (on: true/false), volume (level 0-15), vibrate, tts (text — telefon "
-      "ovoz bilan aytadi), photo (rasm; params.kamera: 'orqa' yoki 'oldi'/selfi; galereyaga ham saqlanadi), yangilan (HAMROH ilovasini eng yangi versiyaga o'zi yangilaydi), versiya, video (params.kamera 'orqa'/'oldi', params.soniya 3–60, sukut 60; ovoz bilan; galereyaga Movies/HAMROH saqlanadi, natijada galereya manzili), wifi_info, contacts (qidiruv: q), sms_list (soni), "
+      "ovoz bilan aytadi), photo (rasm; params.kamera: 'orqa' yoki 'oldi'/selfi; galereyaga ham saqlanadi), cam_frame (jonli kamera kadri: params.kamera 'orqa'/'oldi' — ketma-ket chaqirilsa video kabi jonli), live_off (kamerani yopish), yangilan (HAMROH ilovasini eng yangi versiyaga o'zi yangilaydi), versiya, video (params.kamera 'orqa'/'oldi', params.soniya 3–60, sukut 60; ovoz bilan; galereyaga Movies/HAMROH saqlanadi, natijada galereya manzili), wifi_info, contacts (qidiruv: q), sms_list (soni), "
       "call_log (soni), sms_send (raqam,text), call (raqam). "
       "EKRANNI BOSHQARISH (HAMROH ilovasi): screen_text (ekrandagi yozuvlar, tugmalar va ularning x,y joyi — avval shuni "
       "ko'r), click_text (text — shu yozuvli tugma/elementni bosadi; index), tap (x,y — piksel yoki 0..1 ulush), long_press, "

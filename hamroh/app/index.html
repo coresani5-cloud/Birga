@@ -275,6 +275,13 @@ code.cmd{flex:1;min-width:0;display:block;padding:9px 12px;border-radius:10px;ba
 .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:14px;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .pc-img{width:100%;border-radius:12px;border:1px solid var(--line2);display:block;background:#000}
+.live-ov{position:fixed;inset:0;z-index:120;background:rgba(2,10,14,.96);display:none;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:12px}
+.live-ov.on{display:flex}
+.live-top{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+.live-top .btn{min-width:92px}
+.live-img{max-width:min(96vw,760px);max-height:72vh;width:auto;border-radius:16px;border:1px solid var(--line2);background:#000;box-shadow:0 20px 60px -20px rgba(0,0,0,.8)}
+.live-meta{font-size:12.5px;color:var(--muted)}
+.live-x{position:absolute;top:calc(12px + var(--safe-t));right:14px;width:42px;height:42px;border-radius:50%;border:1px solid var(--line2);background:var(--card2);color:var(--text);font-size:20px}
 .skel{background:linear-gradient(90deg,rgba(148,163,184,.08),rgba(148,163,184,.16),rgba(148,163,184,.08));
   background-size:200% 100%;animation:sk 1.2s infinite;border-radius:12px;min-height:110px}
 @keyframes sk{to{background-position:-200% 0}}
@@ -696,6 +703,65 @@ function wakeUi(on) {
 function wakePing() { fetch(base() + '/healthz', { cache: 'no-store' }).catch(() => {}); }
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakePing(); });
 wakePing();
+let LIVE = null;
+function openLive(kind, dev) {
+  if (!dev) { toast('Qurilma ulanmagan'); return; }
+  closeLive();
+  let ov = document.getElementById('liveOv');
+  if (!ov) {
+    ov = document.createElement('div'); ov.id = 'liveOv'; ov.className = 'live-ov';
+    ov.innerHTML = `<button class="live-x" id="liveX">✕</button>
+      <div class="live-top">
+        <button class="btn sm" data-src="cam:orqa">📷 Orqa kamera</button>
+        <button class="btn sm" data-src="cam:oldi">🤳 Oldi kamera</button>
+        <button class="btn sm" data-src="screen">🖥 Ekran</button>
+      </div>
+      <img class="live-img" id="liveImg" alt="Jonli">
+      <div class="live-meta" id="liveMeta">Ulanmoqda…</div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('#liveX').onclick = closeLive;
+  }
+  // telefon bo'lmasa kamera tugmalarini yashiramiz
+  ov.querySelectorAll('[data-src^="cam"]').forEach(b => b.style.display = kind === 'telefon' ? '' : 'none');
+  const meta = ov.querySelector('#liveMeta'), img = ov.querySelector('#liveImg');
+  const state = { kind, dev, src: kind === 'telefon' ? 'cam:orqa' : 'screen', stop: false, busy: false, fps: 0, t0: Date.now(), n: 0 };
+  LIVE = state;
+  ov.querySelectorAll('[data-src]').forEach(b => b.onclick = () => {
+    state.src = b.dataset.src;
+    ov.querySelectorAll('[data-src]').forEach(x => x.classList.toggle('primary', x.dataset.src === state.src));
+  });
+  ov.querySelectorAll('[data-src]').forEach(x => x.classList.toggle('primary', x.dataset.src === state.src));
+  ov.classList.add('on');
+  const tick = async () => {
+    if (state.stop) return;
+    if (!state.busy) {
+      state.busy = true;
+      const cam = state.src.startsWith('cam');
+      const act = cam ? 'cam_frame' : 'screenshot';
+      const prm = cam ? { kamera: state.src.split(':')[1], maxW: 720 } : {};
+      try {
+        const r = await api('/api/pc/' + act + '?pc=' + encodeURIComponent(state.dev), { body: prm, noLogout: true });
+        if (!state.stop) {
+          if (r.ok && r.data && r.data.image_b64) {
+            img.src = 'data:' + (r.data.mime || 'image/jpeg') + ';base64,' + r.data.image_b64;
+            state.n++; const sec = (Date.now() - state.t0) / 1000;
+            if (sec > 1) { state.fps = (state.n / sec).toFixed(1); }
+            meta.textContent = `${cam ? (state.src.split(':')[1] === 'oldi' ? 'Oldi kamera' : 'Orqa kamera') : 'Ekran'} · ${state.dev} · ~${state.fps} kadr/s`;
+          } else { meta.textContent = '⚠️ ' + ((r && r.error) || 'kadr kelmadi') + ' — qayta urinilmoqda…'; }
+        }
+      } catch (e) { if (!state.stop) meta.textContent = '⚠️ ' + e.message; }
+      state.busy = false;
+    }
+    if (!state.stop) state.timer = setTimeout(tick, state.src.startsWith('cam') ? 250 : 700);
+  };
+  tick();
+}
+function closeLive() {
+  if (LIVE) { LIVE.stop = true; clearTimeout(LIVE.timer);
+    if (LIVE.kind === 'telefon') { try { api('/api/pc/live_off?pc=' + encodeURIComponent(LIVE.dev), { body: {}, noLogout: true }); } catch (e) {} }
+    LIVE = null; }
+  const ov = document.getElementById('liveOv'); if (ov) ov.classList.remove('on');
+}
 async function api(path, opt = {}) {
   const headers = Object.assign({}, opt.headers || {});
   if (S.token) headers['Authorization'] = 'Bearer ' + S.token;
@@ -1844,7 +1910,8 @@ async function pQurilmalar() {
     ${list.map(x => `<div class="small" style="margin-bottom:8px">🎙 <b>${esc(x.nomi)}</b> — «HAMROH, …» chaqiruvi:
       ${x.ovoz === false ? '<span class="down">o\'chiq</span>' : x.ovoz ? '<span class="up">yoqilgan</span>' : '<span class="dim">noma\'lum (ilovani yangilang)</span>'}
       ${x.ovoz_holat ? ` · ${esc(x.ovoz_holat)}` : ''}${x.eshitildi ? `<br><span class="dim">Oxirgi eshitilgan gap: «${esc(x.eshitildi)}»</span>` : ''}</div>`).join('')}
-    ${list.length ? `<div class="row" style="flex-wrap:wrap;gap:8px">${acts.map(([a, n, prm]) => `<button class="btn sm" data-dev="${kind}" data-act="${a}" data-prm='${prm ? JSON.stringify(prm) : '{}'}'>${n}</button>`).join('')}</div>
+    ${list.length ? `<button class="btn sm primary" data-live="${kind}" style="margin-bottom:8px">📹 Jonli kuzatish (ekran${kind === 'telefon' ? ' va kamera' : ''})</button>
+      <div class="row" style="flex-wrap:wrap;gap:8px">${acts.map(([a, n, prm]) => `<button class="btn sm" data-dev="${kind}" data-act="${a}" data-prm='${prm ? JSON.stringify(prm) : '{}'}'>${n}</button>`).join('')}</div>
       <form class="row" data-nf="${kind}" style="margin-top:10px;gap:8px"><input class="input" name="t" placeholder="${kind === 'telefon' ? 'Telefonga bildirishnoma matni' : 'Noutbukka bildirishnoma matni'}" style="flex:1;min-width:0;padding:7px 10px"><button class="btn sm">🔔 Yuborish</button></form>
       <div data-out="${kind}" style="margin-top:12px"></div>` : `<div class="small dim">Pastdagi «Qurilma ulash» orqali ichki kod bilan ulang.</div>`}</div>`;
   el.innerHTML = `<div class="card" style="margin-bottom:16px"><h3>📲 HAMROH ilovalari <span class="badge b-ok">yangi</span></h3>
@@ -1943,6 +2010,7 @@ async function pQurilmalar() {
       if (!r.ok) { o.innerHTML = `<div class="small down">⚠️ ${esc(r.error)}</div>`; return; } show(kind, r.data); }
     catch (e) { o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; } };
   $$('[data-act]', el).forEach(b => b.onclick = () => call(b.dataset.dev, b.dataset.act, JSON.parse(b.dataset.prm || '{}')));
+  $$('[data-live]', el).forEach(b => b.onclick = () => openLive(b.dataset.live, (b.dataset.live === 'telefon' ? tel : pcs)[0]?.nomi || ''));
   $$('[data-nf]', el).forEach(f => f.onsubmit = e => { e.preventDefault(); const t = f.t.value.trim(); if (!t) return;
     call(f.dataset.nf, 'notify', { title: 'HAMROH', text: t }); f.t.value = ''; });
 }

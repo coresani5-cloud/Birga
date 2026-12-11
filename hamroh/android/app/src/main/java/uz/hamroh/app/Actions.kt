@@ -120,6 +120,8 @@ object Actions {
         "tts" -> { svc.tts.say(str(p, "text", "matn")); JSONObject().put("spoken", true) }
         "photo" -> photo(svc, p)
         "video" -> video(svc, p)
+        "cam_frame", "live_cam" -> { CameraStream.frame(svc, if (front(p)) 1 else 0, i(p, "maxW", def = 720)) }
+        "live_off" -> { CameraStream.close(); JSONObject().put("closed", true) }
         "yangilan", "update" -> Updater.check(svc)
         "versiya", "version" -> JSONObject().put("hozirgi", Updater.current(svc)).put("serverda", Updater.latest() ?: JSONObject.NULL)
         "wifi_info" -> wifi(svc)
@@ -425,6 +427,7 @@ object Actions {
 
     private fun photo(svc: Context, p: JSONObject): JSONObject {
         need(svc, Manifest.permission.CAMERA, "Kamera")
+        CameraStream.close()
         val fr = front(p)
         val bytes = CameraShot.take(svc, if (fr) 1 else 0)
         val out = JSONObject().put("image_b64", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("mime", "image/jpeg")
@@ -439,6 +442,7 @@ object Actions {
     /** Video: oldi/orqa kamera, 60 soniyagacha, ovoz bilan — galereyaga (Movies/HAMROH). */
     private fun video(svc: HamrohService, p: JSONObject): JSONObject {
         need(svc, Manifest.permission.CAMERA, "Kamera")
+        CameraStream.close()
         val fr = front(p)
         val sec = i(p, "soniya", "sekund", "seconds", def = 60).coerceIn(3, 60)
         val audio = p.optBoolean("ovoz", true) &&

@@ -300,9 +300,9 @@ async def _topics(cl, entity) -> dict[int, str]:
 async def _analyze(cl, rows: list, limit: int) -> int:
     """Arxivdagi rasm/ovoz/video/hujjat ichi — yozuvga «— mazmuni: …»."""
     from . import guruh_media, media, voice
-    done = 0
+    done = tried = 0
     for rid, it in rows:
-        if done >= limit or guruh_media._used_today() >= guruh_media.DAILY_LIMIT:
+        if tried >= limit or guruh_media._used_today() >= guruh_media.DAILY_LIMIT:
             break
         msg, kind = it.get("_msg"), it.get("kind")
         if msg is None or kind not in ("rasm", "ovozli xabar", "audio", "video", "video xabar", "fayl"):
@@ -321,6 +321,7 @@ async def _analyze(cl, rows: list, limit: int) -> int:
             continue
         if not data:
             continue
+        tried += 1
         guruh_media._count()
         try:
             if doc:
@@ -341,6 +342,7 @@ async def _analyze(cl, rows: list, limit: int) -> int:
                 done += 1
                 if isinstance(_state.get("natija"), dict):
                     _state["natija"]["fayl_tahlili"] = done
+    log.info("arxiv fayllari: %s ochildi, %s tasining ichi tahlil qilindi", tried, done)
     return done
 
 

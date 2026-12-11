@@ -447,7 +447,10 @@ RELEASE_URL = os.getenv("HAMROH_RELEASE_URL", "https://github.com/coresani5-clou
 @app.get("/o/hamroh.apk")
 async def download_apk():
     """HAMROH Android ilovasi (Termux kerak emas)."""
-    return RedirectResponse(f"{RELEASE_URL}/HAMROH.apk", status_code=302)
+    # ?v= — telefon brauzeri eski (keshdagi) faylni bermasin; har safar eng yangisi
+    import time as _t
+    return RedirectResponse(f"{RELEASE_URL}/HAMROH.apk?v={int(_t.time())}", status_code=302,
+                            headers={"Cache-Control": "no-store"})
 
 
 @app.get("/o/hamroh.exe")

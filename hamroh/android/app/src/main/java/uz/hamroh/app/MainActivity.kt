@@ -135,7 +135,7 @@ class MainActivity : Activity() {
                 setImageResource(R.mipmap.ic_launcher)
                 layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
             })
-            addView(tv("  HAMROH", 24f, accent, true).apply {
+            addView(tv("  HAMROH  v" + BuildConfigLite.version(this@MainActivity), 22f, accent, true).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
             addView(toggle)

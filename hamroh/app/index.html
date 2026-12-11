@@ -10,9 +10,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="HAMROH — shaxsiy AI yordamchi: ishlar, xarajatlar, telefon, noutbuk, Telegram va Instagram">
 <title>HAMROH</title>
-<link rel="icon" href="icons/hamroh-32.png" sizes="32x32" type="image/png">
-<link rel="apple-touch-icon" href="icons/hamroh-apple-180.png">
-<link rel="manifest" href="manifest.json">
+<link rel="icon" href="/icons/hamroh-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/icons/hamroh-apple-180.png">
+<link rel="manifest" href="/manifest.json">
 <style>
 @font-face{font-family:Sora;font-weight:400;font-style:normal;font-display:swap;src:url(fonts/sora-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:Sora;font-weight:600;font-style:normal;font-display:swap;src:url(fonts/sora-latin-600-normal.woff2) format('woff2')}
@@ -468,7 +468,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
   <div class="orb" style="width:340px;height:340px;background:#5eead4;left:-80px;top:-60px"></div>
   <div class="orb" style="width:380px;height:380px;background:#0f766e;right:-100px;bottom:-80px;animation-delay:-6s"></div>
   <div class="card box glow">
-    <img class="logo" src="icons/logo.png" alt="HAMROH">
+    <img class="logo" src="/icons/logo.png" alt="HAMROH">
     <p class="muted">Shaxsiy yordamchingiz: ishlar, xarajatlar, telefon, noutbuk va ijtimoiy tarmoqlar — matn yoki ovoz bilan.</p>
     <form id="loginForm" autocomplete="on">
       <label class="f" for="srv">Server manzili</label>
@@ -489,7 +489,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 <!-- ======================= ILOVA ======================= -->
 <div id="app" class="hidden">
   <aside>
-    <div class="brand"><img src="icons/logo-horizontal.png" alt="HAMROH"></div>
+    <div class="brand"><img src="/icons/logo-horizontal.png" alt="HAMROH"></div>
     <nav id="sideNav"></nav>
     <div class="foot" id="sideFoot">
       <div class="row"><span class="dot" id="pcDot"></span><span id="pcTxt">Qurilmalar: —</span></div>
@@ -500,7 +500,7 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
   <main>
     <div class="pilot hidden" id="pilotBar">⚠️ <b>Pilot rejimi</b> — HAMROH Telegram guruh/kanalga hech narsa yubormaydi, faqat nima yuborilishini ko'rsatadi.</div>
     <header class="top">
-      <img class="mlogo" src="icons/logo-horizontal.png" alt="HAMROH">
+      <img class="mlogo" src="/icons/logo-horizontal.png" alt="HAMROH">
       <div class="titles"><h1 id="pageTitle">Bosh sahifa</h1><div class="sub" id="pageSub"></div></div>
       <div class="spacer"></div>
       <span class="badge b-pur hidden" id="demoBadge">DEMO</span>
@@ -567,17 +567,17 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 <div id="tip" class="tip hidden"></div>
 <div id="toast" class="toast hidden"></div>
 
-<script src="face_data.js"></script>
-<script src="face_portrait.js"></script>
-<script src="characters.js"></script>
-<script src="office.js"></script>
+<script src="/face_data.js"></script>
+<script src="/face_portrait.js"></script>
+<script src="/characters.js"></script>
+<script src="/office.js"></script>
 <script>
 // Server uyg'onayotganda skriptlar yuklanmay qolsa — qayta yuklash (aks holda yuz va ofis bo'sh ko'rinadi)
 window.ensureLibs = (function () {
   let busy = null;
   const need = () => [['face_data.js', () => typeof FACE !== 'undefined'], ['face_portrait.js', () => window.FacePortrait],
     ['characters.js', () => window.MudirChars], ['office.js', () => window.HamrohOffice]];
-  const load = src => new Promise(ok => { const t = document.createElement('script'); t.src = src + '?r=' + Date.now(); t.onload = t.onerror = () => ok(); document.head.appendChild(t); });
+  const load = src => new Promise(ok => { const t = document.createElement('script'); t.src = '/' + src + '?r=' + Date.now(); t.onload = t.onerror = () => ok(); document.head.appendChild(t); });
   return function (cb, tries = 0) {
     const miss = need().filter(([, f]) => !f()).map(([s]) => s);
     if (!miss.length) return cb && cb();
@@ -1023,7 +1023,7 @@ async function pChat() {
   scrollMsgs();
 }
 function welcome() {
-  $('#msgs').innerHTML = `<div class="welcome" id="welcome"><img src="icons/hamroh-192.png" alt=""><h2 style="font-size:20px">Assalomu alaykum${S.st.owner ? ', ' + esc(S.st.owner) : ''}!</h2>
+  $('#msgs').innerHTML = `<div class="welcome" id="welcome"><img src="/icons/hamroh-192.png" alt=""><h2 style="font-size:20px">Assalomu alaykum${S.st.owner ? ', ' + esc(S.st.owner) : ''}!</h2>
   <p class="muted">Men HAMROH — shaxsiy yordamchingizman. Reja tuzaman, eslataman, xarajatni yozaman, telefon va noutbukni boshqaraman, Telegram va Instagramni tahlil qilaman. Yozing, rasm yoki hujjat yuboring, yoki mikrofonni bosib gapiring.</p>
   ${S.st.ai ? '' : '<p class="small" style="margin-top:10px;color:var(--warn)">AI kaliti (ANTHROPIC_API_KEY) serverda kiritilmagan — chat javob bera olmaydi. Boshqa sahifalar ishlaydi.</p>'}
   ${histLoad().length ? '' : ''}</div>`;
@@ -2289,7 +2289,7 @@ addEventListener('hashchange', () => { if (S.token) { const id = location.hash.s
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
 if ('serviceWorker' in navigator) {
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
+  addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
   // yangi versiya faollashsa — sahifa bir marta o'zi yangilanadi
   let swReload = false; const hadSw = !!navigator.serviceWorker.controller;   // birinchi tashrifda qayta yuklanmaydi
   const doReload = () => { if (busy || R.rec || R.sr || (curAudio && !curAudio.paused)) return setTimeout(doReload, 3000); location.reload(); };

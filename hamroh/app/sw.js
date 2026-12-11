@@ -1,7 +1,7 @@
 // HAMROH service worker: ilova qobig'ini keshlaydi (internet uzilsa ham ochiladi).
 // Yangi versiya darhol o'rnatiladi (skipWaiting + clients.claim); sahifa va skriptlar avval internetdan olinadi,
 // faqat internet bo'lmasa keshdan — shuning uchun yangilanish keshda "qotib" qolmaydi.
-const CACHE = "hamroh-v9";
+const CACHE = "hamroh-v10";
 const SHELL = ["/", "/index.html", "/manifest.json", "/icons/logo.png", "/icons/logo-horizontal.png",
   "/face_data.js", "/face_portrait.js", "/characters.js", "/office.js", "/icons/hamroh-192.png", "/fonts/sora-latin-700-normal.woff2"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); });
@@ -10,6 +10,10 @@ self.addEventListener("activate", e => e.waitUntil(
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET" || req.url.includes("/api/") || req.url.includes("/ws/")) return;   // API har doim jonli
+  const u = new URL(req.url);
+  // Yuklab olish (/o/ — APK, EXE), saytlar (/s/, /d/) va boshqa domenlar — brauzerning o'zi ochsin.
+  // Aks holda GitHub'ga yo'naltirish xato berib, APK o'rniga bosh sahifa ko'rinib qolardi.
+  if (u.origin !== location.origin || /^\/(o|s|d)\//.test(u.pathname) || /\.(apk|exe|zip|bat|ps1)$/i.test(u.pathname)) return;
   const fresh = req.mode === "navigate" || /\.(html|js|json|svg)(\?|$)/.test(new URL(req.url).pathname) || new URL(req.url).pathname === "/";
   if (fresh) {   // tarmoq birinchi
     // brauzerning HTTP keshini ham chetlab o'tamiz (iPhone Safari eski sahifani ushlab qolmasin)

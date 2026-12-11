@@ -18,6 +18,8 @@ from .config import settings
 
 TOKEN_RE = re.compile(r"^\d{6,12}:[A-Za-z0-9_-]{30,50}$")
 API = "https://api.telegram.org/bot{}/{}"
+INVITE_RE = re.compile(r"^(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me)/(?:\+|joinchat/)([A-Za-z0-9_-]{8,})/?$")
+PUBLIC_RE = re.compile(r"^(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me)/([A-Za-z][A-Za-z0-9_]{3,31})/?$")
 _ENV = {}   # .env dagi boshlang'ich qiymatlar (ulanish o'chirilsa qaytariladi)
 
 
@@ -67,7 +69,8 @@ def public(c: dict) -> dict:
             "bot": c.get("bot"), "bot_nomi": c.get("bot_nomi"), "boshliqlar": len(c.get("boss_ids") or []),
             "boshliq_idlar": list(c.get("boss_ids") or []), "kompaniya": "@" + str(c.get("bot") or ""),
             "guruh": c.get("group") or "", "guruh_nomi": c.get("group_title") or "", "kanal": c.get("channel") or "",
-            "kanal_nomi": c.get("channel_title") or "", "boshliq_havola": link(c), "qoshilgan": c.get("qoshilgan"),
+            "kanal_nomi": c.get("channel_title") or "",
+            "guruh_havola": c.get("group_link") or "", "kanal_havola": c.get("channel_link") or "", "boshliq_havola": link(c), "qoshilgan": c.get("qoshilgan"),
             "tekshirilgan": c.get("tekshirilgan"), "holat": c.get("holat", "ok")}
 
 
@@ -105,16 +108,27 @@ async def set_config(group: str | None = None, channel: str | None = None, boss_
         if val is None:
             continue
         val = val.strip()
+        nom = 'Guruh' if field == 'group' else 'Kanal'
+        inv = INVITE_RE.match(val)
+        if inv:                                      # yopiq taklif havolasi: bot qo'shilganda o'zi ulanadi (maybe_bind)
+            c[field + "_link"] = "https://t.me/+" + inv.group(1)
+            c[field], c[field + "_title"] = "", ""
+            continue
+        pub = PUBLIC_RE.match(val)
+        if pub:
+            val = "@" + pub.group(1)
         if val and not re.match(r"^(@[A-Za-z0-9_]{4,32}|-?\d{5,20})$", val):
-            errs.append(f"{'Guruh' if field == 'group' else 'Kanal'}: @nom yoki -100… ID kiriting"); continue
+            errs.append(f"{nom}: havola (t.me/…), @nom yoki -100… ID kiriting"); continue
         if val:
             ch = await tg(c["key"], "getChat", chat_id=val)
             if not ch.get("ok"):
                 errs.append(f"{'Guruh' if field == 'group' else 'Kanal'} topilmadi yoki bot unga qo'shilmagan: {ch.get('description')}")
                 continue
             c[field], c[field + "_title"] = str(ch["result"]["id"]), ch["result"].get("title") or val
+            c.pop(field + "_link", None)
         else:
             c[field], c[field + "_title"] = "", ""
+            c.pop(field + "_link", None)
     if boss_ids:
         c["boss_ids"] = sorted({*map(int, c.get("boss_ids") or []), *(int(x) for x in boss_ids if str(x).lstrip("-").isdigit())})
     db.kv_set("conn:telegram", c)
@@ -131,6 +145,33 @@ def bind_boss(code: str, uid: int) -> bool:
     db.audit("boshliq", "tg_boss_bind", {"uid": uid})
     apply()
     return True
+
+
+async def maybe_bind(chat_id: int, title: str, chat_type: str) -> str | None:
+    """Taklif havolasi saqlangan, lekin guruh/kanal hali ulanmagan bo'lsa — bot shu chatga qo'shilganda (yoki u yerdagi
+    birinchi xabarda) uni ulaydi. Bot admin bo'lsa getChat havolasi bilan solishtiriladi. Ulangan maydon nomini qaytaradi."""
+    c = get()
+    field = "channel" if chat_type == "channel" else "group" if chat_type in ("group", "supergroup") else None
+    if not c or not field or c.get(field):
+        return None
+    other = "group" if field == "channel" else "channel"
+    if not c.get(field + "_link"):
+        if not c.get(other + "_link"):
+            return None
+        c[field + "_link"] = c.pop(other + "_link")   # guruh havolasi kanal maydoniga yozilgan bo'lsa ham to'g'ri joyga
+    try:
+        ch = await tg(c["key"], "getChat", chat_id=chat_id)
+        own = ((ch.get("result") or {}).get("invite_link") or "").rstrip("/")
+    except Exception:  # noqa
+        own = ""
+    want = c[field + "_link"]
+    if own and own.startswith("https://t.me/+") and own != want:
+        db.audit("tizim", "tg_havola_mos_emas", {"chat": chat_id, "maydon": field})   # boshqa havola — baribir ulaymiz
+    c[field], c[field + "_title"] = str(chat_id), title or ""
+    db.kv_set("conn:telegram", c)
+    db.audit("tizim", "tg_havola_ulandi", {"chat": chat_id, "maydon": field, "nom": title})
+    apply()
+    return field
 
 
 def bind_group(chat_id: int, title: str) -> None:

@@ -23,7 +23,7 @@ from . import db
 
 log = logging.getLogger("mudir.ovozim")
 KV = "conn:ovozim"
-SPACES = ("Plachta/Seed-VC", "Chuatury/OpenVoice")
+SPACES = ("Plachta/Seed-VC", "Uniaff/Seed-VC", "Chuatury/OpenVoice")
 REF_SEC = 18                 # Seed-VC namunani 25 s gacha kesadi; vault qiymati ≤64 KB
 MAX_MP3 = 1_500_000          # ~3 daqiqa — undan uzunini o'girmaymiz (sekin bo'ladi)
 BUDGET = 45                  # suhbat javobi uchun jami kutish (s)

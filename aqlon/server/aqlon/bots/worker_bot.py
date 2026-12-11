@@ -5,7 +5,7 @@ import re
 
 from aiogram import Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardRemove,
+from aiogram.types import (BufferedInputFile, CallbackQuery, ChatMemberUpdated, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardRemove,
                            KeyboardButton, Message, ReplyKeyboardMarkup)
 
 from .. import db, ops, voice
@@ -126,9 +126,23 @@ async def directive_cb(c: CallbackQuery):
     await c.answer()
 
 
+@dp.my_chat_member()
+async def added_to_chat(u: ChatMemberUpdated):
+    """Bot guruh/kanalga qo'shildi — Sozlamalarda taklif havolasi qo'yilgan bo'lsa, shu chat o'zi ulanadi."""
+    if u.new_chat_member.status not in ("member", "administrator"):
+        return
+    from .. import tg_conn
+    field = await tg_conn.maybe_bind(u.chat.id, u.chat.title or "", u.chat.type)
+    if field == "group":
+        await u.bot.send_message(u.chat.id, "✅ Guruh MUDIR ga ulandi. Endi e'lon, rasm, video va hujjatlar shu yerga yuboriladi.")
+
+
 @dp.channel_post()
 async def channel_post(m: Message):
     """Bot kanalda admin bo'lsa, har bir post tahlil uchun yoziladi (tg_tahlil)."""
+    if not settings.tg_channel_id:
+        from .. import tg_conn
+        await tg_conn.maybe_bind(m.chat.id, m.chat.title or "", "channel")
     if settings.tg_channel_id and str(m.chat.id) == str(settings.tg_channel_id):
         from .. import tg_tahlil
         kind = next((k for k in ("photo", "video", "animation", "audio", "voice", "document", "poll") if getattr(m, k, None)), "matn")
@@ -383,6 +397,9 @@ async def bind_group(m: Message):
 @dp.message(F.text)
 async def text_msg(m: Message):
     if m.chat.type != "private":
+        if not settings.tg_group_id:                 # havola bilan kutilayotgan guruh — birinchi xabarda ulanadi
+            from .. import tg_conn
+            await tg_conn.maybe_bind(m.chat.id, m.chat.title or "", m.chat.type)
         # Guruhda suhbatga aralashmaydi — faqat ishchilar guruhi xabarlarini haftalik tahlil uchun saqlaydi
         if settings.tg_group_id and str(m.chat.id) == str(settings.tg_group_id):
             from ..group_insights import log_message

@@ -57,6 +57,24 @@ def test_token_ulash_va_boshliq_havolasi(tgmock):
     assert settings.tg_token == "" and settings.tg_boss_ids == []
 
 
+def test_guruh_taklif_havolasi(tgmock):
+    asyncio.run(connections.add(TOKEN))
+    r = asyncio.run(tg_conn.set_config(group="https://t.me/+B6RNVU23oHVhZmZi"))
+    u = r["ulanish"]
+    assert r["ok"] and u["guruh_havola"] == "https://t.me/+B6RNVU23oHVhZmZi" and not u["guruh"]
+    assert asyncio.run(tg_conn.maybe_bind(-100777, "Kanal emas", "private")) is None
+    assert asyncio.run(tg_conn.maybe_bind(-100777, "SaniCore ishchilar", "supergroup")) == "group"
+    assert settings.tg_group_id == "-100777" and tg_conn.public(tg_conn.get())["guruh_nomi"] == "SaniCore ishchilar"
+    assert asyncio.run(tg_conn.maybe_bind(-100888, "Boshqa guruh", "group")) is None     # ulangani almashmaydi
+    # guruh havolasi kanal maydoniga yozilsa ham — bot guruhga qo'shilganda guruh sifatida ulanadi
+    asyncio.run(tg_conn.set_config(group=""))
+    asyncio.run(tg_conn.set_config(channel="t.me/+AbCdEfGhIjKl"))
+    assert asyncio.run(tg_conn.maybe_bind(-100999, "Ishchilar", "group")) == "group" and settings.tg_group_id == "-100999"
+    r = asyncio.run(tg_conn.set_config(channel="https://t.me/sanicore_uz"))           # ochiq havola -> @nom
+    assert r["ok"] and settings.tg_channel_id == "-1001234567890"
+    assert not asyncio.run(tg_conn.set_config(group="salom dunyo"))["ok"]
+
+
 def test_fayl_yuborish_asbobi(tgmock, monkeypatch):
     asyncio.run(connections.add(TOKEN))
     tg_conn.bind_boss(tg_conn.get()["code"], 777)

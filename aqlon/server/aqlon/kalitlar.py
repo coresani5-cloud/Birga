@@ -188,6 +188,8 @@ async def set_key(kid: str, value: str, tekshir: bool = True) -> dict:
         saved.pop(kid, None)
     db.kv_set(KV, saved)
     _apply(kid, value or _ORIG.get(kid, ""))
+    from .agent import llm
+    llm.reset()                                       # yangi kalit — chetga surilgan AI lar qayta sinaladi
     db.audit("boshliq", "kalit", {"id": kid, "holat": "qo'yildi" if value else "o'chirildi"})
     return {"ok": True, "kalit": next(x for x in listing() if x["id"] == kid)}
 

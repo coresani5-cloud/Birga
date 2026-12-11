@@ -101,6 +101,23 @@ PRIOR = {"cerebras": 0.8, "groq": 1.0, "gemini": 1.6, "gemini2": 1.7, "mistral":
          "anthropic": 3.0, "openrouter": 4.0}
 _speed: dict[str, float] = {}
 BUSY_PAUSE = 60                      # band/osilgan provayder shuncha soniya chetga suriladi
+KEY_PAUSE = 6 * 3600                 # kalit noto'g'ri/faol emas (401/402/403) — yangi kalit qo'yilguncha deyarli ishlatilmaydi
+_fails: dict[str, int] = {}
+
+
+def _pause(name: str, e: Exception) -> float:
+    """Xato bergan AI qancha chetda turadi: kalit xatosi 6 soat, qolgani har ketma-ket xatoda 2 baravar (1 daq -> 1 soat)."""
+    msg = str(e)
+    if any(f"{name} {c}" in msg for c in (401, 402, 403)) or "Wrong API Key" in msg or "subscription" in msg:
+        return KEY_PAUSE
+    n = _fails[name] = _fails.get(name, 0) + 1
+    return min(BUSY_PAUSE * 2 ** (n - 1), 3600)
+
+
+def reset(name: str | None = None):
+    """Yangi kalit qo'yilganda — chetga surilganlar qayta sinaladi."""
+    for d in (_cooldown, _fails):
+        d.clear() if name is None else d.pop(name, None)
 QUICK_TIMEOUT = httpx.Timeout(25, connect=6)   # boshqa AI bor bo'lsa — uzoq kutmaymiz
 
 
@@ -414,12 +431,13 @@ class _Messages:
                     resp = await _openai_call(p, model, max_tokens, system, messages or [], tools, quick)
                 note_speed(p["name"], time.monotonic() - t0)
                 _cooldown.pop(p["name"], None)
+                _fails.pop(p["name"], None)
                 log.info("LLM %s %.1fs", p["name"], time.monotonic() - t0)
                 return resp
             except Exception as e:  # noqa
                 last = e
                 if p["name"] not in _cooldown or _cooldown[p["name"]] < time.monotonic():
-                    _cooldown[p["name"]] = time.monotonic() + BUSY_PAUSE      # xato bergan — bir daqiqa chetda
+                    _cooldown[p["name"]] = time.monotonic() + _pause(p["name"], e)
                 log.warning("LLM %s ishlamadi (%s): %s", p["name"], type(e).__name__, str(e)[:300])
                 msgs = messages or []
                 if " 400" in str(e) and len(msgs) > 1 and isinstance(msgs[-1].get("content"), (str, list)) \

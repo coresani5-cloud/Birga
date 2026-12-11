@@ -220,7 +220,7 @@ def start() -> AsyncIOScheduler:
     from . import ovozim
     s.add_job(ovozim.wake, "interval", hours=6)          # bepul HF Space uxlab qolmasin
     if os.getenv("AQLON_OVOZ_SELFTEST"):                 # bir martalik sinov (natija logda)
-        s.add_job(ovozim.selftest, "date", run_date=datetime.now() + timedelta(seconds=40))
+        s.add_job(ovozim.selftest, "date", run_date=datetime.now(s.timezone) + timedelta(seconds=40), misfire_grace_time=600)
     s.add_job(tg_record, "cron", hour=21, minute=5)
     s.add_job(debt_collection, "cron", day_of_week="mon", hour=10, minute=0)
     s.add_job(backup.daily_backup, "cron", hour=23, minute=30)

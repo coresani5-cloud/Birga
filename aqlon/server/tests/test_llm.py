@@ -207,3 +207,15 @@ def test_zaxira_provayderlar_va_limit(monkeypatch):
         llm.note_speed("cerebras", 6.0)
     assert llm._ordered(llm.providers())[0]["name"] == "gemini"
     llm._cooldown.clear(); llm._speed.clear()
+
+
+def test_kalit_xatosi_uzoq_chetga():
+    from aqlon.agent import llm
+    llm.reset()
+    assert llm._pause("cerebras", RuntimeError('cerebras 401: {"message":"Wrong API Key"}')) == llm.KEY_PAUSE
+    assert llm._pause("mistral", RuntimeError("mistral 402: You need a subscription")) == llm.KEY_PAUSE
+    assert llm._pause("github", RuntimeError("github 502: tushunarsiz")) == 60
+    assert llm._pause("github", RuntimeError("github 502: tushunarsiz")) == 120
+    llm.reset("github")
+    assert llm._pause("github", RuntimeError("github 502")) == 60
+    llm.reset()

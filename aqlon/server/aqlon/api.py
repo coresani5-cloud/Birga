@@ -598,6 +598,24 @@ async def upload(file: UploadFile = File(...)):
     return {"id": rid, "name": file.filename}
 
 
+@app.post("/api/guruh/import", dependencies=[Depends(auth)])
+async def guruh_import(file: UploadFile = File(...)):
+    """Telegram Desktop eksporti (result.json yoki media bilan ZIP) — eski guruh yozishmalari mavzulari bilan tahlilga."""
+    import asyncio
+    from . import group_insights
+    data = await file.read(200 * 1024 * 1024 + 1)
+    if len(data) > 200 * 1024 * 1024:
+        raise HTTPException(400, "Fayl 200 MB dan katta — eksportni kichikroq davr yoki media'siz qiling")
+    try:
+        r = group_insights.import_export(data)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    pending = r.pop("_pending")
+    if pending:
+        asyncio.create_task(group_insights.analyze_imported(pending))
+    return r
+
+
 @app.get("/api/file/{rid}", dependencies=[Depends(auth)])
 async def file_get(rid: int):
     """MUDIR yasagan yoki yuklangan fayl (ilovada ko'rsatish/yuklab olish uchun)."""

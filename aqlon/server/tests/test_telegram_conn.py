@@ -186,3 +186,37 @@ def test_guruh_rasm_mazmuni_tahlil(tgmock, monkeypatch):
     assert rows == ["[rasm] Brak — mazmuni: Singan smesitel qutisi, ustida 'Grohe' yozuvi.",
                     "[ovozli xabar] — mazmuni: Ertaga yuk keladi"]
     db.ex("DELETE FROM group_messages")
+
+
+def test_guruh_eksport_import(tgmock, monkeypatch):
+    import io
+    import zipfile
+    from aqlon import group_insights, guruh_media
+    db.ex("DELETE FROM group_messages")
+    d = db.today()
+    msgs = [
+        {"id": 1, "type": "service", "action": "topic_created", "title": "КИРИМ булган товарлар", "date": f"{d}T08:00:00"},
+        {"id": 2, "type": "message", "from": "Abdulahad aka", "date": f"{d}T09:00:00", "reply_to_message_id": 1,
+         "photo": "photos/p1.jpg", "text": "Yangi partiya"},
+        {"id": 3, "type": "message", "from": "Jalol Aka", "date": f"{d}T09:05:00", "reply_to_message_id": 2,
+         "text": [{"type": "plain", "text": "Brak kelgan "}, "tepasi yoq"]},
+        {"id": 4, "type": "message", "from": "Bekzod", "date": f"{d}T09:10:00", "text": "Salom hammaga"},
+        {"id": 5, "type": "message", "from": "Eski", "date": "2020-01-01T09:00:00", "text": "juda eski"},
+    ]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("ChatExport/result.json", json.dumps({"name": "SaniCore", "id": 77, "messages": msgs}))
+        z.writestr("ChatExport/photos/p1.jpg", b"\xff\xd8jpeg")
+    r = group_insights.import_export(buf.getvalue())
+    assert r["qoshildi"] == 3 and r["mavzular"] == ["КИРИМ булган товарлар"] and len(r["_pending"]) == 1
+    texts = [x["text"] for x in db.q("SELECT text FROM group_messages ORDER BY ts")]
+    assert texts == ["#КИРИМ булган товарлар: [rasm] Yangi partiya", "#КИРИМ булган товарлар: Brak kelgan tepasi yoq",
+                     "Salom hammaga"]
+
+    async def fake(data, mime, prompt):
+        return "Qutilarda kranlar"
+    monkeypatch.setattr(guruh_media, "_gemini", fake)
+    assert asyncio.run(group_insights.analyze_imported(r["_pending"])) == 1
+    assert "mazmuni: Qutilarda kranlar" in db.q1("SELECT text FROM group_messages WHERE text LIKE '%rasm%'")["text"]
+    assert group_insights.import_export(buf.getvalue())["qoshildi"] == 0          # takror qo'shilmaydi
+    db.ex("DELETE FROM group_messages")

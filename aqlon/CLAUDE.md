@@ -151,6 +151,11 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   (`migrate_to_chat_id`) ID va xabarlar ko'chadi (`tg_conn.migrate`). Privacy yoqiq va bot admin bo'lmasa Telegram oddiy xabarni
   yubormaydi — `tg_conn.group_access` (getMe `can_read_all_group_messages` + getChatMember) tekshiradi, `/ulash` javobi va
   Sozlamalar (`guruh_oqiydi`, `guruh_maslahat`) ogohlantiradi. `allowed_updates` aniq ro'yxat (message, chat_member ...).
+  Fayl ichi (`aqlon/guruh_media.py`): rasm -> Gemini tavsif/OCR, ovoz -> `voice.stt`, video -> gap + nima ko'rsatilgan, hujjat -> matn;
+  fonda (`worker_bot._log_media`), yozuvga `— mazmuni: …`; ≤19 MB, kuniga 400 ta (`kv guruh_media_kun`).
+  Eski yozishmalar (Telegram botga tarix bermaydi): Telegram Desktop eksporti (`result.json` yoki media bilan ZIP) ->
+  `POST /api/guruh/import` (`group_insights.import_export`: forum mavzulari `topic_created` + `reply_to_message_id` zanjiri,
+  60 kun, takrorsiz; 80 tagacha rasm/ovoz ichi `analyze_imported` fonda); Sozlamalar → Telegram → «📥 Eski yozishmalarni yuklash».
 - `server/aqlon/backup.py` — kunlik SQLite zaxira (gzip, 14 ta), shanba kuni boshliq Telegramiga.
 - Uzoq muddatli xotira: `knowledge` jadvali, `eslab_qol`/`unut` asboblari; system promptga qo'shiladi
   (ishchilarga faqat `qoida` kategoriyasi). AI xarajati: `ai_usage` jadvali, kunlik limit `AQLON_DAILY_BUDGET_USD`.
@@ -164,7 +169,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (141 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (143 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

@@ -9,6 +9,7 @@ keyingi tekin provayderga o'tadi. Maxfiy kalitlar faqat .env / Render sozlamalar
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -412,47 +413,88 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools, quic
 
 
 # ------------------------------------------------------------------ Anthropic bilan bir xil interfeys
+HEDGE_MIN, HEDGE_MAX = 2.5, 6.0   # shu vaqtda javob bo'lmasa keyingi AI ham parallel so'raladi
+
+
+def _hedge_after(name: str) -> float:
+    return max(HEDGE_MIN, min(HEDGE_MAX, speed_of(name) * 1.6))
+
+
 class _Messages:
+    async def _one(self, p, model, max_tokens, system, messages, tools, quick):
+        t0 = time.monotonic()
+        try:
+            if p["name"] == "anthropic":
+                from .core import anthropic_client
+                args = {"model": model or settings.model, "max_tokens": max_tokens, "system": system,
+                        "messages": messages, "temperature": TEMPERATURE}
+                if tools:
+                    args["tools"] = tools
+                resp = await anthropic_client().messages.create(**args)
+            else:
+                resp = await _openai_call(p, model, max_tokens, system, messages or [], tools, quick)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa
+            if p["name"] not in _cooldown or _cooldown[p["name"]] < time.monotonic():
+                _cooldown[p["name"]] = time.monotonic() + _pause(p["name"], e)
+            log.warning("LLM %s ishlamadi (%s): %s", p["name"], type(e).__name__, str(e)[:300])
+            msgs = messages or []
+            if " 400" in str(e) and len(msgs) > 1 and isinstance(msgs[-1].get("content"), (str, list)) \
+                    and p["name"] != "anthropic" \
+                    and not any(isinstance(x, dict) and x.get("type") == "tool_result"
+                                for x in (msgs[-1]["content"] if isinstance(msgs[-1]["content"], list) else [])):
+                # eski suhbat tarixi modelga yoqmadi — faqat oxirgi savol bilan qayta
+                resp = await _openai_call(p, model, max_tokens, system, msgs[-1:], tools)
+            else:
+                raise
+        dt = time.monotonic() - t0
+        note_speed(p["name"], dt)
+        _cooldown.pop(p["name"], None)
+        _fails.pop(p["name"], None)
+        log.info("LLM %s %.1fs", p["name"], dt)
+        return resp
+
     async def create(self, model=None, max_tokens=1024, system=None, messages=None, tools=None, **kw):
+        """Eng tez AI birinchi so'raladi; u HEDGE vaqtida javob bermasa keyingisi ham parallel so'raladi —
+        qaysi biri birinchi javob bersa o'sha olinadi, qolganlari bekor qilinadi. Xato bo'lsa darhol keyingisi."""
         last: Exception | None = None
         order = _ordered(providers())
-        for i, p in enumerate(order):
-            t0 = time.monotonic()
-            quick = i < len(order) - 1           # oxirgisi emas — band bo'lsa darhol keyingisiga
-            try:
-                if p["name"] == "anthropic":
-                    from .core import anthropic_client
-                    args = {"model": model or settings.model, "max_tokens": max_tokens, "system": system,
-                            "messages": messages, "temperature": TEMPERATURE}
-                    if tools:
-                        args["tools"] = tools
-                    resp = await anthropic_client().messages.create(**args)
-                else:
-                    resp = await _openai_call(p, model, max_tokens, system, messages or [], tools, quick)
-                note_speed(p["name"], time.monotonic() - t0)
-                _cooldown.pop(p["name"], None)
-                _fails.pop(p["name"], None)
-                log.info("LLM %s %.1fs", p["name"], time.monotonic() - t0)
-                return resp
-            except Exception as e:  # noqa
-                last = e
-                if p["name"] not in _cooldown or _cooldown[p["name"]] < time.monotonic():
-                    _cooldown[p["name"]] = time.monotonic() + _pause(p["name"], e)
-                log.warning("LLM %s ishlamadi (%s): %s", p["name"], type(e).__name__, str(e)[:300])
-                msgs = messages or []
-                if " 400" in str(e) and len(msgs) > 1 and isinstance(msgs[-1].get("content"), (str, list)) \
-                        and not any(isinstance(x, dict) and x.get("type") == "tool_result"
-                                    for x in (msgs[-1]["content"] if isinstance(msgs[-1]["content"], list) else [])):
-                    # eski suhbat tarixi modelga yoqmadi — faqat oxirgi savol bilan qayta
-                    try:
-                        resp = await _openai_call(p, model, max_tokens, system, msgs[-1:], tools) \
-                            if p["name"] != "anthropic" else None
-                        if resp:
-                            return resp
-                    except Exception as e2:  # noqa
-                        last = e2
-                if not _fallback_worthy(last):
-                    raise last
+        if not order:
+            raise RuntimeError("AI kaliti ulanmagan (ANTHROPIC_API_KEY yoki GEMINI_API_KEY)")
+        running: dict = {}
+        nxt = 0
+
+        def launch():
+            nonlocal nxt
+            p = order[nxt]
+            quick = nxt < len(order) - 1           # oxirgisi emas — band bo'lsa darhol keyingisiga
+            nxt += 1
+            t = asyncio.ensure_future(self._one(p, model, max_tokens, system, messages, tools, quick))
+            running[t] = p
+            return p
+
+        try:
+            p_last = launch()
+            while running:
+                timeout = _hedge_after(p_last["name"]) if nxt < len(order) else None
+                done, _ = await asyncio.wait(running, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+                if not done:                         # sekin — keyingi AI ni ham ishga tushiramiz
+                    p_last = launch()
+                    log.info("LLM javob sekin — %s ham parallel so'raldi", p_last["name"])
+                    continue
+                for t in done:
+                    running.pop(t)
+                    if t.exception() is None:
+                        return t.result()
+                    last = t.exception()
+                    if not _fallback_worthy(last):
+                        raise last
+                if nxt < len(order):
+                    p_last = launch()            # biri yiqildi — darhol keyingisi
+        finally:
+            for t in running:
+                t.cancel()
         if last:
             raise last
         raise RuntimeError("AI kaliti ulanmagan (ANTHROPIC_API_KEY yoki GEMINI_API_KEY)")

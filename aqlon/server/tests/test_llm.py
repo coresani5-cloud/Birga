@@ -219,3 +219,34 @@ def test_kalit_xatosi_uzoq_chetga():
     llm.reset("github")
     assert llm._pause("github", RuntimeError("github 502")) == 60
     llm.reset()
+
+
+def test_sekin_ai_parallel_tezi_yutadi(monkeypatch):
+    import asyncio
+    import httpx
+    from aqlon.agent import llm
+    for a in ("anthropic_key", "gemini_key", "gemini_key2", "groq_key", "cerebras_key", "github_models_key",
+              "mistral_key", "openrouter_key"):
+        monkeypatch.setattr(settings, a, "")
+    monkeypatch.setattr(settings, "llm", "auto")
+    monkeypatch.setattr(settings, "cerebras_key", "c")
+    monkeypatch.setattr(settings, "github_models_key", "gh")
+    monkeypatch.setattr(llm, "HEDGE_MIN", 0.05)
+    monkeypatch.setattr(llm, "HEDGE_MAX", 0.05)
+    real_sleep = asyncio.sleep
+
+    async def fake_post(c, url, body, headers):
+        if "cerebras" in url:                        # osilib qoldi
+            await real_sleep(5)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    async def no_models(p, c, h):
+        return []
+    monkeypatch.setattr(llm, "_post", fake_post)
+    monkeypatch.setattr(llm, "_list_models", no_models)
+    llm.reset(); llm._speed.clear()
+    import time
+    t0 = time.monotonic()
+    r = asyncio.run(llm.router.messages.create(messages=[{"role": "user", "content": "salom"}]))
+    assert r.provider == "github" and time.monotonic() - t0 < 2
+    llm.reset(); llm._speed.clear()

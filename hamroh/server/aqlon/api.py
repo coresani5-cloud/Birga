@@ -670,8 +670,17 @@ def ai_error_text(e: Exception) -> str:
     if "anthropic_api_key" in m or "not configured" in m:
         return "AI kaliti ulanmagan (ANTHROPIC_API_KEY)."
     if any(k in m for k in ("503", "504", "500", "502", "timeout", "unavailable", "high demand", "connect", "quota")):
-        return ("Kechirasiz, AI xizmati (Google) hozir juda band yoki javob bermadi. "
-                "Savolingizni 10–20 soniyadan keyin qayta bering — men tayyorman.")
+        hint = ""
+        try:
+            from .agent import llm
+            miya = [x for x in llm.providers() if llm.kind(x) != "anthropic"]
+            if len({llm.kind(x) for x in miya}) <= 1:
+                hint = (" Bitta AI band bo'lsa darhol boshqasiga o'tishi uchun Sozlamalar → 🧠 AI miyalar "
+                        "bo'limiga yana bepul kalit qo'shing (Cerebras va Groq — bepul va juda tez).")
+        except Exception:
+            pass
+        return ("Kechirasiz, AI miya hozir juda band yoki javob bermadi. "
+                "Savolingizni 10–20 soniyadan keyin qayta bering." + hint)
     return "Kechirasiz, hozir javob tayyorlay olmadim. Savolni boshqacharoq qilib qayta bering."
 
 

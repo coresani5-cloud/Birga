@@ -102,12 +102,12 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
     private val audio by lazy { svc.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     private var sysMuted = false
 
-    /** Nutq tanish «bip» tovushini o'chirish: tizim/bildirishnoma oqimlarini jimlatamiz.
-     *  Media (video, ovozli xabar) oqimiga TEGMAYMIZ — faqat hech narsa ijro etilmayotganda media bipini ham jimlatamiz. */
+    /** Nutq tanish «bip» tovushini o'chirish: FAQAT tizim va bildirishnoma oqimlari jimlanadi.
+     *  Media oqimiga (STREAM_MUSIC — video, ovozli xabar, jonli ko'rish, musiqa, TTS javob) UMUMAN tegilmaydi,
+     *  shuning uchun bu hech qachon tovushni o'chirib qo'ymaydi va hech narsaga xalaqit bermaydi. */
     private fun muteSys(on: Boolean) {
-        val streams = mutableListOf(AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION)
-        if (on && !audio.isMusicActive) streams.add(AudioManager.STREAM_MUSIC)
-        for (st in streams) try {
+        if (on == sysMuted) return
+        for (st in intArrayOf(AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION)) try {
             audio.adjustStreamVolume(st, if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0)
         } catch (_: Exception) {}
         sysMuted = on
@@ -171,7 +171,6 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 900L)
         handled = false
-        if (!sysMuted && running) muteSys(true)
         try { sr?.startListening(i) } catch (_: Exception) { listenSoon(3000) }
     }
 
@@ -230,7 +229,6 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
 
     fun speakLocal(text: String) {
         speaking = true
-        if (sysMuted) muteSys(false)                 // javob eshitilishi uchun jimlikni ochamiz
         try { sr?.cancel() } catch (_: Exception) {}
         svc.tts.say(text)
     }
@@ -241,7 +239,6 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
         if (m.optBoolean("savol")) followUntil = System.currentTimeMillis() + FOLLOW_MS + 30_000
         val b64 = m.optString("audio_b64", "")
         speaking = true
-        if (sysMuted) muteSys(false)
         try { sr?.cancel() } catch (_: Exception) {}
         if (b64.isEmpty() || b64 == "null") { svc.tts.say(text); return }
         try {

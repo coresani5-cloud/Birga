@@ -24,6 +24,19 @@ KEYS = [
     {"id": "EMAIL_APP_PASSWORD", "attr": None, "nom": "Email ilova paroli",
      "tavsif": "Oddiy parol emas: Google akkaunt → Xavfsizlik → 2 bosqichli tasdiq → Ilova parollari (16 harf).",
      "havola": "https://myaccount.google.com/apppasswords", "namuna": "abcd efgh ijkl mnop"},
+    {"id": "GEMINI_API_KEY_2", "attr": "gemini_key2", "nom": "Gemini 2-kalit (zaxira)",
+     "tavsif": "Boshqa Google akkaunt yoki yangi loyihadan olingan Gemini kaliti — limiti alohida. Bepul.",
+     "havola": "https://aistudio.google.com/apikey", "namuna": "AIza..."},
+    {"id": "CEREBRAS_API_KEY", "attr": "cerebras_key", "nom": "Cerebras (juda tez zaxira AI)",
+     "tavsif": "Eng tez javob beradigan bepul AI (kuniga ~1 mln token). Kartasiz.",
+     "havola": "https://cloud.cerebras.ai/platform", "namuna": "csk-..."},
+    {"id": "GITHUB_MODELS_TOKEN", "attr": "github_models_key", "nom": "GitHub Models (zaxira AI)",
+     "tavsif": "GitHub akkauntingiz bilan bepul GPT-4.1 mini. Token: Settings → Developer settings → Fine-grained token, "
+               "«Models: read» ruxsati bilan.", "havola": "https://github.com/settings/personal-access-tokens/new",
+     "namuna": "github_pat_..."},
+    {"id": "MISTRAL_API_KEY", "attr": "mistral_key", "nom": "Mistral (zaxira AI)",
+     "tavsif": "Bepul «Experiment» tarifi (telefon raqam bilan tasdiqlanadi).",
+     "havola": "https://console.mistral.ai/api-keys", "namuna": ""},
     {"id": "GROQ_API_KEY", "attr": "groq_key", "nom": "Groq (zaxira AI)",
      "tavsif": "Gemini band bo'lganda tez zaxira AI. Bepul.", "havola": "https://console.groq.com/keys", "namuna": "gsk_..."},
     {"id": "OPENROUTER_API_KEY", "attr": "openrouter_key", "nom": "OpenRouter (zaxira AI)",
@@ -40,6 +53,10 @@ KEYS = [
      "tavsif": "Instagram statistikasi (obunachilar, qamrov, postlar).", "havola": "https://onboard.windsor.ai/", "namuna": ""},
 ]
 BY_ID = {k["id"]: k for k in KEYS}
+_OPENAI_CHECK = {"GROQ_API_KEY": "https://api.groq.com/openai/v1/models",
+                 "CEREBRAS_API_KEY": "https://api.cerebras.ai/v1/models",
+                 "MISTRAL_API_KEY": "https://api.mistral.ai/v1/models",
+                 "GITHUB_MODELS_TOKEN": "https://models.github.ai/catalog/models"}
 _ORIG = {k["id"]: os.getenv(k["id"], "") for k in KEYS}       # Render Environment dagi qiymat (o'chirilsa shunga qaytadi)
 
 
@@ -95,8 +112,10 @@ async def check(kid: str, v: str) -> str | None:
         async with httpx.AsyncClient(timeout=15) as c:
             if kid == "GEMINI_API_KEY":
                 r = await c.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": v})
-            elif kid == "GROQ_API_KEY":
-                r = await c.get("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {v}"})
+            elif kid == "GEMINI_API_KEY_2":
+                r = await c.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": v})
+            elif kid in _OPENAI_CHECK:
+                r = await c.get(_OPENAI_CHECK[kid], headers={"Authorization": f"Bearer {v}"})
             elif kid in ("ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID"):
                 key = v if kid == "ELEVENLABS_API_KEY" else settings.eleven_key
                 voice = v if kid == "ELEVENLABS_VOICE_ID" else settings.eleven_voice

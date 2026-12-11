@@ -22,7 +22,9 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - `server/aqlon/demo_data.py` — 2100 mahsulot, 12 xodim, 120 kun savdo + ataylab qo'yilgan buxgalteriya xatolari.
 - `server/aqlon/analytics/reports.py` — savdo, ombor, qarz, buxgalteriya auditi, davomat, KPI, ijtimoiy, `dashboard()`.
 - `server/aqlon/agent/core.py` — Claude tool-use sikli (`ask()`), boshliq/ishchi rejimlari, `summarize_report()`.
-- `server/aqlon/agent/llm.py` — "miya" tanlovi: Anthropic -> tekin Gemini (`GEMINI_API_KEY`) -> Groq -> OpenRouter (OpenAI-mos
+- `server/aqlon/agent/llm.py` — "miya" tanlovi: Anthropic -> tekin Gemini (`GEMINI_API_KEY`) -> Gemini 2-kalit (`GEMINI_API_KEY_2`) -> Groq ->
+  Cerebras (`CEREBRAS_API_KEY`) -> GitHub Models (`GITHUB_MODELS_TOKEN`) -> Mistral -> OpenRouter (`llm.EXTRA`; kunlik limit tugagan
+  provayder 15 daqiqa `_cooldown` da oxiriga suriladi — kutmasdan keyingisi javob beradi) (OpenAI-mos
   `/chat/completions`, Anthropic formatiga o'giriladi; kredit/kalit/limit xatosida keyingisiga o'tadi, `AQLON_LLM` bilan tartib). Tekinlarning narxi 0.
 - `server/aqlon/agent/tools.py` — 22 ta asbob. Xavfli amallar `tasdiqlandi=true` siz bajarilmaydi.
 - `server/aqlon/ops.py` — vazifa, buyruq/qonun, xodim amallari (agent, API va bot shu yerdan foydalanadi).
@@ -100,8 +102,8 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   `video_yasash`/`video_holati` (`videogen.py`, fal.ai yoki pullik Gemini Veo, tayyor video boshliq Telegramiga),
   `avtomat_qosh`/`avtomatlar`/`avtomat_ozgartir` (`avtomat.py`, `kv conn:avtomat`, `scheduler.avtomat_job` har daqiqa, natija Telegramga;
   `GET/POST /api/avtomat`, `PATCH /api/avtomat/{id}`), `hujjat_yasash` da `pptx` (taqdimot, `## Slayd` bilan).
-  **AI va xizmat kalitlari** (`kalitlar.py`, `kv conn:kalitlar`, `GET/POST /api/kalitlar`, `/api/kalitlar/tiklash`): Gemini, fal.ai,
-  Gmail, Groq, OpenRouter, Anthropic, ElevenLabs, Windsor — Sozlamalarda qo'yiladi, `main.py` da `kalitlar.load()`; ilova kalitni
+  **AI va xizmat kalitlari** (`kalitlar.py`, `kv conn:kalitlar`, `GET/POST /api/kalitlar`, `/api/kalitlar/tiklash`): Gemini (+2-kalit), fal.ai,
+  Gmail, Groq, Cerebras, GitHub Models, Mistral, OpenRouter, Anthropic, ElevenLabs, Windsor — Sozlamalarda qo'yiladi, `main.py` da `kalitlar.load()`; ilova kalitni
   telefonda ham saqlaydi va server tozalansa qayta yuboradi. **Akkaunt** (`account.py`): email + parol (PBKDF2), har qurilmaga
   `hs_…` sessiya; `POST /api/login {email,password}`, `GET/POST /api/account`, `DELETE /api/account/session/{id}`; `api.auth` ikkalasini qabul qiladi.
 - **Boshqaruv (boshliq javoblari asosida, dekabr 2026)** — PWA «Moliya va nazorat» sahifasi + 21 asbob (`agent/tools_biznes.py`):
@@ -147,7 +149,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (128 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (129 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

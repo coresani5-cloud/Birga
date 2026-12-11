@@ -56,6 +56,25 @@ class Resp:
 
 
 # ------------------------------------------------------------------ provayderlar
+# Tekin OpenAI-mos zaxira provayderlar: (nomi, sozlama atributi, base URL, model atributi)
+EXTRA = [
+    ("gemini2", "gemini_key2", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini_model"),
+    ("groq", "groq_key", "https://api.groq.com/openai/v1", "groq_model"),
+    ("cerebras", "cerebras_key", "https://api.cerebras.ai/v1", "cerebras_model"),
+    ("github", "github_models_key", "https://models.github.ai/inference", "github_model"),
+    ("mistral", "mistral_key", "https://api.mistral.ai/v1", "mistral_model"),
+    ("openrouter", "openrouter_key", "https://openrouter.ai/api/v1", "openrouter_model"),
+]
+FREE = {"gemini"} | {e[0] for e in EXTRA}
+_cooldown: dict[str, float] = {}     # provayder -> shu vaqtgacha chaqirilmaydi (kunlik limit tugagan)
+COOLDOWN = 15 * 60
+
+
+def kind(p: dict) -> str:
+    """gemini2 — ikkinchi Gemini kaliti (boshqa Google loyihasi = alohida limit), xatti-harakati Gemini bilan bir xil."""
+    return "gemini" if p["name"].startswith("gemini") else p["name"]
+
+
 def providers() -> list[dict]:
     """Ulangan provayderlar, ishlatilish tartibida."""
     s = settings
@@ -65,18 +84,22 @@ def providers() -> list[dict]:
     if s.gemini_key:
         out.append({"name": "gemini", "base": "https://generativelanguage.googleapis.com/v1beta/openai",
                     "key": s.gemini_key, "model": s.gemini_model})
-    if s.groq_key:
-        out.append({"name": "groq", "base": "https://api.groq.com/openai/v1", "key": s.groq_key,
-                    "model": s.groq_model})
-    if s.openrouter_key:
-        out.append({"name": "openrouter", "base": "https://openrouter.ai/api/v1", "key": s.openrouter_key,
-                    "model": s.openrouter_model})
+    for name, attr, base, mattr in EXTRA:
+        key = getattr(s, attr, "")
+        if key:
+            out.append({"name": name, "base": base, "key": key, "model": getattr(s, mattr)})
     pref = (s.llm or "auto").lower()
-    if pref in ("gemini", "groq", "openrouter"):   # tekin rejim: Anthropic umuman chaqirilmaydi
+    if pref in FREE:                                # tekin rejim: Anthropic umuman chaqirilmaydi
         out = [p for p in out if p["name"] != "anthropic"]
     if pref != "auto":
         out.sort(key=lambda p: p["name"] != pref)
     return out
+
+
+def _ordered(ps: list[dict]) -> list[dict]:
+    """Limiti tugab "dam olayotgan" provayderlar oxiriga suriladi — javob kutib o'tirmasdan keyingisidan keladi."""
+    now = time.monotonic()
+    return sorted(ps, key=lambda p: _cooldown.get(p["name"], 0) > now)
 
 
 def available() -> bool:
@@ -280,6 +303,14 @@ async def _post(c: httpx.AsyncClient, url: str, body: dict, headers: dict) -> ht
         return httpx.Response(504, text=f"{type(e).__name__}: javob kelmadi (timeout)")
 
 
+def _quota_out(r: httpx.Response) -> bool:
+    """Kunlik/oylik limit tugagan (vaqtincha band emas) — boshqa modelni kutib o'tirish foydasiz."""
+    if r.status_code not in (429, 402, 403):
+        return False
+    t = r.text.lower()
+    return any(k in t for k in ("quota", "exceeded your current", "insufficient", "credits", "per day", "daily"))
+
+
 async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> Resp:
     """Model band (503/429), osilib qolgan (timeout) yoki yo'q (404) bo'lsa: qayta urinadi, boshqa modellarga o'tadi,
     hammasi band bo'lsa biroz kutib yana bir aylanadi (umumiy chegara DEADLINE)."""
@@ -287,7 +318,7 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> R
     body = {"max_tokens": max_tokens, "messages": to_openai_messages(system, messages), "temperature": TEMPERATURE}
     if tools:
         body["tools"] = to_openai_tools(tools)
-    if p["name"] == "gemini":
+    if kind(p) == "gemini":
         body["reasoning_effort"] = "low"          # uzoq "o'ylash" yo'q — javob tezroq (qo'llamasa olib tashlanadi)
     headers = {"Authorization": f"Bearer {p['key']}"}
     if p["name"] == "openrouter":
@@ -302,9 +333,9 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> R
             await asyncio.sleep(1.5)
             r = await _post(c, url, body, headers)
         for rnd in range(3):
-            if r.status_code not in RETRY:
+            if r.status_code not in RETRY or (rnd and _quota_out(r)):
                 break
-            chain = model_chain(await _list_models(p, c, headers), p["name"], first)
+            chain = model_chain(await _list_models(p, c, headers), kind(p), first)
             for m in chain[1:] if rnd == 0 else chain:
                 if time.monotonic() - t0 > DEADLINE:
                     break
@@ -317,9 +348,14 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> R
                     break
                 if r.status_code not in RETRY:
                     break
-            if r.status_code < 400 or time.monotonic() - t0 > DEADLINE - 10:
+            if r.status_code < 400 or _quota_out(r) or time.monotonic() - t0 > DEADLINE - 10:
                 break
             await asyncio.sleep(3 + 4 * rnd)                 # hamma model band — biroz kutib yana bir aylanish
+    if r.status_code >= 400 and _quota_out(r):
+        _cooldown[p["name"]] = time.monotonic() + COOLDOWN
+        log.warning("%s: limit tugagan — %d daqiqa keyingi AI ishlatiladi", p["name"], COOLDOWN // 60)
+    elif r.status_code < 400:
+        _cooldown.pop(p["name"], None)
     if r.status_code >= 400:
         log.error("%s %s: %s", p["name"], r.status_code, r.text[:300].replace("\n", " "))
         raise RuntimeError(f"{p['name']} {r.status_code}: {r.text[:400]}")
@@ -333,7 +369,7 @@ async def _openai_call(p: dict, model, max_tokens, system, messages, tools) -> R
 class _Messages:
     async def create(self, model=None, max_tokens=1024, system=None, messages=None, tools=None, **kw):
         last: Exception | None = None
-        for p in providers():
+        for p in _ordered(providers()):
             t0 = time.monotonic()
             try:
                 if p["name"] == "anthropic":

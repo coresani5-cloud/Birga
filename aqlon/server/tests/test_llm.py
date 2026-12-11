@@ -155,3 +155,46 @@ def test_chat_ai_failure_is_friendly(monkeypatch):
     apimod._fails.clear()
     r = TestClient(apimod.app).post("/api/chat", json={"text": "salom"}, headers={"Authorization": "Bearer t"})
     assert r.status_code == 200 and r.json()["xato"] and "band" in r.json()["text"]
+
+
+def test_zaxira_provayderlar_va_limit(monkeypatch):
+    import asyncio
+    import httpx
+    from aqlon.agent import llm
+    for a in ("anthropic_key", "gemini_key", "gemini_key2", "groq_key", "cerebras_key", "github_models_key",
+              "mistral_key", "openrouter_key"):
+        monkeypatch.setattr(settings, a, "")
+    monkeypatch.setattr(settings, "llm", "auto")
+    monkeypatch.setattr(settings, "gemini_key", "g1")
+    monkeypatch.setattr(settings, "gemini_key2", "g2")
+    monkeypatch.setattr(settings, "cerebras_key", "c")
+    monkeypatch.setattr(settings, "github_models_key", "gh")
+    names = [p["name"] for p in llm.providers()]
+    assert names == ["gemini", "gemini2", "cerebras", "github"]
+    assert llm.kind({"name": "gemini2"}) == "gemini"
+
+    calls = []
+
+    async def fake_post(c, url, body, headers):
+        calls.append((url, body["model"]))
+        if "generativelanguage" in url:
+            return httpx.Response(429, text='{"error":{"message":"You exceeded your current quota"}}')
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Tez javob"}}]})
+
+    async def no_models(p, c, h):
+        return []
+
+    async def no_sleep(*a):
+        pass
+    monkeypatch.setattr(llm, "_post", fake_post)
+    monkeypatch.setattr(llm, "_list_models", no_models)
+    monkeypatch.setattr(asyncio, "sleep", no_sleep)
+    llm._cooldown.clear()
+    llm._auto_model.clear()
+    r = asyncio.run(llm.router.messages.create(messages=[{"role": "user", "content": "salom"}]))
+    assert r.content[0].text == "Tez javob" and r.provider == "cerebras"
+    assert "gemini" in llm._cooldown and "gemini2" in llm._cooldown
+    calls.clear()                                     # keyingi savol limitli Gemini'ni kutmaydi
+    r = asyncio.run(llm.router.messages.create(messages=[{"role": "user", "content": "yana"}]))
+    assert r.provider == "cerebras" and all("generativelanguage" not in u for u, _ in calls)
+    llm._cooldown.clear()

@@ -197,7 +197,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (156 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (157 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,
@@ -223,7 +223,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
 - **Rasmlar** (`media.py`, `uploads` jadvali, fayllar bazaning yonidagi `uploads/` da): boshliq ilovada 📎 bilan rasm
   biriktiradi (`POST /api/upload`) -> `/api/chat {images:[id]}` -> agent rasmni ko'radi (vision) va `xodimga_xabar` /
   `telegram_post` / `boshliqqa_yuborish` ga `rasm` (ID) bilan yuboradi. Kompyuter ekran rasmi ham avtomatik saqlanadi (`rasm_id`).
-  `xodimga_xabar` bir nechta xodim (vergul) yoki `hammaga` (tasdiq bilan) qabul qiladi.
+  `xodimga_xabar` bir nechta xodim (vergul) yoki `hammaga` (tasdiq bilan) qabul qiladi; `ovozli: true` — matn `voice.tts` (boshliq ovozi bo'lsa o'shanda) -> OGG -> botdan «ovozli xabar» (boshliq «qo'ng'iroq qil / aytib qo'y» desa; Telegram bot qo'ng'iroq qila olmaydi).
 - **Shaxsiy yordamchi**: `eslatma_qoy` / `eslatmalar` / `eslatmani_ochir` (`reminders` jadvali, `scheduler.reminders_job` har daqiqa —
   boshliq Telegramiga + `alerts_log` `rem:ID`; ilova ochiq bo'lsa avatar ovoz bilan aytadi). `valyuta_kurslari` — cbu.uz (kalitsiz, 1 soat kesh).
 - **Uzluksiz suhbat** (ilovada tugma): javob ovozi tugagach mikrofon o'zi yoqiladi, gap tugab 1,5 s jimlikda o'zi yuboradi.

@@ -62,10 +62,14 @@ TOOLS = [
        "tur": {"type": "string", "enum": ["qonun", "buyruq", "e'lon"]}, "kimga": {"type": "string"},
        "tasdiqlandi": CONFIRM}, ["sarlavha", "matn"]),
     T("buyruqlar_ijrosi", "Buyruqlar bilan kim tanishgan, kim tanishmagan.", {"directive_id": {"type": "integer"}}),
-    T("xodimga_xabar", "Bitta xodimga yoki bir nechta xodimga (vergul bilan) Telegram orqali shaxsiy xabar yuborish; "
-      "rasm ham biriktirish mumkin. 'hammaga' — barcha Telegram ulangan xodimlarga (tasdiq kerak).",
+    T("xodimga_xabar", "Bitta xodimga yoki bir nechta xodimga (vergul bilan) Telegram bot orqali shaxsiy xabar yuborish; "
+      "rasm ham biriktirish mumkin. 'hammaga' — barcha Telegram ulangan xodimlarga (tasdiq kerak). "
+      "ovozli=true — matn boshliq nomidan OVOZLI XABAR qilib aytiladi (boshliq «qo'ng'iroq qil», «telefon qil», «aytib "
+      "qo'y», «ovozli yubor» desa shuni ishlat; Telegram bot haqiqiy qo'ng'iroq qila olmaydi). matn — xodimga aynan "
+      "aytiladigan gap, xodimga murojaat qilib yoz (masalan «Jasur, ertaga soat 9 da omborga keling»).",
       {"xodim": {"type": "string", "description": "Ism, bir nechta ism vergul bilan, yoki 'hammaga'"},
-       "matn": {"type": "string"}, "rasm": RASM, "tasdiqlandi": CONFIRM}, ["xodim", "matn"]),
+       "matn": {"type": "string"}, "rasm": RASM, "ovozli": {"type": "boolean", "description": "Ovozli xabar qilib aytish"},
+       "tasdiqlandi": CONFIRM}, ["xodim", "matn"]),
     T("telegram_post", "Kompaniya Telegram kanali yoki ishchilar guruhiga post joylash.",
       {"qayerga": {"type": "string", "enum": ["kanal", "guruh"]}, "matn": {"type": "string"},
        "rasm": RASM, "tasdiqlandi": CONFIRM}, ["qayerga", "matn"]),
@@ -346,13 +350,25 @@ async def run_tool(name: str, a: dict) -> dict:
         if settings.pilot_mode:
             return ops.pilot_blocked("xodimga xabar", view)
         sent = []
+        ogg = None
+        if a.get("ovozli"):
+            from .. import voice
+            mp3 = await voice.tts(a["matn"])
+            ogg = voice.to_ogg(mp3) if mp3 else None
+            if not ogg:
+                return {"ok": False, "error": "Ovoz yasalmadi (TTS xizmati ishlamadi) — matn bilan yuborishni taklif qil"}
         for e in emps:
-            if rasm:
+            if ogg:
+                r = await messenger.send_file(e.get("tg_id"), ogg, "audio/ogg", "boshliq.ogg", f"📞 Boshliqdan: {a['matn']}")
+                ok = bool(r.get("ok"))
+            elif rasm:
                 ok = await messenger.send_photo(e.get("tg_id"), rasm[0], f"💬 Boshliqdan: {a['matn']}")
             else:
                 ok = await messenger.send_text(e.get("tg_id"), f"💬 *Boshliqdan:* {a['matn']}")
             sent.append({"xodim": e["name"], "yuborildi": ok})
-        return {"ok": any(x["yuborildi"] for x in sent), "natija": sent}
+        if ogg:
+            db.audit("boshliq", "xodimga_ovozli", {"kimga": [x["xodim"] for x in sent], "matn": a["matn"][:200]})
+        return {"ok": any(x["yuborildi"] for x in sent), "natija": sent, **({"turi": "ovozli xabar"} if ogg else {})}
     if name == "telegram_post":
         rasm = _rasm(a.get("rasm"))
         if isinstance(rasm, dict):

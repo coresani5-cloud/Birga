@@ -122,3 +122,27 @@ def test_ofis_holati_va_savdo_rejasi():
     assert c.get("/api/office", headers=H).json()["reja"]["bajarildi_foiz"] is not None
     out = asyncio.run(tools.run_tool("savdo_rejasi", {"summa": 0}))
     assert out["manba"] == "prognoz"
+
+
+def test_xodimga_ovozli_xabar(monkeypatch, pilot_off):
+    """«Jasurga qo'ng'iroq qilib ayt» — bot qo'ng'iroq qila olmaydi, gap ovozli xabar bo'lib boradi."""
+    from aqlon import db, voice
+    from aqlon.bots import messenger
+    e = db.q1("SELECT * FROM employees WHERE active=1")
+    db.ex("UPDATE employees SET tg_id='555' WHERE id=?", (e["id"],))
+    sent = []
+
+    async def tts(text, human=False, own=True):
+        return b"mp3" + text.encode()
+    monkeypatch.setattr(voice, "tts", tts)
+    monkeypatch.setattr(voice, "to_ogg", lambda mp3: b"OggS" + mp3)
+
+    async def send_file(chat, data, mime, name, caption=""):
+        sent.append((chat, data, mime, caption))
+        return {"ok": True}
+    monkeypatch.setattr(messenger, "send_file", send_file)
+    out = asyncio.run(tools.run_tool("xodimga_xabar", {"xodim": e["name"], "matn": "Ertaga 9 da omborga keling",
+                                                       "ovozli": True}))
+    assert out["ok"] and out["turi"] == "ovozli xabar"
+    chat, data, mime, cap = sent[0]
+    assert str(chat) == "555" and mime == "audio/ogg" and data.startswith(b"OggS") and "Ertaga 9 da" in cap

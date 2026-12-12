@@ -1855,6 +1855,80 @@ async function pXotira() {
 /* =====================================================================
    10. Kompyuter
    ===================================================================== */
+/* Qurilma ekrani: ko'rish, jonli kuzatish, rasm, video, kamera, qulflash (har qurilma alohida) */
+let LIVE = null;
+function liveStop() {
+  if (LIVE) { LIVE.on = false; LIVE = null; }
+  const m = $('#liveM'); if (m) m.parentNode.removeChild(m);
+}
+async function fileLink(id) {
+  const r = await fetch(base() + '/api/file/' + id, { headers: { Authorization: 'Bearer ' + S.token } });
+  if (!r.ok) throw new Error('Fayl olinmadi');
+  return URL.createObjectURL(await r.blob());
+}
+const b64blob = (b64, mime) => { const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: mime || 'image/jpeg' }); };
+async function devLive(name) {
+  liveStop();
+  const m = document.createElement('div'); m.id = 'liveM';
+  m.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;gap:10px';
+  m.innerHTML = `<div class="row" style="gap:10px;align-items:center;width:100%;max-width:1200px"><b style="flex:1">🔴 Jonli: ${esc(name)}</b>
+      <span class="small dim" id="liveFps">ulanmoqda…</span>
+      <select class="input" id="liveQ" style="width:auto;padding:5px 8px"><option value="720">Tez</option><option value="1100" selected>O'rtacha</option><option value="1600">Aniq</option></select>
+      <button class="btn sm" id="liveShot" title="Rasmga olish">📸</button><button class="btn sm primary" id="liveX">✕ Yopish</button></div>
+    <img id="liveImg" style="max-width:100%;max-height:calc(100vh - 90px);border-radius:10px;border:1px solid var(--line2);background:#000" alt="">`;
+  document.body.appendChild(m);
+  $('#liveX').onclick = liveStop;
+  $('#liveShot').onclick = () => devAct('shot', name);
+  const L = LIVE = { on: true, n: 0, t0: Date.now() };
+  let prev = null;
+  while (L.on) {
+    try {
+      const w = +($('#liveQ') || { value: 1100 }).value;
+      const r = await api('/api/pc/screenshot?pc=' + encodeURIComponent(name), { body: { max_width: w, quality: w > 1200 ? 70 : 50 } });
+      if (!L.on) break;
+      if (!r.ok) { $('#liveFps').textContent = '⚠️ ' + (r.error || 'xato'); await new Promise(z => setTimeout(z, 2000)); continue; }
+      const url = URL.createObjectURL(b64blob(r.data.image_b64, r.data.mime));
+      $('#liveImg').src = url; if (prev) URL.revokeObjectURL(prev); prev = url;
+      L.n++; const sec = (Date.now() - L.t0) / 1000; $('#liveFps').textContent = (L.n / sec).toFixed(1) + ' kadr/s';
+      if (sec > 20) { L.t0 = Date.now(); L.n = 0; }
+    } catch (e) { if (!L.on) break; const f = $('#liveFps'); if (f) f.textContent = '⚠️ ' + e.message; await new Promise(z => setTimeout(z, 2000)); }
+  }
+  if (prev) URL.revokeObjectURL(prev);
+}
+async function devAct(act, name) {
+  const o = $('#pcOut'); if (!o) return;
+  if (act === 'live') return devLive(name);
+  if (act === 'lock' && !confirm(name + ' qulflansinmi?')) return;
+  let sec = 15;
+  if (act === 'video') { const v = prompt('Necha soniya yozilsin? (3–120)', '15'); if (!v) return; sec = Math.max(3, Math.min(120, parseInt(v) || 15)); }
+  o.innerHTML = `<div class="small dim">${act === 'video' ? `🎥 ${esc(name)} ekrani ${sec} soniya yozilmoqda…` : esc(name) + ': bajarilmoqda…'}</div><div class="skel" style="min-height:60px;margin-top:6px"></div>`;
+  try {
+    if (act === 'view') {
+      const r = await api('/api/pc/screenshot?pc=' + encodeURIComponent(name), { body: { max_width: 1600, quality: 75 } });
+      if (!r.ok) throw new Error(r.error);
+      o.innerHTML = `<div class="small dim">${esc(r.pc || name)} · ${new Date().toLocaleTimeString()}</div><img class="pc-img" src="data:${r.data.mime || 'image/jpeg'};base64,${r.data.image_b64}" alt="Ekran">`;
+    } else if (act === 'shot') {
+      const r = await api('/api/devices/' + encodeURIComponent(name) + '/shot', { body: {} });
+      if (!r.ok) throw new Error(r.error);
+      const u = await fileLink(r.fayl_id);
+      o.innerHTML = `<div class="small">✅ ${esc(r.qurilma || name)} ekrani saqlandi (#${r.fayl_id}) · <a href="${u}" download="ekran-${esc(name)}.jpg">⬇️ Yuklab olish</a> · chatda «#${r.fayl_id} rasmni Telegramga yubor» deyishingiz mumkin</div><img class="pc-img" style="margin-top:6px" src="${u}" alt="Ekran">`;
+    } else if (act === 'video') {
+      const r = await api('/api/devices/' + encodeURIComponent(name) + '/record', { body: { sekund: sec } });
+      if (!r.ok) throw new Error(r.error);
+      const u = await fileLink(r.fayl_id);
+      o.innerHTML = `<div class="small">✅ ${esc(r.qurilma || name)} videosi tayyor (#${r.fayl_id}, ${r.soniya} s, ${r.kadrlar} kadr, ${r.hajm_kb} KB) · <a href="${u}" download="ekran-${esc(name)}.mp4">⬇️ Yuklab olish</a></div><video class="pc-img" style="margin-top:6px" src="${u}" controls autoplay muted playsinline></video>`;
+    } else if (act === 'photo') {
+      const r = await api('/api/pc/photo?pc=' + encodeURIComponent(name), { body: {} });
+      if (!r.ok) throw new Error(r.error);
+      const d = r.data || {};
+      o.innerHTML = d.image_b64 ? `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Kamera">` : `<div class="small">${kv(d)}</div>`;
+    } else if (act === 'lock') {
+      const r = await api('/api/devices/' + encodeURIComponent(name) + '/lock', { body: {} });
+      o.innerHTML = r.ok ? `<div class="small">🔒 ${esc(name)} qulflandi</div>` : `<div class="small down">⚠️ ${esc(r.error)}</div>`;
+    }
+  } catch (e) { o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; }
+}
+
 async function pKompyuter() {
   const el = $('#page-kompyuter');
   if (!el.innerHTML) el.innerHTML = skel(2);
@@ -1870,8 +1944,14 @@ async function pKompyuter() {
     <div class="card"><h3>${ic('pc')} Ulangan qurilmalar <span class="badge ${online.length ? 'b-ok' : 'b-bad'}">${online.length} onlayn</span></h3>
       <div class="list">${(dv.qurilmalar || []).map(d => `<div class="li"><span class="dot ${d.online ? 'on' : 'off'}"></span>
         <div class="t"><b>${TUR[d.turi] || '🖥'} ${esc(d.name)}</b><div class="dim ellip">${d.online ? 'onlayn' : 'oflayn'}${d.info && d.info.ofis_1c ? ' · 1C/KSB' : ''}${d.info && d.info.ilova ? ' · ' + esc(d.info.ilova) : ''}${d.qoshilgan ? ' · ' + esc(String(d.qoshilgan).slice(0, 10)) : ''}</div></div>
-        ${d.online && d.turi !== 'telefon' ? `<button class="btn sm ghost" data-dshot="${esc(d.name)}">${ic('eye')}</button>` : ''}
-        <button class="btn sm ghost" data-ddel="${esc(d.name)}">Uzish</button></div>`).join('') || '<div class="small dim">Hali qurilma ulanmagan. Pastdagi «O\'rnatish» dan telefon yoki kompyuterga MUDIR ilovasini o\'rnating.</div>'}</div>
+        <button class="btn sm ghost" data-ddel="${esc(d.name)}">Uzish</button></div>
+        ${d.online ? `<div class="row devbar" style="gap:6px;flex-wrap:wrap;margin:2px 0 8px 22px">
+          <button class="btn sm ghost" data-dact="view" data-dn="${esc(d.name)}" title="Ekranni ko'rish">${ic('eye')} Ekran</button>
+          <button class="btn sm ghost" data-dact="live" data-dn="${esc(d.name)}" title="Jonli kuzatish">🔴 Jonli</button>
+          <button class="btn sm ghost" data-dact="shot" data-dn="${esc(d.name)}" title="Rasmga olib saqlash">📸 Rasm</button>
+          <button class="btn sm ghost" data-dact="video" data-dn="${esc(d.name)}" title="Ekranni videoga yozish">🎥 Video</button>
+          ${d.turi === 'telefon' ? `<button class="btn sm ghost" data-dact="photo" data-dn="${esc(d.name)}" title="Telefon kamerasi">📷 Kamera</button>` : ''}
+          <button class="btn sm ghost" data-dact="lock" data-dn="${esc(d.name)}" title="Qulflash">🔒 Qulflash</button></div>` : ''}`).join('') || '<div class="small dim">Hali qurilma ulanmagan. Pastdagi «O\'rnatish» dan telefon yoki kompyuterga MUDIR ilovasini o\'rnating.</div>'}</div>
       <div id="pcOut" style="margin-top:12px"></div>
       <div class="small dim" style="margin-top:8px">Ulangan qurilmani chatda yoki ovoz bilan boshqaring: «telefonimda Telegramni och», «kompyuterda 1C ni och», «ekranni ko'rsat», «MUDIR, ...».</div></div>
     <div class="card"><h3>${ic('plus')} Qurilma ulash</h3>
@@ -1906,7 +1986,7 @@ async function pKompyuter() {
   const pc = async (a, out, dev) => { const o = $('#pcOut'); o.innerHTML = '<div class="skel" style="min-height:60px"></div>';
     try { const r = await api('/api/pc/' + a + (dev ? '?pc=' + encodeURIComponent(dev) : ''), { body: {} }); if (!r.ok) { o.innerHTML = `<div class="small down">⚠️ ${esc(r.error)}</div>`; return; } out(o, r.data || {}); }
     catch (e) { o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; } };
-  $$('[data-dshot]').forEach(b => b.onclick = () => pc('screenshot', (o, d) => o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Ekran">`, b.dataset.dshot));
+  $$('[data-dact]').forEach(b => b.onclick = () => devAct(b.dataset.dact, b.dataset.dn));
   $('#infoBtn').onclick = () => pc('system_info', (o, d) => o.innerHTML = `<div class="small">${kv({ Kompyuter: d.host, Tizim: d.os, 'CPU %': d['cpu_%'], 'RAM %': d['ram_%'], 'Bo\'sh disk (GB)': d.disk_free_gb, '1C ochiq': d.onec_running ? 'ha' : "yo'q" })}</div>`, office && office.name);
   $$('[data-ddel]').forEach(b => b.onclick = async () => { if (!confirm(b.dataset.ddel + ' uzilsinmi? Qayta ulash uchun yangi kod kerak bo\'ladi.')) return;
     await api('/api/devices/' + encodeURIComponent(b.dataset.ddel), { method: 'DELETE' }); pKompyuter(); });

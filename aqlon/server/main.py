@@ -23,7 +23,8 @@ async def main():
     if settings.demo_mode and demo_data.seed():
         logging.info("Demo ma'lumotlar yuklandi (2100 mahsulot, 12 xodim)")
     server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=int(os.getenv("PORT", "8080")), log_level="info",
-                                            proxy_headers=True, forwarded_allow_ips="*"))
+                                            proxy_headers=True, forwarded_allow_ips="*",
+                                            ws_max_size=32 * 1024 * 1024))   # ekran videosi kadrlari
     from aqlon import doimiy, tg_conn, vault
     restored = await vault.restore()
     doimiy.restore()                                  # vazifalar, xodimlar, ta'minotchilar, xarajatlar ... qaytadi

@@ -148,7 +148,7 @@ object Actions {
         "type_text" -> MudirAccess.need().typeText(str(p, "text", "matn"), p.optBoolean("enter", false), str(p, "maydon", "field"))
         "click_text" -> MudirAccess.need().clickText(str(p, "text", "matn"), i(p, "index", def = 0), p.optBoolean("uzoq", false))
         "screen_text" -> MudirAccess.need().screenText()
-        "screenshot" -> MudirAccess.need().screenshot()
+        "screenshot" -> MudirAccess.need().screenshot(i(p, "max_width", def = 1280).coerceIn(320, 2400), i(p, "quality", def = 70))
         "wait" -> { Thread.sleep((d(p, "sekund", "seconds", def = 1.0).coerceIn(0.0, 120.0) * 1000).toLong()); JSONObject().put("kutildi", true) }
         "steps" -> steps(svc, p.optJSONArray("qadamlar") ?: p.optJSONArray("steps") ?: JSONArray())
         else -> throw IllegalArgumentException("Noma'lum amal: $action")

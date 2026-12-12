@@ -46,9 +46,22 @@ class PCHub:
             return "kompyuter"
         return "telefon" if any(w in name.lower() for w in ("telefon", "phone", "android")) else "kompyuter"
 
-    def pick(self, kind: str, name: str | None = None) -> str | None:
-        if name and name in self.agents:
+    def find(self, name: str | None) -> str | None:
+        """Nom bo'yicha ulangan qurilma: aniq, katta-kichik harfsiz, kompyuter nomi (host) yoki nomning bir qismi."""
+        if not name:
+            return None
+        if name in self.agents:
             return name
+        n = name.strip().lower()
+        for a in self.agents:
+            if a.lower() == n or str((self.info.get(a) or {}).get("host") or "").lower() == n:
+                return a
+        part = [a for a in self.agents if n in a.lower()]
+        return part[0] if len(part) == 1 else None
+
+    def pick(self, kind: str, name: str | None = None) -> str | None:
+        if name:
+            return self.find(name)
         return next((n for n in self.agents if self.kind(n) == kind), None)
 
     @staticmethod
@@ -93,8 +106,35 @@ class PCHub:
             return {"ok": False, "error": "Qurilma bilan aloqa uzildi — agentni qayta ishga tushirib, yangi kodni kiriting"}
         return {"ok": True, "name": dev["name"], "turi": w["turi"]}
 
+    async def _first(self, ws: WebSocket) -> tuple[dict | None, str | None]:
+        try:
+            raw = await asyncio.wait_for(ws.receive_text(), 15)
+            return json.loads(raw), raw
+        except Exception:
+            return None, None
+
+    def unique_name(self, name: str, host: str) -> str:
+        """Ikki kompyuter bitta kalit (bitta config.json) bilan ulansa — biri ikkinchisini siqib chiqarmasin."""
+        old = self.agents.get(name)
+        old_host = str((self.info.get(name) or {}).get("host") or "")
+        if old is None or not host or not old_host or old_host.lower() == host.lower():
+            return name
+        for a in self.agents:                                  # shu kompyuter avval ham ulangan bo'lsa — o'sha nom
+            if a.startswith(name + "-") and str((self.info.get(a) or {}).get("host") or "").lower() == host.lower():
+                return a
+        import re
+        base = f"{name}-{re.sub(r'[^A-Za-z0-9_-]', '', host)[:16] or '2'}"
+        nm, i = base, 2
+        while nm in self.agents:
+            nm, i = f"{base}-{i}", i + 1
+        return nm
+
     async def serve(self, ws: WebSocket, name: str):
         await ws.accept()
+        first, _ = await self._first(ws)
+        if isinstance(first, dict) and first.get("type") == "hello":
+            name = self.unique_name(name, str((first.get("info") or {}).get("host") or ""))
+            self.info[name] = first.get("info", {})
         old = self.agents.get(name)
         self.agents[name] = ws
         db.audit("pc:" + name, "connect", "")

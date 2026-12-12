@@ -5,7 +5,7 @@ fayllari va 1C hodisalari ham shu dastur orqali (mudir_1c.py).
 
 Vazifasi:
   * Serverga xavfsiz WebSocket orqali ulanadi (routerda port ochish kerak emas)
-  * Egasi buyrug'i bilan: ekran rasmi, tizim holati, dastur/sayt ochish, ruxsat berilgan papkalarda fayl topish va o'qish,
+  * Egasi buyrug'i bilan: ekran rasmi, ekran videosi (record_screen), jonli kuzatish, tizim holati, dastur/sayt ochish, ruxsat berilgan papkalarda fayl topish va o'qish,
     ovoz balandligi, bufer (clipboard), bildirishnoma, ekranni qulflash, o'chirish
   * Xavfli amallar (o'chirish, qulflash, buyruq, klaviatura/sichqoncha) server tomonida egasidan tasdiq so'ralgandan keyin keladi
 
@@ -103,17 +103,43 @@ def _run(cmd: list[str], timeout: int = 20) -> str:
 
 
 # ------------------------------------------------------------------ amallar
-def screenshot(max_width: int = 1600):
-    import mss
+def _grab(sct, max_width: int, quality: int) -> tuple[bytes, tuple]:
     from PIL import Image
-    with mss.mss() as s:
-        shot = s.grab(s.monitors[0])
-        img = Image.frombytes("RGB", shot.size, shot.rgb)
+    shot = sct.grab(sct.monitors[0])
+    img = Image.frombytes("RGB", shot.size, shot.rgb)
     if img.width > max_width:
         img = img.resize((max_width, int(img.height * max_width / img.width)))
     buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=70)
-    return {"image_b64": base64.b64encode(buf.getvalue()).decode(), "mime": "image/jpeg", "size": img.size}
+    img.save(buf, "JPEG", quality=quality)
+    return buf.getvalue(), img.size
+
+
+def screenshot(max_width: int = 1600, quality: int = 70):
+    import mss
+    max_width, quality = max(320, min(int(max_width), 3840)), max(20, min(int(quality), 95))
+    with mss.mss() as s:
+        data, size = _grab(s, max_width, quality)
+    return {"image_b64": base64.b64encode(data).decode(), "mime": "image/jpeg", "size": size}
+
+
+def record_screen(seconds: int = 15, fps: int = 5, max_width: int = 1100):
+    """Ekranni videoga yozish uchun kadrlar (server MP4 ga yig'adi). Hajm ~9 MB dan oshsa kadrlar siyraklashtiriladi."""
+    import time
+
+    import mss
+    seconds, fps = max(1, min(int(seconds), 120)), max(1, min(int(fps), 10))
+    frames, budget = [], 9 * 1024 * 1024
+    step, end = 1.0 / fps, time.monotonic() + seconds
+    with mss.mss() as s:
+        while time.monotonic() < end:
+            t0 = time.monotonic()
+            data, _ = _grab(s, max_width, 45)
+            frames.append(data)
+            if sum(map(len, frames)) > budget:          # juda katta — har ikkinchi kadr tashlanadi, tezlik yarmiga
+                frames = frames[::2]
+                step *= 2
+            time.sleep(max(0.0, step - (time.monotonic() - t0)))
+    return {"frames": [base64.b64encode(f).decode() for f in frames], "sekund": seconds}
 
 
 def system_info():
@@ -305,7 +331,9 @@ def handle(action: str, p: dict):
     if action == "ping":
         return "pong"
     if action == "screenshot":
-        return screenshot()
+        return screenshot(p.get("max_width") or 1600, p.get("quality") or 70)
+    if action == "record_screen":
+        return record_screen(p.get("sekund") or 15, p.get("fps") or 5, p.get("max_width") or 1100)
     if action == "system_info":
         return system_info()
     if action == "open_app":

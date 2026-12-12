@@ -240,7 +240,7 @@ class MudirAccess : AccessibilityService() {
 
     fun foreground(): String = rootInActiveWindow?.packageName?.toString() ?: currentPackage
 
-    fun screenshot(maxW: Int = 1280): JSONObject {
+    fun screenshot(maxW: Int = 1280, quality: Int = 70): JSONObject {
         if (Build.VERSION.SDK_INT < 30) throw IllegalStateException("Skrinshot Android 11 va undan yuqorida ishlaydi")
         val latch = CountDownLatch(1)
         var bmp: Bitmap? = null
@@ -262,7 +262,7 @@ class MudirAccess : AccessibilityService() {
         var b = bmp ?: throw IllegalStateException("Skrinshot olinmadi ($err)")
         if (b.width > maxW) b = Bitmap.createScaledBitmap(b, maxW, b.height * maxW / b.width, true)
         val out = ByteArrayOutputStream()
-        b.compress(Bitmap.CompressFormat.JPEG, 70, out)
+        b.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(20, 95), out)
         return JSONObject().put("image_b64", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).put("mime", "image/jpeg")
     }
 }

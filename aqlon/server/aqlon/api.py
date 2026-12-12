@@ -907,8 +907,42 @@ async def sync_now():
 
 
 @app.post("/api/pc/{action}", dependencies=[Depends(auth)])
-async def pc_action(action: str, params: dict | None = None):
-    return await hub.call(action, params or {})
+async def pc_action(action: str, params: dict | None = None, pc: str | None = None):
+    """Qurilmada amal. `?pc=<nom>` — aynan qaysi qurilma (bo'lmasa ofis kompyuteri)."""
+    dev = hub.pick(hub.kind(pc), pc) if pc else None
+    if pc and not dev:
+        return {"ok": False, "error": f"'{pc}' qurilmasi hozir ulanmagan. Ulanganlar: {', '.join(hub.online) or 'yoq'}"}
+    long = action in ("steps", "record_screen")
+    return await hub.call(action, params or {}, pc=dev, timeout=300 if long else 60)
+
+
+@app.post("/api/devices/{name}/shot", dependencies=[Depends(auth)])
+async def device_shot(name: str):
+    """Ekranni rasmga olib saqlaydi (fayl_id — yuklab olish/yuborish uchun)."""
+    from . import ekran
+    dev = hub.pick(hub.kind(name), name)
+    if not dev:
+        return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan"}
+    return await ekran.shot(dev)
+
+
+@app.post("/api/devices/{name}/record", dependencies=[Depends(auth)])
+async def device_record(name: str, body: dict = Body(default={})):
+    """Ekranni N soniya videoga yozadi (3–120) -> MP4 fayl_id."""
+    from . import ekran
+    dev = hub.pick(hub.kind(name), name)
+    if not dev:
+        return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan"}
+    return await ekran.record(dev, int(body.get("sekund") or 15), int(body.get("fps") or 5))
+
+
+@app.post("/api/devices/{name}/lock", dependencies=[Depends(auth)])
+async def device_lock(name: str):
+    from . import ekran
+    dev = hub.pick(hub.kind(name), name)
+    if not dev:
+        return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan"}
+    return await ekran.lock(dev)
 
 
 VOICE_NOTE = ("[Bu buyruq boshliqning {turi}idan ({name}) ovoz bilan, ilovani ochmasdan aytildi: \"MUDIR, ...\". Qurilmada "

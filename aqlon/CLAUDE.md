@@ -90,6 +90,13 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   ichki kod ko'rsatadi, boshliq «Qurilmalar → Qurilma ulash» ga yozadi, `POST /api/devices/pair`, `GET /api/devices[/waiting]`,
   `DELETE /api/devices/{name}`). Kalit imzolangan (`hs1.`, `ulanish.signed_key`) — Render bazasi tozalansa ham qurilma qayta kiradi;
   uzilgani `conn:pc_bekor`. `hub.kind()` telefon/kompyuter, `hub.pick()`; `hub.call(pc=None)` standart — ofis kompyuteri (1C/KSB).
+  **Bir nechta qurilma**: `POST /api/pc/{action}?pc=<nom>` aynan o'sha qurilmada (`hub.find`: nom, katta-kichik harfsiz, kompyuter
+  nomi `host` yoki nom qismi); ikki kompyuter bitta kalit/config.json bilan ulansa ikkinchisi `nom-HOST` bo'ladi (`hub.unique_name`,
+  `serve` birinchi `hello` ni kutadi). **Ekran** (`aqlon/ekran.py`, kompyuter va telefon): `POST /api/devices/{nom}/shot` (rasm ->
+  fayl_id), `/record {sekund 3–120}` (kompyuter agentining `record_screen` kadrlari yoki eski agent/telefon — server ketma-ket
+  `screenshot`; ffmpeg bilan MP4), `/lock`; jonli kuzatish — ilova `screenshot?pc=` ni `max_width/quality` bilan qayta-qayta so'raydi.
+  Asboblarda `amal: video`. Qurilmalar sahifasida har qurilmaga: Ekran, 🔴 Jonli, 📸 Rasm, 🎥 Video, 📷 Kamera (telefon), 🔒 Qulflash.
+  uvicorn `ws_max_size` 32 MB (video kadrlari).
   Qurilmada "MUDIR, ..." ovozli buyruq -> `api.device_voice` (`hub.on_voice`). Asboblar: `kompyuter`, `telefon` (xavfli amallar,
   `sms_send`/`call` — tasdiq bilan), `qurilmalar`.
   Ilovalar: `android/` (Kotlin, `uz.mudir.app`, `Cfg.DEFAULT_SERVER = https://aqlon.onrender.com`, Accessibility orqali ekranni
@@ -176,7 +183,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (147 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (151 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

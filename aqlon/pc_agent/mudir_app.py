@@ -203,6 +203,8 @@ def selftest() -> int:
         import cv2  # noqa: F401
         import mss  # noqa: F401
         import numpy  # noqa: F401
+        if ag.VERSION == "dev":
+            raise RuntimeError("versiya o'qilmadi (mudir_versiya)")
         return 0
     except Exception as e:  # noqa
         (ag.BASE / "selftest.txt").write_text(f"{type(e).__name__}: {e}", encoding="utf-8")

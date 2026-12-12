@@ -42,21 +42,21 @@ def test_versiya_solishtirish():
     assert yangilash.version_of({"versiya": "dev"}) == ""
     cmd = yangilash.update_command()
     assert "mudir_yangilash.bat" in cmd and "curl.exe" in cmd and "taskkill" in cmd and len(cmd) < 8000
-    assert "^>^>" in cmd and '"%MUDIRYDIR%\\MUDIR.exe" --yashirin' in cmd
+    assert "schtasks /create" in cmd and "%PUBLIC%" in cmd and "^>^>" in cmd and '"%MUDIRYDIR%\\MUDIR.exe" --yashirin' in cmd
 
 
 def test_eski_kompyuter_run_command_bilan_yangilanadi():
     hub.agents.clear()
-    old, new = Agent({"run_command"}), Agent({"self_update"})
+    old, new = Agent({"run_command"}), Agent({"self_update"})         # yangisida run_command bloklangan deb faraz
     hub.agents.update({"eski-pc": old, "yangi-pc": new})
     hub.info.update({"eski-pc": {"turi": "kompyuter", "ilova": "MUDIR.exe", "os": "Windows"},
                      "yangi-pc": {"turi": "kompyuter", "ilova": "MUDIR.exe", "os": "Windows", "versiya": "1.2"}})
     try:
         r = asyncio.run(yangilash.update("eski-pc"))
-        assert r["ok"] and [c[0] for c in old.calls] == ["self_update", "run_command"]
+        assert r["ok"] and [c[0] for c in old.calls] == ["run_command"]
         assert "mudir_yangilash.bat" in old.calls[-1][1]["cmd"]
         r = asyncio.run(yangilash.update("yangi-pc"))
-        assert r["ok"] and [c[0] for c in new.calls] == ["self_update"]
+        assert r["ok"] and [c[0] for c in new.calls] == ["run_command", "self_update"]
         # avtomatik: eski versiya ulanganda o'zi yangilanadi, 3 soatda bir martadan ko'p emas
         async def latest(kind="windows"):
             return "1.9"
@@ -73,9 +73,9 @@ def test_eski_kompyuter_run_command_bilan_yangilanadi():
         yangilash.asyncio.sleep = fast
         try:
             asyncio.run(yangilash.on_connect("yangi-pc"))
-            assert len(new.calls) == 2
+            assert len(new.calls) == 4
             asyncio.run(yangilash.on_connect("yangi-pc"))
-            assert len(new.calls) == 2
+            assert len(new.calls) == 4
         finally:
             yangilash.latest, yangilash.asyncio.sleep, yangilash._follow_up = orig_latest, orig_sleep, orig_follow
         r = TestClient(app).post("/api/devices/eski-pc/update", headers=H).json()

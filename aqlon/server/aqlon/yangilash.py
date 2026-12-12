@@ -37,6 +37,7 @@ ping -n 5 127.0.0.1 > nul
 move /y "%MUDIRYDIR%\\MUDIR.new.exe" "%MUDIRYDIR%\\MUDIR.exe" >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 start "" "%MUDIRYDIR%\\MUDIR.exe" --yashirin
 echo ishga tushirildi >> "%MUDIRYDIR%\\yangilash.log"
+schtasks /delete /tn "MUDIR yangilash" /f > nul 2>&1
 exit
 :xato
 echo yuklab bolmadi >> "%MUDIRYDIR%\\yangilash.log"
@@ -61,8 +62,11 @@ def update_command(url: str = "") -> str:
     Natija `%LOCALAPPDATA%\\MUDIR\\yangilash.log` da (server keyin o'qib logga yozadi)."""
     bat = UPDATE_BAT.replace("__URL__", url or f"{RELEASE_URL}/MUDIR.exe")
     lines = [ln for ln in bat.splitlines() if ln]
-    writer = "(" + "& ".join("echo " + _esc(ln) for ln in lines) + ')> "%TEMP%\\mudir_yangilash.bat"'
-    return writer + ' & start "MUDIR yangilanmoqda" /min "%TEMP%\\mudir_yangilash.bat"'
+    bat_path = "%PUBLIC%\\mudir_yangilash.bat"          # bo'sh joysiz yo'l — schtasks /tr uchun
+    writer = "(" + "& ".join("echo " + _esc(ln) for ln in lines) + f')> "{bat_path}"'
+    # Task Scheduler orqali: yangilovchi MUDIR jarayonidan butunlay mustaqil (MUDIR to'xtaganda u ham o'lib qolmaydi)
+    return (writer + f' & (schtasks /create /f /tn "MUDIR yangilash" /sc once /st 00:00 /tr {bat_path} >nul 2>&1'
+            f' && schtasks /run /tn "MUDIR yangilash" >nul 2>&1 || start "MUDIR yangilanmoqda" /min "{bat_path}")')
 
 
 LOG_CMD = r'type "%LOCALAPPDATA%\MUDIR\yangilash.log"'
@@ -124,9 +128,9 @@ async def update(name: str) -> dict:
     if str(info.get("os") or "Windows") != "Windows" or "exe" not in str(info.get("ilova") or "MUDIR.exe").lower():
         return {"ok": False, "error": "Bu kompyuterda MUDIR.exe emas (Python agent) — yangilash faqat MUDIR.exe uchun"}
     _tried[name] = time.time()
-    res = await hub.call("self_update", {"url": f"{RELEASE_URL}/MUDIR.exe"}, pc=name, timeout=40)
-    if not res.get("ok") and "Noma'lum amal" in str(res.get("error")):
-        res = await hub.call("run_command", {"cmd": update_command()}, pc=name, timeout=60)
+    res = await hub.call("run_command", {"cmd": update_command()}, pc=name, timeout=60)      # hamma versiyada bor
+    if not res.get("ok"):                                                                      # buyruq bloklangan bo'lsa
+        res = await hub.call("self_update", {"url": f"{RELEASE_URL}/MUDIR.exe"}, pc=name, timeout=40)
     db.audit("server", "qurilma_yangilash", {"qurilma": name, "ok": res.get("ok"), "xato": res.get("error")})
     log.info("Qurilma %s yangilash buyrug'i: ok=%s %s", name, res.get("ok"), str(res.get("data") or res.get("error"))[:300])
     if res.get("ok"):

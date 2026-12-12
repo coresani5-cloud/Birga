@@ -77,6 +77,11 @@ log = logging.getLogger("mudir-pc")
 
 
 def _version() -> str:
+    try:
+        import mudir_versiya                      # yig'ishda yoziladi (GitHub Actions run raqami)
+        return str(mudir_versiya.VERSION)
+    except Exception:  # noqa
+        pass
     for d in (Path(getattr(sys, "_MEIPASS", "")), Path(__file__).resolve().parent):
         try:
             return (d / "versiya.txt").read_text(encoding="utf-8").strip() or "dev"
@@ -462,10 +467,13 @@ def self_update(url: str = ""):
         raise RuntimeError("O'zini yangilash faqat Windows MUDIR.exe da ishlaydi")
     import tempfile
     exe = Path(sys.executable).resolve()
-    bat = Path(tempfile.gettempdir()) / "mudir_yangilash.bat"
+    pub = os.environ.get("PUBLIC") or ""
+    bat = Path(pub if pub and " " not in pub else tempfile.gettempdir()) / "mudir_yangilash.bat"
     bat.write_text(UPDATE_BAT.replace("__URL__", url or UPDATE_URL).replace("__DIR__", str(exe.parent)), encoding="ascii",
                    errors="ignore")
-    subprocess.Popen(f'start "MUDIR yangilanmoqda" /min "{bat}"', shell=True)
+    # Task Scheduler orqali — MUDIR jarayonidan butunlay mustaqil (MUDIR to'xtaganda yangilovchi ham o'lib qolmasin)
+    subprocess.Popen(f'schtasks /create /f /tn "MUDIR yangilash" /sc once /st 00:00 /tr "{bat}" >nul 2>&1 && '
+                     f'schtasks /run /tn "MUDIR yangilash" >nul 2>&1 || start "MUDIR yangilanmoqda" /min "{bat}"', shell=True)
     return {"yangilanmoqda": True, "versiya": VERSION}
 
 
@@ -480,6 +488,7 @@ ping -n 5 127.0.0.1 > nul
 move /y "%MUDIRYDIR%\\MUDIR.new.exe" "%MUDIRYDIR%\\MUDIR.exe" >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 start "" "%MUDIRYDIR%\\MUDIR.exe" --yashirin
 echo ishga tushirildi >> "%MUDIRYDIR%\\yangilash.log"
+schtasks /delete /tn "MUDIR yangilash" /f > nul 2>&1
 exit
 :xato
 echo yuklab bolmadi >> "%MUDIRYDIR%\\yangilash.log"

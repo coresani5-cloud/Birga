@@ -72,11 +72,12 @@ jobs:
             python -m pip install --upgrade pip
             pip install -r requirements.txt pyinstaller pystray
             echo "1.${GITHUB_RUN_NUMBER}" > versiya.txt
+            echo "VERSION = \"1.${GITHUB_RUN_NUMBER}\"" > mudir_versiya.py
             pyinstaller --noconfirm --onefile --noconsole --name MUDIR --icon icon.ico \
               --add-data "app_config.json;." --add-data "icon.ico;." --add-data "versiya.txt;." \
               --collect-data speech_recognition --hidden-import pystray._win32 \
               --hidden-import comtypes.stream --hidden-import win32com.client --hidden-import pythoncom \
-              --hidden-import mudir_1c --hidden-import mudir_ovoz --hidden-import cv2 --collect-binaries cv2 mudir_app.py
+              --hidden-import mudir_1c --hidden-import mudir_ovoz --hidden-import mudir_versiya --hidden-import cv2 --collect-binaries cv2 mudir_app.py
             cp dist/MUDIR.exe "$RUNNER_TEMP/MUDIR.exe"
           } 2>&1 | tee "$RUNNER_TEMP/windows-build.log"
       - name: EXE ichida kamera kutubxonasi ochilishini tekshirish

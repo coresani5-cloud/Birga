@@ -197,5 +197,19 @@ def main():
     _gui()
 
 
+def selftest() -> int:
+    """Yig'ilgan exe ichida kutubxonalar ochilishini tekshirish (CI): 0 — hammasi joyida."""
+    try:
+        import cv2  # noqa: F401
+        import mss  # noqa: F401
+        import numpy  # noqa: F401
+        return 0
+    except Exception as e:  # noqa
+        (ag.BASE / "selftest.txt").write_text(f"{type(e).__name__}: {e}", encoding="utf-8")
+        return 3
+
+
 if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        sys.exit(selftest())
     main()

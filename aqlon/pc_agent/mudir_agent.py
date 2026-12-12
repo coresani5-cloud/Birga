@@ -161,8 +161,16 @@ import threading  # noqa: E402
 _CAM = {"cap": None, "idx": None, "last": 0.0, "lock": threading.Lock()}
 
 
+def _cv2():
+    try:
+        import cv2
+        return cv2
+    except ImportError:
+        raise RuntimeError("Bu MUDIR versiyasida kamera moduli yo'q — MUDIR o'zi yangilanadi (yoki Qurilmalar → ⬆️ Yangilash)")
+
+
 def _cam_open(idx: int):
-    import cv2
+    cv2 = _cv2()
     if _CAM["cap"] is not None and _CAM["idx"] == idx and _CAM["cap"].isOpened():
         return _CAM["cap"]
     _cam_close()
@@ -203,7 +211,7 @@ def _cam_idle():
 
 
 def _cam_jpeg(frame, max_width: int, quality: int) -> bytes:
-    import cv2
+    cv2 = _cv2()
     h, w = frame.shape[:2]
     if w > max_width:
         frame = cv2.resize(frame, (max_width, int(h * max_width / w)))
@@ -250,7 +258,7 @@ def camera_record(seconds: int = 15, fps: int = 10, idx: int = 0, max_width: int
 
 def cameras():
     """Ulangan kameralar ro'yxati (0, 1, 2 ...)."""
-    import cv2
+    cv2 = _cv2()
     found = []
     with _CAM["lock"]:
         _cam_close()

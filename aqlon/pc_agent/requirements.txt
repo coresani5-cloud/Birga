@@ -12,4 +12,4 @@ comtypes>=1.2; sys_platform == "win32"
 SpeechRecognition>=3.10
 sounddevice>=0.4.6
 numpy>=1.24
-opencv-python-headless>=4.8  # kompyuter kamerasi (rasm, video, jonli)
+opencv-python-headless==4.10.0.84  # kompyuter kamerasi; 5.x PyInstaller bilan exe ichida ochilmadi

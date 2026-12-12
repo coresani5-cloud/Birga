@@ -747,7 +747,12 @@ function openLive(kind, dev) {
             state.n++; const sec = (Date.now() - state.t0) / 1000;
             if (sec > 1) { state.fps = (state.n / sec).toFixed(1); }
             meta.textContent = `${cam ? (state.src.split(':')[1] === 'oldi' ? 'Oldi kamera' : 'Orqa kamera') : 'Ekran'} · ${state.dev} · ~${state.fps} kadr/s`;
-          } else { meta.textContent = '⚠️ ' + ((r && r.error) || 'kadr kelmadi') + ' — qayta urinilmoqda…'; }
+          } else {
+            const er = (r && r.error) || 'kadr kelmadi';
+            meta.textContent = /Noma'?lum amal/i.test(er)
+              ? '⚠️ Noutbuk ilovasi eski — yangi HAMROH.exe ni o\'rnating (kamera shu versiyadan ishlaydi).'
+              : '⚠️ ' + er + ' — qayta urinilmoqda…';
+          }
         }
       } catch (e) { if (!state.stop) meta.textContent = '⚠️ ' + e.message; }
       state.busy = false;
@@ -2015,7 +2020,7 @@ async function pQurilmalar() {
     if (['lock', 'shutdown', 'sleep'].includes(act) && !confirm('Rostdan ham bajarilsinmi?')) return;
     if (o) o.innerHTML = '<div class="skel" style="min-height:60px"></div>';
     try { const r = await api('/api/pc/' + act + '?pc=' + encodeURIComponent(dev), { body: params || {} });
-      if (!r.ok) { if (o) o.innerHTML = `<div class="small down">⚠️ ${esc(r.error)}</div>`; return; } if (o) show(outSel, r.data); }
+      if (!r.ok) { if (o) { const er = r.error || 'xato'; o.innerHTML = /Noma'?lum amal/i.test(er) ? `<div class="small down">⚠️ Noutbuk ilovasi eski — yangi HAMROH.exe ni o'rnating (bu amal shu versiyadan ishlaydi).</div>` : `<div class="small down">⚠️ ${esc(er)}</div>`; } return; } if (o) show(outSel, r.data); }
     catch (e) { if (o) o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; } };
   $$('[data-act]', el).forEach(b => b.onclick = () => call(b.dataset.devname, b.dataset.act, JSON.parse(b.dataset.prm || '{}'), b.dataset.out));
   $$('[data-live]', el).forEach(b => b.onclick = () => openLive(b.dataset.live, b.dataset.devname));

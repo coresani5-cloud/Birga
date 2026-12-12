@@ -467,6 +467,14 @@ async def download_exe():
     return RedirectResponse(f"{RELEASE_URL}/HAMROH.exe", status_code=302)
 
 
+@app.get("/o/hamroh-exe-versiya")
+async def exe_version():
+    """Noutbuk ilovasi o'zini yangilash uchun: eng so'nggi versionCode (CI run raqami)."""
+    import time as _t
+    return RedirectResponse(f"{RELEASE_URL}/HAMROH-exe-versiya.txt?v={int(_t.time())}", status_code=302,
+                            headers={"Cache-Control": "no-store"})
+
+
 @app.get("/o/windows.bat")
 async def install_windows_bat(request: Request):
     """Faqat cmd (PowerShell bloklangan kompyuterlar uchun): curl -L -o %TEMP%\\hamroh.bat SAYT/o/windows.bat && %TEMP%\\hamroh.bat"""

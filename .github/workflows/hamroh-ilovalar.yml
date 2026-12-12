@@ -68,13 +68,15 @@ jobs:
         run: |
           set -o pipefail
           {
+            echo "$GITHUB_RUN_NUMBER" > versiya.txt
             python -m pip install --upgrade pip
             pip install -r requirements.txt pyinstaller pystray
             pyinstaller --noconfirm --onefile --noconsole --name HAMROH --icon icon.ico \
-              --add-data "config.json;." --add-data "icon.ico;." \
+              --add-data "config.json;." --add-data "icon.ico;." --add-data "versiya.txt;." \
               --collect-data speech_recognition --hidden-import pystray._win32 \
               --hidden-import comtypes.stream hamroh_app.py
             cp dist/HAMROH.exe "$RUNNER_TEMP/HAMROH.exe"
+            echo "$GITHUB_RUN_NUMBER" > "$RUNNER_TEMP/HAMROH-exe-versiya.txt"
           } 2>&1 | tee "$RUNNER_TEMP/windows-build.log"
       - name: Ishga tushishini tekshirish
         working-directory: hamroh/pc_agent
@@ -85,6 +87,7 @@ jobs:
         run: |
           gh release view hamroh-latest >/dev/null 2>&1 || gh release create hamroh-latest --prerelease --title "HAMROH ilovalari" --notes "HAMROH ilovalari" --target "$GITHUB_SHA" || true
           gh release upload hamroh-latest "$RUNNER_TEMP/HAMROH.exe" --clobber
+          gh release upload hamroh-latest "$RUNNER_TEMP/HAMROH-exe-versiya.txt" --clobber
       - name: Xato jurnali
         if: failure()
         env:

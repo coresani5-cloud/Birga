@@ -65,6 +65,15 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
 TURI = "noutbuk"
 log = logging.getLogger("hamroh-pc")
 
+# O'rnatilgan versiya raqami (CI run raqami); yangilanishni tekshirish uchun. Manbadan ishlasa 0.
+AGENT_BUILD = 0
+try:
+    _vf = Path(getattr(sys, "_MEIPASS", BASE)) / "versiya.txt"
+    if _vf.exists():
+        AGENT_BUILD = int((_vf.read_text(encoding="utf-8").strip() or "0").split()[0])
+except Exception:  # noqa
+    AGENT_BUILD = 0
+
 
 def _roots() -> list[Path]:
     return [Path(r).expanduser().resolve() for r in CFG.get("allowed_dirs", [])]
@@ -750,6 +759,65 @@ def keep_awake():
         log.warning("Uyqusiz rejim yoqilmadi: %s", e)
 
 
+# ------------------------------------------------------------------ o'zini-yangilash (yangi imkoniyatlar qayta o'rnatishsiz)
+def _http_get(url: str, timeout: int = 60) -> bytes:
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "HAMROH-agent"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:   # noqa: S310 (o'z serveriga)
+        return r.read()
+
+
+def _remote_build() -> int:
+    try:
+        txt = _http_get(CFG["server_url"].rstrip("/") + "/o/hamroh-exe-versiya", 20).decode("utf-8", "ignore")
+        return int((txt.strip() or "0").split()[0])
+    except Exception as e:  # noqa
+        log.info("Yangilanish tekshirilmadi (e'tiborsiz): %s", e)
+        return 0
+
+
+def _apply_update() -> bool:
+    """Yangi HAMROH.exe ni yuklab olib, o'zini almashtiradi va qayta ishga tushadi (faqat Windows .exe)."""
+    exe = Path(sys.executable)
+    newf = BASE / "HAMROH-yangi.exe"
+    data = _http_get(CFG["server_url"].rstrip("/") + "/o/hamroh.exe", 300)
+    if len(data) < 2_000_000 or data[:2] != b"MZ":           # haqiqiy .exe emas (xato sahifa yoki chala yuklangan)
+        log.warning("Yangilash fayli yaroqsiz (%d bayt) — o'tkazib yuborildi", len(data))
+        return False
+    newf.write_bytes(data)
+    bat = BASE / "_yangila.bat"
+    bat.write_text(                                           # jarayon tugaguncha kutadi, .exe ni almashtiradi, qayta yoqadi
+        "@echo off\r\n"
+        "ping 127.0.0.1 -n 3 >nul\r\n"
+        f':w\r\nmove /y "{newf}" "{exe}" >nul 2>&1 || (ping 127.0.0.1 -n 2 >nul & goto w)\r\n'
+        f'start "" "{exe}"\r\n'
+        'del "%~f0"\r\n', encoding="utf-8")
+    subprocess.Popen(["cmd", "/c", str(bat)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return True
+
+
+async def self_update_loop():
+    """Har 30 daqiqada yangi versiyani tekshiradi; chiqsa o'zi yuklab, almashib, qayta ishga tushadi."""
+    if not (FROZEN and OS == "Windows"):      # manbadan ishlayotgan (dev / mac / linux) git bilan yangilanadi
+        return
+    await asyncio.sleep(60)
+    while True:
+        try:
+            rb = await asyncio.to_thread(_remote_build)
+            if rb and rb > AGENT_BUILD:
+                log.info("Yangi versiya topildi (%s > %s) — yuklab olinmoqda...", rb, AGENT_BUILD)
+                if await asyncio.to_thread(_apply_update):
+                    try:
+                        notify("HAMROH yangilandi", "Yangi imkoniyatlar qo'shildi — qayta ishga tushmoqda.")
+                    except Exception:  # noqa
+                        pass
+                    log.info("Yangilandi, qayta ishga tushmoqda.")
+                    os._exit(0)               # _yangila.bat yangi .exe ni ishga tushiradi
+        except Exception as e:  # noqa
+            log.info("Yangilanish xatosi (e'tiborsiz): %s", e)
+        await asyncio.sleep(1800)
+
+
 async def main():
     setup_server_url()
     keep_awake()
@@ -760,6 +828,7 @@ async def main():
     wake = make_wake()
     if wake:
         wake.start()
+    asyncio.create_task(self_update_loop())      # yangi imkoniyatlar qayta o'rnatishsiz qo'shiladi
     while True:
         sender = None
         try:
@@ -768,6 +837,7 @@ async def main():
                 await ws.send(json.dumps({"type": "hello", "info": {"turi": "noutbuk", "host": platform.node(),
                                                                     "os": OS, "py": sys.version[:6], "ovoz": bool(wake),
                                                                     "ilova": "HAMROH.exe" if FROZEN else "Python agent",
+                                                                    "versiya": AGENT_BUILD,
                                                                     "ovoz_holat": "Tinglamoqda" if wake else _REC.get("off", "")}}))
                 if wake:
                     sender = asyncio.create_task(wake.sender(ws))

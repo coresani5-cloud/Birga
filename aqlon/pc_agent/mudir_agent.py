@@ -495,6 +495,37 @@ echo yuklab bolmadi >> "%MUDIRYDIR%\\yangilash.log"
 """
 
 
+VERSION_URL = "https://github.com/coresani5-cloud/Birga/releases/download/mudir-latest/windows-versiya.txt"
+
+
+def _vnum(v: str) -> tuple:
+    try:
+        return tuple(int(x) for x in v.strip().split("."))
+    except Exception:  # noqa
+        return (0,)
+
+
+def auto_update_loop():
+    """Har 5 daqiqada relizdagi versiyani tekshiradi; yangisi chiqsa — o'zi yuklab o'rnatadi (serverga bog'liq emas)."""
+    import time
+    import urllib.request
+    if OS != "Windows" or not FROZEN or VERSION == "dev" or CFG.get("avto_yangilash") is False:
+        return
+    time.sleep(90)
+    tried = ""
+    while True:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(VERSION_URL, headers={"User-Agent": "MUDIR"}), timeout=20) as r:
+                new = r.read(40).decode().strip()
+            if new and _vnum(new) > _vnum(VERSION) and new != tried:
+                tried = new
+                log.info("Yangi versiya %s (hozirgi %s) — o'zi yangilanmoqda", new, VERSION)
+                self_update()
+        except Exception as e:  # noqa
+            log.info("Yangilanish tekshiruvi: %s", type(e).__name__)
+        time.sleep(300)
+
+
 # ------------------------------------------------------------------ kuzatuv (internet bo'lmasa ham)
 KUZ_DIR = BASE / "kuzatuv"
 KUZ_MAX_MB = 300
@@ -902,6 +933,7 @@ async def main():
     if wake:
         wake.start()
     threading.Thread(target=kuzatuv_loop, daemon=True).start()
+    threading.Thread(target=auto_update_loop, daemon=True).start()
     while True:
         sender = events = kuz = None
         try:

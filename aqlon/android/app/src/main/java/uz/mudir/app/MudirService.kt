@@ -74,6 +74,7 @@ class MudirService : Service() {
         } catch (_: Exception) {}
         connect()
         startVoice()
+        Updater.start(this)                   // har 5 daqiqada yangi versiyani tekshiradi
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

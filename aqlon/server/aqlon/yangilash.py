@@ -5,7 +5,7 @@
   %TEMP% ga kichik .bat yoziladi: Windows `curl.exe` bilan yangi exe yuklanadi, MUDIR to'xtatilib almashtiriladi va qayta
   ishga tushadi (natija `%LOCALAPPDATA%/MUDIR/yangilash.log`, qayta ulanmasa server o'qib logga yozadi). Ulanish kaliti
   `%LOCALAPPDATA%/MUDIR/config.json` da qoladi — qayta ulash shart emas.
-- Avtomatik: kompyuter ulanganda versiyasi eski bo'lsa o'zi yangilanadi (bir kompyuterga 3 soatda ko'pi bilan 1 urinish).
+- Avtomatik: kompyuter ulanganda versiyasi eski bo'lsa o'zi yangilanadi (har 5 daqiqada tekshiriladi, bir kompyuterga 15 daqiqada ko'pi bilan 1 urinish).
   `kv conn:sozlama` -> `avto_yangilash` (standart yoqiq).
 - Telefon: Android ilovani jimgina o'rnatib bo'lmaydi — telefonda yangi APK yuklab olish sahifasi ochiladi, egasi «O'rnatish» bosadi.
 """
@@ -22,7 +22,7 @@ log = logging.getLogger("aqlon.yangilash")
 RELEASE_URL = os.getenv("MUDIR_RELEASE_URL", "https://github.com/coresani5-cloud/Birga/releases/download/mudir-latest")
 _cache: dict = {}
 _tried: dict = {}
-RETRY_SEC = 3 * 3600
+RETRY_SEC = 15 * 60          # bir qurilmaga 15 daqiqada ko'pi bilan 1 urinish
 
 
 
@@ -77,7 +77,7 @@ async def latest(kind: str = "windows") -> str:
     if not RELEASE_URL or os.getenv("MUDIR_UPDATE_CHECK", "1") == "0":
         return ""
     c = _cache.get(kind)
-    if c and time.time() - c[1] < 600:
+    if c and time.time() - c[1] < 240:
         return c[0]
     v = ""
     try:
@@ -87,7 +87,7 @@ async def latest(kind: str = "windows") -> str:
             v = r.text.strip()
     except Exception as e:  # noqa
         log.info("versiya olinmadi: %s", type(e).__name__)
-    _cache[kind] = (v, time.time())
+    _cache[kind] = (v, time.time())  # 4 daqiqa kesh
     return v
 
 
@@ -182,8 +182,27 @@ async def check_all() -> None:
     """Scheduler: ulangan kompyuterlardan eskisi bo'lsa yangilanadi (yangi versiya chiqqanda ulanishni kutmasdan)."""
     from .pc_hub import hub
     for name in list(hub.agents):
-        if hub.kind(name) != "telefon":
-            try:
+        try:
+            if hub.kind(name) != "telefon":
                 await on_connect(name, wait=0)
-            except Exception as e:  # noqa
-                log.warning("yangilash tekshiruvi (%s): %s", name, e)
+            else:
+                await phone_check(name)
+        except Exception as e:  # noqa
+            log.warning("yangilash tekshiruvi (%s): %s", name, e)
+
+
+async def phone_check(name: str) -> None:
+    """Eski telefon ilovasi (o'zini tekshira olmaydigan): har yangi versiyada BIR MARTA telefonda APK yuklab olish ochiladi."""
+    from .pc_hub import hub
+    if not auto_enabled():
+        return
+    info = hub.info.get(name) or {}
+    new = await latest("android")
+    if not outdated(version_of(info), new):
+        return
+    key = f"yangilash_tel:{name}"
+    if db.kv_get(key) == new:
+        return
+    db.kv_set(key, new, sync=False)
+    r = await update(name)
+    log.info("Telefon %s eski (%s < %s): %s", name, version_of(info) or "?", new, r.get("izoh") or r.get("error"))

@@ -102,10 +102,10 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   📹 Kamera jonli, 📷 Kamera rasm, 🎞 Kamera video, 🔒 Qulflash.
   uvicorn `ws_max_size` 32 MB (video kadrlari).
   **Masofadan yangilash** (`aqlon/yangilash.py`): workflow relizga `windows-versiya.txt`/`android-versiya.txt` ("1.<run>") yozadi,
-  EXE ichida `versiya.txt` -> hello `versiya`. Kompyuter ulanganda va har 30 daq (`check_all`) eski bo'lsa o'zi yangilanadi
-  (`kv conn:sozlama.avto_yangilash`, standart yoqiq; bir qurilmaga 3 soatda 1 urinish): yangi agentda `self_update`, ESKI agentda
+  EXE ichida `mudir_versiya.py` (+`versiya.txt`) -> hello `versiya`. Kompyuter ulanganda va har 5 daq (`check_all`) eski bo'lsa o'zi yangilanadi
+  (`kv conn:sozlama.avto_yangilash`, standart yoqiq; bir qurilmaga 15 daqiqada 1 urinish; yangi agent o'zi ham har 5 daq `auto_update_loop`): yangi agentda `self_update`, ESKI agentda
   `run_command` orqali %TEMP% ga .bat (Windows `curl.exe` bilan yuklab -> taskkill -> exe almashtiriladi -> `--yashirin` bilan qayta ishga tushadi; natija `yangilash.log`, 4 daq ichida qayta ulanmasa server o'qib `info.yangilash_xato` ga yozadi;
-  config.json/kalit saqlanadi). Telefon — `open_url` APK (egasi «O'rnatish» bosadi). `POST /api/devices/{nom}/update`,
+  config.json/kalit saqlanadi). Telefon — eski ilovaga har yangi versiyada bir marta `open_url` APK (`phone_check`); yangi ilova `Updater.kt` har 5 daq tekshiradi, PackageInstaller sessiyasi bilan yuklab o'rnatish oynasini chiqaradi (`REQUEST_INSTALL_PACKAGES`, `UpdateReceiver`). `POST /api/devices/{nom}/update`,
   `POST /api/devices-avto-yangilash {yoqiq}`, `/api/devices` da `versiya`, `eski`, `eng_yangi`. Testlarda `MUDIR_UPDATE_CHECK=0`.
   **Oflayn kuzatuv** (`aqlon/kuzatuv.py`, `qurilma_kuzatuv` jadvali, 14 kun): agent `kuzatuv_loop` har N daqiqada ekran (+kamera),
   faol oyna, harakatsizlik (GetLastInputInfo) ni `%LOCALAPPDATA%/MUDIR/kuzatuv/*.json` ga yozadi (300 MB gacha, internet shart emas),

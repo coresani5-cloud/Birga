@@ -225,7 +225,7 @@ def start() -> AsyncIOScheduler:
     from . import tg_user
     s.add_job(tg_user.auto_sync, "interval", minutes=30)
     from . import yangilash
-    s.add_job(yangilash.check_all, "interval", minutes=30)           # eski MUDIR.exe — o'zi yangilanadi      # akkaunt ulangan bo'lsa — guruhning yangi xabarlari
+    s.add_job(yangilash.check_all, "interval", minutes=5)           # eski MUDIR.exe — o'zi yangilanadi      # akkaunt ulangan bo'lsa — guruhning yangi xabarlari
     s.add_job(debt_collection, "cron", day_of_week="mon", hour=10, minute=0)
     s.add_job(backup.daily_backup, "cron", hour=23, minute=30)
     s.add_job(weekly_housekeeping, "cron", day_of_week="sat", hour=18, minute=30)

@@ -945,7 +945,7 @@ async def device_frame(name: str, manba: str = "ekran", w: int = 1100, q: int = 
     m = "kamera" if manba == "kamera" else "ekran"
     res = await hub.call(ekran.frame_action(dev, m), {"max_width": max(240, min(w, 1920)), "quality": max(20, min(q, 90))},
                          pc=dev, timeout=30)
-    if not res.get("ok") and m == "kamera" and "Noma'lum amal" in str(res.get("error")):
+    if not res.get("ok") and m == "kamera" and any(x in str(res.get("error")) for x in ("Noma'lum amal", "cv2", "kamera moduli")):
         res["error"] = "Bu kompyuterdagi MUDIR eski — kamera uchun yangi MUDIR.exe ni o'rnating (Qurilmalar → O'rnatish)"
     return res
 

@@ -45,7 +45,7 @@ async def shot(name: str, max_width: int = 1600, manba: str = "ekran") -> dict:
     data = _img(res)
     if not data:
         err = str(res.get("error") or "")
-        if manba == "kamera" and "Noma'lum amal" in err:
+        if manba == "kamera" and ("Noma'lum amal" in err or "cv2" in err or "kamera moduli" in err):
             err = "Bu kompyuterdagi MUDIR eski — kamera uchun yangi MUDIR.exe ni o'rnating (Qurilmalar → O'rnatish)"
         return {"ok": False, "error": err or ("Kamera rasmi olinmadi" if manba == "kamera" else "Ekran rasmi olinmadi")}
     rid = media.save(data, "image/jpeg", f"{manba}-{res.get('pc') or name}-{db.now()[:16].replace(':', '-')}", "qurilma")

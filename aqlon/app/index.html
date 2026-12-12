@@ -1986,7 +1986,7 @@ async function pKompyuter() {
   el.innerHTML = `<div class="grid g2">
     <div class="card"><h3>${ic('pc')} Ulangan qurilmalar <span class="badge ${online.length ? 'b-ok' : 'b-bad'}">${online.length} onlayn</span></h3>
       <div class="list">${(dv.qurilmalar || []).map(d => `<div class="li"><span class="dot ${d.online ? 'on' : 'off'}"></span>
-        <div class="t"><b>${TUR[d.turi] || '🖥'} ${esc(d.name)}</b><div class="dim ellip">${d.online ? 'onlayn' : 'oflayn'}${d.info && d.info.ofis_1c ? ' · 1C/KSB' : ''}${d.info && d.info.ilova ? ' · ' + esc(d.info.ilova) : ''}${d.qoshilgan ? ' · ' + esc(String(d.qoshilgan).slice(0, 10)) : ''}${d.versiya ? ' · v' + esc(d.versiya) : ''}${d.eski ? ' · <span style="color:#fbbf24">yangi versiya bor</span>' : ''}</div></div>
+        <div class="t"><b>${TUR[d.turi] || '🖥'} ${esc(d.name)}</b><div class="dim ellip">${d.online ? 'onlayn' : 'oflayn'}${d.info && d.info.ofis_1c ? ' · 1C/KSB' : ''}${d.info && d.info.ilova ? ' · ' + esc(d.info.ilova) : ''}${d.qoshilgan ? ' · ' + esc(String(d.qoshilgan).slice(0, 10)) : ''}${d.versiya ? ' · v' + esc(d.versiya) : ''}${d.eski ? ' · <span style="color:#fbbf24">yangi versiya bor</span>' : ''}</div>${d.info && d.info.yangilash_xato ? `<div class="small" style="color:#fbbf24;white-space:pre-wrap">⚠️ Yangilash natijasi: ${esc(d.info.yangilash_xato)}</div>` : ''}</div>
         ${d.online && d.eski ? `<button class="btn sm primary" data-dact="update" data-dn="${esc(d.name)}">⬆️ Yangilash</button>` : ''}
         <button class="btn sm ghost" data-ddel="${esc(d.name)}">Uzish</button></div>
         ${d.online ? `<div class="row devbar" style="gap:6px;flex-wrap:wrap;margin:2px 0 8px 22px">

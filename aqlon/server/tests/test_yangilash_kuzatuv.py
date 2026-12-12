@@ -41,7 +41,8 @@ def test_versiya_solishtirish():
     assert yangilash.version_of({"ilova": "MUDIR 1.57"}) == "1.57"               # telefon
     assert yangilash.version_of({"versiya": "dev"}) == ""
     cmd = yangilash.update_command()
-    assert cmd.startswith("powershell") and "-EncodedCommand" in cmd and len(cmd) < 8000
+    assert "mudir_yangilash.bat" in cmd and "curl.exe" in cmd and "taskkill" in cmd and len(cmd) < 8000
+    assert "^>^>" in cmd and '"%MUDIRYDIR%\\MUDIR.exe" --yashirin' in cmd
 
 
 def test_eski_kompyuter_run_command_bilan_yangilanadi():
@@ -53,14 +54,18 @@ def test_eski_kompyuter_run_command_bilan_yangilanadi():
     try:
         r = asyncio.run(yangilash.update("eski-pc"))
         assert r["ok"] and [c[0] for c in old.calls] == ["self_update", "run_command"]
-        assert "powershell" in old.calls[-1][1]["cmd"]
+        assert "mudir_yangilash.bat" in old.calls[-1][1]["cmd"]
         r = asyncio.run(yangilash.update("yangi-pc"))
         assert r["ok"] and [c[0] for c in new.calls] == ["self_update"]
         # avtomatik: eski versiya ulanganda o'zi yangilanadi, 3 soatda bir martadan ko'p emas
         async def latest(kind="windows"):
             return "1.9"
-        orig_latest, orig_sleep = yangilash.latest, asyncio.sleep
+        orig_latest, orig_sleep, orig_follow = yangilash.latest, asyncio.sleep, yangilash._follow_up
         yangilash.latest = latest
+
+        async def no_follow(*a, **k):
+            return None
+        yangilash._follow_up = no_follow
         yangilash._tried.clear()
 
         async def fast(_s):
@@ -72,7 +77,7 @@ def test_eski_kompyuter_run_command_bilan_yangilanadi():
             asyncio.run(yangilash.on_connect("yangi-pc"))
             assert len(new.calls) == 2
         finally:
-            yangilash.latest, yangilash.asyncio.sleep = orig_latest, orig_sleep
+            yangilash.latest, yangilash.asyncio.sleep, yangilash._follow_up = orig_latest, orig_sleep, orig_follow
         r = TestClient(app).post("/api/devices/eski-pc/update", headers=H).json()
         assert r["ok"]
     finally:
@@ -103,3 +108,14 @@ def test_oflayn_kuzatuv_yozuvlari_keladi():
     assert c.get("/api/kuzatuv?sana=2026-12-12", headers=H).json()["yozuvlar"]
     assert c.post("/api/kuzatuv/sozlama", headers=H, json={"daqiqa": 0}).json()["sozlama"]["daqiqa"] == 0
     hub.agents.clear()
+
+
+def test_yangilanmasa_sababi_oqiladi():
+    hub.agents.clear()
+    a = Agent({"run_command"})
+    hub.agents["k"] = a
+    try:
+        asyncio.run(yangilash._follow_up("k", a, wait=0))
+        assert a.calls[-1] == ("run_command", {"cmd": yangilash.LOG_CMD}) and "yangilash_xato" in hub.info["k"]
+    finally:
+        hub.agents.clear()

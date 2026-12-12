@@ -1,15 +1,15 @@
 """Qurilma ilovalarini masofadan yangilash (qayta o'rnatishsiz).
 
 - Eng yangi versiya: relizdagi `windows-versiya.txt` / `android-versiya.txt` (GitHub Actions har yig'ishda yozadi).
-- Kompyuter (MUDIR.exe): yangi agentda `self_update` amali; ESKI agentda (unda bu amal yo'q) — `run_command` orqali xuddi
-  shu PowerShell skripti: yangi exe ni yuklaydi, eskisini to'xtatib almashtiradi va qayta ishga tushiradi. Ulanish kaliti
+- Kompyuter (MUDIR.exe): yangi agentda `self_update` amali; ESKI agentda (unda bu amal yo'q) — `run_command` orqali
+  %TEMP% ga kichik .bat yoziladi: Windows `curl.exe` bilan yangi exe yuklanadi, MUDIR to'xtatilib almashtiriladi va qayta
+  ishga tushadi (natija `%LOCALAPPDATA%/MUDIR/yangilash.log`, qayta ulanmasa server o'qib logga yozadi). Ulanish kaliti
   `%LOCALAPPDATA%/MUDIR/config.json` da qoladi — qayta ulash shart emas.
 - Avtomatik: kompyuter ulanganda versiyasi eski bo'lsa o'zi yangilanadi (bir kompyuterga 3 soatda ko'pi bilan 1 urinish).
   `kv conn:sozlama` -> `avto_yangilash` (standart yoqiq).
 - Telefon: Android ilovani jimgina o'rnatib bo'lmaydi — telefonda yangi APK yuklab olish sahifasi ochiladi, egasi «O'rnatish» bosadi.
 """
 import asyncio
-import base64
 import logging
 import os
 import time
@@ -24,28 +24,48 @@ _cache: dict = {}
 _tried: dict = {}
 RETRY_SEC = 3 * 3600
 
-UPDATE_PS = r"""
-$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$p = Get-Process MUDIR -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1
-$exe = if ($p) { $p.Path } else { Join-Path $env:LOCALAPPDATA 'MUDIR\MUDIR.exe' }
-$d = Split-Path $exe; $new = Join-Path $d 'MUDIR.new.exe'
-Invoke-WebRequest -UseBasicParsing -Uri '__URL__' -OutFile $new
-if ((Get-Item $new).Length -lt 20MB) { Remove-Item $new -Force; exit 1 }
-Start-Sleep 2
-Get-Process MUDIR -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep 3
-Move-Item -Force $new $exe
-Start-Process $exe -ArgumentList '--yashirin'
+
+
+UPDATE_BAT = """@echo off
+set MUDIRYDIR=%LOCALAPPDATA%\\MUDIR
+echo boshlandi > "%MUDIRYDIR%\\yangilash.log"
+curl.exe -fsSL --retry 3 -o "%MUDIRYDIR%\\MUDIR.new.exe" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+if errorlevel 1 goto xato
+echo yuklandi >> "%MUDIRYDIR%\\yangilash.log"
+taskkill /f /im MUDIR.exe >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+ping -n 5 127.0.0.1 > nul
+move /y "%MUDIRYDIR%\\MUDIR.new.exe" "%MUDIRYDIR%\\MUDIR.exe" >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+start "" "%MUDIRYDIR%\\MUDIR.exe" --yashirin
+echo ishga tushirildi >> "%MUDIRYDIR%\\yangilash.log"
+exit
+:xato
+echo yuklab bolmadi >> "%MUDIRYDIR%\\yangilash.log"
 """
 
 
-def update_command() -> str:
-    """Eski agent uchun `run_command` (cmd) buyrug'i: yangilovchi PowerShell alohida, yashirin jarayonda ishga tushadi."""
-    enc = base64.b64encode(UPDATE_PS.replace("__URL__", f"{RELEASE_URL}/MUDIR.exe").encode("utf-16-le")).decode()
-    inner = f"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {enc}"
-    return ("powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "
-            f"\"Start-Process powershell -WindowStyle Hidden -ArgumentList '{inner}'\"")
+def _esc(line: str) -> str:
+    """cmd `echo` uchun: qo'shtirnoqdan tashqaridagi > & | belgilarini ^ bilan himoyalash."""
+    out, quoted = [], False
+    for ch in line:
+        if ch == '"':
+            quoted = not quoted
+        if not quoted and ch in "<>&|^()":
+            out.append("^")
+        out.append(ch)
+    return out and "".join(out) or ""
+
+
+def update_command(url: str = "") -> str:
+    """Eski agent uchun `run_command` (cmd): %TEMP% ga kichik .bat yozadi va uni alohida oynada ishga tushiradi —
+    Windows'ning o'z `curl.exe` si bilan yuklaydi, MUDIR ni to'xtatib almashtiradi va qayta ishga tushiradi.
+    Natija `%LOCALAPPDATA%\\MUDIR\\yangilash.log` da (server keyin o'qib logga yozadi)."""
+    bat = UPDATE_BAT.replace("__URL__", url or f"{RELEASE_URL}/MUDIR.exe")
+    lines = [ln for ln in bat.splitlines() if ln]
+    writer = "(" + "& ".join("echo " + _esc(ln) for ln in lines) + ')> "%TEMP%\\mudir_yangilash.bat"'
+    return writer + ' & start "MUDIR yangilanmoqda" /min "%TEMP%\\mudir_yangilash.bat"'
+
+
+LOG_CMD = r'type "%LOCALAPPDATA%\MUDIR\yangilash.log"'
 
 
 async def latest(kind: str = "windows") -> str:
@@ -108,9 +128,32 @@ async def update(name: str) -> dict:
     if not res.get("ok") and "Noma'lum amal" in str(res.get("error")):
         res = await hub.call("run_command", {"cmd": update_command()}, pc=name, timeout=60)
     db.audit("server", "qurilma_yangilash", {"qurilma": name, "ok": res.get("ok"), "xato": res.get("error")})
+    log.info("Qurilma %s yangilash buyrug'i: ok=%s %s", name, res.get("ok"), str(res.get("data") or res.get("error"))[:300])
     if res.get("ok"):
         res["izoh"] = "Yangilanmoqda: yangi MUDIR yuklab olinib, 1–3 daqiqada o'zi qayta ulanadi"
+        ws = hub.agents.get(name)
+        t = asyncio.create_task(_follow_up(name, ws))
+        _tasks.add(t)
+        t.add_done_callback(_tasks.discard)
     return res
+
+
+_tasks: set = set()
+
+
+async def _follow_up(name: str, ws, wait: float = 240) -> None:
+    """Yangilash buyrug'idan keyin qurilma qayta ulanmagan bo'lsa — sababini (yangilash.log) o'qib logga yozadi."""
+    from .pc_hub import hub
+    await asyncio.sleep(wait)
+    if hub.agents.get(name) is not ws:          # qayta ulandi — yangilandi
+        log.info("Qurilma %s qayta ulandi (versiya: %s)", name, version_of(hub.info.get(name) or {}) or "?")
+        return
+    r = await hub.call("run_command", {"cmd": LOG_CMD}, pc=name, timeout=30)
+    d = r.get("data") or {}
+    text = (d.get("out") or "") + (d.get("err") or "") if isinstance(d, dict) else str(d)
+    msg = (text or r.get("error") or "log yo'q").strip()[:600]
+    (hub.info.setdefault(name, {}))["yangilash_xato"] = msg
+    log.warning("Qurilma %s yangilanmadi. yangilash.log: %s", name, msg)
 
 
 async def on_connect(name: str, wait: float = 5) -> None:

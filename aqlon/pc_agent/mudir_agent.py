@@ -457,28 +457,32 @@ def steps(items: list):
 
 # ------------------------------------------------------------------ o'zini yangilash
 def self_update(url: str = ""):
-    """Yangi MUDIR.exe ni yuklab, o'zini almashtiradi va qayta ishga tushadi (alohida PowerShell jarayonida)."""
+    """Yangi MUDIR.exe ni yuklab, o'zini almashtiradi va qayta ishga tushadi (alohida cmd oynasidagi .bat — Windows curl)."""
     if OS != "Windows" or not FROZEN:
         raise RuntimeError("O'zini yangilash faqat Windows MUDIR.exe da ishlaydi")
-    import base64 as b64
-    script = UPDATE_PS.replace("__URL__", url or UPDATE_URL).replace("__EXE__", str(Path(sys.executable).resolve()))
-    enc = b64.b64encode(script.encode("utf-16-le")).decode()
-    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-                      "-EncodedCommand", enc], creationflags=0x00000008 | 0x00000200)   # DETACHED | NEW_PROCESS_GROUP
+    import tempfile
+    exe = Path(sys.executable).resolve()
+    bat = Path(tempfile.gettempdir()) / "mudir_yangilash.bat"
+    bat.write_text(UPDATE_BAT.replace("__URL__", url or UPDATE_URL).replace("__DIR__", str(exe.parent)), encoding="ascii",
+                   errors="ignore")
+    subprocess.Popen(f'start "MUDIR yangilanmoqda" /min "{bat}"', shell=True)
     return {"yangilanmoqda": True, "versiya": VERSION}
 
 
-UPDATE_PS = r"""
-$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$exe = '__EXE__'; $d = Split-Path $exe; $new = Join-Path $d 'MUDIR.new.exe'
-Invoke-WebRequest -UseBasicParsing -Uri '__URL__' -OutFile $new
-if ((Get-Item $new).Length -lt 20MB) { Remove-Item $new -Force; exit 1 }
-Start-Sleep 2
-Get-Process MUDIR -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep 3
-Move-Item -Force $new $exe
-Start-Process $exe -ArgumentList '--yashirin'
+UPDATE_BAT = """@echo off
+set MUDIRYDIR=__DIR__
+echo boshlandi > "%MUDIRYDIR%\\yangilash.log"
+curl.exe -fsSL --retry 3 -o "%MUDIRYDIR%\\MUDIR.new.exe" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+if errorlevel 1 goto xato
+echo yuklandi >> "%MUDIRYDIR%\\yangilash.log"
+taskkill /f /im MUDIR.exe >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+ping -n 5 127.0.0.1 > nul
+move /y "%MUDIRYDIR%\\MUDIR.new.exe" "%MUDIRYDIR%\\MUDIR.exe" >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+start "" "%MUDIRYDIR%\\MUDIR.exe" --yashirin
+echo ishga tushirildi >> "%MUDIRYDIR%\\yangilash.log"
+exit
+:xato
+echo yuklab bolmadi >> "%MUDIRYDIR%\\yangilash.log"
 """
 
 

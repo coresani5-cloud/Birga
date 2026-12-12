@@ -4,8 +4,11 @@ PC agent serverga WebSocket orqali ulanadi (chiquvchi ulanish — routerda port 
 Server unga buyruq yuboradi va javobni kutadi.
 """
 import asyncio
+import base64
 import json
 import logging
+import os
+import time
 import uuid
 
 from fastapi import WebSocket
@@ -13,6 +16,39 @@ from fastapi import WebSocket
 from . import db
 
 log = logging.getLogger("hamroh.qurilma")
+
+RELEASE_URL = os.getenv("HAMROH_RELEASE_URL",
+                        "https://github.com/coresani5-cloud/Birga/releases/download/hamroh-latest")
+
+# Eski (o'zini-yangilash mexanizmisiz) Windows HAMROH.exe uchun: server ulanish paytida shu PowerShell'ni yuboradi.
+# U yangi .exe ni yuklab oladi, eski jarayonni to'xtatib almashtiradi va qayta ishga tushiradi — egasi hech narsa o'rnatmaydi.
+_UPDATE_PS = r'''
+$ErrorActionPreference='SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
+$proc = Get-Process HAMROH -ErrorAction SilentlyContinue | Where-Object {$_.Path} | Select-Object -First 1
+if(-not $proc){return}
+$exe=$proc.Path
+$dir=$env:LOCALAPPDATA+'\HAMROH'; if(-not (Test-Path $dir)){$dir=$env:TEMP}
+$new=$dir+'\HAMROH-yangi.exe'
+try{(New-Object Net.WebClient).DownloadFile('__URL__',$new)}catch{return}
+if(-not (Test-Path $new) -or (Get-Item $new).Length -lt 2000000){return}
+$bat=$env:TEMP+'\hamroh_yangila.bat'
+$l=@('@echo off',':w',
+'tasklist /FI "IMAGENAME eq HAMROH.exe" | find /I "HAMROH.exe" >nul && (taskkill /F /IM HAMROH.exe >nul 2>&1 & ping 127.0.0.1 -n 2 >nul & goto w)',
+('move /y "'+$new+'" "'+$exe+'" >nul 2>&1'),('start "" "'+$exe+'"'),'del "%~f0"')
+Set-Content -Path $bat -Value $l -Encoding ASCII
+Start-Process cmd -ArgumentList '/c',$bat -WindowStyle Hidden
+'''
+
+
+def _update_command() -> str:
+    """Eski agentga yuboriladigan run_command matni: detached PowerShell (EncodedCommand — qo'shtirnoq muammosi yo'q).
+
+    `start ""` bilan detached — buyruq darhol qaytadi, 114 MB yuklash fon rejimida davom etadi (run_command timeoutiga tushmaydi).
+    """
+    ps = _UPDATE_PS.replace("__URL__", RELEASE_URL + "/HAMROH.exe")
+    b64 = base64.b64encode(ps.encode("utf-16-le")).decode()
+    return f'start "" powershell -NoProfile -WindowStyle Hidden -EncodedCommand {b64}'
 
 # Xavfli amallar — faqat boshliq tasdiqlaganidan keyin bajariladi
 RISKY_ACTIONS = {"run_command", "close_app", "type_text", "hotkey", "click", "shutdown", "lock",
@@ -28,6 +64,7 @@ class PCHub:
         self.waiting: dict[str, dict] = {}  # ichki kod -> ulanishni kutayotgan yangi qurilma {"ws", "turi", "name", "ts"}
         self.on_voice = None                # async (qurilma_nomi, msg) -> dict: qurilmada "HAMROH, ..." deb aytilgan buyruq
         self._tasks: set = set()
+        self._updated: dict[str, float] = {}  # eski agentga yangilash buyrug'i qachon yuborilgani (qayta-qayta yubormaslik)
 
     @property
     def online(self) -> list[str]:
@@ -109,7 +146,15 @@ class PCHub:
                 if msg.get("type") == "hello":
                     self.info[name] = msg.get("info", {})
                     i = self.info[name]
-                    log.info("Qurilma %s: ovoz=%s holat=%s ilova=%s", name, i.get("ovoz"), i.get("ovoz_holat"), i.get("ilova"))
+                    log.info("Qurilma %s: ovoz=%s holat=%s ilova=%s versiya=%s", name, i.get("ovoz"),
+                             i.get("ovoz_holat"), i.get("ilova"), i.get("versiya"))
+                    # Eski Windows .exe (o'zini-yangilash mexanizmisiz, versiya=0/yo'q) — server o'zi yangilaydi
+                    if i.get("ilova") == "HAMROH.exe" and int(i.get("versiya") or 0) == 0 \
+                            and time.time() - self._updated.get(name, 0) > 1800:
+                        self._updated[name] = time.time()
+                        t = asyncio.create_task(self._auto_update(name))
+                        self._tasks.add(t)
+                        t.add_done_callback(self._tasks.discard)
                 elif msg.get("type") == "ovoz_holat":          # qurilma mikrofoni: eshitmoqdami, nima eshitdi, xato
                     inf = self.info.setdefault(name, {})
                     new = str(msg.get("text") or "")[:200]
@@ -155,6 +200,16 @@ class PCHub:
             await ws.send_text(json.dumps({"type": "say", "id": msg.get("id"), **reply}, ensure_ascii=False))
         except Exception:
             pass
+
+    async def _auto_update(self, name: str):
+        """Eski Windows agentini server o'zi yangilaydi: yangilash buyrug'ini yuboradi (egasi hech narsa o'rnatmaydi)."""
+        try:
+            await asyncio.sleep(3)                     # agent hello'dan keyin buyruqlarni qabul qilishga tayyor bo'lsin
+            log.info("Qurilma %s eski versiya — avtomatik yangilash buyrug'i yuborilmoqda", name)
+            res = await self.call("run_command", {"cmd": _update_command()}, pc=name, timeout=25)
+            log.info("Qurilma %s yangilash buyrug'i natijasi: %s", name, res.get("ok"))
+        except Exception as e:  # noqa
+            log.warning("Qurilma %s avtomatik yangilash xatosi: %s", name, e)
 
     async def call(self, action: str, params: dict | None = None, pc: str | None = None,
                    timeout: float = 60) -> dict:

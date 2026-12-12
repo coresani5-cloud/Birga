@@ -74,13 +74,13 @@ class HamrohService : Service() {
         } catch (_: Exception) {}
         connect()
         startVoice()
-        main.postDelayed(updateLoop, 30_000)          // o'z-o'zini yangilash: ishga tushgach va har 6 soatda
+        main.postDelayed(updateLoop, 30_000)          // o'z-o'zini yangilash: ishga tushgach va har 5 daqiqada
     }
 
     private val updateLoop: Runnable = object : Runnable {
         override fun run() {
             exec.execute { try { Updater.check(this@HamrohService) } catch (_: Exception) {} }
-            main.postDelayed(this, 6 * 3600_000L)
+            main.postDelayed(this, 5 * 60_000L)
         }
     }
 

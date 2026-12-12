@@ -110,7 +110,7 @@ class MainActivity : Activity() {
                 tv("Odatda telefon o'zi ulanadi (ilovaga kirgan bo'lsangiz). Agar kod ko'rinsa va ulanmasa — HAMROH'ni oching: Telefon va noutbuk → «Qurilma ulash» ro'yxatidan shu qurilmani bir bosib ulang.", 13f, dim)))
             addView(btn("HAMROH'ni ochish  →") { showWeb(true) })
             addView(box(tv("Yangilanish", 13f, dim), tv("", 13f, text).also { updTv = it },
-                tv("Ilova yangi versiyani o'zi tekshirib, o'zi o'rnatadi (har 6 soatda). Birinchi marta Android «Noma'lum ilovalarni o'rnatish» ruxsatini so'raydi — HAMROH uchun yoqing.", 12f, dim),
+                tv("Ilova yangi versiyani o'zi tekshirib, o'zi o'rnatadi (har 5 daqiqada). Birinchi marta Android «Noma'lum ilovalarni o'rnatish» ruxsatini so'raydi — HAMROH uchun yoqing.", 12f, dim),
                 btn("Yangilanishni hozir tekshirish") {
                     updTv?.text = "Tekshirilmoqda…"
                     Thread {

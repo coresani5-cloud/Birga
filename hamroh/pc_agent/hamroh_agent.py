@@ -797,10 +797,10 @@ def _apply_update() -> bool:
 
 
 async def self_update_loop():
-    """Har 30 daqiqada yangi versiyani tekshiradi; chiqsa o'zi yuklab, almashib, qayta ishga tushadi."""
+    """Har 5 daqiqada yangi versiyani tekshiradi; chiqsa o'zi yuklab, almashib, qayta ishga tushadi."""
     if not (FROZEN and OS == "Windows"):      # manbadan ishlayotgan (dev / mac / linux) git bilan yangilanadi
         return
-    await asyncio.sleep(60)
+    await asyncio.sleep(30)
     while True:
         try:
             rb = await asyncio.to_thread(_remote_build)
@@ -815,7 +815,7 @@ async def self_update_loop():
                     os._exit(0)               # _yangila.bat yangi .exe ni ishga tushiradi
         except Exception as e:  # noqa
             log.info("Yangilanish xatosi (e'tiborsiz): %s", e)
-        await asyncio.sleep(1800)
+        await asyncio.sleep(300)      # har 5 daqiqada
 
 
 async def main():

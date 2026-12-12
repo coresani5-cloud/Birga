@@ -2370,7 +2370,7 @@ $('#loginForm').onsubmit = async e => {
   try {
     const r = await api('/api/login', { body, noLogout: true });
     S.token = r.token; store.set('token', r.token); store.set('server', S.server); $('#pwd').value = '';
-    await showApp();
+    await showApp(); autoPair();
     if (keyMode && !r.akkaunt_bor) toast("Maslahat: Sozlamalar → Akkaunt bo'limida email qo'shing — keyin email bilan kirasiz", 6000);
   } catch (er) { $('#loginErr').textContent = er.message; }
   finally { btn.disabled = false; }
@@ -2397,9 +2397,20 @@ if ('serviceWorker' in navigator) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { swCheck(); try { AV.ctx?.state !== 'running' && AV.ctx?.resume(); } catch (e) {} } });
   setInterval(() => !document.hidden && swCheck(), 5 * 60 * 1000);
 }
+/* Ilova havolasi orqali avtomatik ulash: .../?ulan=KOD — kirilgan sessiyada qurilmani o'zi ulaydi (kod yozilmaydi).
+   Telefon/noutbuk agenti o'z ichki kodini shu parametr bilan beradi; /ws/pair soketi ochilguncha biroz kutib, qayta urinadi. */
+async function autoPair() {
+  const code = (new URLSearchParams(location.search).get('ulan') || '').trim();
+  if (!code || !S.token) return;
+  history.replaceState(null, '', location.pathname + location.hash);     // kod URL'da qolib ketmasin
+  for (let i = 0; i < 8; i++) {
+    try { const r = await api('/api/devices/pair', { body: { code } }); toast('✅ ' + (r.name || 'Qurilma') + ' ulandi — endi doimiy ulangan', 5000); return; }
+    catch (e) { await new Promise(r => setTimeout(r, 2500)); }           // qurilma hali «kutish»ga chiqmagan bo'lishi mumkin
+  }
+}
 (async () => {
   if (!S.token) return showLogin();
-  try { await showApp(); } catch (e) { showLogin(e.message); }
+  try { await showApp(); autoPair(); } catch (e) { showLogin(e.message); }
 })();
 
 </script>

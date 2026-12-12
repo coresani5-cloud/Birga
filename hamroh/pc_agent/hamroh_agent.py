@@ -361,9 +361,10 @@ async def pair_once(show_code) -> bool:
         _save_cfg()
     shown = code[:3] + "-" + code[3:]
     url = f"{_ws_base(CFG['server_url'])}/ws/pair?code={code}&turi={TURI}&name={CFG.get('name') or TURI}"
+    link = CFG['server_url'].rstrip('/') + "/?ulan=" + code
     print("⏳ HAMROH serveriga ulanmoqda... (server uxlab qolgan bo'lsa 1 daqiqagacha kuting)", flush=True)
     async with websockets.connect(url, ping_interval=25, open_timeout=90) as ws:
-        show_code(shown)
+        show_code(shown, link)
         raw = await ws.recv()                 # muddatsiz: egasi kodni kiritguncha kutadi
     msg = json.loads(raw)
     if msg.get("type") != "paired":
@@ -384,11 +385,17 @@ def setup_server_url():
         _save_cfg()
 
 
-def _show(code):
-    line = "=" * 46
-    print(f"\n{line}\n  HAMROH ICHKI KODI:   {code}\n  HAMROH → Telefon va noutbuk → «Qurilma ulash» ga kiriting.\n  Kod siz kiritmaguningizcha amal qiladi.\n{line}\n", flush=True)
+def _show(code, link=None):
+    line = "=" * 56
+    msg = f"\n{line}\n  HAMROH ICHKI KODI:   {code}\n"
+    if link:
+        msg += (f"\n  ENG OSONI — shu havolani brauzerda oching (HAMROH'ga kirgan bo'lsangiz\n"
+                f"  noutbuk o'zi ulanadi, kod yozish shart emas):\n  {link}\n")
+    msg += ("\n  Yoki: HAMROH → Telefon va noutbuk → «Qurilma ulash» ga kodni kiriting.\n"
+            f"  Kod siz ulamaguningizcha amal qiladi.\n{line}\n")
+    print(msg, flush=True)
     try:
-        notify("HAMROH ichki kodi", code)
+        notify("HAMROH ulash havolasi", link or code)
     except Exception:  # noqa
         pass
 

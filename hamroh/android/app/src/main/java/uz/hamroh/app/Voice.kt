@@ -27,10 +27,13 @@ class Speaker(ctx: Context) : TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) return
+        var loc = Locale("uz", "UZ")
         for (l in listOf(Locale("uz", "UZ"), Locale("ru", "RU"), Locale.getDefault())) {
             val r = tts.setLanguage(l)
-            if (r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED) break
+            if (r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED) { loc = l; break }
         }
+        pickMale(loc)
+        try { tts.setPitch(0.88f) } catch (_: Exception) {}       // biroz bam ohang — erkak (Sardor) ovoziga yaqin
         tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
             override fun onStart(id: String?) {}
             override fun onDone(id: String?) { Handler(Looper.getMainLooper()).post { onDone?.invoke() } }
@@ -39,6 +42,19 @@ class Speaker(ctx: Context) : TextToSpeech.OnInitListener {
         ready = true
         pending.forEach { say(it) }
         pending.clear()
+    }
+
+    /** Telefon TTS'ida erkak ovozni tanlash (standarti ko'pincha ayol). Topilmasa — bam ohang (pitch) qoladi. */
+    private fun pickMale(loc: Locale) {
+        try {
+            val vs = tts.voices ?: return
+            fun male(v: android.speech.tts.Voice) =
+                v.name != null && v.name.contains("male", true) && !v.name.contains("female", true)
+            val m = vs.firstOrNull { it.locale?.language == loc.language && male(it) }
+                ?: vs.firstOrNull { it.locale?.language == "en" && male(it) }
+                ?: vs.firstOrNull { male(it) }
+            if (m != null) tts.voice = m
+        } catch (_: Exception) {}
     }
 
     fun say(text: String) {
@@ -101,6 +117,8 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
     private var handled = false                       // shu tinglash siklida buyruq qayta ishlandi (partial/final takrorlanmasin)
     private val audio by lazy { svc.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     private var sysMuted = false
+    private var musicMuted = false
+    private val beepH = Handler(Looper.getMainLooper())
 
     /** Nutq tanish «bip» tovushini o'chirish: FAQAT tizim va bildirishnoma oqimlari jimlanadi.
      *  Media oqimiga (STREAM_MUSIC — video, ovozli xabar, jonli ko'rish, musiqa, TTS javob) UMUMAN tegilmaydi,
@@ -111,6 +129,14 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
             audio.adjustStreamVolume(st, if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0)
         } catch (_: Exception) {}
         sysMuted = on
+    }
+
+    /** «Bip»ning asosiy manbai — media oqimi (STREAM_MUSIC). Uni FAQAT tinglash boshida, hech narsa ijro
+     *  etilmayotganda, bir lahzaga jimlaymiz va darhol qaytaramiz: shuning uchun video/ovozli xabarga tegmaydi. */
+    private fun muteBeep(on: Boolean) {
+        if (on == musicMuted) return
+        try { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0) } catch (_: Exception) {}
+        musicMuted = on
     }
 
     private fun state(text: String, heard: String? = null) {
@@ -146,6 +172,8 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
     fun stop() {
         running = false
         if (sysMuted) muteSys(false)
+        beepH.removeCallbacksAndMessages(null)
+        muteBeep(false)
         main.removeCallbacksAndMessages(null)
         try { sr?.destroy() } catch (_: Exception) {}
         sr = null
@@ -159,6 +187,7 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
 
     private fun listen() {
         if (!running || speaking) return
+        if (audio.isMusicActive) { muteBeep(false); listenSoon(1200); return }   // video/ovozli xabar ijro etilyapti — tinglamaymiz: na bip, na halaqit
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 8)
@@ -171,7 +200,10 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 900L)
         handled = false
-        try { sr?.startListening(i) } catch (_: Exception) { listenSoon(3000) }
+        muteBeep(true)                                   // tinglash «bip»i o'chadi (jim, chunki hech narsa ijro etilmayapti)
+        beepH.removeCallbacksAndMessages(null)
+        beepH.postDelayed({ muteBeep(false) }, 900)      // bip o'tdi — media oqimini darhol qaytaramiz
+        try { sr?.startListening(i) } catch (_: Exception) { muteBeep(false); listenSoon(3000) }
     }
 
     override fun onResults(results: Bundle?) {
@@ -229,6 +261,7 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
 
     fun speakLocal(text: String) {
         speaking = true
+        beepH.removeCallbacksAndMessages(null); muteBeep(false)     // o'z ovozimiz (TTS) media oqimida — jim bo'lmasin
         try { sr?.cancel() } catch (_: Exception) {}
         svc.tts.say(text)
     }
@@ -239,6 +272,7 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
         if (m.optBoolean("savol")) followUntil = System.currentTimeMillis() + FOLLOW_MS + 30_000
         val b64 = m.optString("audio_b64", "")
         speaking = true
+        beepH.removeCallbacksAndMessages(null); muteBeep(false)     // javob ovozi media oqimida — jim bo'lmasin
         try { sr?.cancel() } catch (_: Exception) {}
         if (b64.isEmpty() || b64 == "null") { svc.tts.say(text); return }
         try {
@@ -262,8 +296,8 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
         }
     }
 
-    override fun onReadyForSpeech(params: Bundle?) {}
-    override fun onBeginningOfSpeech() {}
+    override fun onReadyForSpeech(params: Bundle?) { beepH.removeCallbacksAndMessages(null); muteBeep(false) }
+    override fun onBeginningOfSpeech() { muteBeep(false) }
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}

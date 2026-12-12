@@ -107,7 +107,7 @@ class MainActivity : Activity() {
             addView(tv("Hammasi ✅ bo'lgach HAMROH telefonda ilova ochadi, reels aylantiradi, Telegram'da yozadi, rasm oladi.", 13f, dim))
             addView(box(accessBtn, permBtn, batBtn, voiceBox, voiceNote))
             addView(box(tv("Holat", 13f, dim), status, code,
-                tv("Kod chiqsa — HAMROH saytida: Telefon va noutbuk → «Qurilma ulash» ga shu kodni yozing.", 13f, dim)))
+                tv("Odatda telefon o'zi ulanadi (ilovaga kirgan bo'lsangiz). Agar kod ko'rinsa va ulanmasa — HAMROH'ni oching: Telefon va noutbuk → «Qurilma ulash» ro'yxatidan shu qurilmani bir bosib ulang.", 13f, dim)))
             addView(btn("HAMROH'ni ochish  →") { showWeb(true) })
             addView(box(tv("Yangilanish", 13f, dim), tv("", 13f, text).also { updTv = it },
                 tv("Ilova yangi versiyani o'zi tekshirib, o'zi o'rnatadi (har 6 soatda). Birinchi marta Android «Noma'lum ilovalarni o'rnatish» ruxsatini so'raydi — HAMROH uchun yoqing.", 12f, dim),
@@ -163,8 +163,8 @@ class MainActivity : Activity() {
             addView(setupView, full)
             addView(web, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         })
-        // Sozlash tugagan bo'lsa — darhol HAMROH (zarrachali yuz, suhbat); bo'lmasa — 3 ta tugma
-        showWeb(accessOn() && permsOk() && batteryOk() && Bus.code.isEmpty())
+        // Ilova ochilishi bilan darhol asosiy panel (HAMROH — zarrachali yuz, suhbat). Sozlash ⚙ tugmasi ichida.
+        showWeb(true)
         HamrohService.start(this)
         Bus.listener = Runnable { refresh() }
     }
@@ -178,7 +178,22 @@ class MainActivity : Activity() {
         setupView.visibility = if (on) View.GONE else View.VISIBLE
         web.visibility = if (on) View.VISIBLE else View.GONE
         toggle.text = if (on) "⚙ Sozlash" else "HAMROH →"
-        if (on && !webLoaded) { webLoaded = true; web.loadUrl(Cfg.server.trimEnd('/') + "/") }
+        if (on && !webLoaded) { webLoaded = true; web.loadUrl(webUrl()) }
+    }
+
+    /** Ilova shu telefonning ichki kodini havola orqali saytga beradi (?ulan=KOD) — kirilgan sessiyada
+     *  qurilma o'zi ulanadi, kod yozish shart emas. Xizmat ham shu kodni ishlatadi (pairCode). */
+    private fun webUrl(): String {
+        val base = Cfg.server.trimEnd('/') + "/"
+        if (Cfg.secret.isEmpty()) {
+            if (Cfg.pairCode.isEmpty()) {
+                val abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+                val r = java.security.SecureRandom()
+                Cfg.pairCode = (1..6).map { abc[r.nextInt(abc.length)] }.joinToString("")
+            }
+            return base + "?ulan=" + Cfg.pairCode
+        }
+        return base
     }
 
     @Suppress("SetJavaScriptEnabled")

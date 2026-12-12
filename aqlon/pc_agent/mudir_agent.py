@@ -75,6 +75,19 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
 TURI = CFG.get("turi") or "noutbuk"
 log = logging.getLogger("mudir-pc")
 
+
+def _version() -> str:
+    for d in (Path(getattr(sys, "_MEIPASS", "")), Path(__file__).resolve().parent):
+        try:
+            return (d / "versiya.txt").read_text(encoding="utf-8").strip() or "dev"
+        except Exception:  # noqa
+            continue
+    return "dev"
+
+
+VERSION = _version()
+UPDATE_URL = "https://github.com/coresani5-cloud/Birga/releases/download/mudir-latest/MUDIR.exe"
+
 import mudir_1c  # noqa: E402
 
 mudir_1c.init(CFG, BASE)
@@ -434,6 +447,143 @@ def steps(items: list):
     return {"bajarildi": sum(1 for x in out if x["ok"]), "jami": len(out), "qadamlar": out}
 
 
+# ------------------------------------------------------------------ o'zini yangilash
+def self_update(url: str = ""):
+    """Yangi MUDIR.exe ni yuklab, o'zini almashtiradi va qayta ishga tushadi (alohida PowerShell jarayonida)."""
+    if OS != "Windows" or not FROZEN:
+        raise RuntimeError("O'zini yangilash faqat Windows MUDIR.exe da ishlaydi")
+    import base64 as b64
+    script = UPDATE_PS.replace("__URL__", url or UPDATE_URL).replace("__EXE__", str(Path(sys.executable).resolve()))
+    enc = b64.b64encode(script.encode("utf-16-le")).decode()
+    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+                      "-EncodedCommand", enc], creationflags=0x00000008 | 0x00000200)   # DETACHED | NEW_PROCESS_GROUP
+    return {"yangilanmoqda": True, "versiya": VERSION}
+
+
+UPDATE_PS = r"""
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$exe = '__EXE__'; $d = Split-Path $exe; $new = Join-Path $d 'MUDIR.new.exe'
+Invoke-WebRequest -UseBasicParsing -Uri '__URL__' -OutFile $new
+if ((Get-Item $new).Length -lt 20MB) { Remove-Item $new -Force; exit 1 }
+Start-Sleep 2
+Get-Process MUDIR -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep 3
+Move-Item -Force $new $exe
+Start-Process $exe -ArgumentList '--yashirin'
+"""
+
+
+# ------------------------------------------------------------------ kuzatuv (internet bo'lmasa ham)
+KUZ_DIR = BASE / "kuzatuv"
+KUZ_MAX_MB = 300
+
+
+def _active_window() -> str:
+    if OS != "Windows":
+        return ""
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        h = u.GetForegroundWindow()
+        n = u.GetWindowTextLengthW(h)
+        buf = ctypes.create_unicode_buffer(n + 1)
+        u.GetWindowTextW(h, buf, n + 1)
+        return buf.value[:200]
+    except Exception:  # noqa
+        return ""
+
+
+def _idle_minutes() -> float | None:
+    if OS != "Windows":
+        return None
+    try:
+        import ctypes
+
+        class LII(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+        li = LII()
+        li.cbSize = ctypes.sizeof(LII)
+        ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li))
+        return round((ctypes.windll.kernel32.GetTickCount() - li.dwTime) / 60000, 1)
+    except Exception:  # noqa
+        return None
+
+
+def kuzatuv_cfg() -> dict:
+    k = CFG.get("kuzatuv") or {}
+    return {"daqiqa": max(0, min(int(k.get("daqiqa") or 0), 120)), "kamera": bool(k.get("kamera")),
+            "ekran": k.get("ekran", True) is not False}
+
+
+def kuzatuv_snapshot() -> dict:
+    """Bitta kuzatuv yozuvi: ekran (va xohlansa kamera) rasmi, faol oyna, harakatsizlik."""
+    import mss
+    k = kuzatuv_cfg()
+    item = {"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "oyna": _active_window(), "bosh_daq": _idle_minutes()}
+    if k["ekran"]:
+        with mss.mss() as sct:
+            data, _ = _grab(sct, 960, 45)
+        item["ekran_b64"] = base64.b64encode(data).decode()
+    if k["kamera"]:
+        try:
+            item["kamera_b64"] = camera_photo(0, 640, 50)["image_b64"]
+            with _CAM["lock"]:
+                _cam_close()
+        except Exception as e:  # noqa
+            item["kamera_xato"] = str(e)[:120]
+    return item
+
+
+def _kuz_trim():
+    files = sorted(KUZ_DIR.glob("*.json"))
+    total = sum(f.stat().st_size for f in files)
+    while files and total > KUZ_MAX_MB * 1024 * 1024:
+        f = files.pop(0)
+        total -= f.stat().st_size
+        f.unlink(missing_ok=True)
+
+
+def kuzatuv_loop():
+    """Fon oqimi: har N daqiqada yozuv diskka saqlanadi — internet bo'lmasa ham; ulanganda serverga yuboriladi."""
+    import time
+    KUZ_DIR.mkdir(parents=True, exist_ok=True)
+    last = 0.0
+    while True:
+        time.sleep(15)
+        n = kuzatuv_cfg()["daqiqa"]
+        if not n or time.time() - last < n * 60:
+            continue
+        last = time.time()
+        try:
+            item = kuzatuv_snapshot()
+            name = item["ts"].replace(":", "").replace(" ", "_").replace("-", "")
+            (KUZ_DIR / f"{name}.json").write_text(json.dumps(item), encoding="utf-8")
+            _kuz_trim()
+        except Exception as e:  # noqa
+            log.warning("Kuzatuv yozuvi olinmadi: %s", e)
+
+
+async def kuzatuv_sender(ws):
+    """Saqlangan (oflayn paytdagi ham) kuzatuv yozuvlarini serverga yuboradi; yuborilgani diskdan o'chadi."""
+    while True:
+        files = sorted(KUZ_DIR.glob("*.json"))[:5] if KUZ_DIR.exists() else []
+        if not files:
+            await asyncio.sleep(20)
+            continue
+        items = []
+        for f in files:
+            try:
+                items.append(json.loads(f.read_text(encoding="utf-8")))
+            except Exception:  # noqa
+                f.unlink(missing_ok=True)
+        if items:
+            await ws.send(json.dumps({"type": "kuzatuv", "items": items}))
+            for f in files:
+                f.unlink(missing_ok=True)
+        await asyncio.sleep(1)
+
+
 def handle(action: str, p: dict):
     if action == "ping":
         return "pong"
@@ -443,6 +593,10 @@ def handle(action: str, p: dict):
         return camera_photo(p.get("kamera") or 0, p.get("max_width") or 1280, p.get("quality") or 80)
     if action == "camera_record":
         return camera_record(p.get("sekund") or 15, p.get("fps") or 10, p.get("kamera") or 0, p.get("max_width") or 960)
+    if action == "self_update":
+        return self_update(p.get("url") or "")
+    if action == "kuzatuv_now":
+        return kuzatuv_snapshot()
     if action == "cameras":
         return cameras()
     if action == "camera_off":
@@ -726,22 +880,31 @@ async def main():
     wake = make_wake()
     if wake:
         wake.start()
+    threading.Thread(target=kuzatuv_loop, daemon=True).start()
     while True:
-        sender = events = None
+        sender = events = kuz = None
         try:
             async with websockets.connect(url, max_size=50 * 1024 * 1024, ping_interval=25) as ws:
                 log.info("Serverga ulandi: %s", CFG["server_url"])
                 await ws.send(json.dumps({"type": "hello", "info": {"turi": TURI, "ofis_1c": mudir_1c.enabled(), "host": platform.node(),
                                                                     "os": OS, "py": sys.version[:6], "ovoz": bool(wake),
                                                                     "ilova": "MUDIR.exe" if FROZEN else "Python agent",
+                                                                    "versiya": VERSION, "kuzatuv": kuzatuv_cfg(),
                                                                     "ovoz_holat": "Tinglamoqda" if wake else _REC.get("off", "")}}))
                 if wake:
                     sender = asyncio.create_task(wake.sender(ws))
                 events = asyncio.create_task(mudir_1c.watch_events(ws))
+                kuz = asyncio.create_task(kuzatuv_sender(ws))
                 async for raw in ws:
                     msg = json.loads(raw)
                     if msg.get("type") == "say" and wake:
                         asyncio.create_task(wake.on_say(msg))
+                        continue
+                    if msg.get("type") == "config":
+                        if isinstance(msg.get("kuzatuv"), dict) and msg["kuzatuv"] != CFG.get("kuzatuv"):
+                            CFG["kuzatuv"] = msg["kuzatuv"]
+                            _save_cfg()
+                            log.info("Kuzatuv sozlamasi: %s", kuzatuv_cfg())
                         continue
                     if msg.get("type") != "call":
                         continue
@@ -767,6 +930,8 @@ async def main():
                 sender.cancel()
             if events:
                 events.cancel()
+            if kuz:
+                kuz.cancel()
 
 
 if __name__ == "__main__":

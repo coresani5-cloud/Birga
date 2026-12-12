@@ -101,6 +101,16 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   Asboblarda `amal: video` / `kamera_video` / `camera_photo`. Qurilmalar sahifasida har qurilmaga: Ekran, 🔴 Jonli, 📸 Rasm, 🎥 Video,
   📹 Kamera jonli, 📷 Kamera rasm, 🎞 Kamera video, 🔒 Qulflash.
   uvicorn `ws_max_size` 32 MB (video kadrlari).
+  **Masofadan yangilash** (`aqlon/yangilash.py`): workflow relizga `windows-versiya.txt`/`android-versiya.txt` ("1.<run>") yozadi,
+  EXE ichida `versiya.txt` -> hello `versiya`. Kompyuter ulanganda va har 30 daq (`check_all`) eski bo'lsa o'zi yangilanadi
+  (`kv conn:sozlama.avto_yangilash`, standart yoqiq; bir qurilmaga 3 soatda 1 urinish): yangi agentda `self_update`, ESKI agentda
+  `run_command` orqali o'sha PowerShell (yuklab -> MUDIR to'xtatiladi -> exe almashtiriladi -> `--yashirin` bilan qayta ishga tushadi;
+  config.json/kalit saqlanadi). Telefon — `open_url` APK (egasi «O'rnatish» bosadi). `POST /api/devices/{nom}/update`,
+  `POST /api/devices-avto-yangilash {yoqiq}`, `/api/devices` da `versiya`, `eski`, `eng_yangi`. Testlarda `MUDIR_UPDATE_CHECK=0`.
+  **Oflayn kuzatuv** (`aqlon/kuzatuv.py`, `qurilma_kuzatuv` jadvali, 14 kun): agent `kuzatuv_loop` har N daqiqada ekran (+kamera),
+  faol oyna, harakatsizlik (GetLastInputInfo) ni `%LOCALAPPDATA%/MUDIR/kuzatuv/*.json` ga yozadi (300 MB gacha, internet shart emas),
+  ulanganda `kuzatuv_sender` -> `{"type":"kuzatuv","items"}`. Sozlama `kv conn:kuzatuv {daqiqa, kamera}` -> ulanishda `config` xabari
+  (agent config.json ga saqlaydi). `GET /api/kuzatuv?qurilma=&sana=`, `POST /api/kuzatuv/sozlama`. Qurilmalar → «🕒 Kuzatuv tarixi».
   Qurilmada "MUDIR, ..." ovozli buyruq -> `api.device_voice` (`hub.on_voice`). Asboblar: `kompyuter`, `telefon` (xavfli amallar,
   `sms_send`/`call` — tasdiq bilan), `qurilmalar`.
   Ilovalar: `android/` (Kotlin, `uz.mudir.app`, `Cfg.DEFAULT_SERVER = https://aqlon.onrender.com`, Accessibility orqali ekranni
@@ -187,7 +197,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (152 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (155 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

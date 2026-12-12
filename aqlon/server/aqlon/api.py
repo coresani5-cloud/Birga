@@ -1,4 +1,5 @@
 """Boshliq ilovasi (noutbuk + telefon PWA) uchun API."""
+import asyncio
 import base64
 import hmac
 import logging
@@ -193,7 +194,15 @@ async def devices_list():
              "online": hub.is_online(d["name"]), "info": hub.info.get(d["name"], {})} for d in keys]
     rows += [{"name": n, "turi": hub.kind(n), "qoshilgan": None, "online": True, "info": hub.info.get(n, {})}
              for n in hub.online if n.lower() not in known]      # ro'yxatda yo'q, lekin ulangan (umumiy kalit)
-    return {"qurilmalar": rows,
+    from . import yangilash
+    lw, la = await asyncio.gather(yangilash.latest("windows"), yangilash.latest("android"))
+    for r in rows:
+        v = yangilash.version_of(r["info"])
+        new = la if r["turi"] == "telefon" else lw
+        exe = r["turi"] == "telefon" or "exe" in str(r["info"].get("ilova") or "").lower()
+        r.update(versiya=v, eski=bool(r["online"] and exe and yangilash.outdated(v, new)))
+    return {"qurilmalar": rows, "eng_yangi": {"windows": lw, "android": la},
+            "avto_yangilash": yangilash.auto_enabled(),
             "ulangan": [{"name": n, "turi": hub.kind(n)} for n in hub.online],
             "yuklab_olish": {"android": "/o/mudir.apk", "windows": "/o/mudir.exe", "windows_bat": "/o/windows.bat"}}
 
@@ -958,6 +967,40 @@ async def device_record(name: str, body: dict = Body(default={})):
         return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan"}
     return await ekran.record(dev, int(body.get("sekund") or 15), int(body.get("fps") or 5),
                               "kamera" if body.get("manba") == "kamera" else "ekran")
+
+
+@app.post("/api/devices/{name}/update", dependencies=[Depends(auth)])
+async def device_update(name: str):
+    """Qurilmadagi MUDIR ni masofadan yangilash (kompyuter — o'zi; telefon — APK yuklab olish ochiladi)."""
+    from . import yangilash
+    dev = hub.pick(hub.kind(name), name)
+    if not dev:
+        return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan"}
+    return await yangilash.update(dev)
+
+
+@app.post("/api/devices-avto-yangilash", dependencies=[Depends(auth)])
+async def devices_auto_update(body: dict = Body(...)):
+    """Kompyuterlar eski bo'lsa o'zi yangilansinmi (standart: ha)."""
+    from . import ulanish
+    sz = ulanish.get("sozlama") or {"app": "sozlama"}
+    sz["avto_yangilash"] = bool(body.get("yoqiq", True))
+    db.kv_set("conn:sozlama", sz)
+    db.audit("boshliq", "avto_yangilash", {"yoqiq": sz["avto_yangilash"]})
+    return {"ok": True, "avto_yangilash": sz["avto_yangilash"]}
+
+
+@app.get("/api/kuzatuv", dependencies=[Depends(auth)])
+async def kuzatuv_list(qurilma: str = "", sana: str = "", limit: int = 48):
+    """Kuzatuv tarixi (internet bo'lmagan paytdagilari ham — ulanganda keladi)."""
+    from . import kuzatuv
+    return kuzatuv.listing(qurilma, sana, limit)
+
+
+@app.post("/api/kuzatuv/sozlama", dependencies=[Depends(auth)])
+async def kuzatuv_sozlama(body: dict = Body(...)):
+    from . import kuzatuv
+    return {"ok": True, "sozlama": await kuzatuv.set_cfg(int(body.get("daqiqa") or 0), bool(body.get("kamera")))}
 
 
 @app.post("/api/devices/{name}/lock", dependencies=[Depends(auth)])

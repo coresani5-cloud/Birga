@@ -9,7 +9,7 @@ os.environ.update({
     "AQLON_DB_PATH": str(Path(_tmp) / "test.db"), "AQLON_BOSS_TOKEN": "test-token", "AQLON_PC_SECRET": "pc",
     "AQLON_DEMO_MODE": "true", "AQLON_PILOT_MODE": "true", "ANTHROPIC_API_KEY": "", "TELEGRAM_BOT_TOKEN": "",
     "AQLON_BACKUP_DIR": str(Path(_tmp) / "backups"), "AQLON_DAILY_BUDGET_USD": "5",
-    "HODIM_API_URL": "", "AQLON_VAULT_URL": "", "AQLON_GEMINI_LITE": "0", "HODIM_AGENT_KEY": "", "HODIM_API_TOKEN": "",
+    "HODIM_API_URL": "", "AQLON_VAULT_URL": "", "AQLON_GEMINI_LITE": "0", "MUDIR_UPDATE_CHECK": "0", "HODIM_AGENT_KEY": "", "HODIM_API_TOKEN": "",
 })
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

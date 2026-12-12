@@ -223,7 +223,9 @@ def start() -> AsyncIOScheduler:
         s.add_job(ovozim.selftest, "date", run_date=datetime.now(s.timezone) + timedelta(seconds=40), misfire_grace_time=600)
     s.add_job(tg_record, "cron", hour=21, minute=5)
     from . import tg_user
-    s.add_job(tg_user.auto_sync, "interval", minutes=30)      # akkaunt ulangan bo'lsa — guruhning yangi xabarlari
+    s.add_job(tg_user.auto_sync, "interval", minutes=30)
+    from . import yangilash
+    s.add_job(yangilash.check_all, "interval", minutes=30)           # eski MUDIR.exe — o'zi yangilanadi      # akkaunt ulangan bo'lsa — guruhning yangi xabarlari
     s.add_job(debt_collection, "cron", day_of_week="mon", hour=10, minute=0)
     s.add_job(backup.daily_backup, "cron", hour=23, minute=30)
     s.add_job(weekly_housekeeping, "cron", day_of_week="sat", hour=18, minute=30)

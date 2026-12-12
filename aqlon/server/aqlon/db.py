@@ -167,6 +167,16 @@ CREATE TABLE IF NOT EXISTS ai_usage (
 CREATE TABLE IF NOT EXISTS tg_posts (
     chat_id TEXT, msg_id INTEGER, ts TEXT, kind TEXT, text TEXT, PRIMARY KEY(chat_id, msg_id)
 );
+CREATE TABLE IF NOT EXISTS qurilma_kuzatuv (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    qurilma TEXT,
+    ts TEXT,
+    oyna TEXT,
+    bosh_daq REAL,
+    ekran_id INTEGER,
+    kamera_id INTEGER,
+    keldi TEXT
+);
 CREATE TABLE IF NOT EXISTS group_messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     chat_id INTEGER,

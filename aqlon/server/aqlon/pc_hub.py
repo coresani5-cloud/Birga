@@ -143,6 +143,10 @@ class PCHub:
                 await old.close()
             except Exception:
                 pass
+        if self.kind(name) != "telefon":               # kuzatuv sozlamasi va eski versiya bo'lsa — avtomatik yangilash
+            from . import kuzatuv, yangilash
+            await kuzatuv.push(ws)
+            self._bg(yangilash.on_connect(name))
         try:
             while True:
                 msg = json.loads(await ws.receive_text())
@@ -167,6 +171,10 @@ class PCHub:
                     t = asyncio.create_task(self._voice(ws, name, msg))
                     self._tasks.add(t)
                     t.add_done_callback(self._tasks.discard)
+                elif msg.get("type") == "kuzatuv":              # oflayn paytda ham yig'ilgan kuzatuv yozuvlari
+                    from . import kuzatuv
+                    n = kuzatuv.save(name, msg.get("items") or [])
+                    log.info("Qurilma %s: %s ta kuzatuv yozuvi keldi", name, n)
                 elif msg.get("type") == "event":
                     # masalan: 1C da "Провести и закрыть" bosildi -> yangi buyurtma
                     db.audit("pc:" + name, "event", msg.get("data"))
@@ -181,6 +189,11 @@ class PCHub:
             self.last_seen = db.local_now().isoformat(timespec="seconds")
             db.kv_set("pc_last_seen", self.last_seen)
             db.audit("pc:" + name, "disconnect", "")
+
+    def _bg(self, coro):
+        t = asyncio.create_task(coro)
+        self._tasks.add(t)
+        t.add_done_callback(self._tasks.discard)
 
     async def _voice(self, ws: WebSocket, name: str, msg: dict):
         """Qurilmada uyg'otuvchi so'z ("MUDIR, ...") bilan aytilgan buyruq: agent bajaradi, javob ovoz bilan qaytadi."""

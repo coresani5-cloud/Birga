@@ -43,6 +43,8 @@ jobs:
         run: |
           gh release view mudir-latest >/dev/null 2>&1 || gh release create mudir-latest --prerelease --title "MUDIR ilovalari" --notes "Android (MUDIR.apk) va Windows (MUDIR.exe) — har yangilanishda o'zi almashadi." --target "$GITHUB_SHA" || true
           gh release upload mudir-latest "$RUNNER_TEMP/MUDIR.apk" --clobber
+          echo "1.${GITHUB_RUN_NUMBER}" > "$RUNNER_TEMP/android-versiya.txt"
+          gh release upload mudir-latest "$RUNNER_TEMP/android-versiya.txt" --clobber
       - name: Xato jurnali
         if: failure()
         env:
@@ -69,8 +71,9 @@ jobs:
           {
             python -m pip install --upgrade pip
             pip install -r requirements.txt pyinstaller pystray
+            echo "1.${GITHUB_RUN_NUMBER}" > versiya.txt
             pyinstaller --noconfirm --onefile --noconsole --name MUDIR --icon icon.ico \
-              --add-data "app_config.json;." --add-data "icon.ico;." \
+              --add-data "app_config.json;." --add-data "icon.ico;." --add-data "versiya.txt;." \
               --collect-data speech_recognition --hidden-import pystray._win32 \
               --hidden-import comtypes.stream --hidden-import win32com.client --hidden-import pythoncom \
               --hidden-import mudir_1c --hidden-import mudir_ovoz mudir_app.py
@@ -85,6 +88,8 @@ jobs:
         run: |
           gh release view mudir-latest >/dev/null 2>&1 || gh release create mudir-latest --prerelease --title "MUDIR ilovalari" --notes "MUDIR ilovalari" --target "$GITHUB_SHA" || true
           gh release upload mudir-latest "$RUNNER_TEMP/MUDIR.exe" --clobber
+          echo "1.${GITHUB_RUN_NUMBER}" > "$RUNNER_TEMP/windows-versiya.txt"
+          gh release upload mudir-latest "$RUNNER_TEMP/windows-versiya.txt" --clobber
       - name: Xato jurnali
         if: failure()
         env:

@@ -1902,6 +1902,13 @@ async function devAct(act, name) {
   const cam = act === 'camshot' || act === 'camvideo';
   if (cam) act = act === 'camshot' ? 'shot' : 'video';
   if (act === 'lock' && !confirm(name + ' qulflansinmi?')) return;
+  if (act === 'update') {
+    o.innerHTML = `<div class="small dim">⬆️ ${esc(name)} yangilanmoqda…</div>`;
+    try { const r = await api('/api/devices/' + encodeURIComponent(name) + '/update', { body: {} });
+      o.innerHTML = r.ok ? `<div class="small">✅ ${esc(r.izoh || 'Yangilanmoqda')}</div>` : `<div class="small down">⚠️ ${esc(r.error)}</div>`;
+      if (r.ok) setTimeout(pKompyuter, 90000); } catch (e) { o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; }
+    return;
+  }
   let sec = 15;
   if (act === 'video') { const v = prompt('Necha soniya yozilsin? (3–120)', '15'); if (!v) return; sec = Math.max(3, Math.min(120, parseInt(v) || 15)); }
   o.innerHTML = `<div class="small dim">${act === 'video' ? `🎥 ${esc(name)} ${cam ? 'kamerasi' : 'ekrani'} ${sec} soniya yozilmoqda…` : esc(name) + ': bajarilmoqda…'}</div><div class="skel" style="min-height:60px;margin-top:6px"></div>`;
@@ -1932,6 +1939,39 @@ async function devAct(act, name) {
   } catch (e) { o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; }
 }
 
+let KUZ_URLS = [];
+async function kuzLoad() {
+  const g = $('#kuzGrid'), out = $('#kuzOut'); if (!g) return;
+  out.textContent = 'Yuklanmoqda…';
+  KUZ_URLS.forEach(u => URL.revokeObjectURL(u)); KUZ_URLS = [];
+  try {
+    const q = $('#kuzQ').value, sana = $('#kuzSana').value;
+    const r = await api(`/api/kuzatuv?limit=48${q ? '&qurilma=' + encodeURIComponent(q) : ''}${sana ? '&sana=' + sana : ''}`);
+    const sel = $('#kuzQ'); if (sel.options.length <= 1) (r.qurilmalar || []).forEach(n => sel.add(new Option(n, n)));
+    out.textContent = r.yozuvlar.length ? r.yozuvlar.length + ' ta yozuv' : 'Hali yozuv yo\'q';
+    g.innerHTML = r.yozuvlar.map(y => `<div class="card" style="padding:6px;margin:0">
+        <div class="kuzimg" data-id="${y.ekran_id || ''}" style="aspect-ratio:16/10;background:#000;border-radius:8px;cursor:pointer;background-size:cover;background-position:center"></div>
+        ${y.kamera_id ? `<div class="kuzimg" data-id="${y.kamera_id}" style="aspect-ratio:4/3;background:#000;border-radius:8px;margin-top:4px;cursor:pointer;background-size:cover;background-position:center"></div>` : ''}
+        <div class="small" style="margin-top:4px"><b>${esc(y.vaqt.slice(5, 16))}</b> · ${esc(y.qurilma)}${y.kechikib ? ' · <span title="Internet yo\'q paytda yozilgan">📴</span>' : ''}</div>
+        <div class="small dim ellip" title="${esc(y.oyna || '')}">${esc(y.oyna || '—')}</div>
+        ${y.bosh_daq != null && y.bosh_daq >= 5 ? `<div class="small" style="color:#fbbf24">⏸ ${Math.round(y.bosh_daq)} daq harakatsiz</div>` : ''}</div>`).join('');
+    for (const el of $$('.kuzimg')) {
+      if (!el.dataset.id) continue;
+      try { const u = await fileLink(el.dataset.id); KUZ_URLS.push(u); el.style.backgroundImage = `url(${u})`; el.onclick = () => window.open(u, '_blank'); } catch (e) {}
+    }
+  } catch (e) { out.textContent = '⚠️ ' + e.message; }
+}
+async function kuzInit() {
+  if (!$('#kuzSave')) return;
+  try { const r = await api('/api/kuzatuv?limit=1'); $('#kuzDaq').value = String(r.sozlama.daqiqa || 0); $('#kuzCam').checked = !!r.sozlama.kamera; } catch (e) {}
+  $('#kuzSave').onclick = async () => {
+    try { await api('/api/kuzatuv/sozlama', { body: { daqiqa: +$('#kuzDaq').value, kamera: $('#kuzCam').checked } }); toast('Kuzatuv sozlamasi kompyuterlarga yuborildi'); }
+    catch (e) { toast(e.message); } };
+  $('#avtoYang').onchange = async () => { try { await api('/api/devices-avto-yangilash', { body: { yoqiq: $('#avtoYang').checked } }); toast('Saqlandi'); } catch (e) { toast(e.message); } };
+  $('#kuzLoad').onclick = kuzLoad;
+  kuzLoad();
+}
+
 async function pKompyuter() {
   const el = $('#page-kompyuter');
   if (!el.innerHTML) el.innerHTML = skel(2);
@@ -1946,7 +1986,8 @@ async function pKompyuter() {
   el.innerHTML = `<div class="grid g2">
     <div class="card"><h3>${ic('pc')} Ulangan qurilmalar <span class="badge ${online.length ? 'b-ok' : 'b-bad'}">${online.length} onlayn</span></h3>
       <div class="list">${(dv.qurilmalar || []).map(d => `<div class="li"><span class="dot ${d.online ? 'on' : 'off'}"></span>
-        <div class="t"><b>${TUR[d.turi] || '🖥'} ${esc(d.name)}</b><div class="dim ellip">${d.online ? 'onlayn' : 'oflayn'}${d.info && d.info.ofis_1c ? ' · 1C/KSB' : ''}${d.info && d.info.ilova ? ' · ' + esc(d.info.ilova) : ''}${d.qoshilgan ? ' · ' + esc(String(d.qoshilgan).slice(0, 10)) : ''}</div></div>
+        <div class="t"><b>${TUR[d.turi] || '🖥'} ${esc(d.name)}</b><div class="dim ellip">${d.online ? 'onlayn' : 'oflayn'}${d.info && d.info.ofis_1c ? ' · 1C/KSB' : ''}${d.info && d.info.ilova ? ' · ' + esc(d.info.ilova) : ''}${d.qoshilgan ? ' · ' + esc(String(d.qoshilgan).slice(0, 10)) : ''}${d.versiya ? ' · v' + esc(d.versiya) : ''}${d.eski ? ' · <span style="color:#fbbf24">yangi versiya bor</span>' : ''}</div></div>
+        ${d.online && d.eski ? `<button class="btn sm primary" data-dact="update" data-dn="${esc(d.name)}">⬆️ Yangilash</button>` : ''}
         <button class="btn sm ghost" data-ddel="${esc(d.name)}">Uzish</button></div>
         ${d.online ? `<div class="row devbar" style="gap:6px;flex-wrap:wrap;margin:2px 0 8px 22px">
           <button class="btn sm ghost" data-dact="view" data-dn="${esc(d.name)}" title="Ekranni ko'rish">${ic('eye')} Ekran</button>
@@ -1959,6 +2000,17 @@ async function pKompyuter() {
           <button class="btn sm ghost" data-dact="lock" data-dn="${esc(d.name)}" title="Qulflash">🔒 Qulflash</button></div>` : ''}`).join('') || '<div class="small dim">Hali qurilma ulanmagan. Pastdagi «O\'rnatish» dan telefon yoki kompyuterga MUDIR ilovasini o\'rnating.</div>'}</div>
       <div id="pcOut" style="margin-top:12px"></div>
       <div class="small dim" style="margin-top:8px">Ulangan qurilmani chatda yoki ovoz bilan boshqaring: «telefonimda Telegramni och», «kompyuterda 1C ni och», «ekranni ko'rsat», «MUDIR, ...».</div></div>
+    <div class="card" style="grid-column:1/-1"><h3>🕒 Kuzatuv tarixi <span class="small dim">— internet bo'lmasa ham yoziladi</span></h3>
+      <div class="small dim">Kompyuter har N daqiqada ekran (xohlasangiz kamera) rasmini, ochiq oyna nomini va necha daqiqa harakatsiz turganini o'zida saqlaydi;
+        internet qaytgach hammasi shu yerga keladi. Faqat yangi MUDIR.exe da ishlaydi (eskilari o'zi yangilanadi).</div>
+      <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center">
+        <select class="input" id="kuzDaq" style="width:auto;padding:6px 8px">${[[0, "O'chiq"], [1, 'har 1 daqiqa'], [5, 'har 5 daqiqa'], [10, 'har 10 daqiqa'], [15, 'har 15 daqiqa'], [30, 'har 30 daqiqa'], [60, 'har soat']].map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>
+        <label class="small"><input type="checkbox" id="kuzCam"> kamera rasmi ham</label>
+        <button class="btn sm" id="kuzSave">Saqlash</button>
+        <label class="small" style="margin-left:auto"><input type="checkbox" id="avtoYang" ${dv.avto_yangilash !== false ? 'checked' : ''}> eski MUDIR o'zi yangilansin</label></div>
+      <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><select class="input" id="kuzQ" style="width:auto;padding:6px 8px"><option value="">Hamma qurilmalar</option></select>
+        <input class="input" id="kuzSana" type="date" style="width:auto;padding:6px 8px"><button class="btn sm ghost" id="kuzLoad">Ko'rsatish</button><span class="small dim" id="kuzOut"></span></div>
+      <div id="kuzGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-top:10px"></div></div>
     <div class="card"><h3>${ic('plus')} Qurilma ulash</h3>
       <div class="small dim">Telefon yoki kompyuterda MUDIR ilovasini oching — u 6 belgili <b>ichki kod</b> ko'rsatadi. Kodni shu yerga yozing.</div>
       <div class="row" style="margin-top:10px"><input class="input" id="pairCode" placeholder="ABC-123" maxlength="8" style="text-transform:uppercase;flex:1">
@@ -1992,6 +2044,7 @@ async function pKompyuter() {
     try { const r = await api('/api/pc/' + a + (dev ? '?pc=' + encodeURIComponent(dev) : ''), { body: {} }); if (!r.ok) { o.innerHTML = `<div class="small down">⚠️ ${esc(r.error)}</div>`; return; } out(o, r.data || {}); }
     catch (e) { o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; } };
   $$('[data-dact]').forEach(b => b.onclick = () => devAct(b.dataset.dact, b.dataset.dn));
+  kuzInit();
   $('#infoBtn').onclick = () => pc('system_info', (o, d) => o.innerHTML = `<div class="small">${kv({ Kompyuter: d.host, Tizim: d.os, 'CPU %': d['cpu_%'], 'RAM %': d['ram_%'], 'Bo\'sh disk (GB)': d.disk_free_gb, '1C ochiq': d.onec_running ? 'ha' : "yo'q" })}</div>`, office && office.name);
   $$('[data-ddel]').forEach(b => b.onclick = async () => { if (!confirm(b.dataset.ddel + ' uzilsinmi? Qayta ulash uchun yangi kod kerak bo\'ladi.')) return;
     await api('/api/devices/' + encodeURIComponent(b.dataset.ddel), { method: 'DELETE' }); pKompyuter(); });

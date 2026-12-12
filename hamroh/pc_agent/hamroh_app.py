@@ -80,8 +80,10 @@ class _ToGui(logging.Handler):
             STATE["ovoz"] = "🎙 Ovoz ishlamayapti: Windows Sozlamalar → Maxfiylik → Mikrofon → «Ish stoli ilovalariga ruxsat»"
 
 
-def _show_code(code: str):
-    STATE.update(code=code, status="Ichki kodni HAMROH saytiga kiriting: Telefon va noutbuk → «Qurilma ulash»", online=False)
+def _show_code(code: str, link: str = ""):
+    STATE.update(code=code, link=link or "",
+                 status="Ulash: quyidagi havolani brauzerda oching (HAMROH'ga kirgan bo'lsangiz o'zi ulanadi) "
+                        "yoki kodni HAMROH saytiga kiriting: Telefon va noutbuk → «Qurilma ulash».", online=False)
     STATE["need_show"] = True
 
 
@@ -171,8 +173,11 @@ def _gui():
         code.config(text=STATE["code"])
         if STATE["code"]:
             code.pack(pady=(8, 0))
-            hint.config(text="Kod siz kiritmaguningizcha o'zgarmaydi. HAMROH sayti → Telefon va noutbuk → «Qurilma ulash» → "
-                             "kodni yozing (yoki «Ulanishni kutayotgan qurilmalar» dagi «Ulash» tugmasini bosing).")
+            lk = STATE.get("link", "")
+            hint.config(text=(("🔗 Bir bosishda ulash havolasi (brauzerda oching):\n" + lk + "\n\n") if lk else "") +
+                             "Yoki kod bilan: HAMROH sayti → Telefon va noutbuk → «Qurilma ulash» → kodni yozing "
+                             "(yoki «Ulanishni kutayotgan qurilmalar» dagi «Ulash» tugmasini bosing). "
+                             "Kod siz ulamaguningizcha o'zgarmaydi.")
         else:
             code.pack_forget()
             hint.config(text="Oynani yopsangiz ham HAMROH ishlashda davom etadi (soat yonidagi belgi). "

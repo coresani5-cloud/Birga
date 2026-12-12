@@ -459,7 +459,10 @@ async def pair_once(show_code) -> bool:
     link = CFG['server_url'].rstrip('/') + "/?ulan=" + code
     print("⏳ HAMROH serveriga ulanmoqda... (server uxlab qolgan bo'lsa 1 daqiqagacha kuting)", flush=True)
     async with websockets.connect(url, ping_interval=25, open_timeout=90) as ws:
-        show_code(shown, link)
+        try:
+            show_code(shown, link)            # ko'rsatishdagi xato ulanishni to'xtatmasin
+        except Exception as e:  # noqa
+            log.warning("Kodni ko'rsatishda xato (e'tiborsiz): %s", e)
         raw = await ws.recv()                 # muddatsiz: egasi kodni kiritguncha kutadi
     msg = json.loads(raw)
     if msg.get("type") != "paired":

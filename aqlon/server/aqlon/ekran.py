@@ -1,4 +1,6 @@
-"""Qurilma ekrani (kompyuter va telefon): rasmga olish, videoga yozish, jonli kuzatish, qulflash.
+"""Qurilma ekrani va kamerasi (kompyuter va telefon): rasmga olish, videoga yozish, jonli kuzatish, qulflash.
+
+`manba`: "ekran" (standart) yoki "kamera" — kompyuter veb-kamerasi (`camera_photo`/`camera_record`), telefon — `photo`.
 
 - Rasm: qurilmadan `screenshot` -> `media.save` -> fayl_id (ilovada ko'rsatiladi/yuklab olinadi, Telegramga yuboriladi).
 - Video: kompyuter agentining `record_screen` amali (kadrlar qurilmada olinadi, tez); eski agent yoki telefon bo'lsa
@@ -31,13 +33,23 @@ def _img(res: dict) -> bytes | None:
     return None
 
 
-async def shot(name: str, max_width: int = 1600) -> dict:
-    res = await hub.call("screenshot", {"max_width": max_width, "quality": 75}, pc=name, timeout=40)
+def frame_action(name: str, manba: str = "ekran") -> str:
+    """Bitta kadr olish amali: ekran -> screenshot; kamera -> kompyuterda camera_photo, telefonda photo."""
+    if manba == "kamera":
+        return "photo" if hub.kind(name) == "telefon" else "camera_photo"
+    return "screenshot"
+
+
+async def shot(name: str, max_width: int = 1600, manba: str = "ekran") -> dict:
+    res = await hub.call(frame_action(name, manba), {"max_width": max_width, "quality": 80}, pc=name, timeout=40)
     data = _img(res)
     if not data:
-        return {"ok": False, "error": res.get("error") or "Ekran rasmi olinmadi"}
-    rid = media.save(data, "image/jpeg", f"ekran-{res.get('pc') or name}-{db.now()[:16].replace(':', '-')}", "qurilma")
-    db.audit("boshliq", "ekran_rasm", {"qurilma": res.get("pc") or name, "fayl_id": rid})
+        err = str(res.get("error") or "")
+        if manba == "kamera" and "Noma'lum amal" in err:
+            err = "Bu kompyuterdagi MUDIR eski — kamera uchun yangi MUDIR.exe ni o'rnating (Qurilmalar → O'rnatish)"
+        return {"ok": False, "error": err or ("Kamera rasmi olinmadi" if manba == "kamera" else "Ekran rasmi olinmadi")}
+    rid = media.save(data, "image/jpeg", f"{manba}-{res.get('pc') or name}-{db.now()[:16].replace(':', '-')}", "qurilma")
+    db.audit("boshliq", f"{manba}_rasm", {"qurilma": res.get("pc") or name, "fayl_id": rid})
     return {"ok": True, "fayl_id": rid, "url": f"/api/file/{rid}", "qurilma": res.get("pc") or name,
             "image_b64": base64.b64encode(data).decode()}
 
@@ -62,11 +74,11 @@ def encode_mp4(frames: list[bytes], seconds: float) -> bytes:
         return out.read_bytes()
 
 
-async def _frames_by_polling(name: str, seconds: float, max_width: int) -> list[bytes]:
+async def _frames_by_polling(name: str, seconds: float, max_width: int, act: str = "screenshot") -> list[bytes]:
     frames, end = [], time.monotonic() + seconds
     while time.monotonic() < end:
         t0 = time.monotonic()
-        res = await hub.call("screenshot", {"max_width": max_width, "quality": 55}, pc=name, timeout=20)
+        res = await hub.call(act, {"max_width": max_width, "quality": 55}, pc=name, timeout=30)
         data = _img(res)
         if data:
             frames.append(data)
@@ -76,41 +88,47 @@ async def _frames_by_polling(name: str, seconds: float, max_width: int) -> list[
     return frames
 
 
-async def record(name: str, seconds: int = 15, fps: int = 5) -> dict:
-    """Ekranni `seconds` soniya videoga yozadi -> MP4 fayl_id."""
+async def record(name: str, seconds: int = 15, fps: int = 5, manba: str = "ekran") -> dict:
+    """Ekranni (yoki kamerani) `seconds` soniya videoga yozadi -> MP4 fayl_id."""
     seconds = max(3, min(int(seconds or 15), MAX_SECONDS))
     if name not in hub.agents:
         return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan"}
-    if name in _busy:
-        return {"ok": False, "error": "Bu qurilma ekrani hozir yozilmoqda — tugashini kuting"}
-    _busy.add(name)
+    key = f"{name}:{manba}"
+    if key in _busy:
+        return {"ok": False, "error": "Bu qurilmada hozir yozilmoqda — tugashini kuting"}
+    _busy.add(key)
+    cam = manba == "kamera"
     t0 = time.monotonic()
     try:
         frames: list[bytes] = []
         if hub.kind(name) != "telefon":
-            res = await hub.call("record_screen", {"sekund": seconds, "fps": fps, "max_width": 1100}, pc=name,
-                                 timeout=seconds + 60)
+            res = await hub.call("camera_record" if cam else "record_screen",
+                                 {"sekund": seconds, "fps": 10 if cam else fps, "max_width": 960 if cam else 1100},
+                                 pc=name, timeout=seconds + 60)
             d = res.get("data") if res.get("ok") else None
             if isinstance(d, dict) and d.get("frames"):
                 frames = [base64.b64decode(x) for x in d["frames"]]
             elif res.get("error") and "Noma'lum amal" not in str(res.get("error")):
                 return {"ok": False, "error": res["error"]}
+            elif cam and res.get("error"):
+                return {"ok": False, "error": "Bu kompyuterdagi MUDIR eski — kamera uchun yangi MUDIR.exe ni o'rnating"}
         real = seconds
         if not frames:                                   # telefon yoki eski kompyuter agenti
-            frames = await _frames_by_polling(name, seconds, 900 if hub.kind(name) == "telefon" else 1100)
+            frames = await _frames_by_polling(name, seconds, 900 if hub.kind(name) == "telefon" else 1100,
+                                              frame_action(name, manba))
             real = time.monotonic() - t0
         if not frames:
             return {"ok": False, "error": "Ekrandan kadr olinmadi"}
         mp4 = await asyncio.to_thread(encode_mp4, frames, real)
-        rid = media.save(mp4, "video/mp4", f"ekran-video-{name}-{db.now()[:16].replace(':', '-')}.mp4", "qurilma")
-        db.audit("boshliq", "ekran_video", {"qurilma": name, "soniya": seconds, "kadr": len(frames)})
-        return {"ok": True, "fayl_id": rid, "url": f"/api/file/{rid}", "qurilma": name, "soniya": seconds,
+        rid = media.save(mp4, "video/mp4", f"{manba}-video-{name}-{db.now()[:16].replace(':', '-')}.mp4", "qurilma")
+        db.audit("boshliq", f"{manba}_video", {"qurilma": name, "soniya": seconds, "kadr": len(frames)})
+        return {"ok": True, "fayl_id": rid, "url": f"/api/file/{rid}", "qurilma": name, "soniya": seconds, "manba": manba,
                 "kadrlar": len(frames), "hajm_kb": len(mp4) // 1024}
     except Exception as e:  # noqa
         log.warning("ekran video xatosi (%s): %s", name, e)
         return {"ok": False, "error": f"Video yozilmadi: {str(e)[:200]}"}
     finally:
-        _busy.discard(name)
+        _busy.discard(key)
 
 
 async def lock(name: str) -> dict:

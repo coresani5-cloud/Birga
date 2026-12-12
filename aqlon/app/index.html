@@ -1858,7 +1858,7 @@ async function pXotira() {
 /* Qurilma ekrani: ko'rish, jonli kuzatish, rasm, video, kamera, qulflash (har qurilma alohida) */
 let LIVE = null;
 function liveStop() {
-  if (LIVE) { LIVE.on = false; LIVE = null; }
+  if (LIVE) { LIVE.on = false; if (LIVE.manba === 'kamera') api('/api/devices/' + encodeURIComponent(LIVE.name) + '/camera-off', { body: {} }).catch(() => {}); LIVE = null; }
   const m = $('#liveM'); if (m) m.parentNode.removeChild(m);
 }
 async function fileLink(id) {
@@ -1867,24 +1867,24 @@ async function fileLink(id) {
   return URL.createObjectURL(await r.blob());
 }
 const b64blob = (b64, mime) => { const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: mime || 'image/jpeg' }); };
-async function devLive(name) {
+async function devLive(name, manba = 'ekran') {
   liveStop();
   const m = document.createElement('div'); m.id = 'liveM';
   m.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;gap:10px';
-  m.innerHTML = `<div class="row" style="gap:10px;align-items:center;width:100%;max-width:1200px"><b style="flex:1">🔴 Jonli: ${esc(name)}</b>
+  m.innerHTML = `<div class="row" style="gap:10px;align-items:center;width:100%;max-width:1200px"><b style="flex:1">${manba === 'kamera' ? '📹 Kamera' : '🔴 Ekran'} jonli: ${esc(name)}</b>
       <span class="small dim" id="liveFps">ulanmoqda…</span>
       <select class="input" id="liveQ" style="width:auto;padding:5px 8px"><option value="720">Tez</option><option value="1100" selected>O'rtacha</option><option value="1600">Aniq</option></select>
       <button class="btn sm" id="liveShot" title="Rasmga olish">📸</button><button class="btn sm primary" id="liveX">✕ Yopish</button></div>
     <img id="liveImg" style="max-width:100%;max-height:calc(100vh - 90px);border-radius:10px;border:1px solid var(--line2);background:#000" alt="">`;
   document.body.appendChild(m);
   $('#liveX').onclick = liveStop;
-  $('#liveShot').onclick = () => devAct('shot', name);
-  const L = LIVE = { on: true, n: 0, t0: Date.now() };
+  $('#liveShot').onclick = () => devAct(manba === 'kamera' ? 'camshot' : 'shot', name);
+  const L = LIVE = { on: true, n: 0, t0: Date.now(), name, manba };
   let prev = null;
   while (L.on) {
     try {
       const w = +($('#liveQ') || { value: 1100 }).value;
-      const r = await api('/api/pc/screenshot?pc=' + encodeURIComponent(name), { body: { max_width: w, quality: w > 1200 ? 70 : 50 } });
+      const r = await api(`/api/devices/${encodeURIComponent(name)}/frame?manba=${manba}&w=${w}&q=${w > 1200 ? 70 : 50}`, { body: {} });
       if (!L.on) break;
       if (!r.ok) { $('#liveFps').textContent = '⚠️ ' + (r.error || 'xato'); await new Promise(z => setTimeout(z, 2000)); continue; }
       const url = URL.createObjectURL(b64blob(r.data.image_b64, r.data.mime));
@@ -1898,22 +1898,25 @@ async function devLive(name) {
 async function devAct(act, name) {
   const o = $('#pcOut'); if (!o) return;
   if (act === 'live') return devLive(name);
+  if (act === 'camlive') return devLive(name, 'kamera');
+  const cam = act === 'camshot' || act === 'camvideo';
+  if (cam) act = act === 'camshot' ? 'shot' : 'video';
   if (act === 'lock' && !confirm(name + ' qulflansinmi?')) return;
   let sec = 15;
   if (act === 'video') { const v = prompt('Necha soniya yozilsin? (3–120)', '15'); if (!v) return; sec = Math.max(3, Math.min(120, parseInt(v) || 15)); }
-  o.innerHTML = `<div class="small dim">${act === 'video' ? `🎥 ${esc(name)} ekrani ${sec} soniya yozilmoqda…` : esc(name) + ': bajarilmoqda…'}</div><div class="skel" style="min-height:60px;margin-top:6px"></div>`;
+  o.innerHTML = `<div class="small dim">${act === 'video' ? `🎥 ${esc(name)} ${cam ? 'kamerasi' : 'ekrani'} ${sec} soniya yozilmoqda…` : esc(name) + ': bajarilmoqda…'}</div><div class="skel" style="min-height:60px;margin-top:6px"></div>`;
   try {
     if (act === 'view') {
       const r = await api('/api/pc/screenshot?pc=' + encodeURIComponent(name), { body: { max_width: 1600, quality: 75 } });
       if (!r.ok) throw new Error(r.error);
       o.innerHTML = `<div class="small dim">${esc(r.pc || name)} · ${new Date().toLocaleTimeString()}</div><img class="pc-img" src="data:${r.data.mime || 'image/jpeg'};base64,${r.data.image_b64}" alt="Ekran">`;
     } else if (act === 'shot') {
-      const r = await api('/api/devices/' + encodeURIComponent(name) + '/shot', { body: {} });
+      const r = await api('/api/devices/' + encodeURIComponent(name) + '/shot' + (cam ? '?manba=kamera' : ''), { body: {} });
       if (!r.ok) throw new Error(r.error);
       const u = await fileLink(r.fayl_id);
-      o.innerHTML = `<div class="small">✅ ${esc(r.qurilma || name)} ekrani saqlandi (#${r.fayl_id}) · <a href="${u}" download="ekran-${esc(name)}.jpg">⬇️ Yuklab olish</a> · chatda «#${r.fayl_id} rasmni Telegramga yubor» deyishingiz mumkin</div><img class="pc-img" style="margin-top:6px" src="${u}" alt="Ekran">`;
+      o.innerHTML = `<div class="small">✅ ${esc(r.qurilma || name)} ${cam ? 'kamera rasmi' : 'ekrani'} saqlandi (#${r.fayl_id}) · <a href="${u}" download="ekran-${esc(name)}.jpg">⬇️ Yuklab olish</a> · chatda «#${r.fayl_id} rasmni Telegramga yubor» deyishingiz mumkin</div><img class="pc-img" style="margin-top:6px" src="${u}" alt="Ekran">`;
     } else if (act === 'video') {
-      const r = await api('/api/devices/' + encodeURIComponent(name) + '/record', { body: { sekund: sec } });
+      const r = await api('/api/devices/' + encodeURIComponent(name) + '/record', { body: { sekund: sec, manba: cam ? 'kamera' : 'ekran' } });
       if (!r.ok) throw new Error(r.error);
       const u = await fileLink(r.fayl_id);
       o.innerHTML = `<div class="small">✅ ${esc(r.qurilma || name)} videosi tayyor (#${r.fayl_id}, ${r.soniya} s, ${r.kadrlar} kadr, ${r.hajm_kb} KB) · <a href="${u}" download="ekran-${esc(name)}.mp4">⬇️ Yuklab olish</a></div><video class="pc-img" style="margin-top:6px" src="${u}" controls autoplay muted playsinline></video>`;
@@ -1950,7 +1953,9 @@ async function pKompyuter() {
           <button class="btn sm ghost" data-dact="live" data-dn="${esc(d.name)}" title="Jonli kuzatish">🔴 Jonli</button>
           <button class="btn sm ghost" data-dact="shot" data-dn="${esc(d.name)}" title="Rasmga olib saqlash">📸 Rasm</button>
           <button class="btn sm ghost" data-dact="video" data-dn="${esc(d.name)}" title="Ekranni videoga yozish">🎥 Video</button>
-          ${d.turi === 'telefon' ? `<button class="btn sm ghost" data-dact="photo" data-dn="${esc(d.name)}" title="Telefon kamerasi">📷 Kamera</button>` : ''}
+          <button class="btn sm ghost" data-dact="camlive" data-dn="${esc(d.name)}" title="Kamerani jonli kuzatish">📹 Kamera jonli</button>
+          <button class="btn sm ghost" data-dact="camshot" data-dn="${esc(d.name)}" title="Kamera bilan rasmga olish">📷 Kamera rasm</button>
+          <button class="btn sm ghost" data-dact="camvideo" data-dn="${esc(d.name)}" title="Kamera bilan videoga olish">🎞 Kamera video</button>
           <button class="btn sm ghost" data-dact="lock" data-dn="${esc(d.name)}" title="Qulflash">🔒 Qulflash</button></div>` : ''}`).join('') || '<div class="small dim">Hali qurilma ulanmagan. Pastdagi «O\'rnatish» dan telefon yoki kompyuterga MUDIR ilovasini o\'rnating.</div>'}</div>
       <div id="pcOut" style="margin-top:12px"></div>
       <div class="small dim" style="margin-top:8px">Ulangan qurilmani chatda yoki ovoz bilan boshqaring: «telefonimda Telegramni och», «kompyuterda 1C ni och», «ekranni ko'rsat», «MUDIR, ...».</div></div>

@@ -912,18 +912,41 @@ async def pc_action(action: str, params: dict | None = None, pc: str | None = No
     dev = hub.pick(hub.kind(pc), pc) if pc else None
     if pc and not dev:
         return {"ok": False, "error": f"'{pc}' qurilmasi hozir ulanmagan. Ulanganlar: {', '.join(hub.online) or 'yoq'}"}
-    long = action in ("steps", "record_screen")
+    long = action in ("steps", "record_screen", "camera_record")
     return await hub.call(action, params or {}, pc=dev, timeout=300 if long else 60)
 
 
 @app.post("/api/devices/{name}/shot", dependencies=[Depends(auth)])
-async def device_shot(name: str):
-    """Ekranni rasmga olib saqlaydi (fayl_id — yuklab olish/yuborish uchun)."""
+async def device_shot(name: str, manba: str = "ekran"):
+    """Ekranni (`?manba=kamera` — kamerani) rasmga olib saqlaydi (fayl_id — yuklab olish/yuborish uchun)."""
     from . import ekran
     dev = hub.pick(hub.kind(name), name)
     if not dev:
         return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan"}
-    return await ekran.shot(dev)
+    return await ekran.shot(dev, 1280 if manba == "kamera" else 1600, "kamera" if manba == "kamera" else "ekran")
+
+
+@app.post("/api/devices/{name}/frame", dependencies=[Depends(auth)])
+async def device_frame(name: str, manba: str = "ekran", w: int = 1100, q: int = 55):
+    """Jonli kuzatish uchun bitta kadr (saqlanmaydi): ekran yoki kamera."""
+    from . import ekran
+    dev = hub.pick(hub.kind(name), name)
+    if not dev:
+        return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan"}
+    m = "kamera" if manba == "kamera" else "ekran"
+    res = await hub.call(ekran.frame_action(dev, m), {"max_width": max(240, min(w, 1920)), "quality": max(20, min(q, 90))},
+                         pc=dev, timeout=30)
+    if not res.get("ok") and m == "kamera" and "Noma'lum amal" in str(res.get("error")):
+        res["error"] = "Bu kompyuterdagi MUDIR eski — kamera uchun yangi MUDIR.exe ni o'rnating (Qurilmalar → O'rnatish)"
+    return res
+
+
+@app.post("/api/devices/{name}/camera-off", dependencies=[Depends(auth)])
+async def device_camera_off(name: str):
+    dev = hub.pick(hub.kind(name), name)
+    if not dev or hub.kind(dev) == "telefon":
+        return {"ok": True}
+    return await hub.call("camera_off", {}, pc=dev, timeout=15)
 
 
 @app.post("/api/devices/{name}/record", dependencies=[Depends(auth)])
@@ -933,7 +956,8 @@ async def device_record(name: str, body: dict = Body(default={})):
     dev = hub.pick(hub.kind(name), name)
     if not dev:
         return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan"}
-    return await ekran.record(dev, int(body.get("sekund") or 15), int(body.get("fps") or 5))
+    return await ekran.record(dev, int(body.get("sekund") or 15), int(body.get("fps") or 5),
+                              "kamera" if body.get("manba") == "kamera" else "ekran")
 
 
 @app.post("/api/devices/{name}/lock", dependencies=[Depends(auth)])

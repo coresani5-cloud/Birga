@@ -100,7 +100,8 @@ TOOLS = [
       "system_info, open_app (name), open_url (url), list_files (path), read_file (path), find_files (pattern), "
       "onec_report (report: sales|stock|debts — faqat ofis PC), print_file (path), notify (title,text), volume (level), "
       "run_command (cmd — xavfli, tasdiq kerak), type_text/hotkey/click (tasdiq kerak), lock/shutdown (tasdiq kerak), "
-      "video (params.sekund 3-120 — ekranni videoga yozadi, fayl_id qaytadi). "
+      "video (params.sekund 3-120 — ekranni videoga yozadi, fayl_id qaytadi), KAMERA (veb-kamera — kompyuter oldidagi odam): "
+      "camera_photo (rasm), kamera_video (params.sekund), cameras (kameralar ro'yxati). "
       "qurilma — qaysi kompyuter (nomi yoki kompyuter nomi; bo'sh: ofis kompyuteri). Bir nechta kompyuter bo'lsa "
       "qurilmalar asbobidan nomini ol.",
       {"amal": {"type": "string"}, "params": {"type": "object"}, "qurilma": QURILMA, "tasdiqlandi": CONFIRM}, ["amal"]),
@@ -244,7 +245,7 @@ TOOLS = [
       "0-15), vibrate, tts (text), photo, wifi_info, contacts (q), sms_list, call_log, sms_send (raqam,text — tasdiq), "
       "call (raqam — tasdiq). EKRAN: screen_text (avval shuni ko'r), click_text (text), tap (x,y), long_press, swipe, "
       "scroll (yonalish, marta), type_text (text, enter), back, home, recents, notifications, lock, screenshot, "
-      "video (params.sekund — ekranni videoga yozish), wait, "
+      "video (params.sekund — ekranni videoga yozish), kamera_video (params.sekund — kamera videosi), wait, "
       "steps (qadamlar: [{amal, params, kut}]).",
       {"amal": {"type": "string"}, "params": {"type": "object"}, "qurilma": QURILMA, "tasdiqlandi": CONFIRM}, ["amal"]),
     T("qurilmalar", "Qaysi qurilmalar (ofis kompyuteri, noutbuk, telefon) hozir MUDIR ga ulangan."),
@@ -462,11 +463,12 @@ async def run_tool(name: str, a: dict) -> dict:
                     "kiriting.") if kind == "telefon" else ("Kompyuter ulanmagan. Kompyuterda MUDIR ilovasi (yoki ofis PC "
                     "agenti) ishlab turganini tekshiring (Sozlamalar → Qurilmalar).")
             return {"ok": False, "error": what, "ulangan": hub.online}
-        if act in ("video", "record_screen", "ekran_video"):
+        if act in ("video", "record_screen", "ekran_video", "kamera_video", "camera_record", "camera_video"):
             from .. import ekran
-            r = await ekran.record(dev, int((a.get("params") or {}).get("sekund") or 15))
+            cam = act in ("kamera_video", "camera_record", "camera_video")
+            r = await ekran.record(dev, int((a.get("params") or {}).get("sekund") or 15), manba="kamera" if cam else "ekran")
             if r.get("ok"):
-                r["eslatma"] = f"Ekran videosi saqlandi: fayl_id={r['fayl_id']}. Uni Telegramga yuborish mumkin."
+                r["eslatma"] = f"Video saqlandi: fayl_id={r['fayl_id']}. Uni Telegramga yuborish mumkin."
             return r
         long = act in ("steps", "scroll", "wait")
         res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=600 if long else 90)

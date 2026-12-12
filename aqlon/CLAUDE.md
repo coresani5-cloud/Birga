@@ -95,7 +95,11 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   `serve` birinchi `hello` ni kutadi). **Ekran** (`aqlon/ekran.py`, kompyuter va telefon): `POST /api/devices/{nom}/shot` (rasm ->
   fayl_id), `/record {sekund 3–120}` (kompyuter agentining `record_screen` kadrlari yoki eski agent/telefon — server ketma-ket
   `screenshot`; ffmpeg bilan MP4), `/lock`; jonli kuzatish — ilova `screenshot?pc=` ni `max_width/quality` bilan qayta-qayta so'raydi.
-  Asboblarda `amal: video`. Qurilmalar sahifasida har qurilmaga: Ekran, 🔴 Jonli, 📸 Rasm, 🎥 Video, 📷 Kamera (telefon), 🔒 Qulflash.
+  **Kamera** (`manba=kamera`): kompyuter veb-kamerasi — agent `camera_photo`/`camera_record`/`cameras`/`camera_off` (OpenCV,
+  `opencv-python-headless`; jonli kuzatishda kamera ochiq turadi, 15 s so'rovsiz o'zi yopiladi), telefonda `photo`.
+  `POST /api/devices/{nom}/frame?manba=&w=&q=` (jonli kadr, saqlanmaydi), `/shot?manba=kamera`, `/record {manba}`, `/camera-off`.
+  Asboblarda `amal: video` / `kamera_video` / `camera_photo`. Qurilmalar sahifasida har qurilmaga: Ekran, 🔴 Jonli, 📸 Rasm, 🎥 Video,
+  📹 Kamera jonli, 📷 Kamera rasm, 🎞 Kamera video, 🔒 Qulflash.
   uvicorn `ws_max_size` 32 MB (video kadrlari).
   Qurilmada "MUDIR, ..." ovozli buyruq -> `api.device_voice` (`hub.on_voice`). Asboblar: `kompyuter`, `telefon` (xavfli amallar,
   `sms_send`/`call` — tasdiq bilan), `qurilmalar`.
@@ -183,7 +187,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (151 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (152 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

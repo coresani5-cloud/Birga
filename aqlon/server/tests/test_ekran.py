@@ -30,10 +30,10 @@ class FakeWS:
         m = json.loads(text)
         self.calls.append((m["action"], m["params"]))
         act = m["action"]
-        if act == "screenshot":
+        if act in ("screenshot", "camera_photo", "photo"):
             res = {"ok": True, "data": {"image_b64": base64.b64encode(self.img).decode(), "mime": "image/jpeg",
                                         "who": self.name}}
-        elif act == "record_screen" and self.record:
+        elif act in ("record_screen", "camera_record") and self.record:
             res = {"ok": True, "data": {"frames": [base64.b64encode(self.img).decode()] * 6}}
         elif act == "lock":
             res = {"ok": True, "data": {"locked": True}}
@@ -115,3 +115,24 @@ def test_ikki_kompyuter_haqiqiy_ulanish():
             names = [d["name"] for d in c.get("/api/devices", headers=H).json()["qurilmalar"] if d["online"]]
             assert "ofis-pc-KOMP-2" in names and "ofis-pc" in names
     hub.agents.clear()
+
+
+def test_kamera_rasm_video_jonli():
+    a, b = _setup()
+    hub.agents["Tel"] = FakeWS("Tel", "green", record=False)
+    hub.info["Tel"] = {"turi": "telefon"}
+    try:
+        c = TestClient(app)
+        r = c.post("/api/devices/uy-pc/shot?manba=kamera", headers=H).json()
+        assert r["ok"] and b.calls[-1][0] == "camera_photo"
+        f = c.post("/api/devices/ofis-pc/frame?manba=kamera&w=640", headers=H).json()
+        assert f["ok"] and a.calls[-1] == ("camera_photo", {"max_width": 640, "quality": 55})
+        c.post("/api/devices/Tel/frame?manba=kamera", headers=H)
+        assert hub.agents["Tel"].calls[-1][0] == "photo"                         # telefonda — kamera surati
+        v = asyncio.run(ekran.record("ofis-pc", 3, manba="kamera"))
+        assert v["ok"] and v["manba"] == "kamera" and a.calls[-1][0] == "camera_record"
+        old = asyncio.run(ekran.record("uy-pc", 3, manba="kamera"))           # eski agent — yangilash kerakligini aytadi
+        assert not old["ok"] and "yangi MUDIR.exe" in old["error"]
+        assert c.post("/api/devices/ofis-pc/camera-off", headers=H).status_code == 200
+    finally:
+        hub.agents.clear()

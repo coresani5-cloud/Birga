@@ -5,7 +5,7 @@ fayllari va 1C hodisalari ham shu dastur orqali (mudir_1c.py).
 
 Vazifasi:
   * Serverga xavfsiz WebSocket orqali ulanadi (routerda port ochish kerak emas)
-  * Egasi buyrug'i bilan: ekran rasmi, ekran videosi (record_screen), jonli kuzatish, tizim holati, dastur/sayt ochish, ruxsat berilgan papkalarda fayl topish va o'qish,
+  * Egasi buyrug'i bilan: ekran rasmi, ekran videosi (record_screen), jonli kuzatish, veb-kamera (camera_photo/camera_record), tizim holati, dastur/sayt ochish, ruxsat berilgan papkalarda fayl topish va o'qish,
     ovoz balandligi, bufer (clipboard), bildirishnoma, ekranni qulflash, o'chirish
   * Xavfli amallar (o'chirish, qulflash, buyruq, klaviatura/sichqoncha) server tomonida egasidan tasdiq so'ralgandan keyin keladi
 
@@ -140,6 +140,113 @@ def record_screen(seconds: int = 15, fps: int = 5, max_width: int = 1100):
                 step *= 2
             time.sleep(max(0.0, step - (time.monotonic() - t0)))
     return {"frames": [base64.b64encode(f).decode() for f in frames], "sekund": seconds}
+
+
+# ------------------------------------------------------------------ kompyuter kamerasi (veb-kamera)
+import threading  # noqa: E402
+
+_CAM = {"cap": None, "idx": None, "last": 0.0, "lock": threading.Lock()}
+
+
+def _cam_open(idx: int):
+    import cv2
+    if _CAM["cap"] is not None and _CAM["idx"] == idx and _CAM["cap"].isOpened():
+        return _CAM["cap"]
+    _cam_close()
+    backends = [cv2.CAP_DSHOW, cv2.CAP_MSMF, cv2.CAP_ANY] if OS == "Windows" else [cv2.CAP_ANY]
+    for be in backends:
+        cap = cv2.VideoCapture(idx, be)
+        if cap.isOpened():
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+            for _ in range(5):                 # birinchi kadrlar qorong'i bo'ladi (avto-yorug'lik)
+                cap.read()
+            _CAM.update(cap=cap, idx=idx)
+            threading.Thread(target=_cam_idle, daemon=True).start()
+            return cap
+        cap.release()
+    raise RuntimeError("Kamera topilmadi yoki band (boshqa dastur ishlatayotgan bo'lishi mumkin). "
+                       "Windows: Sozlamalar → Maxfiylik → Kamera → ilovalarga ruxsat bering")
+
+
+def _cam_close():
+    if _CAM["cap"] is not None:
+        try:
+            _CAM["cap"].release()
+        except Exception:  # noqa
+            pass
+    _CAM.update(cap=None, idx=None)
+
+
+def _cam_idle():
+    """Jonli kuzatish to'xtagach kamera 15 soniyada o'zi yopiladi (chiroq o'chadi)."""
+    import time
+    while _CAM["cap"] is not None:
+        time.sleep(3)
+        with _CAM["lock"]:
+            if _CAM["cap"] is not None and time.time() - _CAM["last"] > 15:
+                _cam_close()
+                return
+
+
+def _cam_jpeg(frame, max_width: int, quality: int) -> bytes:
+    import cv2
+    h, w = frame.shape[:2]
+    if w > max_width:
+        frame = cv2.resize(frame, (max_width, int(h * max_width / w)))
+    ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+    if not ok:
+        raise RuntimeError("Kadr kodlanmadi")
+    return buf.tobytes()
+
+
+def camera_photo(idx: int = 0, max_width: int = 1280, quality: int = 80):
+    import time
+    with _CAM["lock"]:
+        cap = _cam_open(int(idx))
+        ok, frame = cap.read()
+        _CAM["last"] = time.time()
+        if not ok or frame is None:
+            _cam_close()
+            raise RuntimeError("Kameradan kadr olinmadi")
+        data = _cam_jpeg(frame, max(240, min(int(max_width), 1920)), max(20, min(int(quality), 95)))
+    return {"image_b64": base64.b64encode(data).decode(), "mime": "image/jpeg", "manba": "kamera"}
+
+
+def camera_record(seconds: int = 15, fps: int = 10, idx: int = 0, max_width: int = 960):
+    """Kamera videosi uchun kadrlar (server MP4 ga yig'adi), ~9 MB dan oshsa siyraklashtiriladi."""
+    import time
+    seconds, fps = max(1, min(int(seconds), 120)), max(1, min(int(fps), 15))
+    frames, budget, step = [], 9 * 1024 * 1024, 1.0 / fps
+    with _CAM["lock"]:
+        cap = _cam_open(int(idx))
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            t0 = time.monotonic()
+            ok, frame = cap.read()
+            if ok and frame is not None:
+                frames.append(_cam_jpeg(frame, max_width, 55))
+                if sum(map(len, frames)) > budget:
+                    frames, step = frames[::2], step * 2
+            time.sleep(max(0.0, step - (time.monotonic() - t0)))
+        _CAM["last"] = time.time()
+    if not frames:
+        raise RuntimeError("Kameradan kadr olinmadi")
+    return {"frames": [base64.b64encode(f).decode() for f in frames], "sekund": seconds}
+
+
+def cameras():
+    """Ulangan kameralar ro'yxati (0, 1, 2 ...)."""
+    import cv2
+    found = []
+    with _CAM["lock"]:
+        _cam_close()
+        for i in range(4):
+            cap = cv2.VideoCapture(i, cv2.CAP_DSHOW if OS == "Windows" else cv2.CAP_ANY)
+            if cap.isOpened():
+                found.append(i)
+            cap.release()
+    return {"kameralar": found}
 
 
 def system_info():
@@ -332,6 +439,16 @@ def handle(action: str, p: dict):
         return "pong"
     if action == "screenshot":
         return screenshot(p.get("max_width") or 1600, p.get("quality") or 70)
+    if action in ("camera_photo", "photo"):
+        return camera_photo(p.get("kamera") or 0, p.get("max_width") or 1280, p.get("quality") or 80)
+    if action == "camera_record":
+        return camera_record(p.get("sekund") or 15, p.get("fps") or 10, p.get("kamera") or 0, p.get("max_width") or 960)
+    if action == "cameras":
+        return cameras()
+    if action == "camera_off":
+        with _CAM["lock"]:
+            _cam_close()
+        return {"yopildi": True}
     if action == "record_screen":
         return record_screen(p.get("sekund") or 15, p.get("fps") or 5, p.get("max_width") or 1100)
     if action == "system_info":

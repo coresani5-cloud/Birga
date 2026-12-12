@@ -222,8 +222,10 @@ def _media_dir():
     return d
 
 
-def record_video(seconds=10, fps=10, max_width=1280):
-    """Ekranni video qilib yozadi (mp4, ovozsiz) va ~/HAMROH ga saqlaydi."""
+def record_video(seconds=10, fps=10, max_width=1280, source="ekran"):
+    """Video yozib ~/HAMROH ga saqlaydi. source='ekran' — ekran; source='kamera' — veb-kamera."""
+    if source == "kamera":
+        return _record_webcam(seconds, fps)
     import time
     import mss
     import numpy as np
@@ -251,23 +253,106 @@ def record_video(seconds=10, fps=10, max_width=1280):
     return {"saqlandi": True, "galereya": str(path), "soniya": seconds, "kamera": "ekran"}
 
 
-def webcam_photo(max_width=1280):
-    """Noutbuk veb-kamerasidan rasm oladi va ~/HAMROH ga saqlaydi."""
+def _record_webcam(seconds=10, fps=12):
+    """Veb-kameradan video yozadi (mp4) va ~/HAMROH ga saqlaydi."""
+    import time
     import cv2
-    from PIL import Image
+    cam_close()                               # jonli ko'rish ochiq bo'lsa — yozish uchun bo'shatamiz
+    seconds = max(1, min(int(seconds or 10), 60))
+    fps = max(4, min(int(fps or 12), 24))
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         cap.release()
-        return {"image_b64": "", "xato": "Veb-kamera topilmadi yoki boshqa ilova band qilgan"}
-    for _ in range(6):               # avtomatik ekspozitsiya/balans sozlansin
+        return {"saqlandi": False, "xato": "Veb-kamera topilmadi yoki boshqa ilova band qilgan"}
+    for _ in range(4):
         cap.read()
-    ok, frame = cap.read()
+    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 640) // 2 * 2
+    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 480) // 2 * 2
+    path = _media_dir() / f"kamera_{datetime.now():%Y%m%d_%H%M%S}.mp4"
+    vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+    end, delay = time.time() + seconds, 1.0 / fps
+    while time.time() < end:
+        t0 = time.time()
+        ok, frame = cap.read()
+        if not ok:
+            break
+        if (frame.shape[1], frame.shape[0]) != (w, h):
+            frame = cv2.resize(frame, (w, h))
+        vw.write(frame)
+        dt = delay - (time.time() - t0)
+        if dt > 0:
+            time.sleep(dt)
     cap.release()
+    vw.release()
+    return {"saqlandi": True, "galereya": str(path), "soniya": seconds, "kamera": "veb-kamera"}
+
+
+# ------------------------------------------------------------------ veb-kamera (jonli ko'rish uchun ochiq turadi)
+_CAM = {"cap": None, "last": 0.0, "watch": False}
+
+
+def _grab_webcam(max_width=720, warmup=1):
+    """Umumiy veb-kamera ulanishi: jonli ko'rishda tez bo'lishi uchun ochiq turadi, bo'sh tursa o'zi yopiladi."""
+    import time
+    import threading
+    import cv2
+    from PIL import Image
+    cap = _CAM["cap"]
+    if cap is None or not cap.isOpened():
+        cap = cv2.VideoCapture(0)
+        _CAM["cap"] = cap
+        warmup = max(warmup, 4)
+        if not _CAM["watch"]:
+            _CAM["watch"] = True
+            threading.Thread(target=_cam_watchdog, daemon=True).start()
+    _CAM["last"] = time.time()
+    if not cap.isOpened():
+        return None
+    ok = frame = None
+    for _ in range(max(1, warmup)):
+        ok, frame = cap.read()
     if not ok:
-        return {"image_b64": "", "xato": "Kadr olinmadi"}
+        return None
     img = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
     if img.width > max_width:
         img = img.resize((max_width, int(img.height * max_width / img.width)))
+    return img
+
+
+def _cam_watchdog():
+    import time
+    while True:
+        time.sleep(2)
+        if _CAM["cap"] is not None and time.time() - _CAM["last"] > 6:
+            cam_close()
+
+
+def cam_close():
+    cap = _CAM.get("cap")
+    _CAM["cap"] = None
+    if cap is not None:
+        try:
+            cap.release()
+        except Exception:  # noqa
+            pass
+    return {"yopildi": True}
+
+
+def cam_frame(max_width=720):
+    """Jonli ko'rish uchun bitta veb-kamera kadri (ketma-ket chaqirilsa — jonli video)."""
+    img = _grab_webcam(max_width, warmup=1)
+    if img is None:
+        return {"image_b64": "", "xato": "Veb-kamera topilmadi yoki boshqa ilova band qilgan"}
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=68)
+    return {"image_b64": base64.b64encode(buf.getvalue()).decode(), "mime": "image/jpeg", "size": img.size}
+
+
+def webcam_photo(max_width=1280):
+    """Noutbuk veb-kamerasidan rasm oladi va ~/HAMROH ga saqlaydi."""
+    img = _grab_webcam(max_width, warmup=5)
+    if img is None:
+        return {"image_b64": "", "xato": "Veb-kamera topilmadi yoki boshqa ilova band qilgan"}
     path = _media_dir() / f"kamera_{datetime.now():%Y%m%d_%H%M%S}.jpg"
     img.save(path, "JPEG", quality=80)
     buf = io.BytesIO()
@@ -410,9 +495,14 @@ def handle(action: str, p: dict):
     if action == "lock":
         return lock()
     if action == "video":
-        return record_video(p.get("soniya") or p.get("seconds") or 10, p.get("fps") or 10)
+        src = "kamera" if (p.get("manba") == "kamera" or p.get("kamera")) else "ekran"
+        return record_video(p.get("soniya") or p.get("seconds") or 10, p.get("fps") or 10, source=src)
     if action in ("camera", "photo", "webcam"):
         return webcam_photo()
+    if action in ("cam_frame", "live_cam"):
+        return cam_frame(int(p.get("maxW") or p.get("max_width") or 720))
+    if action in ("live_off", "cam_off"):
+        return cam_close()
     if action == "sleep":
         return sleep_pc()
     if action in ("wake", "unlock"):

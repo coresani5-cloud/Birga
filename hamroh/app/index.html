@@ -711,18 +711,18 @@ function openLive(kind, dev) {
   if (!ov) {
     ov = document.createElement('div'); ov.id = 'liveOv'; ov.className = 'live-ov';
     ov.innerHTML = `<button class="live-x" id="liveX">✕</button>
-      <div class="live-top">
-        <button class="btn sm" data-src="cam:orqa">📷 Orqa kamera</button>
-        <button class="btn sm" data-src="cam:oldi">🤳 Oldi kamera</button>
-        <button class="btn sm" data-src="screen">🖥 Ekran</button>
-      </div>
+      <div class="live-top" id="liveTop"></div>
       <img class="live-img" id="liveImg" alt="Jonli">
       <div class="live-meta" id="liveMeta">Ulanmoqda…</div>`;
     document.body.appendChild(ov);
     ov.querySelector('#liveX').onclick = closeLive;
   }
-  // telefon bo'lmasa kamera tugmalarini yashiramiz
-  ov.querySelectorAll('[data-src^="cam"]').forEach(b => b.style.display = kind === 'telefon' ? '' : 'none');
+  // Tugmalar qurilma turiga mos: telefon — orqa/oldi kamera + ekran; noutbuk — veb-kamera + ekran
+  const top = ov.querySelector('#liveTop');
+  top.innerHTML = (kind === 'telefon'
+    ? `<button class="btn sm" data-src="cam:orqa">📷 Orqa kamera</button><button class="btn sm" data-src="cam:oldi">🤳 Oldi kamera</button>`
+    : `<button class="btn sm" data-src="cam:0">📷 Veb-kamera</button>`) +
+    `<button class="btn sm" data-src="screen">🖥 Ekran</button>`;
   const meta = ov.querySelector('#liveMeta'), img = ov.querySelector('#liveImg');
   const state = { kind, dev, src: kind === 'telefon' ? 'cam:orqa' : 'screen', stop: false, busy: false, fps: 0, t0: Date.now(), n: 0 };
   LIVE = state;
@@ -1901,20 +1901,27 @@ const PH_ACT = [['battery', '🔋 Batareya'], ['location', '📍 Joylashuv'], ['
   ['video', '🎥 Video 1 daq (orqa)', { kamera: 'orqa', soniya: 60 }], ['video', '🎥 Video 1 daq (oldi)', { kamera: 'oldi', soniya: 60 }],
   ['screenshot', '🖼 Ekran'], ['torch', '🔦 Fonar', { on: true }], ['torch', '🔦 O‘chirish', { on: false }],
   ['vibrate', '📳 Topish (tebranish)', { ms: 1500 }], ['home', '🏠 Bosh ekran'], ['back', '↩️ Orqaga']];
-const PC_ACT = [['screenshot', '🖥 Ekran'], ['video', '🎥 Ekran videosi 10s', { soniya: 10 }], ['camera', '📷 Veb-kamera'],
+const PC_ACT = [['screenshot', '🖥 Ekran'], ['video', '🎥 Ekran videosi 10s', { soniya: 10 }],
+  ['camera', '📷 Veb-kamera rasm'], ['video', '🎥 Kamera videosi 10s', { manba: 'kamera', soniya: 10 }],
   ['system_info', 'ℹ️ Holat'], ['clipboard_get', '📋 Bufer'], ['lock', '🔒 Qulflash'], ['sleep', '😴 Uxlatish'], ['wake', '☀️ Uyg‘otish']];
 async function pQurilmalar() {
   const el = $('#page-qurilmalar');
   await loadStatus();
   const q = S.st.qurilmalar || [], tel = q.filter(x => x.turi === 'telefon'), pcs = q.filter(x => x.turi !== 'telefon');
-  const box = (title, icn, list, acts, kind) => `<div class="card"><h3>${ic(icn)} ${title} <span class="badge ${list.length ? 'b-ok' : 'b-bad'}">${list.length ? list.map(x => esc(x.nomi)).join(', ') : 'ulanmagan'}</span></h3>
-    ${list.map(x => `<div class="small" style="margin-bottom:8px">🎙 <b>${esc(x.nomi)}</b> — «HAMROH, …» chaqiruvi:
-      ${x.ovoz === false ? '<span class="down">o\'chiq</span>' : x.ovoz ? '<span class="up">yoqilgan</span>' : '<span class="dim">noma\'lum (ilovani yangilang)</span>'}
-      ${x.ovoz_holat ? ` · ${esc(x.ovoz_holat)}` : ''}${x.eshitildi ? `<br><span class="dim">Oxirgi eshitilgan gap: «${esc(x.eshitildi)}»</span>` : ''}</div>`).join('')}
-    ${list.length ? `<button class="btn sm primary" data-live="${kind}" style="margin-bottom:8px">📹 Jonli kuzatish (ekran${kind === 'telefon' ? ' va kamera' : ''})</button>
-      <div class="row" style="flex-wrap:wrap;gap:8px">${acts.map(([a, n, prm]) => `<button class="btn sm" data-dev="${kind}" data-act="${a}" data-prm='${prm ? JSON.stringify(prm) : '{}'}'>${n}</button>`).join('')}</div>
-      <form class="row" data-nf="${kind}" style="margin-top:10px;gap:8px"><input class="input" name="t" placeholder="${kind === 'telefon' ? 'Telefonga bildirishnoma matni' : 'Noutbukka bildirishnoma matni'}" style="flex:1;min-width:0;padding:7px 10px"><button class="btn sm">🔔 Yuborish</button></form>
-      <div data-out="${kind}" style="margin-top:12px"></div>` : `<div class="small dim">Pastdagi «Qurilma ulash» orqali ichki kod bilan ulang.</div>`}</div>`;
+  // Har bir qurilma uchun ALOHIDA karta (2 ta komp bir joyda emas) — amallar aynan shu qurilmaga boradi
+  const devCard = (x, i) => {
+    const kind = x.turi === 'telefon' ? 'telefon' : 'noutbuk';
+    const acts = kind === 'telefon' ? PH_ACT : PC_ACT, icn = kind === 'telefon' ? 'mic' : 'pc';
+    return `<div class="card"><h3>${ic(icn)} ${esc(x.nomi)} <span class="badge b-ok">ulangan</span></h3>
+      <div class="small" style="margin-bottom:8px">🎙 «HAMROH, …» chaqiruvi:
+        ${x.ovoz === false ? '<span class="down">o\'chiq</span>' : x.ovoz ? '<span class="up">yoqilgan</span>' : '<span class="dim">noma\'lum (ilovani yangilang)</span>'}
+        ${x.ovoz_holat ? ` · ${esc(x.ovoz_holat)}` : ''}${x.eshitildi ? `<br><span class="dim">Oxirgi eshitilgan gap: «${esc(x.eshitildi)}»</span>` : ''}</div>
+      <button class="btn sm primary" data-live="${kind}" data-devname="${esc(x.nomi)}" style="margin-bottom:8px">📹 Jonli kuzatish (ekran va kamera)</button>
+      <div class="row" style="flex-wrap:wrap;gap:8px">${acts.map(([a, n, prm]) => `<button class="btn sm" data-devname="${esc(x.nomi)}" data-kind="${kind}" data-out="dev-${i}" data-act="${a}" data-prm='${prm ? JSON.stringify(prm) : '{}'}'>${n}</button>`).join('')}</div>
+      <form class="row" data-nf="dev-${i}" data-devname="${esc(x.nomi)}" style="margin-top:10px;gap:8px"><input class="input" name="t" placeholder="${esc(x.nomi)}ga bildirishnoma matni" style="flex:1;min-width:0;padding:7px 10px"><button class="btn sm">🔔 Yuborish</button></form>
+      <div data-out="dev-${i}" style="margin-top:12px"></div></div>`;
+  };
+  const emptyCard = (icn, nom) => `<div class="card"><h3>${ic(icn)} ${nom} <span class="badge b-bad">ulanmagan</span></h3><div class="small dim">Pastdagi «Qurilma ulash» orqali ichki kod bilan yoki havola orqali ulang.</div></div>`;
   el.innerHTML = `<div class="card" style="margin-bottom:16px"><h3>📲 HAMROH ilovalari <span class="badge b-ok">yangi</span></h3>
       <div class="small muted">Termux, Python yoki buyruq yozish kerak emas — ilovani yuklab oling, oching va chiqqan kodni pastga yozing.</div>
       <div class="grid g2" style="margin-top:10px;gap:12px">
@@ -1965,8 +1972,9 @@ async function pQurilmalar() {
         <div class="small dim">Chiqqan 6 belgili kodni yuqoridagi «Kod» maydoniga yozib «Ulash» ni bosing. Shundan keyin qurilma doim ulangan bo'ladi.</div>
       </div></details></div>
     <div class="grid g2">
-    ${box('Telefon (Android)', 'mic', tel, PH_ACT, 'telefon')}
-    ${box('Noutbuk / kompyuter', 'pc', pcs, PC_ACT, 'noutbuk')}
+    ${q.map((x, i) => devCard(x, i)).join('')}
+    ${tel.length ? '' : emptyCard('mic', 'Telefon (Android)')}
+    ${pcs.length ? '' : emptyCard('pc', 'Noutbuk / kompyuter')}
   </div>
   <div class="card" style="margin-top:16px"><h3>${ic('chat')} Ovoz yoki matn bilan boshqarish</h3>
     <div class="small muted">Chatda shunchaki ayting — HAMROH o'zi kerakli qurilmani tanlaydi:</div>
@@ -1997,23 +2005,22 @@ async function pQurilmalar() {
     try { const r = await fetch(base() + '/api/pc-agent.zip?turi=' + b.dataset.zip, { headers: { Authorization: 'Bearer ' + S.token } });
       if (!r.ok) throw new Error('HTTP ' + r.status); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob());
       a.download = 'hamroh_' + b.dataset.zip + '_agent.zip'; a.click(); } catch (e) { toast('⚠️ ' + e.message); } });
-  const show = (kind, d) => { const o = $(`[data-out="${kind}"]`);
+  const show = (outSel, d) => { const o = $(`[data-out="${outSel}"]`); if (!o) return;
     if (d && 'image_b64' in d && !d.image_b64) o.innerHTML = `<div class="small down">⚠️ Rasm kelmadi: HAMROH ilovasiga kamera ruxsatini bering (Sozlamalar → Ilovalar → HAMROH → Ruxsatlar).</div>`;
     else if (d && d.image_b64) o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Rasm">${d.galereya ? `<div class="small dim">Galereyaga saqlandi: ${esc(d.galereya)}</div>` : ''}`;
     else if (d && d.saqlandi && d.galereya) o.innerHTML = `<div class="small up">🎥 Video yozildi (${esc(d.soniya)} s, ${esc(d.kamera)} kamera) — galereyada: ${esc(d.galereya)}</div>`;
     else if (d && d.latitude) o.innerHTML = `<div class="small">${kv({ Kenglik: d.latitude, Uzunlik: d.longitude, 'Aniqlik (m)': Math.round(d.accuracy || 0) })}</div><a class="btn sm" target="_blank" rel="noopener" href="https://maps.google.com/?q=${d.latitude},${d.longitude}">🗺 Xaritada ochish</a>`;
     else o.innerHTML = `<div class="small">${kv(typeof d === 'object' ? d : { natija: d })}</div>`; };
-  const call = async (kind, act, params) => { const o = $(`[data-out="${kind}"]`);
-    if (['lock', 'shutdown'].includes(act) && !confirm('Rostdan ham bajarilsinmi?')) return;
-    o.innerHTML = '<div class="skel" style="min-height:60px"></div>';
-    const dev = (kind === 'telefon' ? tel : pcs)[0]?.nomi || '';
+  const call = async (dev, act, params, outSel) => { const o = outSel ? $(`[data-out="${outSel}"]`) : null;
+    if (['lock', 'shutdown', 'sleep'].includes(act) && !confirm('Rostdan ham bajarilsinmi?')) return;
+    if (o) o.innerHTML = '<div class="skel" style="min-height:60px"></div>';
     try { const r = await api('/api/pc/' + act + '?pc=' + encodeURIComponent(dev), { body: params || {} });
-      if (!r.ok) { o.innerHTML = `<div class="small down">⚠️ ${esc(r.error)}</div>`; return; } show(kind, r.data); }
-    catch (e) { o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; } };
-  $$('[data-act]', el).forEach(b => b.onclick = () => call(b.dataset.dev, b.dataset.act, JSON.parse(b.dataset.prm || '{}')));
-  $$('[data-live]', el).forEach(b => b.onclick = () => openLive(b.dataset.live, (b.dataset.live === 'telefon' ? tel : pcs)[0]?.nomi || ''));
+      if (!r.ok) { if (o) o.innerHTML = `<div class="small down">⚠️ ${esc(r.error)}</div>`; return; } if (o) show(outSel, r.data); }
+    catch (e) { if (o) o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; } };
+  $$('[data-act]', el).forEach(b => b.onclick = () => call(b.dataset.devname, b.dataset.act, JSON.parse(b.dataset.prm || '{}'), b.dataset.out));
+  $$('[data-live]', el).forEach(b => b.onclick = () => openLive(b.dataset.live, b.dataset.devname));
   $$('[data-nf]', el).forEach(f => f.onsubmit = e => { e.preventDefault(); const t = f.t.value.trim(); if (!t) return;
-    call(f.dataset.nf, 'notify', { title: 'HAMROH', text: t }); f.t.value = ''; });
+    call(f.dataset.devname, 'notify', { title: 'HAMROH', text: t }, f.dataset.nf); f.t.value = ''; });
 }
 
 /* =====================================================================

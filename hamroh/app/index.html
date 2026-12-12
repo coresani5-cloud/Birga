@@ -1901,7 +1901,8 @@ const PH_ACT = [['battery', '🔋 Batareya'], ['location', '📍 Joylashuv'], ['
   ['video', '🎥 Video 1 daq (orqa)', { kamera: 'orqa', soniya: 60 }], ['video', '🎥 Video 1 daq (oldi)', { kamera: 'oldi', soniya: 60 }],
   ['screenshot', '🖼 Ekran'], ['torch', '🔦 Fonar', { on: true }], ['torch', '🔦 O‘chirish', { on: false }],
   ['vibrate', '📳 Topish (tebranish)', { ms: 1500 }], ['home', '🏠 Bosh ekran'], ['back', '↩️ Orqaga']];
-const PC_ACT = [['screenshot', '🖥 Ekran'], ['system_info', 'ℹ️ Holat'], ['clipboard_get', '📋 Bufer'], ['lock', '🔒 Qulflash']];
+const PC_ACT = [['screenshot', '🖥 Ekran'], ['video', '🎥 Ekran videosi 10s', { soniya: 10 }], ['camera', '📷 Veb-kamera'],
+  ['system_info', 'ℹ️ Holat'], ['clipboard_get', '📋 Bufer'], ['lock', '🔒 Qulflash'], ['sleep', '😴 Uxlatish'], ['wake', '☀️ Uyg‘otish']];
 async function pQurilmalar() {
   const el = $('#page-qurilmalar');
   await loadStatus();

@@ -47,6 +47,7 @@ if errorlevel 1 (
   echo Ba'zi kutubxonalar o'rnatilmadi - asosiylari alohida o'rnatilmoqda...
   "%PY%" -m pip install --disable-pip-version-check websockets mss pillow psutil pyautogui pyperclip
   "%PY%" -m pip install --disable-pip-version-check SpeechRecognition sounddevice numpy
+  "%PY%" -m pip install --disable-pip-version-check opencv-python
   "%PY%" -m pip install --disable-pip-version-check openpyxl plyer pycaw comtypes
 )
 echo 3/4 Kutubxonalar o'rnatildi

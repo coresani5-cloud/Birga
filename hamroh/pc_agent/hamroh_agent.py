@@ -211,6 +211,93 @@ def run_command(cmd: str):
     return {"code": r.returncode, "out": r.stdout[-5000:], "err": r.stderr[-2000:]}
 
 
+def _media_dir():
+    """Rasm/videolar saqlanadigan papka: ~/HAMROH (bo'lmasa — vaqtinchalik)."""
+    import tempfile
+    d = Path.home() / "HAMROH"
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+    except Exception:  # noqa
+        d = Path(tempfile.gettempdir())
+    return d
+
+
+def record_video(seconds=10, fps=10, max_width=1280):
+    """Ekranni video qilib yozadi (mp4, ovozsiz) va ~/HAMROH ga saqlaydi."""
+    import time
+    import mss
+    import numpy as np
+    import cv2
+    seconds = max(1, min(int(seconds or 10), 60))
+    fps = max(4, min(int(fps or 10), 20))
+    path = _media_dir() / f"ekran_{datetime.now():%Y%m%d_%H%M%S}.mp4"
+    with mss.mss() as s:
+        mon = s.monitors[1] if len(s.monitors) > 1 else s.monitors[0]
+        w, h = mon["width"], mon["height"]
+        scale = min(1.0, max_width / max(1, w))
+        ow, oh = (int(w * scale) // 2) * 2, (int(h * scale) // 2) * 2
+        vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (ow, oh))
+        delay = 1.0 / fps
+        for _ in range(seconds * fps):
+            t0 = time.time()
+            frame = cv2.cvtColor(np.array(s.grab(mon)), cv2.COLOR_BGRA2BGR)
+            if (ow, oh) != (w, h):
+                frame = cv2.resize(frame, (ow, oh))
+            vw.write(frame)
+            dt = delay - (time.time() - t0)
+            if dt > 0:
+                time.sleep(dt)
+        vw.release()
+    return {"saqlandi": True, "galereya": str(path), "soniya": seconds, "kamera": "ekran"}
+
+
+def webcam_photo(max_width=1280):
+    """Noutbuk veb-kamerasidan rasm oladi va ~/HAMROH ga saqlaydi."""
+    import cv2
+    from PIL import Image
+    cap = cv2.VideoCapture(0)
+    if not cap.isOpened():
+        cap.release()
+        return {"image_b64": "", "xato": "Veb-kamera topilmadi yoki boshqa ilova band qilgan"}
+    for _ in range(6):               # avtomatik ekspozitsiya/balans sozlansin
+        cap.read()
+    ok, frame = cap.read()
+    cap.release()
+    if not ok:
+        return {"image_b64": "", "xato": "Kadr olinmadi"}
+    img = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+    if img.width > max_width:
+        img = img.resize((max_width, int(img.height * max_width / img.width)))
+    path = _media_dir() / f"kamera_{datetime.now():%Y%m%d_%H%M%S}.jpg"
+    img.save(path, "JPEG", quality=80)
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=72)
+    return {"image_b64": base64.b64encode(buf.getvalue()).decode(), "mime": "image/jpeg",
+            "galereya": str(path), "size": img.size}
+
+
+def sleep_pc():
+    if OS == "Windows":
+        _run(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"])
+    elif OS == "Darwin":
+        _run(["pmset", "sleepnow"])
+    else:
+        _run(["systemctl", "suspend"])
+    return {"uxladi": True}
+
+
+def wake_display():
+    """Ekranni uyg'otadi (sichqonchani bir piksel suradi). Qulfni ochish uchun parol kerak — buni masofadan qilib bo'lmaydi."""
+    try:
+        import pyautogui
+        pyautogui.FAILSAFE = False
+        pyautogui.moveRel(1, 0)
+        pyautogui.moveRel(-1, 0)
+    except Exception:  # noqa
+        pass
+    return {"uygotildi": True, "izoh": "Ekran yoqildi. Qulfdan chiqarish uchun parol kerak."}
+
+
 def _type(text: str):
     """Har qanday tilda yozish (o'zbek/rus harflari ham): bufer orqali qo'yiladi."""
     import pyautogui
@@ -322,6 +409,14 @@ def handle(action: str, p: dict):
         return notify(p.get("title", "HAMROH"), p.get("text", ""))
     if action == "lock":
         return lock()
+    if action == "video":
+        return record_video(p.get("soniya") or p.get("seconds") or 10, p.get("fps") or 10)
+    if action in ("camera", "photo", "webcam"):
+        return webcam_photo()
+    if action == "sleep":
+        return sleep_pc()
+    if action in ("wake", "unlock"):
+        return wake_display()
     if action == "shutdown":
         return shutdown(p.get("minutes", 1))
     if action == "run_command":

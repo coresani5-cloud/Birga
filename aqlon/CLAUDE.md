@@ -101,6 +101,13 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   Asboblarda `amal: video` / `kamera_video` / `camera_photo`. Qurilmalar sahifasida har qurilmaga: Ekran, 🔴 Jonli, 📸 Rasm, 🎥 Video,
   📹 Kamera jonli, 📷 Kamera rasm, 🎞 Kamera video, 🔒 Qulflash.
   uvicorn `ws_max_size` 32 MB (video kadrlari).
+  **To'liq boshqaruv** (`aqlon/boshqaruv.py`): `POST /api/devices/{nom}/input {tur: click|double|right|drag|scroll|text|key|back|home|recents, x, y (0..1), x2, y2, key/keys, text}`
+  — kompyuter agent `mouse`/`key` (nisbiy koordinata `_screen_box` = mss monitors[0]), telefon `tap`/`long_press`/`swipe`/`type_text`;
+  jonli oynada «🖱 Boshqarish» (bosish, 2 marta, o'ng/uzoq bosish, sudrash, g'ildirak, klaviatura to'g'ridan-to'g'ri, tugmalar Enter/Ctrl+C...).
+  `/show {fayl_id|image_b64, matn, soniya}` — ekranga rasm (kompyuter: tkinter to'liq ekran, eng ustda; telefon: `TYPE_ACCESSIBILITY_OVERLAY`).
+  `/power {amal: shutdown|restart|sleep|cancel|lock|wake}` — kompyuter agent `power`; telefon — `power_menu` (Android o'zi o'chirmaydi);
+  `wake` — o'chiq kompyuterni Wake-on-LAN (MAC hello da, `kv conn:qurilma_mac`; paketni shu tarmoqdagi boshqa onlayn kompyuter yuboradi).
+  Asboblarda `mouse`, `key`, `power` — xavfli (tasdiq), `show_image`, `yoqish`.
   **Masofadan yangilash** (`aqlon/yangilash.py`): workflow relizga `windows-versiya.txt`/`android-versiya.txt` ("1.<run>") yozadi,
   EXE ichida `mudir_versiya.py` (+`versiya.txt`) -> hello `versiya`. Kompyuter ulanganda va har 5 daq (`check_all`) eski bo'lsa o'zi yangilanadi
   (`kv conn:sozlama.avto_yangilash`, standart yoqiq; bir qurilmaga 15 daqiqada 1 urinish; yangi agent o'zi ham har 5 daq `auto_update_loop`): yangi agentda `self_update`, ESKI agentda
@@ -197,7 +204,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (157 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (161 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

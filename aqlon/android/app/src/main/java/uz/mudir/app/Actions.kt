@@ -145,6 +145,10 @@ object Actions {
         "recents" -> JSONObject().put("ok", MudirAccess.need().global(AccessibilityService.GLOBAL_ACTION_RECENTS))
         "notifications" -> JSONObject().put("ok", MudirAccess.need().global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS))
         "lock" -> JSONObject().put("ok", MudirAccess.need().global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN))
+        "power_menu", "power" -> JSONObject().put("ok", MudirAccess.need().global(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG))
+            .put("izoh", "Telefonda o'chirish/qayta yoqish menyusi ochildi — Android ilovaga o'zi o'chirishga ruxsat bermaydi")
+        "show_image" -> MudirAccess.need().showImage(str(p, "image_b64"), str(p, "matn", "text"), i(p, "soniya", def = 30))
+        "hide_image" -> { MudirAccess.need().hideImage(); JSONObject().put("yopildi", true) }
         "type_text" -> MudirAccess.need().typeText(str(p, "text", "matn"), p.optBoolean("enter", false), str(p, "maydon", "field"))
         "click_text" -> MudirAccess.need().clickText(str(p, "text", "matn"), i(p, "index", def = 0), p.optBoolean("uzoq", false))
         "screen_text" -> MudirAccess.need().screenText()

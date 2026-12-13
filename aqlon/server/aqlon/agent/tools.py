@@ -106,6 +106,10 @@ TOOLS = [
       "run_command (cmd — xavfli, tasdiq kerak), type_text/hotkey/click (tasdiq kerak), lock/shutdown (tasdiq kerak), "
       "video (params.sekund 3-120 — ekranni videoga yozadi, fayl_id qaytadi), KAMERA (veb-kamera — kompyuter oldidagi odam): "
       "camera_photo (rasm), kamera_video (params.sekund), cameras (kameralar ro'yxati). "
+      "TO'LIQ BOSHQARUV: mouse (params: harakat click|double|right|drag|scroll|move, x,y 0..1 — screenshot dagi joy; tasdiq), "
+      "key (params: key 'enter' yoki keys ['ctrl','c'] yoki text; tasdiq). EKRANGA RASM: show_image (params: rasm — fayl_id, "
+      "matn, soniya). QUVVAT: power (params.amal: shutdown|restart|sleep|cancel; tasdiq), yoqish (o'chiq kompyuterni "
+      "Wake-on-LAN bilan yoqadi; qurilma — o'sha kompyuter nomi). "
       "qurilma — qaysi kompyuter (nomi yoki kompyuter nomi; bo'sh: ofis kompyuteri). Bir nechta kompyuter bo'lsa "
       "qurilmalar asbobidan nomini ol.",
       {"amal": {"type": "string"}, "params": {"type": "object"}, "qurilma": QURILMA, "tasdiqlandi": CONFIRM}, ["amal"]),
@@ -249,7 +253,9 @@ TOOLS = [
       "0-15), vibrate, tts (text), photo, wifi_info, contacts (q), sms_list, call_log, sms_send (raqam,text — tasdiq), "
       "call (raqam — tasdiq). EKRAN: screen_text (avval shuni ko'r), click_text (text), tap (x,y), long_press, swipe, "
       "scroll (yonalish, marta), type_text (text, enter), back, home, recents, notifications, lock, screenshot, "
-      "video (params.sekund — ekranni videoga yozish), kamera_video (params.sekund — kamera videosi), wait, "
+      "video (params.sekund — ekranni videoga yozish), kamera_video (params.sekund — kamera videosi), "
+      "show_image (params: rasm — fayl_id, matn, soniya — telefon ekraniga rasm chiqarish), power (o'chirish menyusi; "
+      "Android o'zi o'chirishga ruxsat bermaydi), wait, "
       "steps (qadamlar: [{amal, params, kut}]).",
       {"amal": {"type": "string"}, "params": {"type": "object"}, "qurilma": QURILMA, "tasdiqlandi": CONFIRM}, ["amal"]),
     T("qurilmalar", "Qaysi qurilmalar (ofis kompyuteri, noutbuk, telefon) hozir MUDIR ga ulangan."),
@@ -471,6 +477,9 @@ async def run_tool(name: str, a: dict) -> dict:
     if name in ("kompyuter", "telefon"):
         act = a["amal"]
         kind = name
+        if act in ("yoqish", "wake", "wake_on_lan"):
+            from .. import boshqaruv
+            return await boshqaruv.wake(a.get("qurilma") or "")
         dev = hub.pick(kind, a.get("qurilma"))
         if (act in RISKY_ACTIONS or act in ("sms_send", "call")) and not a.get("tasdiqlandi"):
             return _confirm_needed({"qurilma": dev or kind, "amal": act, "params": a.get("params")})
@@ -479,6 +488,15 @@ async def run_tool(name: str, a: dict) -> dict:
                     "kiriting.") if kind == "telefon" else ("Kompyuter ulanmagan. Kompyuterda MUDIR ilovasi (yoki ofis PC "
                     "agenti) ishlab turganini tekshiring (Sozlamalar → Qurilmalar).")
             return {"ok": False, "error": what, "ulangan": hub.online}
+        if act in ("show_image", "rasm_chiqar", "ekranga_rasm"):
+            from .. import boshqaruv
+            pr = a.get("params") or {}
+            return await boshqaruv.show(dev, pr.get("rasm") or pr.get("fayl_id"), pr.get("image_b64") or "",
+                                        pr.get("matn") or "", int(pr.get("soniya") or 30))
+        if act == "power":
+            from .. import boshqaruv
+            pr = a.get("params") or {}
+            return await boshqaruv.power(dev, str(pr.get("amal") or "shutdown"), int(pr.get("soniya") or 30))
         if act in ("video", "record_screen", "ekran_video", "kamera_video", "camera_record", "camera_video"):
             from .. import ekran
             cam = act in ("kamera_video", "camera_record", "camera_video")

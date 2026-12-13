@@ -443,6 +443,163 @@ def gui(action: str, params: dict):
     return {"done": action, "marta": n}
 
 
+# ------------------------------------------------------------------ to'liq masofaviy boshqaruv
+def _screen_box() -> dict:
+    """Ekran rasmi olinadigan maydon (barcha monitorlar) — nisbiy (0–1) koordinatani pikselga o'girish uchun."""
+    import mss
+    with mss.mss() as s:
+        m = s.monitors[0]
+    return {"left": m["left"], "top": m["top"], "width": m["width"], "height": m["height"]}
+
+
+def _xy(params: dict, kx="x", ky="y") -> tuple[int, int]:
+    x, y = float(params.get(kx, 0.5)), float(params.get(ky, 0.5))
+    if 0 <= x <= 1 and 0 <= y <= 1 and params.get("piksel") is not True:
+        b = _screen_box()
+        return int(b["left"] + x * (b["width"] - 1)), int(b["top"] + y * (b["height"] - 1))
+    return int(x), int(y)
+
+
+def mouse(params: dict):
+    """Sichqoncha: harakat = click | double | right | move | down | up | drag (x2,y2) | scroll (miqdor).
+    x, y — 0..1 nisbiy (ekran rasmidagi joy) yoki piksel ("piksel": true)."""
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    h = str(params.get("harakat") or params.get("action") or "click")
+    btn = "right" if h == "right" or params.get("tugma") in ("right", "o'ng") else "left"
+    if h == "scroll":
+        x, y = _xy(params)
+        pyautogui.moveTo(x, y)
+        amount = int(params.get("miqdor") or -3)
+        pyautogui.scroll(amount * 120)
+        return {"scroll": amount}
+    x, y = _xy(params)
+    if h == "move":
+        pyautogui.moveTo(x, y, duration=0.05)
+    elif h == "down":
+        pyautogui.mouseDown(x, y, button=btn)
+    elif h == "up":
+        pyautogui.mouseUp(x, y, button=btn)
+    elif h == "drag":
+        x2, y2 = _xy(params, "x2", "y2")
+        pyautogui.moveTo(x, y)
+        pyautogui.dragTo(x2, y2, duration=0.4, button=btn)
+    else:
+        pyautogui.click(x, y, clicks=2 if h == "double" else int(params.get("marta") or 1), button=btn)
+    return {"harakat": h, "x": x, "y": y}
+
+
+def key(params: dict):
+    """Bitta tugma yoki birikma: {"key": "enter"} | {"keys": ["ctrl", "c"]} | {"text": "salom"}."""
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    if params.get("text"):
+        _type(str(params["text"]))
+        return {"yozildi": len(str(params["text"]))}
+    keys = params.get("keys") or [k for k in str(params.get("key", "")).split("+") if k]
+    keys = [str(k).strip().lower() for k in keys]
+    if len(keys) > 1:
+        pyautogui.hotkey(*keys)
+    elif keys:
+        pyautogui.press(keys[0])
+    return {"bosildi": "+".join(keys)}
+
+
+def show_image(params: dict):
+    """Ekranga rasm (va matn) chiqarish: to'liq ekran, eng ustda; bosilsa yoki Esc — yopiladi; `soniya` dan keyin o'zi yopiladi."""
+    import tempfile
+    data = base64.b64decode(params["image_b64"]) if params.get("image_b64") else None
+    if data is None and params.get("url"):
+        import urllib.request
+        with urllib.request.urlopen(params["url"], timeout=30) as r:
+            data = r.read(30 * 1024 * 1024)
+    if not data:
+        raise ValueError("Rasm berilmadi (image_b64 yoki url)")
+    secs = max(0, min(int(params.get("soniya") or 30), 3600))
+    text = str(params.get("matn") or "")[:300]
+
+    def run():
+        try:
+            import tkinter as tk
+
+            from PIL import Image, ImageTk
+            root = tk.Tk()
+            root.title("MUDIR")
+            root.attributes("-fullscreen", True)
+            root.attributes("-topmost", True)
+            root.configure(bg="black")
+            sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+            img = Image.open(io.BytesIO(data)).convert("RGB")
+            img.thumbnail((sw, sh - (60 if text else 0)))
+            ph = ImageTk.PhotoImage(img)
+            tk.Label(root, image=ph, bg="black").pack(expand=True)
+            if text:
+                tk.Label(root, text=text, fg="white", bg="black", font=("Segoe UI", 20), wraplength=sw - 80).pack(pady=10)
+            root.bind("<Escape>", lambda e: root.destroy())
+            root.bind("<Button-1>", lambda e: root.destroy())
+            if secs:
+                root.after(secs * 1000, root.destroy)
+            root.focus_force()
+            root.mainloop()
+        except Exception as e:  # noqa — tkinter bo'lmasa oddiy rasm ko'ruvchida
+            log.warning("Rasm oynasi: %s", e)
+            f = Path(tempfile.gettempdir()) / "mudir_rasm.jpg"
+            f.write_bytes(data)
+            open_target(str(f))
+    threading.Thread(target=run, daemon=True).start()
+    return {"korsatildi": True, "soniya": secs}
+
+
+def power(params: dict):
+    """Quvvat: shutdown (o'chirish), restart (qayta yoqish), sleep (uyqu), hibernate, cancel (bekor), logoff."""
+    a = str(params.get("amal") or "")
+    sec = max(0, min(int(params.get("soniya") if params.get("soniya") is not None else 30), 3600))
+    if OS != "Windows":
+        cmds = {"shutdown": ["shutdown", "-h", f"+{max(1, sec // 60)}"], "restart": ["shutdown", "-r", f"+{max(1, sec // 60)}"],
+                "cancel": ["shutdown", "-c"]}
+        if a not in cmds:
+            raise ValueError("Bu amal faqat Windows'da")
+        _run(cmds[a])
+        return {"amal": a}
+    if a == "shutdown":
+        _run(["shutdown", "/s", "/t", str(sec), "/c", "MUDIR: kompyuter o'chiriladi"])
+    elif a == "restart":
+        _run(["shutdown", "/r", "/t", str(sec), "/c", "MUDIR: kompyuter qayta yoqiladi"])
+    elif a == "cancel":
+        _run(["shutdown", "/a"])
+    elif a == "logoff":
+        _run(["shutdown", "/l"])
+    elif a in ("sleep", "hibernate"):
+        def later():
+            import time
+            time.sleep(3)
+            subprocess.run(["rundll32.exe", "powrprof.dll,SetSuspendState", "1" if a == "hibernate" else "0", "1", "0"])
+        threading.Thread(target=later, daemon=True).start()
+    else:
+        raise ValueError("amal: shutdown | restart | sleep | hibernate | cancel | logoff")
+    return {"amal": a, "soniya": sec}
+
+
+def wake_on_lan(params: dict):
+    """Shu tarmoqdagi o'chiq kompyuterni yoqish (Wake-on-LAN «sehrli paket»). BIOS/tarmoq kartasida WOL yoqiq bo'lishi kerak."""
+    import socket
+    mac = "".join(ch for ch in str(params.get("mac") or "") if ch.isalnum())
+    if len(mac) != 12:
+        raise ValueError("MAC manzil noto'g'ri")
+    pkt = bytes.fromhex("FF" * 6 + mac * 16)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+        sk.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        for port in (9, 7):
+            sk.sendto(pkt, (params.get("broadcast") or "255.255.255.255", port))
+    return {"yuborildi": mac}
+
+
+def _mac() -> str:
+    import uuid
+    n = uuid.getnode()
+    return ":".join(f"{(n >> s) & 0xff:02x}" for s in range(40, -1, -8))
+
+
 def steps(items: list):
     """Ketma-ket amallar bitta buyruqda: [{"amal": "open_url", "params": {...}, "kut": 5}, ...] — har biridan keyin kut (s)."""
     import time
@@ -645,6 +802,22 @@ def handle(action: str, p: dict):
         return camera_photo(p.get("kamera") or 0, p.get("max_width") or 1280, p.get("quality") or 80)
     if action == "camera_record":
         return camera_record(p.get("sekund") or 15, p.get("fps") or 10, p.get("kamera") or 0, p.get("max_width") or 960)
+    if action == "mouse":
+        return mouse(p)
+    if action == "key":
+        return key(p)
+    if action == "show_image":
+        return show_image(p)
+    if action == "power":
+        return power(p)
+    if action == "restart":
+        return power({"amal": "restart", "soniya": p.get("soniya", 30)})
+    if action == "sleep":
+        return power({"amal": "sleep"})
+    if action == "wake_on_lan":
+        return wake_on_lan(p)
+    if action == "screen_info":
+        return _screen_box()
     if action == "self_update":
         return self_update(p.get("url") or "")
     if action == "kuzatuv_now":
@@ -942,7 +1115,7 @@ async def main():
                 await ws.send(json.dumps({"type": "hello", "info": {"turi": TURI, "ofis_1c": mudir_1c.enabled(), "host": platform.node(),
                                                                     "os": OS, "py": sys.version[:6], "ovoz": bool(wake),
                                                                     "ilova": "MUDIR.exe" if FROZEN else "Python agent",
-                                                                    "versiya": VERSION, "kuzatuv": kuzatuv_cfg(),
+                                                                    "versiya": VERSION, "kuzatuv": kuzatuv_cfg(), "mac": _mac(),
                                                                     "ovoz_holat": "Tinglamoqda" if wake else _REC.get("off", "")}}))
                 if wake:
                     sender = asyncio.create_task(wake.sender(ws))

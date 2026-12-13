@@ -4,6 +4,16 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
@@ -239,6 +249,49 @@ class MudirAccess : AccessibilityService() {
     }
 
     fun foreground(): String = rootInActiveWindow?.packageName?.toString() ?: currentPackage
+
+    private var overlay: View? = null
+
+    /** Ekranga rasm (va matn) chiqarish — Maxsus imkoniyatlar oynasi (boshqa ruxsatsiz); bosilsa yoki `secs` dan keyin yopiladi. */
+    fun showImage(b64: String, caption: String, secs: Int): JSONObject {
+        val bytes = Base64.decode(b64, Base64.DEFAULT)
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalStateException("Rasm o'qilmadi")
+        val latch = CountDownLatch(1)
+        var err = ""
+        main.post {
+            try {
+                hideImage()
+                val wm = getSystemService(WindowManager::class.java)
+                val box = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.BLACK)
+                    addView(ImageView(this@MudirAccess).apply {
+                        setImageBitmap(bmp); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER
+                    }, LinearLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+                    if (caption.isNotBlank()) addView(TextView(this@MudirAccess).apply {
+                        text = caption; setTextColor(Color.WHITE); textSize = 20f; gravity = Gravity.CENTER; setPadding(32, 24, 32, 48)
+                    })
+                    setOnClickListener { hideImage() }
+                }
+                val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                    PixelFormat.TRANSLUCENT)
+                wm.addView(box, lp)
+                overlay = box
+                if (secs > 0) main.postDelayed({ if (overlay === box) hideImage() }, secs * 1000L)
+            } catch (e: Exception) { err = e.toString() }
+            latch.countDown()
+        }
+        latch.await(5, TimeUnit.SECONDS)
+        if (err.isNotEmpty()) throw IllegalStateException("Rasm chiqmadi: $err")
+        return JSONObject().put("korsatildi", true).put("soniya", secs)
+    }
+
+    fun hideImage() {
+        val v = overlay ?: return
+        overlay = null
+        try { getSystemService(WindowManager::class.java).removeView(v) } catch (_: Exception) {}
+    }
 
     fun screenshot(maxW: Int = 1280, quality: Int = 70): JSONObject {
         if (Build.VERSION.SDK_INT < 30) throw IllegalStateException("Skrinshot Android 11 va undan yuqorida ishlaydi")

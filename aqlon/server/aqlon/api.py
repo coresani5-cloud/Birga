@@ -1003,6 +1003,40 @@ async def kuzatuv_sozlama(body: dict = Body(...)):
     return {"ok": True, "sozlama": await kuzatuv.set_cfg(int(body.get("daqiqa") or 0), bool(body.get("kamera")))}
 
 
+@app.post("/api/devices/{name}/input", dependencies=[Depends(auth)])
+async def device_input(name: str, body: dict = Body(...)):
+    """Jonli oynadan to'liq boshqaruv: {tur: click|double|right|drag|scroll|text|key|back|home|recents, x, y, ...}."""
+    from . import boshqaruv
+    dev = hub.pick(hub.kind(name), name)
+    if not dev:
+        return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan"}
+    return await boshqaruv.input(dev, body)
+
+
+@app.post("/api/devices/{name}/show", dependencies=[Depends(auth)])
+async def device_show(name: str, body: dict = Body(...)):
+    """Qurilma ekraniga rasm chiqarish: {fayl_id | image_b64, matn, soniya}."""
+    from . import boshqaruv
+    dev = hub.pick(hub.kind(name), name)
+    if not dev:
+        return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan"}
+    return await boshqaruv.show(dev, body.get("fayl_id"), body.get("image_b64") or "", body.get("matn") or "",
+                                int(body.get("soniya") or 30))
+
+
+@app.post("/api/devices/{name}/power", dependencies=[Depends(auth)])
+async def device_power(name: str, body: dict = Body(...)):
+    """{amal: shutdown | restart | sleep | cancel | lock | wake}. wake — o'chiq kompyuterni yoqish (Wake-on-LAN)."""
+    from . import boshqaruv
+    amal = str(body.get("amal") or "")
+    if amal == "wake":
+        return await boshqaruv.wake(name)
+    dev = hub.pick(hub.kind(name), name)
+    if not dev:
+        return {"ok": False, "error": f"'{name}' qurilmasi hozir ulanmagan (o'chiq bo'lsa — «Yoqish»)"}
+    return await boshqaruv.power(dev, amal, int(body.get("soniya") if body.get("soniya") is not None else 30))
+
+
 @app.post("/api/devices/{name}/lock", dependencies=[Depends(auth)])
 async def device_lock(name: str):
     from . import ekran

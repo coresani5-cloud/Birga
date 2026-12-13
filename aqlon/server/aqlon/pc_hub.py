@@ -16,7 +16,7 @@ log = logging.getLogger("mudir.qurilma")
 
 # Xavfli amallar — faqat boshliq tasdiqlaganidan keyin bajariladi
 RISKY_ACTIONS = {"run_command", "close_app", "type_text", "hotkey", "click", "shutdown", "lock",
-                "sms_send", "call", "delete_file"}
+                "sms_send", "call", "delete_file", "restart", "sleep", "power", "mouse", "key", "power_menu"}
 
 
 class PCHub:
@@ -144,7 +144,11 @@ class PCHub:
             except Exception:
                 pass
         if self.kind(name) != "telefon":               # kuzatuv sozlamasi va eski versiya bo'lsa — avtomatik yangilash
-            from . import kuzatuv, yangilash
+            from . import boshqaruv, kuzatuv, yangilash
+            try:
+                boshqaruv.remember(name, self.info.get(name) or {})
+            except Exception:  # noqa
+                pass
             await kuzatuv.push(ws)
             self._bg(yangilash.on_connect(name))
         try:

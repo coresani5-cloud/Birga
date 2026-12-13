@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit
 /** Serverdan kelgan buyruqlar: amal nomi + parametrlar -> natija (JSONObject / JSONArray / matn). */
 object Actions {
     private val main = Handler(Looper.getMainLooper())
-    private var overlay: android.view.View? = null      // ekranga chiqarilgan rasm oynasi (show_image)
+    private var overlayView: android.view.View? = null      // ekranga chiqarilgan rasm oynasi (show_image)
 
     // Mashhur ilovalar: nomi -> (paket, ilova o'rnatilmagan bo'lsa ochiladigan havola)
     private val APPS = mapOf(
@@ -117,31 +117,40 @@ object Actions {
         return JSONObject().put("fon_qoyildi", true)
     }
 
-    /** Rasmni ekranga chiqaradi: ruxsat bo'lsa ustidan to'liq ekran oynada, aks holda fon qilib qo'yadi. */
+    /** Rasmni ekranga chiqaradi: ruxsat bo'lsa ustidan to'liq ekran oynada ko'rsatadi, aks holda fon qilib qo'yadi. */
     private fun showImg(svc: HamrohService, b64: String): JSONObject {
         val bm = bmp(b64) ?: return JSONObject().put("ok", false).put("xato", "Rasm o'qilmadi")
         val canOverlay = Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(svc)
-        if (!canOverlay) {
-            android.app.WallpaperManager.getInstance(svc).setBitmap(bm)
-            return JSONObject().put("korsatildi", true).put("fullscreen", false)
-                .put("izoh", "Ustidan ko'rsatishga ruxsat yo'q — fon qilib qo'yildi")
+        if (canOverlay) {
+            val ok = showOverlay(svc, bm)
+            if (ok) return JSONObject().put("korsatildi", true).put("fullscreen", true).put("soniya", 20)
         }
-        onMain {
+        android.app.WallpaperManager.getInstance(svc).setBitmap(bm)   // zaxira: ekranga chiqarib bo'lmasa — fon
+        return JSONObject().put("korsatildi", true).put("fullscreen", false)
+            .put("izoh", "Ustidan ko'rsatishga ruxsat yo'q — fon (wallpaper) qilib qo'yildi")
+    }
+
+    /** Rasmni butun ekran bo'ylab (overlay oyna) ko'rsatadi; 20 s dan keyin yoki bosilsa yopiladi. */
+    private fun showOverlay(svc: HamrohService, bm: android.graphics.Bitmap): Boolean {
+        val res = onMain {
             val wm = svc.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
-            overlay?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-            val iv = android.widget.ImageView(svc).apply {
-                setImageBitmap(bm); setBackgroundColor(0xFF000000.toInt())
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                setOnClickListener { try { wm.removeView(this) } catch (_: Exception) {}; overlay = null }
-            }
+            val prev = overlayView
+            if (prev != null) try { wm.removeView(prev) } catch (_: Exception) {}
+            val iv = android.widget.ImageView(svc)
+            iv.setImageBitmap(bm)
+            iv.setBackgroundColor(0xFF000000.toInt())
+            iv.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            iv.setOnClickListener { v -> try { wm.removeView(v) } catch (_: Exception) {} }
             val type = if (Build.VERSION.SDK_INT >= 26) android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                        else @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE
             val lp = android.view.WindowManager.LayoutParams(-1, -1, type,
                 android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.graphics.PixelFormat.OPAQUE)
-            try { wm.addView(iv, lp); overlay = iv } catch (_: Exception) {}
-            main.postDelayed({ try { wm.removeView(iv) } catch (_: Exception) {}; if (overlay === iv) overlay = null }, 20_000)
+            wm.addView(iv, lp)
+            overlayView = iv
+            main.postDelayed({ try { wm.removeView(iv) } catch (_: Exception) {} }, 20_000)
+            true
         }
-        return JSONObject().put("korsatildi", true).put("fullscreen", true).put("soniya", 20)
+        return res == true
     }
 
     fun handle(svc: HamrohService, action: String, p: JSONObject): Any? = when (action) {

@@ -19,6 +19,19 @@ RISKY_ACTIONS = {"run_command", "close_app", "type_text", "hotkey", "click", "sh
                 "sms_send", "call", "delete_file", "restart", "sleep", "power", "mouse", "key", "power_menu"}
 
 
+def friendly(err):
+    """Qurilmadan kelgan texnik xatoni tushunarli o'zbekcha matnga o'giradi."""
+    if not err:
+        return err
+    e = str(err)
+    if "ScreenShotError" in e or "BitBlt" in e or "ekran qulflangan" in e:
+        return ("Ekran rasmi olinmadi: kompyuter qulflangan (yoki kirish oynasida / uyqu holatida). Windows qulf ekranini "
+                "rasmga olishga ruxsat bermaydi — kompyuterda qulfni oching (parol kiriting), keyin qayta urinib ko'ring.")
+    if "No module named 'cv2'" in e:
+        return "Bu MUDIR versiyasida kamera moduli yo'q — MUDIR o'zi yangilanadi (yoki Qurilmalar → ⬆️ Yangilash)"
+    return err
+
+
 class PCHub:
     def __init__(self):
         self.agents: dict[str, WebSocket] = {}
@@ -227,7 +240,7 @@ class PCHub:
         db.audit("server", f"pc_call:{action}", params or {})
         try:
             res = await asyncio.wait_for(fut, timeout)
-            return {"ok": res.get("ok", False), "data": res.get("data"), "error": res.get("error"), "pc": name}
+            return {"ok": res.get("ok", False), "data": res.get("data"), "error": friendly(res.get("error")), "pc": name}
         except asyncio.TimeoutError:
             self.pending.pop(rid, None)
             return {"ok": False, "error": f"Qurilma ({name}) {timeout:.0f} soniyada javob bermadi"}

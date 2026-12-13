@@ -1967,7 +1967,7 @@ async function devAct(act, name) {
       if (!amal) return;
       if (amal !== 'cancel' && !confirm(`${name} — ${{ shutdown: "o'chirilsinmi", restart: 'qayta yoqilsinmi', sleep: 'uyquga ketsinmi' }[amal]}? (30 soniyadan keyin)`)) return;
     }
-    o.innerHTML = `<div class="small dim">⏻ ${esc(name)}: bajarilmoqda…</div>`;
+    o.innerHTML = `<div class="small dim">🔌 ${esc(name)}: bajarilmoqda…</div>`;
     try { const r = await api('/api/devices/' + encodeURIComponent(name) + '/power', { body: { amal, soniya: 30 } });
       o.innerHTML = r.ok ? `<div class="small">✅ ${esc(r.izoh || ({ shutdown: "30 soniyada o'chadi", restart: '30 soniyada qayta yoqiladi', sleep: 'Uyquga ketmoqda', cancel: 'Bekor qilindi', wake: 'Yoqish signali yuborildi' }[amal]))}</div>`
         : `<div class="small down">⚠️ ${esc(r.error)}</div>`;
@@ -2071,7 +2071,7 @@ async function pKompyuter() {
           <button class="btn sm ghost" data-dact="camshot" data-dn="${esc(d.name)}" title="Kamera bilan rasmga olish">📷 Kamera rasm</button>
           <button class="btn sm ghost" data-dact="camvideo" data-dn="${esc(d.name)}" title="Kamera bilan videoga olish">🎞 Kamera video</button>
           <button class="btn sm ghost" data-dact="showimg" data-dn="${esc(d.name)}" title="Qurilma ekraniga rasm chiqarish">🖼 Ekranga rasm</button>
-          <button class="btn sm ghost" data-dact="power" data-dn="${esc(d.name)}" data-dt="${esc(d.turi)}" title="O'chirish / qayta yoqish">⏻ Quvvat</button>
+          <button class="btn sm ghost" data-dact="power" data-dn="${esc(d.name)}" data-dt="${esc(d.turi)}" title="O'chirish / qayta yoqish">🔌 Quvvat</button>
           <button class="btn sm ghost" data-dact="lock" data-dn="${esc(d.name)}" title="Qulflash">🔒 Qulflash</button></div>`
           : d.turi !== 'telefon' ? `<div class="row devbar" style="gap:6px;margin:2px 0 8px 22px"><button class="btn sm ghost" data-dact="wake" data-dn="${esc(d.name)}" title="O'chiq kompyuterni yoqish (Wake-on-LAN)">⚡ Yoqish</button></div>` : ''}`).join('') || '<div class="small dim">Hali qurilma ulanmagan. Pastdagi «O\'rnatish» dan telefon yoki kompyuterga MUDIR ilovasini o\'rnating.</div>'}</div>
       <div id="pcOut" style="margin-top:12px"></div>

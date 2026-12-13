@@ -132,11 +132,39 @@ def _grab(sct, max_width: int, quality: int) -> tuple[bytes, tuple]:
     return buf.getvalue(), img.size
 
 
+def _locked() -> bool:
+    """Windows qulflanganmi (yoki kirish/UAC oynasi) — u holda ekranni rasmga olib bo'lmaydi."""
+    if OS != "Windows":
+        return False
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        h = u.OpenInputDesktop(0, False, 0x0100)          # DESKTOP_SWITCHDESKTOP
+        if not h:
+            return True
+        ok = u.SwitchDesktop(h)
+        u.CloseDesktop(h)
+        return not ok
+    except Exception:  # noqa
+        return False
+
+
 def screenshot(max_width: int = 1600, quality: int = 70):
     import mss
     max_width, quality = max(320, min(int(max_width), 3840)), max(20, min(int(quality), 95))
-    with mss.mss() as s:
-        data, size = _grab(s, max_width, quality)
+    try:
+        with mss.mss() as s:
+            data, size = _grab(s, max_width, quality)
+    except Exception as e:  # noqa
+        if _locked():
+            raise RuntimeError("ekran qulflangan — kompyuterda qulfni oching") from e
+        from PIL import ImageGrab                         # zaxira usul
+        img = ImageGrab.grab(all_screens=True).convert("RGB")
+        if img.width > max_width:
+            img = img.resize((max_width, int(img.height * max_width / img.width)))
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=quality)
+        data, size = buf.getvalue(), img.size
     return {"image_b64": base64.b64encode(data).decode(), "mime": "image/jpeg", "size": size}
 
 

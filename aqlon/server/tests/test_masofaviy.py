@@ -100,3 +100,11 @@ def test_agent_asbobi_tasdiq_va_yoqish():
         assert r["ok"] and pc.calls[-1][0] == "power"
     finally:
         hub.agents.clear()
+
+
+def test_qulflangan_ekran_xatosi_tushunarli():
+    from aqlon.pc_hub import friendly
+    m = friendly("ScreenShotError: Windows graphics function failed (no error provided): BitBlt")
+    assert "qulflangan" in m and "BitBlt" not in m
+    assert "kamera moduli" in friendly("ModuleNotFoundError: No module named 'cv2'")
+    assert friendly("boshqa xato") == "boshqa xato" and friendly(None) is None

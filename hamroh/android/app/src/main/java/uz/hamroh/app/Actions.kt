@@ -113,8 +113,22 @@ object Actions {
     /** Rasmni ish stoli foni qilib qo'yadi. */
     private fun setWall(svc: Context, b64: String): JSONObject {
         val bm = bmp(b64) ?: return JSONObject().put("ok", false).put("xato", "Rasm o'qilmadi")
-        android.app.WallpaperManager.getInstance(svc).setBitmap(bm)
-        return JSONObject().put("fon_qoyildi", true)
+        return try {
+            android.app.WallpaperManager.getInstance(svc).setBitmap(bm)
+            JSONObject().put("fon_qoyildi", true)
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("xato", "Fon qo'yib bo'lmadi: " + e.message)
+        }
+    }
+
+    /** "Boshqa ilovalar ustidan ko'rsatish" (overlay) ruxsati sahifasini ochadi. */
+    private fun askOverlay(svc: Context) {
+        try {
+            val it = android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:" + svc.packageName))
+            it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            svc.startActivity(it)
+        } catch (_: Exception) {}
     }
 
     /** Rasmni ekranga chiqaradi: ruxsat bo'lsa ustidan to'liq ekran oynada ko'rsatadi, aks holda fon qilib qo'yadi. */
@@ -122,12 +136,21 @@ object Actions {
         val bm = bmp(b64) ?: return JSONObject().put("ok", false).put("xato", "Rasm o'qilmadi")
         val canOverlay = Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(svc)
         if (canOverlay) {
-            val ok = showOverlay(svc, bm)
-            if (ok) return JSONObject().put("korsatildi", true).put("fullscreen", true).put("soniya", 20)
+            if (showOverlay(svc, bm))
+                return JSONObject().put("korsatildi", true).put("fullscreen", true).put("soniya", 20)
+        } else {
+            askOverlay(svc)   // ruxsat sahifasini ochamiz — bir marta yoqilsa, keyin to'liq ekranda chiqadi
         }
-        android.app.WallpaperManager.getInstance(svc).setBitmap(bm)   // zaxira: ekranga chiqarib bo'lmasa — fon
-        return JSONObject().put("korsatildi", true).put("fullscreen", false)
-            .put("izoh", "Ustidan ko'rsatishga ruxsat yo'q — fon (wallpaper) qilib qo'yildi")
+        // Zaxira: ustidan ko'rsatib bo'lmasa — fon (wallpaper) qilib qo'yamiz
+        return try {
+            android.app.WallpaperManager.getInstance(svc).setBitmap(bm)
+            JSONObject().put("korsatildi", true).put("fullscreen", false)
+                .put("izoh", if (canOverlay) "Ustidan ko'rsatib bo'lmadi — fon qilib qo'yildi"
+                             else "Hozir fon qilib qo'yildi. To'liq ekranda chiqishi uchun telefonda ochilgan «Boshqa ilovalar ustidan ko'rsatish» ruxsatini HAMROH ga yoqing.")
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("xato",
+                "Ekranga chiqarib bo'lmadi. Telefonda HAMROH uchun «Boshqa ilovalar ustidan ko'rsatish» ruxsatini yoqing (sahifa ochildi). Xato: " + e.message)
+        }
     }
 
     /** Rasmni butun ekran bo'ylab (overlay oyna) ko'rsatadi; 20 s dan keyin yoki bosilsa yopiladi. */

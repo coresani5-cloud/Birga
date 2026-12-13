@@ -345,7 +345,7 @@ def _taklif_all() -> dict:
 
 def pc_invite(turi: str = "web", izoh: str = "") -> dict:
     """Bir martalik taklif tokeni yaratadi (48 soat amal qiladi)."""
-    turi = turi if turi in ("telefon", "noutbuk", "web") else "web"
+    turi = turi if turi in ("telefon", "noutbuk", "mac", "web") else "web"
     token = secrets.token_urlsafe(12)
     allt = _taklif_all()
     # eski (amali o'tgan yoki ko'p) tokenlarni tozalab turamiz

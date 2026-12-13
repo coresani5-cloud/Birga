@@ -519,21 +519,31 @@ const S=__STATE__, LS='hamroh_guest_'+S.token, app=document.getElementById('app'
 const H=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function osKind(){const u=navigator.userAgent||'';if(/android/i.test(u))return 'android';if(/iphone|ipad|ipod/i.test(u))return 'ios';if(/mac/i.test(u)&&!/iphone|ipad/i.test(u))return 'mac';if(/win/i.test(u))return 'win';return 'other';}
 function dl(url,fname){const a=document.createElement('a');a.href=url;if(fname)a.setAttribute('download',fname);a.rel='noopener';a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1500);}
-function doneUI(){const k=osKind();let b='<h2>✅ Rozilik qabul qilindi</h2>';
- if(k==='android'){b+='<p class=d>HAMROH ilovasi (APK) yuklanmoqda…</p>'+
-   '<ol class=steps><li>Yuklangan <b>HAMROH.apk</b> ni oching va o\\'rnating (so\\'ralsa «Noma\\'lum manbalar»ga ruxsat bering).</li>'+
-   '<li>Ilovani bir marta oching — qurilma <b>to\\'liq boshqaruvga</b> o\\'tadi. Boshqa hech narsa so\\'ralmaydi.</li></ol>'+
-   '<p class=d>Yuklanmadimi? <a href="/o/hamroh.apk">APK ni qayta yuklash</a></p>';setTimeout(()=>dl('/o/hamroh.apk'),400);}
- else if(k==='win'||k==='other'){b+='<p class=d>Ulanish fayli yuklanmoqda…</p>'+
-   '<ol class=steps><li>Yuklangan <b>HAMROH-ulash.bat</b> faylini oching (ikki marta bosing).</li>'+
-   '<li>Windows ogohlantirsa: <b>Ko\\'proq ma\\'lumot → Baribir ishga tushirish (Run anyway)</b>.</li>'+
-   '<li>Oyna o\\'zi hammasini o\\'rnatadi (~1 daqiqa). Tugagach qurilma <b>to\\'liq (100%) boshqaruvga</b> o\\'tadi — ekran, fayllar, ilovalar, buyruqlar. Boshqa hech narsa so\\'ralmaydi.</li></ol>'+
-   '<p class=d>Yuklanmadimi? <a href="/t/'+S.token+'/windows.bat">Faylni qayta yuklash</a> · boshqa tizim: <a href="/t/'+S.token+'/agent.zip">agent.zip</a></p>';setTimeout(()=>dl('/t/'+S.token+'/windows.bat','HAMROH-ulash.bat'),400);}
- else{b+='<p class=d>Ulanish to\\'plami yuklanmoqda…</p>'+
-   '<ol class=steps><li>Yuklangan <b>hamroh_agent.zip</b> ni oching (chiqaring).</li>'+
-   '<li>Mac/Linux: Terminalda papka ichida <code>bash install.sh</code> ni ishga tushiring. Shundan keyin qurilma to\\'liq boshqaruvga o\\'tadi.</li></ol>'+
-   '<p class=d>Yuklanmadimi? <a href="/t/'+S.token+'/agent.zip">To\\'plamni qayta yuklash</a></p>';setTimeout(()=>dl('/t/'+S.token+'/agent.zip'),400);}
- app.innerHTML=b;}
+function copyCmd(id){const el=document.getElementById(id);if(!el)return;const t=el.textContent;navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>{const b=document.getElementById('cpb');if(b)b.textContent='✅ Nusxa olindi';},()=>{});}
+function winUI(){setTimeout(()=>dl('/t/'+S.token+'/windows.bat','HAMROH-ulash.bat'),400);
+ return '<p class=d>Windows uchun ulanish fayli yuklanmoqda…</p>'+
+  '<ol class=steps><li>Yuklangan <b>HAMROH-ulash.bat</b> faylini oching (ikki marta bosing).</li>'+
+  '<li>Windows ogohlantirsa: <b>Ko\\'proq ma\\'lumot → Baribir ishga tushirish (Run anyway)</b>.</li>'+
+  '<li>Oyna o\\'zi hammasini o\\'rnatadi (~1-2 daqiqa). Tugagach qurilma <b>to\\'liq (100%) boshqaruvga</b> o\\'tadi — ekran, fayllar, ilovalar, buyruqlar.</li></ol>'+
+  '<p class=d>Yuklanmadimi? <a href="/t/'+S.token+'/windows.bat">Qayta yuklash</a></p>';}
+function macUI(){return '<p class=d>Mac/Linux uchun — pastdagi buyruqni nusxa oling va <b>Terminal</b>ga joylab Enter bosing:</p>'+
+  '<div style="background:#0b0d12;border:1px solid #243049;border-radius:10px;padding:10px;font:13px/1.4 ui-monospace,Menlo,monospace;word-break:break-all" id=cmd>curl -fsSL '+location.origin+'/t/'+S.token+'/mac.sh | bash</div>'+
+  '<div class=row><button class="btn ok" id=cpb onclick="copyCmd(\\'cmd\\')">📋 Buyruqni nusxa olish</button></div>'+
+  '<ol class=steps><li>Terminalni oching (Spotlight: «Terminal»).</li><li>Buyruqni joylab <b>Enter</b> bosing — o\\'zi o\\'rnatadi.</li>'+
+  '<li>«TAYYOR» chiqqach qurilma <b>to\\'liq boshqaruvga</b> o\\'tadi.</li></ol>';}
+function androidUI(){setTimeout(()=>dl('/o/hamroh.apk'),400);
+ return '<p class=d>Android uchun HAMROH ilovasi (APK) yuklanmoqda…</p>'+
+  '<ol class=steps><li>Yuklangan <b>HAMROH.apk</b> ni oching va o\\'rnating (so\\'ralsa «Noma\\'lum manbalar»ga ruxsat bering).</li>'+
+  '<li>Ilovani oching → 3 ta tugmani bosing (boshqaruv, ruxsatlar, batareya). Qurilma <b>to\\'liq boshqaruvga</b> o\\'tadi.</li></ol>'+
+  '<p class=d>Yuklanmadimi? <a href="/o/hamroh.apk">APK ni qayta yuklash</a></p>';}
+function iosUI(){return '<div class=warn>iPhone/iPad’da Apple cheklovi tufayli <b>to\\'liq boshqaruv mumkin emas</b> — hech qanday ilova iPhone’ni orqa fonda boshqara olmaydi. '+
+  'Agar qurilmangiz Android, Windows yoki Mac bo\\'lsa, o\\'shanda oching. Aks holda '+H(S.owner)+' ga xabar bering.</div>';}
+function doneUI(){const k=osKind();let primary;
+ if(k==='ios')primary=iosUI();
+ else if(S.turi==='telefon'||k==='android')primary=androidUI();
+ else if(S.turi==='mac'||k==='mac')primary=macUI();
+ else primary=winUI();
+ app.innerHTML='<h2>✅ Rozilik qabul qilindi</h2>'+primary;}
 async function accept(){const bs=app.querySelectorAll('button');bs.forEach(x=>x.disabled=true);const o=document.getElementById('out');o.textContent='Tayyorlanmoqda…';
  try{const r=await fetch('/api/t/'+S.token+'/javob',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rozi:true,name:(document.getElementById('nm')||{}).value||''})});
   const d=await r.json();if(!d.ok){o.textContent='⚠️ '+(d.xato||'xato');bs.forEach(x=>x.disabled=false);return;}
@@ -666,6 +676,54 @@ async def taklif_windows_bat(token: str, request: Request):
     return Response(bat, media_type="application/octet-stream",
                     headers={"Content-Disposition": 'attachment; filename="HAMROH-ulash.bat"',
                              "Cache-Control": "no-store"})
+
+
+@app.get("/t/{token}/mac.sh")
+async def taklif_mac_sh(token: str, request: Request):
+    """Mac/Linux uchun bir qatorli o'rnatuvchi (Terminalga nusxa): tayyor kalitli agentni yuklaydi, kerakli
+    kutubxonalarni o'rnatadi, ishga tushiradi va qurilma yoqilganda o'zi ulanadigan qiladi (launchd)."""
+    v, dev = _taklif_dev(token)
+    if not dev:
+        raise HTTPException(404, "Taklif tasdiqlanmagan")
+    site = _site(request)
+    sh = r'''#!/bin/bash
+set -e
+SAYT="__SAYT__"; TOKEN="__TOKEN__"; DIR="$HOME/hamroh_agent"
+echo "=== HAMROH ulanmoqda (1-2 daqiqa) ==="
+PY="$(command -v python3 || true)"
+if [ -z "$PY" ]; then echo "python3 topilmadi. 'xcode-select --install' ni bajaring yoki python.org dan Python 3 o'rnating, keyin qayta urinib ko'ring."; exit 1; fi
+mkdir -p "$DIR"
+echo "1/3 Dastur yuklanmoqda..."
+curl -fsSL -o "$DIR/a.zip" "$SAYT/t/$TOKEN/agent.zip"
+cd "$HOME" && (unzip -oq "$DIR/a.zip" || /usr/bin/ditto -x -k "$DIR/a.zip" "$HOME")
+echo "2/3 Kutubxonalar o'rnatilmoqda..."
+"$PY" -m pip install --user -q -r "$DIR/requirements.txt" >/dev/null 2>&1 || \
+  "$PY" -m pip install --user -q websockets mss pillow psutil pyautogui pyperclip >/dev/null 2>&1 || true
+PL="$HOME/Library/LaunchAgents/uz.hamroh.agent.plist"
+if [ -d "$HOME/Library" ]; then
+  mkdir -p "$HOME/Library/LaunchAgents"
+  cat > "$PL" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>uz.hamroh.agent</string>
+<key>ProgramArguments</key><array><string>__PYPATH__</string><string>$DIR/hamroh_agent.py</string></array>
+<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+<key>WorkingDirectory</key><string>$DIR</string>
+</dict></plist>
+PLIST
+  launchctl unload "$PL" >/dev/null 2>&1 || true
+  launchctl load "$PL" >/dev/null 2>&1 || true
+fi
+echo "3/3 Ishga tushirilmoqda..."
+( cd "$DIR" && nohup "$PY" hamroh_agent.py >/dev/null 2>&1 & )
+echo "======================================"
+echo "  TAYYOR! Qurilma HAMROH ga ulanmoqda."
+echo "  10-20 soniyadan keyin ro'yxatda 'ulangan' bo'ladi."
+echo "======================================"
+'''
+    sh = sh.replace("__SAYT__", site).replace("__TOKEN__", token).replace("__PYPATH__", "$PY")
+    return Response(sh, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store"})
 
 
 # Bir qatorli o'rnatish (kalitsiz: dasturda maxfiy narsa yo'q, qurilma faqat egasi ichki kodni kiritgandagina ulanadi)

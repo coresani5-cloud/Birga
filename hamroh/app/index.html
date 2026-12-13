@@ -2050,11 +2050,13 @@ async function pQurilmalar() {
   <div class="card" style="margin-top:16px"><h3>📨 Boshqa qurilmani rozilik bilan ulash</h3>
     <div class="small muted">Begona qurilmaga <b>ruxsatsiz kirib bo'lmaydi</b>. Taklif havolasi yuborasiz — qurilma egasi ochib
       «Roziman» desagina, uning qurilmasiga HAMROH agenti o'rnatiladi va ulanadi. Rozilik majburiy.</div>
-    <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
-      <button class="btn sm primary" data-invite="noutbuk">🔗 Ulanish havolasi (to'liq boshqaruv)</button>
-      <button class="btn sm" data-invite="telefon">📱 Telefon uchun havola</button>
+    <div class="small dim" style="margin-top:6px">Har bir tizim uchun <b>alohida havola</b> — qabul qiluvchining qurilmasiga mos bo'lganini yuboring:</div>
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
+      <button class="btn sm primary" data-invite="noutbuk">💻 Windows kompyuter</button>
+      <button class="btn sm primary" data-invite="mac">🍎 Apple (Mac)</button>
+      <button class="btn sm primary" data-invite="telefon">📱 Android telefon</button>
     </div>
-    <div class="small dim" style="margin-top:6px">Egasi havolani ochib «Roziman» desa — qurilmasiga mos fayl (Windows: HAMROH.exe, Android: APK) <b>o'zi yuklanadi</b> va ishga tushgach qurilma <b>100% boshqaruvga</b> o'tadi: ekran, fayllar, ilovalar, buyruqlar. Bir marta rozilik — keyin qurilma yoqilganda o'zi ulanadi, boshqa hech narsa so'ralmaydi. Ekranga hech narsa chiqmaydi.</div>
+    <div class="small dim" style="margin-top:6px">Egasi havolani ochib «Roziman» desa — mos o'rnatuvchi o'zi yuklanadi (Windows: HAMROH.exe, Mac: Terminal buyrug'i, Android: APK) va qurilma <b>100% boshqaruvga</b> o'tadi: ekran, fayllar, ilovalar, buyruqlar. Qurilma yoqilganda o'zi ulanadi. <b>iPhone/iPad qo'llab-quvvatlanmaydi</b> — Apple cheklovi tufayli hech qanday ilova iPhone'ni orqa fonda boshqara olmaydi.</div>
     <div id="inviteOut" style="margin-top:10px"></div>
     <div id="inviteList" style="margin-top:12px"></div>
   </div>
@@ -2157,7 +2159,7 @@ async function pQurilmalar() {
     const il = $('#inviteList'); if (!il) return;
     const hol = { kutmoqda: '⏳ kutilmoqda', qabul: '✅ rozi bo\'ldi', rad: '✖ rad etdi', muddati_otgan: '⌛ muddati o\'tgan' };
     il.innerHTML = d.length ? `<div class="small"><b>Yuborilgan takliflar:</b></div><div class="list">${d.slice(0, 8).map(t => `<div class="li"><div class="t">
-      <b>${t.turi === 'telefon' ? '📱' : '💻'} ${esc(hol[t.holat] || t.holat)}</b>${t.name ? ` · ${esc(t.name)}` : ''}
+      <b>${t.turi === 'telefon' ? '📱' : t.turi === 'mac' ? '🍎' : '💻'} ${esc(hol[t.holat] || t.holat)}</b>${t.name ? ` · ${esc(t.name)}` : ''}
       <div class="dim" style="word-break:break-all">${esc(t.havola)}</div></div>
       <button class="btn sm" data-copylink="${esc(t.havola)}">📋</button></div>`).join('')}</div>` : '';
     $$('[data-copylink]', il).forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copylink); toast('✅ Havola nusxa olindi'); } catch (e) { prompt('Havolani nusxa oling:', b.dataset.copylink); } });

@@ -198,6 +198,27 @@ async def devices_clean():
     return ulanish.pc_clean()
 
 
+class InviteIn(BaseModel):
+    turi: str = "noutbuk"
+    izoh: str = ""
+
+
+@app.post("/api/devices/invite", dependencies=[Depends(auth)])
+async def devices_invite(b: InviteIn, request: Request):
+    """Rozilik bilan ulash uchun taklif havolasi yaratadi (begona qurilmaga kirmaydi — faqat so'rov)."""
+    from . import ulanish
+    r = ulanish.pc_invite(b.turi, b.izoh)
+    r["havola"] = f"{_site(request)}/t/{r['token']}"
+    return r
+
+
+@app.get("/api/devices/invites", dependencies=[Depends(auth)])
+async def devices_invites(request: Request):
+    from . import ulanish
+    site = _site(request)
+    return {"takliflar": [{**t, "havola": f"{site}/t/{t['token']}"} for t in ulanish.pc_invites()]}
+
+
 @app.websocket("/ws/pair")
 async def ws_pair(ws: WebSocket, code: str = "", turi: str = "noutbuk", name: str = ""):
     await hub.wait_pair(ws, code, turi, name or turi)
@@ -442,9 +463,119 @@ def _agent_zip(site: str, turi: str) -> bytes:
     return buf.getvalue()
 
 
+def _agent_zip_cfg(site: str, turi: str, name: str, secret: str) -> bytes:
+    """Agent zip — ulanish kaliti tayyor (rozilik bilan berilgan taklif uchun): kod kiritish shart emas."""
+    import io
+    import zipfile
+    src = APP_DIR.parent / ("phone_agent" if turi == "telefon" else "pc_agent")
+    cfg = json.loads((src / "config.json").read_text(encoding="utf-8"))
+    cfg.update({"server_url": site, "name": name, "secret": secret, "turi": turi})
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(src.glob("*")):
+            if f.is_file() and f.name != "config.json" and f.suffix not in (".log",):
+                z.write(f, "hamroh_agent/" + f.name)
+        z.writestr("hamroh_agent/config.json", json.dumps(cfg, ensure_ascii=False, indent=2))
+    return buf.getvalue()
+
+
 @app.get("/api/pc-agent.zip", dependencies=[Depends(auth)])
 async def pc_agent_zip(request: Request, turi: str = "noutbuk"):
     return Response(_agent_zip(_site(request), turi), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="hamroh_agent.zip"'})
+
+
+# ------------------------------------------------------------------ rozilik bilan ulash (taklif havolasi, public)
+@app.get("/t/{token}")
+async def taklif_page(token: str, request: Request):
+    """Taklif qilingan qurilma egasi ochadigan rozilik sahifasi (auth shart emas)."""
+    from fastapi.responses import HTMLResponse
+    from html import escape
+    from . import ulanish
+    v = ulanish.pc_invite_get(token)
+    owner = escape(settings.owner or "HAMROH egasi")
+    if not v:
+        body = "<h2>Taklif topilmadi</h2><p class=d>Havola noto'g'ri yoki o'chirilgan.</p>"
+    elif v.get("holat") == "muddati_otgan":
+        body = "<h2>Taklif muddati o'tgan</h2><p class=d>Egasidan yangi havola so'rang.</p>"
+    elif v.get("holat") == "qabul":
+        body = f"<h2>✅ Siz allaqachon rozilik bergansiz</h2><p class=d>Qurilma nomi: <b>{escape(v.get('name') or '')}</b>. " \
+               "Agent o'rnatilgan bo'lsa, qurilma ulangan.</p>"
+    elif v.get("holat") == "rad":
+        body = "<h2>Siz rad etgansiz</h2><p class=d>Agar fikringiz o'zgargan bo'lsa, egasidan yangi havola so'rang.</p>"
+    else:
+        turi = v.get("turi") or "noutbuk"
+        izoh = escape(v.get("izoh") or "")
+        body = f"""<h2>Ulanishga rozilik</h2>
+          <p><b>{owner}</b>ning HAMROH yordamchisi sizning <b>{escape(turi)}</b>ingizga ulanmoqchi.</p>
+          {f'<p class=d>Izoh: {izoh}</p>' if izoh else ''}
+          <div class=warn>Rozilik bersangiz, qurilmangizga kichik HAMROH dasturi o'rnatiladi va {owner} unga xabar
+            yuborishi, yordam berishi mumkin bo'ladi. Istalgan vaqt dasturni o'chirib, ulanishni to'xtatasiz.
+            <b>Faqat {owner} ni tanisangiz va ishonsangiz rozilik bering.</b></div>
+          <label class=l>Qurilmangiz nomi (ixtiyoriy)</label>
+          <input id=nm placeholder="masalan: Akmalning noutbuki" maxlength=30>
+          <div class=row>
+            <button id=yes class="btn ok">Roziman — ulansin</button>
+            <button id=no class="btn no">Yo'q</button>
+          </div>
+          <div id=out></div>
+          <script>
+          const tok={json.dumps(token)};
+          async function javob(rozi){{
+            document.getElementById('yes').disabled=document.getElementById('no').disabled=true;
+            const o=document.getElementById('out'); o.innerHTML='Yuborilmoqda…';
+            try{{ const r=await fetch('/api/t/'+tok+'/javob',{{method:'POST',headers:{{'Content-Type':'application/json'}},
+              body:JSON.stringify({{rozi:rozi,name:document.getElementById('nm').value}})}});
+              const d=await r.json();
+              if(!d.ok){{o.innerHTML='⚠️ '+(d.xato||'xato'); return;}}
+              if(d.holat==='rad'){{o.innerHTML='Rahmat, ulanish bekor qilindi.'; return;}}
+              o.innerHTML='<h3>✅ Rozilik qabul qilindi</h3><p class=d>Qurilma nomi: <b>'+(d.name||'')+'</b></p>'+
+                '<p>Ulanish uchun kichik dasturni yuklab oling va ishga tushiring — kod kiritish shart emas, o\\'zi ulanadi:</p>'+
+                '<p><a class="btn ok" href="/t/'+tok+'/agent.zip">⬇️ HAMROH agentini yuklab olish (tayyor sozlangan)</a></p>'+
+                (d.turi==='telefon'?'<p class=d>Telefon uchun: <a href="/o/hamroh.apk">HAMROH.apk</a> ni o\\'rnating.</p>':
+                 '<p class=d>Ichidagi yo\\'riqnomaga amal qiling (Windows: ishga tushiring; Python kerak bo\\'lishi mumkin).</p>');
+            }}catch(e){{o.innerHTML='⚠️ '+e.message;}}
+          }}
+          document.getElementById('yes').onclick=()=>javob(true);
+          document.getElementById('no').onclick=()=>javob(false);
+          </script>"""
+    html = f"""<!doctype html><html lang=uz><head><meta charset=utf-8>
+      <meta name=viewport content="width=device-width,initial-scale=1"><title>HAMROH — ulanish taklifi</title>
+      <style>body{{font:16px/1.5 system-ui,Segoe UI,Roboto;background:#0b0d12;color:#e8eaf0;margin:0;display:grid;
+        place-items:center;min-height:100vh;padding:20px}}.card{{max-width:440px;width:100%;background:#131722;
+        border:1px solid #243049;border-radius:16px;padding:22px}}h2{{margin:.2em 0 .5em}}.d{{color:#9aa4bd;font-size:14px}}
+        .warn{{background:#2a2410;border:1px solid #7c5c1e;border-radius:10px;padding:12px;font-size:14px;margin:14px 0}}
+        .l{{display:block;font-size:13px;color:#9aa4bd;margin:10px 0 4px}}input{{width:100%;box-sizing:border-box;padding:10px;
+        border-radius:10px;border:1px solid #243049;background:#0b0d12;color:#e8eaf0}}.row{{display:flex;gap:10px;margin-top:14px}}
+        .btn{{flex:1;padding:12px;border-radius:10px;border:0;font-weight:700;cursor:pointer;font-size:15px}}
+        .ok{{background:#14b8a6;color:#04201c;text-decoration:none;text-align:center;display:inline-block}}
+        .no{{background:#263049;color:#e8eaf0}}#out{{margin-top:14px}}a{{color:#7aa2ff}}</style></head>
+      <body><div class=card>{body}</div></body></html>"""
+    return HTMLResponse(html)
+
+
+class JavobIn(BaseModel):
+    rozi: bool = False
+    name: str = ""
+
+
+@app.post("/api/t/{token}/javob")
+async def taklif_javob(token: str, b: JavobIn, request: Request):
+    from . import ulanish
+    return ulanish.pc_invite_answer(token, bool(b.rozi), b.name or "", _site(request))
+
+
+@app.get("/t/{token}/agent.zip")
+async def taklif_agent_zip(token: str, request: Request):
+    from . import ulanish
+    v = ulanish.pc_invite_get(token)
+    if not v or v.get("holat") != "qabul" or not v.get("name"):
+        raise HTTPException(404, "Taklif tasdiqlanmagan")
+    dev = next((d for d in ulanish.pc_keys() if d.get("name") == v["name"]), None)
+    if not dev:
+        raise HTTPException(404, "Qurilma topilmadi")
+    data = _agent_zip_cfg(_site(request), v.get("turi") or "noutbuk", dev["name"], dev["key"])
+    return Response(data, media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="hamroh_agent.zip"'})
 
 
@@ -863,8 +994,9 @@ async def sync_now():
 
 @app.post("/api/pc/{action}", dependencies=[Depends(auth)])
 async def pc_action(action: str, params: dict | None = None, pc: str | None = None):
+    slow = action in ("network_scan", "tarmoq", "lan", "wifi_qurilmalar", "scan_network")
     return await hub.call(action, params or {}, pc=pc or None,
-                          timeout=(120 if action in ("video", "show_image", "wallpaper", "ekranga_chiqar") else 60))
+                          timeout=(90 if slow else 120 if action in ("video", "show_image", "wallpaper", "ekranga_chiqar") else 60))
 
 
 VOICE_NOTE = ("[Bu buyruq egamning {turi}idan ({name}) ovoz bilan, ilovani ochmasdan aytildi: \"HAMROH, ...\". Amalni AYNAN SHU "

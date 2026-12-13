@@ -9,6 +9,7 @@ import hmac
 import ipaddress
 import re
 import secrets
+import time
 from urllib.parse import urlparse
 
 import httpx
@@ -332,6 +333,71 @@ def pc_clean() -> dict:
         db.audit("boshliq", "pc_clean", {"olingan": [d.get("name") for d in olib]})
     return {"ok": True, "tozalandi": len(olib), "qoldi": len(keep),
             "olingan": [d.get("name") for d in olib]}
+
+
+# ------------------------------------------------------------------ rozilik bilan ulash (taklif havolasi)
+# Egasi begona qurilmaga KIRA OLMAYDI. Faqat taklif havolasi yuboradi; qurilma egasi ochib, "roziman"
+# desagina — o'sha qurilma uchun kalit beriladi va u HAMROH agentini o'rnatib ulanadi. Rozilik — majburiy.
+def _taklif_all() -> dict:
+    return db.kv_get("conn:pc_taklif") or {}
+
+
+def pc_invite(turi: str = "noutbuk", izoh: str = "") -> dict:
+    """Bir martalik taklif tokeni yaratadi (48 soat amal qiladi)."""
+    turi = "telefon" if turi == "telefon" else "noutbuk"
+    token = secrets.token_urlsafe(12)
+    allt = _taklif_all()
+    # eski (amali o'tgan yoki ko'p) tokenlarni tozalab turamiz
+    now = time.time()
+    allt = {k: v for k, v in allt.items() if now - (v.get("ts") or 0) < 48 * 3600}
+    allt[token] = {"turi": turi, "izoh": (izoh or "")[:140], "holat": "kutmoqda", "ts": now, "name": ""}
+    for k in list(allt)[:-40]:                      # ko'pi bilan 40 ta token saqlaymiz
+        allt.pop(k, None)
+    db.kv_set("conn:pc_taklif", allt)
+    db.audit("boshliq", "pc_invite", {"token": token[:4] + "…", "turi": turi})
+    return {"ok": True, "token": token, "turi": turi}
+
+
+def pc_invite_get(token: str) -> dict | None:
+    v = _taklif_all().get(token)
+    if not v:
+        return None
+    if time.time() - (v.get("ts") or 0) >= 48 * 3600:
+        return {**v, "holat": "muddati_otgan"}
+    return v
+
+
+def pc_invites() -> list[dict]:
+    now = time.time()
+    out = []
+    for t, v in sorted(_taklif_all().items(), key=lambda kv: -(kv[1].get("ts") or 0)):
+        otgan = now - (v.get("ts") or 0) >= 48 * 3600
+        out.append({"token": t, "turi": v.get("turi"), "izoh": v.get("izoh"),
+                    "holat": "muddati_otgan" if otgan and v.get("holat") == "kutmoqda" else v.get("holat"),
+                    "name": v.get("name") or ""})
+    return out
+
+
+def pc_invite_answer(token: str, rozi: bool, name: str, server_url: str) -> dict:
+    """Taklif qilingan qurilma egasining javobi. Rozi bo'lsa — o'sha qurilma uchun kalit/config beriladi."""
+    allt = _taklif_all()
+    v = allt.get(token)
+    if not v:
+        return {"ok": False, "xato": "Bunday taklif topilmadi"}
+    if time.time() - (v.get("ts") or 0) >= 48 * 3600:
+        return {"ok": False, "xato": "Taklif muddati o'tgan"}
+    if v.get("holat") == "qabul":
+        return {"ok": False, "xato": "Bu taklif allaqachon qabul qilingan"}
+    if not rozi:
+        v["holat"] = "rad"
+        db.kv_set("conn:pc_taklif", allt)
+        return {"ok": True, "holat": "rad"}
+    nd = pc_new(name or ("mehmon-" + token[:4]), server_url, v.get("turi") or "noutbuk")
+    v["holat"] = "qabul"
+    v["name"] = nd["name"]
+    db.kv_set("conn:pc_taklif", allt)
+    db.audit("mehmon", "pc_invite_accept", {"name": nd["name"]})
+    return {"ok": True, "holat": "qabul", "name": nd["name"], "turi": nd["turi"], "config": nd["config"]}
 
 
 def listing() -> dict:

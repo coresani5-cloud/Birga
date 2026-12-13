@@ -232,6 +232,8 @@ _PERSONAL_DESC = {
                    "wallpaper (params.image_b64 yoki params.url — rasmni ish stoli foni qiladi), "
                    "lock (ekranni qulflaydi), sleep (uxlatadi), wake (ekranni uyg'otadi — qulfni ochish uchun parol kerak, uni masofadan qilib bo'lmaydi), "
                    "shutdown (minutes), run_command (cmd — Windows buyrug'i), "
+                   "network_scan (shu WiFi/LAN tarmog'idagi qurilmalar: nomi, IP, MAC/ID, ishlab chiqaruvchi, ochiq xizmatlar — egasining o'z tarmog'ini ko'rish uchun, begona qurilmaga kirmaydi), "
+                   "wol (params.mac — egasining o'z qurilmasini Wake-on-LAN bilan yoqadi), "
                    "type_text (text, enter: true — istalgan tilda yozadi), hotkey (keys: ['ctrl','t']), "
                    "press (key: down/up/space/enter/pagedown/k/j..., marta, oraliq — soniya), scroll (miqdor: -5 pastga / 5 tepaga, "
                    "marta, oraliq), click (x,y yoki joriy joyda), wait (sekund), "
@@ -694,7 +696,7 @@ async def run_tool(name: str, a: dict) -> dict:
             return {"ok": False, "error": what, "ulangan": hub.online}
         if (act in RISKY_ACTIONS or act in PHONE_RISKY) and not a.get("tasdiqlandi"):
             return _confirm_needed({"qurilma": dev, "amal": act, "params": a.get("params")})
-        res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=(600 if act in ("steps", "scroll", "press", "wait", "video") else 120 if act in ("show_image", "wallpaper", "ekranga_chiqar") else 90))
+        res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=(600 if act in ("steps", "scroll", "press", "wait", "video") else 120 if act in ("show_image", "wallpaper", "ekranga_chiqar", "network_scan", "tarmoq", "lan") else 90))
         if kind == "telefon" and "Noma'lum amal" in str(res.get("error", "")):
             res["error"] = (f"Telefondagi HAMROH ilovasi eski — «{act}» amalini bilmaydi. Egangga ayt: ilovani bir marta "
                             "yangilasin: https://github.com/coresani5-cloud/Birga/releases/download/hamroh-latest/HAMROH.apk "

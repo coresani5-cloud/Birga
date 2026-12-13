@@ -551,6 +551,147 @@ def steps(items: list):
     return {"bajarildi": sum(1 for x in out if x["ok"]), "jami": len(out), "qadamlar": out}
 
 
+# ------------------------------------------------------------------ tarmoq (WiFi/LAN) qurilmalari
+_OUI = {  # MAC prefiksi -> ishlab chiqaruvchi (qisqa ro'yxat; topilmasa bo'sh)
+    "001A11": "Google", "F4F5E8": "Google", "3C5AB4": "Google", "DA A1 19": "Google",
+    "FCFBFB": "Apple", "A4C361": "Apple", "001EC2": "Apple", "3C0754": "Apple", "F0DBF8": "Apple",
+    "D0817A": "Apple", "A85C2C": "Apple", "BCEC5D": "Apple", "8866A5": "Apple",
+    "5CF938": "Samsung", "001632": "Samsung", "E8508B": "Samsung", "C8BA94": "Samsung", "D0C1B1": "Samsung",
+    "286C07": "Xiaomi", "64B473": "Xiaomi", "F8A45F": "Xiaomi", "7802F8": "Xiaomi", "FC64BA": "Xiaomi",
+    "0C1DAF": "Huawei", "48435A": "Huawei", "D4616D": "Huawei", "E0247F": "Huawei",
+    "50C7BF": "TP-Link", "C46E1F": "TP-Link", "A42BB0": "TP-Link", "001451": "Intel", "A0A8CD": "Intel",
+    "001A2B": "ASUSTek", "2C56DC": "ASUSTek", "D850E6": "ASUSTek", "B06EBF": "ASUSTek",
+    "0050F2": "Microsoft", "C83F26": "Microsoft", "001124": "Dell", "B8CA3A": "Dell",
+    "000C29": "VMware", "080027": "VirtualBox", "DC A6 32": "Raspberry Pi", "B827EB": "Raspberry Pi",
+    "E45F01": "Raspberry Pi", "001788": "Philips Hue", "ECFABC": "Tuya",
+}
+_PORTS = {22: "SSH", 80: "HTTP", 443: "HTTPS", 445: "SMB", 139: "NetBIOS", 3389: "RDP",
+          5555: "ADB", 62078: "iPhone", 8009: "Chromecast", 554: "RTSP(kamera)", 9100: "Printer",
+          631: "Printer", 1883: "MQTT", 8008: "Chromecast", 5353: "mDNS", 53: "DNS/Router"}
+
+
+def _local_ipv4() -> str:
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80)); return s.getsockname()[0]
+    except Exception:  # noqa
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def _ping_one(ip: str) -> bool:
+    try:
+        if OS == "Windows":
+            cmd = ["ping", "-n", "1", "-w", "600", ip]
+        else:
+            cmd = ["ping", "-c", "1", "-W", "1", ip]
+        return subprocess.run(cmd, capture_output=True, timeout=3).returncode == 0
+    except Exception:  # noqa
+        return False
+
+
+def _arp_table() -> dict:
+    """{ip: MAC} — tizim ARP keshidan (ping'dan keyin to'ladi)."""
+    import re as _re
+    out = ""
+    for cmd in (["arp", "-a"], ["ip", "neigh"]):
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=6).stdout
+            if out.strip():
+                break
+        except Exception:  # noqa
+            continue
+    res = {}
+    for line in out.splitlines():
+        ipm = _re.search(r"(\d{1,3}(?:\.\d{1,3}){3})", line)
+        macm = _re.search(r"([0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5})", line)
+        if ipm and macm:
+            res[ipm.group(1)] = macm.group(1).replace("-", ":").lower()
+    return res
+
+
+def _vendor(mac: str) -> str:
+    pref = mac.replace(":", "").replace("-", "").upper()[:6]
+    for k, v in _OUI.items():
+        if pref == k.replace(" ", ""):
+            return v
+    return ""
+
+
+def _probe_ports(ip: str, ports=(80, 443, 22, 445, 3389, 62078, 8009, 554, 9100), timeout=0.35):
+    import socket
+    found = []
+    for pt in ports:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.settimeout(timeout)
+            if s.connect_ex((ip, pt)) == 0:
+                found.append(_PORTS.get(pt, str(pt)))
+            s.close()
+        except Exception:  # noqa
+            pass
+    return found
+
+
+def network_scan(timeout: float = 25, xizmat: bool = True) -> dict:
+    """Shu WiFi/LAN tarmog'idagi qurilmalar: IP, MAC (ID), nomi, ishlab chiqaruvchi, ochiq xizmatlar.
+    Faqat egasining o'z tarmog'ini ko'rish uchun (Fing kabi) — begona qurilmaga kirmaydi."""
+    import socket
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    me = _local_ipv4()
+    if me.startswith("127."):
+        return {"xato": "Tarmoq aniqlanmadi (WiFi/LAN ulanmagan bo'lishi mumkin)"}
+    base = me.rsplit(".", 1)[0]
+    hosts = [f"{base}.{i}" for i in range(1, 255)]
+    alive = set()
+    with ThreadPoolExecutor(max_workers=80) as ex:
+        futs = {ex.submit(_ping_one, h): h for h in hosts}
+        for f in as_completed(futs):
+            if f.result():
+                alive.add(futs[f])
+    arp = _arp_table()
+    alive |= set(arp.keys()) & set(hosts)        # ARP'da ko'ringan, ping'ga javob bermaganlar ham
+    alive.add(me)
+
+    def info(ip):
+        try:
+            nom = socket.gethostbyaddr(ip)[0]
+        except Exception:  # noqa
+            nom = ""
+        mac = arp.get(ip, "")
+        d = {"ip": ip, "mac": mac, "nomi": nom, "ishlab_chiqaruvchi": _vendor(mac) if mac else "",
+             "ozim": ip == me, "router": ip.endswith(".1")}
+        if xizmat and ip != me:
+            d["xizmatlar"] = _probe_ports(ip)
+        return d
+
+    out = []
+    with ThreadPoolExecutor(max_workers=40) as ex:
+        for d in ex.map(info, sorted(alive, key=lambda x: tuple(int(p) for p in x.split(".")))):
+            out.append(d)
+    return {"mening_ip": me, "tarmoq": base + ".0/24", "soni": len(out), "qurilmalar": out}
+
+
+def wol(mac: str, ip: str = "") -> dict:
+    """Wake-on-LAN: egasining o'z qurilmasini MAC manzili bo'yicha uzoqdan yoqadi (sig'imli bo'lsa)."""
+    import socket
+    h = "".join(c for c in mac if c in "0123456789abcdefABCDEF")
+    if len(h) != 12:
+        return {"ok": False, "xato": "MAC manzil noto'g'ri (AA:BB:CC:DD:EE:FF shaklida bo'lsin)"}
+    data = bytes.fromhex("f" * 12 + h * 16)
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    for dst in ("255.255.255.255", (ip.rsplit(".", 1)[0] + ".255") if ip else "255.255.255.255"):
+        try:
+            s.sendto(data, (dst, 9))
+        except Exception:  # noqa
+            pass
+    s.close()
+    return {"ok": True, "yuborildi": mac, "izoh": "Qurilma Wake-on-LAN ni qo'llasa yonadi"}
+
+
 def handle(action: str, p: dict):
     if action == "ping":
         return "pong"
@@ -615,6 +756,10 @@ def handle(action: str, p: dict):
         return gui(action, p)
     if action == "steps":
         return steps(p.get("qadamlar") or p.get("steps") or [])
+    if action in ("network_scan", "tarmoq", "lan", "wifi_qurilmalar", "scan_network"):
+        return network_scan(float(p.get("timeout") or 25), p.get("xizmat", True) is not False)
+    if action in ("wol", "wake_on_lan", "uyg'ot", "uygot"):
+        return wol(p.get("mac") or p.get("id") or "", p.get("ip") or "")
     raise ValueError(f"Noma'lum amal: {action}")
 
 

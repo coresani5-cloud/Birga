@@ -1981,6 +1981,7 @@ async function pQurilmalar() {
       <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
         <button class="btn sm" data-img="show_image" data-devname="${esc(x.nomi)}" data-out="dev-${i}">🖼 Ekranga rasm chiqarish</button>
         <button class="btn sm" data-img="wallpaper" data-devname="${esc(x.nomi)}" data-out="dev-${i}">🏞 Fon (wallpaper) qilish</button>
+        ${kind === 'telefon' ? '' : `<button class="btn sm" data-net="${esc(x.nomi)}" data-out="dev-${i}">🌐 Tarmoqdagi qurilmalar</button>`}
         <button class="btn sm" data-devdel="${esc(x.nomi)}" style="margin-left:auto;color:#fca5a5">🗑 Ro'yxatdan o'chirish</button>
       </div>
       <div data-out="dev-${i}" style="margin-top:12px"></div></div>`;
@@ -2046,6 +2047,16 @@ async function pQurilmalar() {
     ${tel.length ? '' : emptyCard('mic', 'Telefon (Android)')}
     ${pcs.length ? '' : emptyCard('pc', 'Noutbuk / kompyuter')}
   </div>
+  <div class="card" style="margin-top:16px"><h3>📨 Boshqa qurilmani rozilik bilan ulash</h3>
+    <div class="small muted">Begona qurilmaga <b>ruxsatsiz kirib bo'lmaydi</b>. Taklif havolasi yuborasiz — qurilma egasi ochib
+      «Roziman» desagina, uning qurilmasiga HAMROH agenti o'rnatiladi va ulanadi. Rozilik majburiy.</div>
+    <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+      <button class="btn sm primary" data-invite="noutbuk">💻 Noutbuk uchun havola</button>
+      <button class="btn sm primary" data-invite="telefon">📱 Telefon uchun havola</button>
+    </div>
+    <div id="inviteOut" style="margin-top:10px"></div>
+    <div id="inviteList" style="margin-top:12px"></div>
+  </div>
   <div class="card" style="margin-top:16px"><h3>${ic('chat')} Ovoz yoki matn bilan boshqarish</h3>
     <div class="small muted">Chatda shunchaki ayting — HAMROH o'zi kerakli qurilmani tanlaydi:</div>
     <div class="chips" style="margin-top:8px">${["Telefonim batareyasi necha foiz?", "Telefonim qayerda? Joylashuvini ayt", "Noutbuk ekranini ko'rsat",
@@ -2079,6 +2090,12 @@ async function pQurilmalar() {
     if (d && 'image_b64' in d && !d.image_b64) o.innerHTML = `<div class="small down">⚠️ Rasm kelmadi: HAMROH ilovasiga kamera ruxsatini bering (Sozlamalar → Ilovalar → HAMROH → Ruxsatlar).</div>`;
     else if (d && d.image_b64) o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Rasm">${d.galereya ? `<div class="small dim">Galereyaga saqlandi: ${esc(d.galereya)}</div>` : ''}`;
     else if (d && d.saqlandi && d.galereya) o.innerHTML = `<div class="small up">🎥 Video yozildi (${esc(d.soniya)} s, ${esc(d.kamera)} kamera) — galereyada: ${esc(d.galereya)}</div>`;
+    else if (d && Array.isArray(d.qurilmalar)) o.innerHTML = `<div class="small up">🌐 ${esc(d.tarmoq || '')} — ${d.soni} ta qurilma topildi (sizning IP: ${esc(d.mening_ip || '')})</div>
+      <div class="list" style="margin-top:8px">${d.qurilmalar.map(x => `<div class="li"><div class="t">
+        <b>${x.router ? '📶 ' : x.ozim ? '⭐ ' : '•'} ${esc(x.nomi || x.ip)}</b>${x.ishlab_chiqaruvchi ? ` <span class="badge">${esc(x.ishlab_chiqaruvchi)}</span>` : ''}${x.ozim ? ' <span class="badge b-ok">bu qurilma</span>' : x.router ? ' <span class="badge">router</span>' : ''}
+        <div class="dim">IP: ${esc(x.ip)}${x.mac ? ` · ID (MAC): ${esc(x.mac)}` : ''}${(x.xizmatlar && x.xizmatlar.length) ? ` · ${x.xizmatlar.map(esc).join(', ')}` : ''}</div></div>
+        ${x.mac && !x.ozim ? `<button class="btn sm" data-wol="${esc(x.mac)}" data-wolip="${esc(x.ip)}">⚡ Uyg'otish</button>` : ''}</div>`).join('')}</div>`;
+    else if (d && d.yuborildi) o.innerHTML = `<div class="small up">⚡ Wake-on-LAN yuborildi (${esc(d.yuborildi)})</div>`;
     else if (d && d.ok === false && d.xato) o.innerHTML = `<div class="small down">⚠️ ${esc(d.xato)}</div>`;
     else if (d && d.korsatildi) o.innerHTML = `<div class="small up">🖼 Rasm qurilma ekraniga chiqarildi${d.fullscreen ? ` (to'liq ekran, ${esc(d.soniya)} s)` : ' (ko\'ruvchida)'}</div>${d.izoh ? `<div class="small dim">${esc(d.izoh)}</div>` : ''}`;
     else if (d && d.fon_qoyildi) o.innerHTML = `<div class="small up">🏞 Rasm ish stoli foni (wallpaper) qilib qo'yildi</div>`;
@@ -2109,6 +2126,38 @@ async function pQurilmalar() {
     };
     inp.click();
   });
+  // Tarmoqdagi (WiFi/LAN) qurilmalarni aniqlash + Wake-on-LAN
+  $$('[data-net]', el).forEach(b => b.onclick = async () => {
+    const dev = b.dataset.net, o = $(`[data-out="${b.dataset.out}"]`);
+    if (o) o.innerHTML = '<div class="skel" style="min-height:60px"></div><div class="small dim">Tarmoq tekshirilmoqda (20-30 s)…</div>';
+    try {
+      const r = await api('/api/pc/network_scan?pc=' + encodeURIComponent(dev), { body: { timeout: 25 } });
+      if (!r.ok) { if (o) o.innerHTML = `<div class="small down">⚠️ ${esc(r.error || 'xato')}</div>`; return; }
+      show(b.dataset.out, r.data);
+      $$('[data-wol]', o).forEach(w => w.onclick = () => call(dev, 'wol', { mac: w.dataset.wol, ip: w.dataset.wolip }, b.dataset.out));
+    } catch (e) { if (o) o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; }
+  });
+  // Rozilik bilan ulash: taklif havolasi
+  const invShow = async () => { try { const d = (await api('/api/devices/invites')).takliflar || [];
+    const il = $('#inviteList'); if (!il) return;
+    const hol = { kutmoqda: '⏳ kutilmoqda', qabul: '✅ rozi bo\'ldi', rad: '✖ rad etdi', muddati_otgan: '⌛ muddati o\'tgan' };
+    il.innerHTML = d.length ? `<div class="small"><b>Yuborilgan takliflar:</b></div><div class="list">${d.slice(0, 8).map(t => `<div class="li"><div class="t">
+      <b>${t.turi === 'telefon' ? '📱' : '💻'} ${esc(hol[t.holat] || t.holat)}</b>${t.name ? ` · ${esc(t.name)}` : ''}
+      <div class="dim" style="word-break:break-all">${esc(t.havola)}</div></div>
+      <button class="btn sm" data-copylink="${esc(t.havola)}">📋</button></div>`).join('')}</div>` : '';
+    $$('[data-copylink]', il).forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copylink); toast('✅ Havola nusxa olindi'); } catch (e) { prompt('Havolani nusxa oling:', b.dataset.copylink); } });
+  } catch (_) {} };
+  $$('[data-invite]', el).forEach(b => b.onclick = async () => {
+    const o = $('#inviteOut'); o.innerHTML = 'Yaratilmoqda…';
+    try { const r = await api('/api/devices/invite', { body: { turi: b.dataset.invite } });
+      o.innerHTML = `<div class="small up">✅ Havola tayyor — buni o'sha qurilma egasiga yuboring:</div>
+        <div class="row" style="gap:8px;margin-top:6px"><input class="input" id="invLink" readonly value="${esc(r.havola)}" style="flex:1;min-width:0;padding:8px 10px">
+        <button class="btn sm primary" id="invCopy">📋 Nusxa</button></div>
+        <div class="small dim" style="margin-top:4px">Egasi havolani ochib «Roziman» desa, uning qurilmasi ulanadi.</div>`;
+      $('#invCopy').onclick = async () => { try { await navigator.clipboard.writeText(r.havola); toast('✅ Nusxa olindi'); } catch (e) { $('#invLink').select(); } };
+      invShow();
+    } catch (er) { o.innerHTML = `<div class="small down">⚠️ ${esc(er.message)}</div>`; } });
+  invShow();
   // Bitta qurilmani ro'yxatdan o'chirish
   $$('[data-devdel]', el).forEach(b => b.onclick = async () => {
     const nm = b.dataset.devdel;

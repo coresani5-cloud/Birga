@@ -33,7 +33,8 @@ class Speaker(ctx: Context) : TextToSpeech.OnInitListener {
             if (r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED) { loc = l; break }
         }
         pickMale(loc)
-        try { tts.setPitch(0.88f) } catch (_: Exception) {}       // biroz bam ohang — erkak (Sardor) ovoziga yaqin
+        try { tts.setPitch(0.9f) } catch (_: Exception) {}        // biroz bam ohang — erkak (Sardor) ovoziga yaqin
+        try { tts.setSpeechRate(1.0f) } catch (_: Exception) {}   // tezlik qat'iy — temp o'ynamasin
         tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
             override fun onStart(id: String?) {}
             override fun onDone(id: String?) { Handler(Looper.getMainLooper()).post { onDone?.invoke() } }
@@ -200,9 +201,12 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 900L)
         handled = false
-        muteBeep(true)                                   // tinglash «bip»i o'chadi (jim, chunki hech narsa ijro etilmayapti)
+        // «bip» har qayta-tinglashda (start VA tugash toni) chalinmasligi uchun — media oqimini tinglash davomida
+        // UZLUKSIZ jim tutamiz. Media ijro etilayotganda bu yerga umuman kelmaymiz (yuqoridagi isMusicActive tekshiruvi),
+        // shuning uchun video/ovozli xabar hech qachon jim bo'lmaydi. Qaytarish: ovoz aytilganda yoki to'xtaganda.
+        muteBeep(true)
         beepH.removeCallbacksAndMessages(null)
-        beepH.postDelayed({ muteBeep(false) }, 900)      // bip o'tdi — media oqimini darhol qaytaramiz
+        beepH.postDelayed({ muteBeep(false) }, 15_000)   // xavfsizlik: agar hech qanday javob kelmasa, 15 s dan keyin qaytar
         try { sr?.startListening(i) } catch (_: Exception) { muteBeep(false); listenSoon(3000) }
     }
 
@@ -247,7 +251,7 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
         val ms = when (error) {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 150L
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> { try { sr?.cancel() } catch (_: Exception) {}; 1500L }
-            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { state("Mikrofon ruxsati yo'q — HAMROH → «Ruxsatlarni berish»"); return }
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { muteBeep(false); state("Mikrofon ruxsati yo'q — HAMROH → «Ruxsatlarni berish»"); return }
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 5000L
             SpeechRecognizer.ERROR_CLIENT, 11 -> {                // xizmat uzildi — qayta yaratamiz
                 try { sr?.destroy() } catch (_: Exception) {}
@@ -296,8 +300,10 @@ class Voice(private val svc: HamrohService) : RecognitionListener {
         }
     }
 
-    override fun onReadyForSpeech(params: Bundle?) { beepH.removeCallbacksAndMessages(null); muteBeep(false) }
-    override fun onBeginningOfSpeech() { muteBeep(false) }
+    // Tinglash davomida jim turamiz (start va tugash tonlari uchun) — bu yerda qaytarmaymiz, aks holda keyingi
+    // qayta-tinglash toni yana eshitiladi. Qaytarish faqat ovoz aytilganda / media boshlanganda / to'xtaganda.
+    override fun onReadyForSpeech(params: Bundle?) {}
+    override fun onBeginningOfSpeech() {}
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}

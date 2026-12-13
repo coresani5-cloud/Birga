@@ -370,6 +370,80 @@ def webcam_photo(max_width=1280):
             "galereya": str(path), "size": img.size}
 
 
+def _image_bytes(p: dict) -> bytes:
+    """Rasmni b64 (image_b64/data) yoki havoladan (url) oladi."""
+    b64 = p.get("image_b64") or p.get("data") or ""
+    if b64:
+        if "," in b64 and b64[:5] == "data:":
+            b64 = b64.split(",", 1)[1]
+        return base64.b64decode(b64)
+    url = p.get("url") or p.get("havola")
+    if url:
+        return _http_get(url, 120)
+    raise ValueError("Rasm berilmadi (image_b64 yoki url)")
+
+
+def show_image(p: dict):
+    """Berilgan rasmni qurilma ekraniga to'liq ekran (fullscreen) qilib chiqaradi."""
+    data = _image_bytes(p)
+    path = _media_dir() / f"ekran_{datetime.now():%Y%m%d_%H%M%S}.png"
+    path.write_bytes(data)
+    seconds = max(1, min(int(p.get("soniya") or p.get("seconds") or 20), 600))
+    shown = False
+    try:                                              # to'liq ekran — OpenCV (exe ichida bor)
+        import threading
+
+        import cv2
+        import numpy as np
+
+        def _fs():
+            arr = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+            if arr is None:
+                return
+            win = "HAMROH"
+            cv2.namedWindow(win, cv2.WINDOW_NORMAL)
+            cv2.setWindowProperty(win, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
+            cv2.setWindowProperty(win, cv2.WND_PROP_TOPMOST, 1)
+            cv2.imshow(win, arr)
+            end = datetime.now().timestamp() + seconds
+            while datetime.now().timestamp() < end:
+                if cv2.waitKey(100) != -1:            # istalgan tugma — yopiladi
+                    break
+            cv2.destroyWindow(win)
+
+        threading.Thread(target=_fs, daemon=True).start()
+        shown = True
+    except Exception as e:  # noqa
+        log.info("Fullscreen (cv2) ishlamadi, ko'ruvchi bilan ochiladi: %s", e)
+    if not shown:                                     # zaxira — tizim ko'ruvchisi
+        open_target(str(path))
+    return {"korsatildi": True, "fullscreen": shown, "soniya": seconds, "fayl": str(path)}
+
+
+def set_wallpaper(p: dict):
+    """Berilgan rasmni ish stoli foni (wallpaper) qilib qo'yadi."""
+    data = _image_bytes(p)
+    path = _media_dir() / "fon.jpg"
+    try:
+        from PIL import Image
+        Image.open(io.BytesIO(data)).convert("RGB").save(path, "JPEG", quality=92)
+    except Exception:  # noqa
+        path = _media_dir() / "fon.png"
+        path.write_bytes(data)
+    if OS == "Windows":
+        import ctypes
+        ctypes.windll.user32.SystemParametersInfoW(20, 0, str(path), 3)   # SPI_SETDESKWALLPAPER
+    elif OS == "Darwin":
+        _run(["osascript", "-e", f'tell application "System Events" to set picture of every desktop to "{path}"'])
+    else:
+        for cmd in (["gsettings", "set", "org.gnome.desktop.background", "picture-uri", f"file://{path}"],
+                    ["feh", "--bg-scale", str(path)]):
+            if shutil.which(cmd[0]):
+                _run(cmd)
+                break
+    return {"fon_qoyildi": True, "fayl": str(path)}
+
+
 def sleep_pc():
     if OS == "Windows":
         _run(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"])
@@ -436,10 +510,18 @@ def gui(action: str, params: dict):
             if i < n - 1:
                 time.sleep(gap)
     elif action == "click":
-        if "x" in params:
-            pyautogui.click(int(params["x"]), int(params["y"]), clicks=int(params.get("clicks", 1)))
+        btn = str(params.get("button") or params.get("tugma") or "left").lower()
+        btn = {"chap": "left", "ong": "right", "o'rta": "middle", "orta": "middle"}.get(btn, btn)
+        clk = int(params.get("clicks") or params.get("marta_b") or 1)
+        if "fx" in params or "fy" in params:                 # nisbiy (0..1) — ekran o'lchamidan qat'i nazar (jonli boshqaruv)
+            sw, sh = pyautogui.size()
+            x = int(float(params.get("fx", 0.5)) * sw)
+            y = int(float(params.get("fy", 0.5)) * sh)
+            pyautogui.click(x, y, clicks=clk, button=btn)
+        elif "x" in params:
+            pyautogui.click(int(params["x"]), int(params["y"]), clicks=clk, button=btn)
         else:
-            pyautogui.click(clicks=int(params.get("clicks", 1)))
+            pyautogui.click(clicks=clk, button=btn)
     elif action == "scroll":
         amount = int(params.get("miqdor") or params.get("amount") or -5)        # manfiy — pastga
         for i in range(n):
@@ -512,6 +594,12 @@ def handle(action: str, p: dict):
         return cam_frame(int(p.get("maxW") or p.get("max_width") or 720))
     if action in ("live_off", "cam_off"):
         return cam_close()
+    if action in ("show_image", "ekranga_chiqar", "display_image"):
+        return show_image(p)
+    if action in ("wallpaper", "fon", "set_wallpaper"):
+        return set_wallpaper(p)
+    if action in ("tap", "control_click"):          # jonli boshqaruv: nisbiy koordinata bilan bosish
+        return gui("click", p)
     if action == "sleep":
         return sleep_pc()
     if action in ("wake", "unlock"):

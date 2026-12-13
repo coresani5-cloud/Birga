@@ -228,6 +228,8 @@ _PERSONAL_DESC = {
                    "print_file (path), volume (level 0-100), clipboard_get, clipboard_set (text), notify (title,text), "
                    "video (ekranni videoga oladi; params.soniya 1–60, sukut 10 — ~/HAMROH papkaga saqlanadi), "
                    "camera (noutbuk veb-kamerasidan rasm; ~/HAMROH ga ham saqlanadi), "
+                   "show_image (params.image_b64 yoki params.url — rasmni ekranga to'liq ekran chiqaradi; params.soniya), "
+                   "wallpaper (params.image_b64 yoki params.url — rasmni ish stoli foni qiladi), "
                    "lock (ekranni qulflaydi), sleep (uxlatadi), wake (ekranni uyg'otadi — qulfni ochish uchun parol kerak, uni masofadan qilib bo'lmaydi), "
                    "shutdown (minutes), run_command (cmd — Windows buyrug'i), "
                    "type_text (text, enter: true — istalgan tilda yozadi), hotkey (keys: ['ctrl','t']), "
@@ -692,7 +694,7 @@ async def run_tool(name: str, a: dict) -> dict:
             return {"ok": False, "error": what, "ulangan": hub.online}
         if (act in RISKY_ACTIONS or act in PHONE_RISKY) and not a.get("tasdiqlandi"):
             return _confirm_needed({"qurilma": dev, "amal": act, "params": a.get("params")})
-        res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=(600 if act in ("steps", "scroll", "press", "wait", "video") else 90))
+        res = await hub.call(act, a.get("params") or {}, pc=dev, timeout=(600 if act in ("steps", "scroll", "press", "wait", "video") else 120 if act in ("show_image", "wallpaper", "ekranga_chiqar") else 90))
         if kind == "telefon" and "Noma'lum amal" in str(res.get("error", "")):
             res["error"] = (f"Telefondagi HAMROH ilovasi eski — «{act}» amalini bilmaydi. Egangga ayt: ilovani bir marta "
                             "yangilasin: https://github.com/coresani5-cloud/Birga/releases/download/hamroh-latest/HAMROH.apk "

@@ -713,6 +713,13 @@ function openLive(kind, dev) {
     ov.innerHTML = `<button class="live-x" id="liveX">✕</button>
       <div class="live-top" id="liveTop"></div>
       <img class="live-img" id="liveImg" alt="Jonli">
+      <div class="live-ctl" id="liveCtl" style="display:none;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;margin-top:6px">
+        <input id="liveType" class="input" placeholder="Matn yozib, ⏎ Yuborish" style="flex:1;min-width:120px;max-width:360px;padding:6px 9px">
+        <button class="btn sm" data-key="enter">⏎</button>
+        <button class="btn sm" data-key="back">⌫/Orqaga</button>
+        <button class="btn sm" data-key="esc">Esc</button>
+        <button class="btn sm" data-key="home">🏠</button>
+      </div>
       <div class="live-meta" id="liveMeta">Ulanmoqda…</div>`;
     document.body.appendChild(ov);
     ov.querySelector('#liveX').onclick = closeLive;
@@ -722,16 +729,45 @@ function openLive(kind, dev) {
   top.innerHTML = (kind === 'telefon'
     ? `<button class="btn sm" data-src="cam:orqa">📷 Orqa kamera</button><button class="btn sm" data-src="cam:oldi">🤳 Oldi kamera</button>`
     : `<button class="btn sm" data-src="cam:0">📷 Veb-kamera</button>`) +
-    `<button class="btn sm" data-src="screen">🖥 Ekran</button>`;
-  const meta = ov.querySelector('#liveMeta'), img = ov.querySelector('#liveImg');
-  const state = { kind, dev, src: kind === 'telefon' ? 'cam:orqa' : 'screen', stop: false, busy: false, fps: 0, t0: Date.now(), n: 0 };
+    `<button class="btn sm" data-src="screen">🖥 Ekran</button>` +
+    `<button class="btn sm" id="liveCtlBtn">🕹 Boshqarish</button>`;
+  const meta = ov.querySelector('#liveMeta'), img = ov.querySelector('#liveImg'), ctl = ov.querySelector('#liveCtl');
+  const state = { kind, dev, src: kind === 'telefon' ? 'cam:orqa' : 'screen', control: false, stop: false, busy: false, fps: 0, t0: Date.now(), n: 0 };
   LIVE = state;
   ov.querySelectorAll('[data-src]').forEach(b => b.onclick = () => {
     state.src = b.dataset.src;
     ov.querySelectorAll('[data-src]').forEach(x => x.classList.toggle('primary', x.dataset.src === state.src));
+    syncCtl();
   });
   ov.querySelectorAll('[data-src]').forEach(x => x.classList.toggle('primary', x.dataset.src === state.src));
   ov.classList.add('on');
+
+  // ---- Jonli boshqaruv: rasmga bosilsa — qurilmada o'sha joyga bosiladi; matn va tugmalar ham yuboriladi
+  const liveSend = (act, prm) => { try { api('/api/pc/' + act + '?pc=' + encodeURIComponent(state.dev), { body: prm || {}, noLogout: true }); } catch (e) {} };
+  const frac = e => { const r = img.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
+  const tapAt = (e, clicks, button) => { const f = frac(e); liveSend('tap', { x: f.x, y: f.y, fx: f.x, fy: f.y, clicks: clicks || 1, button: button || 'left' }); meta.textContent = `🕹 bosildi (${Math.round(f.x * 100)}%, ${Math.round(f.y * 100)}%) · ${state.dev}`; };
+  const canTap = () => state.control && (state.src === 'screen' || kind === 'telefon');
+  img.onclick = e => { if (canTap()) tapAt(e, 1, 'left'); };
+  img.ondblclick = e => { if (canTap()) tapAt(e, 2, 'left'); };
+  img.oncontextmenu = e => { if (canTap()) { e.preventDefault(); tapAt(e, 1, 'ong'); } };
+  const ctlKey = k => {
+    if (kind === 'telefon') return ({ enter: ['type_text', { text: '', enter: true }], back: ['back', {}], esc: ['back', {}], home: ['home', {}] })[k];
+    return ({ enter: ['press', { key: 'enter' }], back: ['press', { key: 'backspace' }], esc: ['press', { key: 'esc' }], home: ['hotkey', { keys: ['win'] }] })[k];
+  };
+  ctl.querySelectorAll('[data-key]').forEach(b => b.onclick = () => { const a = ctlKey(b.dataset.key); if (a) liveSend(a[0], a[1]); });
+  const typeBox = ov.querySelector('#liveType');
+  typeBox.onkeydown = e => { if (e.key === 'Enter') { const t = typeBox.value; if (t) { liveSend('type_text', { text: t, enter: true }); typeBox.value = ''; meta.textContent = '⌨️ yozildi: ' + t.slice(0, 40); } } };
+  function syncCtl() {
+    const on = state.control && (state.src === 'screen' || kind === 'telefon');
+    ctl.style.display = on ? 'flex' : 'none';
+    img.style.cursor = on ? 'crosshair' : 'default';
+  }
+  ov.querySelector('#liveCtlBtn').onclick = () => {
+    state.control = !state.control;
+    ov.querySelector('#liveCtlBtn').classList.toggle('primary', state.control);
+    if (state.control && kind !== 'telefon' && state.src !== 'screen') { state.src = 'screen'; ov.querySelectorAll('[data-src]').forEach(x => x.classList.toggle('primary', x.dataset.src === 'screen')); }
+    syncCtl();
+  };
   const tick = async () => {
     if (state.stop) return;
     if (!state.busy) {
@@ -757,7 +793,7 @@ function openLive(kind, dev) {
       } catch (e) { if (!state.stop) meta.textContent = '⚠️ ' + e.message; }
       state.busy = false;
     }
-    if (!state.stop) state.timer = setTimeout(tick, state.src.startsWith('cam') ? 250 : 700);
+    if (!state.stop) state.timer = setTimeout(tick, state.src.startsWith('cam') ? 250 : (state.control ? 450 : 700));
   };
   tick();
 }
@@ -1924,6 +1960,10 @@ async function pQurilmalar() {
       <button class="btn sm primary" data-live="${kind}" data-devname="${esc(x.nomi)}" style="margin-bottom:8px">📹 Jonli kuzatish (ekran va kamera)</button>
       <div class="row" style="flex-wrap:wrap;gap:8px">${acts.map(([a, n, prm]) => `<button class="btn sm" data-devname="${esc(x.nomi)}" data-kind="${kind}" data-out="dev-${i}" data-act="${a}" data-prm='${prm ? JSON.stringify(prm) : '{}'}'>${n}</button>`).join('')}</div>
       <form class="row" data-nf="dev-${i}" data-devname="${esc(x.nomi)}" style="margin-top:10px;gap:8px"><input class="input" name="t" placeholder="${esc(x.nomi)}ga bildirishnoma matni" style="flex:1;min-width:0;padding:7px 10px"><button class="btn sm">🔔 Yuborish</button></form>
+      <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
+        <button class="btn sm" data-img="show_image" data-devname="${esc(x.nomi)}" data-out="dev-${i}">🖼 Ekranga rasm chiqarish</button>
+        <button class="btn sm" data-img="wallpaper" data-devname="${esc(x.nomi)}" data-out="dev-${i}">🏞 Fon (wallpaper) qilish</button>
+      </div>
       <div data-out="dev-${i}" style="margin-top:12px"></div></div>`;
   };
   const emptyCard = (icn, nom) => `<div class="card"><h3>${ic(icn)} ${nom} <span class="badge b-bad">ulanmagan</span></h3><div class="small dim">Pastdagi «Qurilma ulash» orqali ichki kod bilan yoki havola orqali ulang.</div></div>`;
@@ -2014,6 +2054,9 @@ async function pQurilmalar() {
     if (d && 'image_b64' in d && !d.image_b64) o.innerHTML = `<div class="small down">⚠️ Rasm kelmadi: HAMROH ilovasiga kamera ruxsatini bering (Sozlamalar → Ilovalar → HAMROH → Ruxsatlar).</div>`;
     else if (d && d.image_b64) o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Rasm">${d.galereya ? `<div class="small dim">Galereyaga saqlandi: ${esc(d.galereya)}</div>` : ''}`;
     else if (d && d.saqlandi && d.galereya) o.innerHTML = `<div class="small up">🎥 Video yozildi (${esc(d.soniya)} s, ${esc(d.kamera)} kamera) — galereyada: ${esc(d.galereya)}</div>`;
+    else if (d && d.korsatildi) o.innerHTML = `<div class="small up">🖼 Rasm qurilma ekraniga chiqarildi${d.fullscreen ? ` (to'liq ekran, ${esc(d.soniya)} s)` : ' (ko\'ruvchida)'}</div>`;
+    else if (d && d.fon_qoyildi) o.innerHTML = `<div class="small up">🏞 Rasm ish stoli foni (wallpaper) qilib qo'yildi</div>`;
+    else if (d && (d.bosildi !== undefined || d.done === 'click')) o.innerHTML = `<div class="small up">🕹 Bajarildi</div>`;
     else if (d && d.latitude) o.innerHTML = `<div class="small">${kv({ Kenglik: d.latitude, Uzunlik: d.longitude, 'Aniqlik (m)': Math.round(d.accuracy || 0) })}</div><a class="btn sm" target="_blank" rel="noopener" href="https://maps.google.com/?q=${d.latitude},${d.longitude}">🗺 Xaritada ochish</a>`;
     else o.innerHTML = `<div class="small">${kv(typeof d === 'object' ? d : { natija: d })}</div>`; };
   const call = async (dev, act, params, outSel) => { const o = outSel ? $(`[data-out="${outSel}"]`) : null;
@@ -2026,6 +2069,20 @@ async function pQurilmalar() {
   $$('[data-live]', el).forEach(b => b.onclick = () => openLive(b.dataset.live, b.dataset.devname));
   $$('[data-nf]', el).forEach(f => f.onsubmit = e => { e.preventDefault(); const t = f.t.value.trim(); if (!t) return;
     call(f.dataset.devname, 'notify', { title: 'HAMROH', text: t }, f.dataset.nf); f.t.value = ''; });
+  // Ekranga rasm chiqarish / fon qilish: fayl tanlanadi, b64 qilib qurilmaga yuboriladi
+  $$('[data-img]', el).forEach(b => b.onclick = () => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = () => {
+      const file = inp.files && inp.files[0]; if (!file) return;
+      const o = $(`[data-out="${b.dataset.out}"]`); if (o) o.innerHTML = '<div class="skel" style="min-height:40px"></div>';
+      const rd = new FileReader();
+      rd.onload = () => { const b64 = String(rd.result).split(',')[1] || '';
+        const prm = b.dataset.img === 'wallpaper' ? { image_b64: b64 } : { image_b64: b64, soniya: 30 };
+        call(b.dataset.devname, b.dataset.img, prm, b.dataset.out); };
+      rd.readAsDataURL(file);
+    };
+    inp.click();
+  });
 }
 
 /* =====================================================================

@@ -42,6 +42,7 @@ import java.util.concurrent.TimeUnit
 /** Serverdan kelgan buyruqlar: amal nomi + parametrlar -> natija (JSONObject / JSONArray / matn). */
 object Actions {
     private val main = Handler(Looper.getMainLooper())
+    private var overlay: android.view.View? = null      // ekranga chiqarilgan rasm oynasi (show_image)
 
     // Mashhur ilovalar: nomi -> (paket, ilova o'rnatilmagan bo'lsa ochiladigan havola)
     private val APPS = mapOf(
@@ -99,11 +100,57 @@ object Actions {
         return ""
     }
 
+    /** base64 -> Bitmap (data: prefiksi bo'lsa ham). */
+    private fun bmp(b64: String): android.graphics.Bitmap? {
+        if (b64.isBlank()) return null
+        val s = if (b64.contains(",")) b64.substringAfter(",") else b64
+        return try {
+            val by = android.util.Base64.decode(s, android.util.Base64.DEFAULT)
+            android.graphics.BitmapFactory.decodeByteArray(by, 0, by.size)
+        } catch (_: Exception) { null }
+    }
+
+    /** Rasmni ish stoli foni qilib qo'yadi. */
+    private fun setWall(svc: Context, b64: String): JSONObject {
+        val bm = bmp(b64) ?: return JSONObject().put("ok", false).put("xato", "Rasm o'qilmadi")
+        android.app.WallpaperManager.getInstance(svc).setBitmap(bm)
+        return JSONObject().put("fon_qoyildi", true)
+    }
+
+    /** Rasmni ekranga chiqaradi: ruxsat bo'lsa ustidan to'liq ekran oynada, aks holda fon qilib qo'yadi. */
+    private fun showImg(svc: HamrohService, b64: String): JSONObject {
+        val bm = bmp(b64) ?: return JSONObject().put("ok", false).put("xato", "Rasm o'qilmadi")
+        val canOverlay = Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(svc)
+        if (!canOverlay) {
+            android.app.WallpaperManager.getInstance(svc).setBitmap(bm)
+            return JSONObject().put("korsatildi", true).put("fullscreen", false)
+                .put("izoh", "Ustidan ko'rsatishga ruxsat yo'q — fon qilib qo'yildi")
+        }
+        onMain {
+            val wm = svc.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+            overlay?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+            val iv = android.widget.ImageView(svc).apply {
+                setImageBitmap(bm); setBackgroundColor(0xFF000000.toInt())
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                setOnClickListener { try { wm.removeView(this) } catch (_: Exception) {}; overlay = null }
+            }
+            val type = if (Build.VERSION.SDK_INT >= 26) android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                       else @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE
+            val lp = android.view.WindowManager.LayoutParams(-1, -1, type,
+                android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.graphics.PixelFormat.OPAQUE)
+            try { wm.addView(iv, lp); overlay = iv } catch (_: Exception) {}
+            main.postDelayed({ try { wm.removeView(iv) } catch (_: Exception) {}; if (overlay === iv) overlay = null }, 20_000)
+        }
+        return JSONObject().put("korsatildi", true).put("fullscreen", true).put("soniya", 20)
+    }
+
     fun handle(svc: HamrohService, action: String, p: JSONObject): Any? = when (action) {
         "ping" -> "pong"
         "battery" -> battery(svc)
         "location" -> location(svc)
         "notify" -> notify(svc, str(p, "title").ifBlank { "HAMROH" }, str(p, "text", "matn"))
+        "wallpaper", "fon", "set_wallpaper" -> setWall(svc, str(p, "image_b64", "data"))
+        "show_image", "ekranga_chiqar", "display_image" -> showImg(svc, str(p, "image_b64", "data"))
         "open_url" -> openUrl(svc, str(p, "url", "link", "havola"))
         "open_app" -> openApp(svc, str(p, "package", "name", "nomi", "ilova"))
         "clipboard_get" -> JSONObject().put("text", onMain {

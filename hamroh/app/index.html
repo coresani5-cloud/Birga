@@ -1962,8 +1962,10 @@ async function pQurilmalar() {
   // Har bir qurilma uchun ALOHIDA karta (2 ta komp bir joyda emas) — amallar aynan shu qurilmaga boradi
   const devCard = (x, i) => {
     const kind = x.turi === 'telefon' ? 'telefon' : 'noutbuk';
+    const on = x.ulangan !== false;
     const acts = kind === 'telefon' ? PH_ACT : PC_ACT, icn = kind === 'telefon' ? 'mic' : 'pc';
-    return `<div class="card"><h3>${ic(icn)} ${esc(x.nomi)} <span class="badge b-ok">ulangan</span></h3>
+    return `<div class="card"${on ? '' : ' style="opacity:.75"'}><h3>${ic(icn)} ${esc(x.nomi)} <span class="badge ${on ? 'b-ok' : 'b-bad'}">${on ? 'ulangan' : 'ulanmagan'}</span></h3>
+      ${on ? '' : `<div class="small dim" style="margin-bottom:8px">Hozir ulanmagan — qurilmada HAMROH ilovasini oching, o'zi 5 daqiqada qayta ulanadi. Yuborilgan amallar ulanishi bilan bajariladi.</div>`}
       <div class="small" style="margin-bottom:8px">🎙 «HAMROH, …» chaqiruvi:
         ${x.ovoz === false ? '<span class="down">o\'chiq</span>' : x.ovoz ? '<span class="up">yoqilgan</span>' : '<span class="dim">noma\'lum (ilovani yangilang)</span>'}
         ${x.ovoz_holat ? ` · ${esc(x.ovoz_holat)}` : ''}${x.eshitildi ? `<br><span class="dim">Oxirgi eshitilgan gap: «${esc(x.eshitildi)}»</span>` : ''}</div>

@@ -226,6 +226,30 @@ async def tguser_off():
 
 @app.get("/api/status", dependencies=[Depends(auth)])
 async def status():
+    from . import ulanish
+    online = list(hub.online)
+    # Doimiy ro'yxat (ulangan bo'lmasa ham yo'qolmasin) + hozir ulangan qurilmalar
+    nomlar: list[str] = []
+    saqlangan = {}
+    for d in ulanish.pc_keys():
+        nm = d.get("name")
+        if nm and nm not in nomlar:
+            nomlar.append(nm)
+            saqlangan[nm] = d
+    for nm in online:
+        if nm not in nomlar:
+            nomlar.append(nm)
+    qurilmalar = []
+    for n in nomlar:
+        i = hub.info.get(n) or {}
+        d = saqlangan.get(n) or {}
+        qurilmalar.append({
+            "nomi": n, "turi": hub.kind(n) or d.get("turi"),
+            "ulangan": n in online,
+            "termux_api": i.get("termux_api"), "ilova": i.get("ilova"),
+            "ovoz": i.get("ovoz"), "ovoz_holat": i.get("ovoz_holat"),
+            "eshitildi": i.get("eshitildi"), "qoshilgan": d.get("qoshilgan"),
+        })
     return {
         "company": settings.company, "demo": settings.demo_mode, "pilot": settings.pilot_mode,
         "ai": llm.available(), "ai_provider": llm.active_name(), "ai_tezlik": llm.speed_table(), "ai_today_usd": round(core.today_cost(), 3),
@@ -235,10 +259,7 @@ async def status():
         "voice": voice.stt_enabled(), "tts": voice.tts_enabled(), "telegram": bool(settings.tg_token),
         "owner": settings.owner, "email": (account.get() or {}).get("email"),
         "tg_shaxsiy": tg_user.enabled(), "pc_agents": hub.online, "pc_info": hub.info,
-        "qurilmalar": [{"nomi": n, "turi": hub.kind(n), "termux_api": (hub.info.get(n) or {}).get("termux_api"),
-                        "ilova": (hub.info.get(n) or {}).get("ilova"), "ovoz": (hub.info.get(n) or {}).get("ovoz"),
-                        "ovoz_holat": (hub.info.get(n) or {}).get("ovoz_holat"),
-                        "eshitildi": (hub.info.get(n) or {}).get("eshitildi")} for n in hub.online],
+        "qurilmalar": qurilmalar,
         "instagram": instagram.enabled(), "shahar": db.kv_get("hamroh:shahar") or "Toshkent",
         "sync": {k: db.kv_get(k) for k in ("last_sync",)},
         "ulanishlar": integrations_info(), "tizim": system_info(),

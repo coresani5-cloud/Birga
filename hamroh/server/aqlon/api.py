@@ -486,72 +486,94 @@ async def pc_agent_zip(request: Request, turi: str = "noutbuk"):
 
 
 # ------------------------------------------------------------------ rozilik bilan ulash (taklif havolasi, public)
+# O'rnatishsiz ulanish: qurilma egasi havolani ochib "Roziman" desa, SHU SAHIFANING O'ZI brauzer orqali
+# jonli WebSocket bilan ulanadi (web mehmon). Xabar oladi, rasm ko'rsatadi, ruxsat bersa kamera/joylashuv beradi.
+# To'liq OS boshqaruvi (fayl, ilova) brauzerdan mumkin emas — u uchun agent o'rnatiladi (havolada taklif qilinadi).
+_TAKLIF_PAGE = """<!doctype html><html lang=uz><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>HAMROH — ulanish</title>
+<style>body{font:16px/1.5 system-ui,Segoe UI,Roboto;background:#0b0d12;color:#e8eaf0;margin:0;display:grid;
+place-items:center;min-height:100vh;padding:20px}.card{max-width:460px;width:100%;background:#131722;
+border:1px solid #243049;border-radius:16px;padding:22px}h2{margin:.2em 0 .5em}.d{color:#9aa4bd;font-size:14px}
+.warn{background:#2a2410;border:1px solid #7c5c1e;border-radius:10px;padding:12px;font-size:14px;margin:14px 0}
+.l{display:block;font-size:13px;color:#9aa4bd;margin:10px 0 4px}input{width:100%;box-sizing:border-box;padding:10px;
+border-radius:10px;border:1px solid #243049;background:#0b0d12;color:#e8eaf0}.row{display:flex;gap:10px;margin-top:14px}
+.btn{flex:1;padding:12px;border-radius:10px;border:0;font-weight:700;cursor:pointer;font-size:15px}
+.ok{background:#14b8a6;color:#04201c;text-decoration:none;text-align:center;display:inline-block}
+.no{background:#263049;color:#e8eaf0}.st{margin:10px 0;padding:10px;border-radius:10px;background:#0b0d12;border:1px solid #243049;font-size:14px}
+.st.ok{border-color:#14b8a6;color:#5eead4}.msg{background:#0b0d12;border:1px solid #243049;border-radius:10px;padding:10px;margin-top:8px}
+#out{margin-top:12px}a{color:#7aa2ff}</style></head>
+<body><div class=card id=app></div>
+<script>
+const S=__STATE__, LS='hamroh_guest_'+S.token, app=document.getElementById('app');
+const H=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let ws=null,stream=null,reconn=0;
+function statusLine(t,cls){const e=document.getElementById('st');if(e){e.textContent=t;e.className='st '+(cls||'');}}
+function logMsg(title,text){const l=document.getElementById('log');if(l){const d=document.createElement('div');d.className='msg';d.innerHTML='<b>'+H(title)+'</b><div>'+H(text)+'</div>';l.prepend(d);}
+ try{if(window.Notification&&Notification.permission==='granted')new Notification(title||'HAMROH',{body:text||''});}catch(e){}}
+function showImgOv(p){return new Promise(res=>{const src=p.url||('data:'+(p.mime||'image/jpeg')+';base64,'+(p.image_b64||p.data||''));
+ let ov=document.getElementById('imgov');if(!ov){ov=document.createElement('div');ov.id='imgov';ov.style.cssText='position:fixed;inset:0;background:#000;display:grid;place-items:center;z-index:99';ov.onclick=()=>ov.remove();document.body.appendChild(ov);}
+ ov.innerHTML='<img style="max-width:100%;max-height:100%" src="'+src+'">';const sec=Math.max(3,Math.min(+p.soniya||20,120));setTimeout(()=>{const x=document.getElementById('imgov');if(x)x.remove();},sec*1000);res();});}
+function getLoc(){return new Promise((res,rej)=>{if(!navigator.geolocation)return rej(new Error("Joylashuv yo'q"));
+ navigator.geolocation.getCurrentPosition(p=>res({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy}),e=>rej(new Error(e.message)),{enableHighAccuracy:true,timeout:15000});});}
+async function camFrame(p){if(!stream)stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:(p.kamera==='orqa'?'environment':'user')}});
+ const v=document.createElement('video');v.srcObject=stream;v.muted=true;await v.play();await new Promise(r=>setTimeout(r,300));
+ const w=Math.min(v.videoWidth||640,+p.maxW||720),h=Math.round((v.videoHeight||480)*w/(v.videoWidth||640));
+ const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);
+ return {image_b64:c.toDataURL('image/jpeg',0.7).split(',')[1],mime:'image/jpeg',size:[w,h]};}
+function reply(m,ok,data,error){try{ws.send(JSON.stringify({type:'result',id:m.id,ok:ok,data:data,error:error}));}catch(e){}}
+async function onCall(m){const a=m.action,p=m.params||{};try{
+ if(a==='ping')return reply(m,true,'pong');
+ if(a==='notify'){logMsg(p.title||'HAMROH',p.text||p.matn||'');return reply(m,true,{done:true});}
+ if(a==='show_image'||a==='ekranga_chiqar'||a==='display_image'){await showImgOv(p);return reply(m,true,{korsatildi:true,fullscreen:true});}
+ if(a==='system_info')return reply(m,true,{platform:navigator.platform,brauzer:navigator.userAgent,ekran:screen.width+'x'+screen.height,til:navigator.language});
+ if(a==='location')return reply(m,true,await getLoc());
+ if(a==='cam_frame'||a==='camera'||a==='photo'||a==='webcam')return reply(m,true,await camFrame(p));
+ return reply(m,false,null,"Web mehmon bu amalni qo'llamaydi (to'liq boshqaruv uchun agent o'rnatiladi).");
+}catch(e){reply(m,false,null,String(e&&e.message||e));}}
+function connect(secret,name){const proto=location.protocol==='https:'?'wss':'ws';
+ ws=new WebSocket(proto+'://'+location.host+'/ws/pc?secret='+encodeURIComponent(secret)+'&name='+encodeURIComponent(name));
+ ws.onopen=()=>{reconn=0;statusLine('✅ Ulandi — HAMROH nazoratida (bu sahifa ochiq turganda)','ok');
+  ws.send(JSON.stringify({type:'hello',info:{turi:'web',ilova:'HAMROH-web',versiya:1,nomi:name}}));};
+ ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data);}catch(e){return;}if(m.type==='call')onCall(m);};
+ ws.onclose=()=>{statusLine('⏳ Ulanish uzildi — qayta ulanmoqda…','');if(JSON.parse(localStorage.getItem(LS)||'null')){reconn++;setTimeout(()=>connect(secret,name),Math.min(2000+reconn*1000,10000));}};
+ ws.onerror=()=>{try{ws.close();}catch(e){}};}
+function connectedUI(name){app.innerHTML='<h2>HAMROH ulanishi</h2><div id=st class=st>Ulanmoqda…</div>'+
+ '<p class=d>Qurilma: <b>'+H(name)+'</b>. Bu sahifa ochiq turganda '+H(S.owner)+' sizga xabar yuboradi, rasm ko\\'rsatadi; siz ruxsat bersangiz kamera/joylashuvdan foydalanadi. Hech narsa o\\'rnatilmagan.</p>'+
+ (S.turi!=='web'?'<p class=d>To\\'liq boshqaruv (fayl, ilova) uchun: <a href="/t/'+S.token+'/agent.zip">HAMROH agentini yuklab olish</a>.</p>':'')+
+ '<button class="btn no" id=off>Ulanishni to\\'xtatish</button><div id=log style="margin-top:12px"></div>';
+ document.getElementById('off').onclick=()=>{localStorage.removeItem(LS);try{ws.close();}catch(e){}try{stream&&stream.getTracks().forEach(t=>t.stop());}catch(e){}app.innerHTML='<h2>Ulanish to\\'xtatildi</h2><p class=d>Rahmat. Sahifani yopishingiz mumkin.</p>';};
+ try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission();}catch(e){}}
+async function accept(){const bs=app.querySelectorAll('button');bs.forEach(b=>b.disabled=true);const o=document.getElementById('out');o.textContent='Ulanmoqda…';
+ try{const r=await fetch('/api/t/'+S.token+'/javob',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rozi:true,name:(document.getElementById('nm')||{}).value||''})});
+  const d=await r.json();if(!d.ok){o.textContent='⚠️ '+(d.xato||'xato');bs.forEach(b=>b.disabled=false);return;}
+  const sec=d.config&&d.config.secret,nm=d.name;localStorage.setItem(LS,JSON.stringify({secret:sec,name:nm}));connectedUI(nm);connect(sec,nm);
+ }catch(e){o.textContent='⚠️ '+e.message;bs.forEach(b=>b.disabled=false);}}
+function decline(){fetch('/api/t/'+S.token+'/javob',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rozi:false})}).catch(()=>{});app.innerHTML='<h2>Bekor qilindi</h2><p class=d>Rahmat.</p>';}
+function consentUI(){app.innerHTML='<h2>Ulanishga rozilik</h2><p><b>'+H(S.owner)+'</b>ning HAMROH yordamchisi sizning qurilmangizga ulanmoqchi.</p>'+
+ (S.izoh?'<p class=d>Izoh: '+H(S.izoh)+'</p>':'')+
+ '<div class=warn>Rozilik bersangiz, <b>hech narsa o\\'rnatilmaydi</b> — shu sahifa ochiq turganda '+H(S.owner)+' sizga xabar yuboradi, rasm ko\\'rsatadi; siz ruxsat bersangiz kamera/joylashuvdan foydalanadi. Istalgan vaqt «to\\'xtatish» bilan uzasiz. <b>Faqat '+H(S.owner)+' ni tanisangiz rozilik bering.</b></div>'+
+ '<label class=l>Qurilmangiz nomi (ixtiyoriy)</label><input id=nm maxlength=30 placeholder="masalan: Akmal">'+
+ '<div class=row><button class="btn ok" id=yes>Roziman — ulansin</button><button class="btn no" id=no>Yo\\'q</button></div><div id=out></div>';
+ document.getElementById('yes').onclick=accept;document.getElementById('no').onclick=decline;}
+(function(){const saved=JSON.parse(localStorage.getItem(LS)||'null');
+ if(saved&&saved.secret){connectedUI(saved.name);connect(saved.secret,saved.name);return;}
+ if(S.holat==='yoq'){app.innerHTML="<h2>Taklif topilmadi</h2><p class=d>Havola noto'g'ri yoki o'chirilgan.</p>";return;}
+ if(S.holat==='muddati_otgan'){app.innerHTML="<h2>Muddati o'tgan</h2><p class=d>Egasidan yangi havola so'rang.</p>";return;}
+ if(S.holat==='qabul'){app.innerHTML="<h2>Allaqachon rozilik berilgan</h2><p class=d>Agar ulanish ko'rinmasa, egasidan yangi havola so'rang.</p>";return;}
+ consentUI();})();
+</script></body></html>"""
+
+
 @app.get("/t/{token}")
 async def taklif_page(token: str, request: Request):
-    """Taklif qilingan qurilma egasi ochadigan rozilik sahifasi (auth shart emas)."""
+    """Rozilik sahifasi (auth shart emas): rozilik berilsa, sahifaning o'zi brauzer orqali web mehmon bo'lib ulanadi."""
     from fastapi.responses import HTMLResponse
-    from html import escape
     from . import ulanish
     v = ulanish.pc_invite_get(token)
-    owner = escape(settings.owner or "HAMROH egasi")
-    if not v:
-        body = "<h2>Taklif topilmadi</h2><p class=d>Havola noto'g'ri yoki o'chirilgan.</p>"
-    elif v.get("holat") == "muddati_otgan":
-        body = "<h2>Taklif muddati o'tgan</h2><p class=d>Egasidan yangi havola so'rang.</p>"
-    elif v.get("holat") == "qabul":
-        body = f"<h2>✅ Siz allaqachon rozilik bergansiz</h2><p class=d>Qurilma nomi: <b>{escape(v.get('name') or '')}</b>. " \
-               "Agent o'rnatilgan bo'lsa, qurilma ulangan.</p>"
-    elif v.get("holat") == "rad":
-        body = "<h2>Siz rad etgansiz</h2><p class=d>Agar fikringiz o'zgargan bo'lsa, egasidan yangi havola so'rang.</p>"
-    else:
-        turi = v.get("turi") or "noutbuk"
-        izoh = escape(v.get("izoh") or "")
-        body = f"""<h2>Ulanishga rozilik</h2>
-          <p><b>{owner}</b>ning HAMROH yordamchisi sizning <b>{escape(turi)}</b>ingizga ulanmoqchi.</p>
-          {f'<p class=d>Izoh: {izoh}</p>' if izoh else ''}
-          <div class=warn>Rozilik bersangiz, qurilmangizga kichik HAMROH dasturi o'rnatiladi va {owner} unga xabar
-            yuborishi, yordam berishi mumkin bo'ladi. Istalgan vaqt dasturni o'chirib, ulanishni to'xtatasiz.
-            <b>Faqat {owner} ni tanisangiz va ishonsangiz rozilik bering.</b></div>
-          <label class=l>Qurilmangiz nomi (ixtiyoriy)</label>
-          <input id=nm placeholder="masalan: Akmalning noutbuki" maxlength=30>
-          <div class=row>
-            <button id=yes class="btn ok">Roziman — ulansin</button>
-            <button id=no class="btn no">Yo'q</button>
-          </div>
-          <div id=out></div>
-          <script>
-          const tok={json.dumps(token)};
-          async function javob(rozi){{
-            document.getElementById('yes').disabled=document.getElementById('no').disabled=true;
-            const o=document.getElementById('out'); o.innerHTML='Yuborilmoqda…';
-            try{{ const r=await fetch('/api/t/'+tok+'/javob',{{method:'POST',headers:{{'Content-Type':'application/json'}},
-              body:JSON.stringify({{rozi:rozi,name:document.getElementById('nm').value}})}});
-              const d=await r.json();
-              if(!d.ok){{o.innerHTML='⚠️ '+(d.xato||'xato'); return;}}
-              if(d.holat==='rad'){{o.innerHTML='Rahmat, ulanish bekor qilindi.'; return;}}
-              o.innerHTML='<h3>✅ Rozilik qabul qilindi</h3><p class=d>Qurilma nomi: <b>'+(d.name||'')+'</b></p>'+
-                '<p>Ulanish uchun kichik dasturni yuklab oling va ishga tushiring — kod kiritish shart emas, o\\'zi ulanadi:</p>'+
-                '<p><a class="btn ok" href="/t/'+tok+'/agent.zip">⬇️ HAMROH agentini yuklab olish (tayyor sozlangan)</a></p>'+
-                (d.turi==='telefon'?'<p class=d>Telefon uchun: <a href="/o/hamroh.apk">HAMROH.apk</a> ni o\\'rnating.</p>':
-                 '<p class=d>Ichidagi yo\\'riqnomaga amal qiling (Windows: ishga tushiring; Python kerak bo\\'lishi mumkin).</p>');
-            }}catch(e){{o.innerHTML='⚠️ '+e.message;}}
-          }}
-          document.getElementById('yes').onclick=()=>javob(true);
-          document.getElementById('no').onclick=()=>javob(false);
-          </script>"""
-    html = f"""<!doctype html><html lang=uz><head><meta charset=utf-8>
-      <meta name=viewport content="width=device-width,initial-scale=1"><title>HAMROH — ulanish taklifi</title>
-      <style>body{{font:16px/1.5 system-ui,Segoe UI,Roboto;background:#0b0d12;color:#e8eaf0;margin:0;display:grid;
-        place-items:center;min-height:100vh;padding:20px}}.card{{max-width:440px;width:100%;background:#131722;
-        border:1px solid #243049;border-radius:16px;padding:22px}}h2{{margin:.2em 0 .5em}}.d{{color:#9aa4bd;font-size:14px}}
-        .warn{{background:#2a2410;border:1px solid #7c5c1e;border-radius:10px;padding:12px;font-size:14px;margin:14px 0}}
-        .l{{display:block;font-size:13px;color:#9aa4bd;margin:10px 0 4px}}input{{width:100%;box-sizing:border-box;padding:10px;
-        border-radius:10px;border:1px solid #243049;background:#0b0d12;color:#e8eaf0}}.row{{display:flex;gap:10px;margin-top:14px}}
-        .btn{{flex:1;padding:12px;border-radius:10px;border:0;font-weight:700;cursor:pointer;font-size:15px}}
-        .ok{{background:#14b8a6;color:#04201c;text-decoration:none;text-align:center;display:inline-block}}
-        .no{{background:#263049;color:#e8eaf0}}#out{{margin-top:14px}}a{{color:#7aa2ff}}</style></head>
-      <body><div class=card>{body}</div></body></html>"""
-    return HTMLResponse(html)
+    state = {"token": token, "owner": settings.owner or "HAMROH egasi",
+             "turi": (v or {}).get("turi") or "web", "izoh": (v or {}).get("izoh") or "",
+             "holat": "yoq" if not v else (v.get("holat") or "kutmoqda"), "name": (v or {}).get("name") or ""}
+    return HTMLResponse(_TAKLIF_PAGE.replace("__STATE__", json.dumps(state, ensure_ascii=False)))
 
 
 class JavobIn(BaseModel):

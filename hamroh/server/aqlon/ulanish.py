@@ -294,8 +294,8 @@ def pc_make(name: str, turi: str) -> dict:
 
 
 def pc_new(name: str, server_url: str, turi: str = "noutbuk") -> dict:
-    """Qurilma (noutbuk yoki telefon) uchun alohida kalit va config.json."""
-    turi = "telefon" if turi == "telefon" else "noutbuk"
+    """Qurilma (noutbuk / telefon / web mehmon) uchun alohida kalit va config.json."""
+    turi = turi if turi in ("telefon", "web") else "noutbuk"
     name = re.sub(r"[^A-Za-z0-9_-]", "-", (name or turi).strip())[:30] or turi
     key = "hamrohpc_" + secrets.token_urlsafe(32)
     devs = [d for d in pc_keys() if d.get("name") != name] + [{"name": name, "key": key, "turi": turi, "qoshilgan": db.now()}]
@@ -342,9 +342,9 @@ def _taklif_all() -> dict:
     return db.kv_get("conn:pc_taklif") or {}
 
 
-def pc_invite(turi: str = "noutbuk", izoh: str = "") -> dict:
+def pc_invite(turi: str = "web", izoh: str = "") -> dict:
     """Bir martalik taklif tokeni yaratadi (48 soat amal qiladi)."""
-    turi = "telefon" if turi == "telefon" else "noutbuk"
+    turi = turi if turi in ("telefon", "noutbuk", "web") else "web"
     token = secrets.token_urlsafe(12)
     allt = _taklif_all()
     # eski (amali o'tgan yoki ko'p) tokenlarni tozalab turamiz

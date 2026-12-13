@@ -73,7 +73,7 @@ class PCHub:
     def kind(self, name: str) -> str:
         """Qurilma turi: agent hello xabarida 'turi' yuboradi (telefon | kompyuter); nomidan ham aniqlanadi."""
         t = (self.info.get(name) or {}).get("turi")
-        if t == "telefon":
+        if t in ("telefon", "web"):
             return t
         if t in ("kompyuter", "noutbuk"):
             return "kompyuter"
@@ -140,6 +140,10 @@ class PCHub:
                 pass
         log.info("Qurilma %s ulandi%s", name, " (qayta)" if old is not None else "")
         db.audit("pc:" + name, "connect", "")
+        if db.kv_get(f"pc:q:{name}"):                      # offline paytda navbatga qo'yilgan buyruqlar bo'lsa — bajaramiz
+            t = asyncio.create_task(self._flush_queue(name))
+            self._tasks.add(t)
+            t.add_done_callback(self._tasks.discard)
         try:
             while True:
                 msg = json.loads(await ws.receive_text())
@@ -211,13 +215,46 @@ class PCHub:
         except Exception as e:  # noqa
             log.warning("Qurilma %s avtomatik yangilash xatosi: %s", name, e)
 
+    # Offline qurilmaga yuborilsa navbatga qo'yiladigan (javob kutmaydigan) amallar — ulanishi bilan bajariladi
+    QUEUEABLE = {"notify", "open_url", "open_app", "show_image", "ekranga_chiqar", "display_image",
+                 "wallpaper", "fon", "set_wallpaper", "run_command", "volume", "lock", "sleep",
+                 "shutdown", "type_text", "hotkey", "press", "clipboard_set", "steps", "wol"}
+
+    def _queue_add(self, name: str, action: str, params: dict | None):
+        key = f"pc:q:{name}"
+        q = (db.kv_get(key) or [])
+        q.append({"action": action, "params": params or {}, "ts": time.time()})
+        db.kv_set(key, q[-50:])
+
+    async def _flush_queue(self, name: str):
+        """Qurilma qayta ulanganda — offline paytda navbatga qo'yilgan buyruqlarni bajaradi."""
+        await asyncio.sleep(3)
+        q = db.kv_get(f"pc:q:{name}") or []
+        if not q:
+            return
+        db.kv_set(f"pc:q:{name}", [])
+        log.info("Qurilma %s: navbatdagi %d ta buyruq bajarilmoqda", name, len(q))
+        for c in q:
+            if self.agents.get(name) is None:
+                break
+            try:
+                await self.call(c.get("action"), c.get("params"), pc=name, timeout=40)
+            except Exception:  # noqa
+                pass
+            await asyncio.sleep(0.4)
+
     async def call(self, action: str, params: dict | None = None, pc: str | None = None,
                    timeout: float = 60) -> dict:
+        if pc and pc not in self.agents:
+            if action in self.QUEUEABLE:                 # offline — navbatga qo'yamiz, ulanishi bilan bajariladi
+                self._queue_add(pc, action, params)
+                return {"ok": True, "pc": pc, "error": None,
+                        "data": {"navbatga_qoyildi": True, "amal": action,
+                                 "izoh": f"'{pc}' hozir ulanmagan — buyruq navbatga qo'yildi, ulanishi bilan bajariladi"}}
+            return {"ok": False, "error": f"'{pc}' qurilmasi hozir ulanmagan (bu amal faqat qurilma ulanganda ishlaydi). Ulanganlar: {', '.join(self.agents) or 'yo‘q'}"}
         if not self.agents:
             return {"ok": False, "error": "Hech qaysi qurilma (noutbuk yoki telefon agenti) ulanmagan. Qurilma yoqiqligini va "
                                           "HAMROH agenti ishlab turganini tekshiring (Sozlamalar → Qurilmalar)."}
-        if pc and pc not in self.agents:
-            return {"ok": False, "error": f"'{pc}' qurilmasi hozir ulanmagan. Ulanganlar: {', '.join(self.agents)}"}
         name = pc or next(iter(self.agents))
         rid = uuid.uuid4().hex
         fut = asyncio.get_running_loop().create_future()

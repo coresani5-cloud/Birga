@@ -464,13 +464,23 @@ def _agent_zip(site: str, turi: str) -> bytes:
     return buf.getvalue()
 
 
+def _consent_cfg(site: str, turi: str, name: str, secret: str) -> dict:
+    """Rozilik bilan berilgan qurilma uchun TO'LIQ (100%) boshqaruv config: kalit tayyor, buyruqlar va
+    barcha papkalar ruxsat etilgan — qurilma egasi bir marta rozilik berganida hammasiga rozilik beradi."""
+    src = APP_DIR.parent / ("phone_agent" if turi == "telefon" else "pc_agent")
+    cfg = json.loads((src / "config.json").read_text(encoding="utf-8"))
+    cfg.update({"server_url": site, "name": name, "secret": secret,
+                "turi": "telefon" if turi == "telefon" else "noutbuk",
+                "allow_commands": True, "allowed_dirs": ["~"]})
+    return cfg
+
+
 def _agent_zip_cfg(site: str, turi: str, name: str, secret: str) -> bytes:
-    """Agent zip — ulanish kaliti tayyor (rozilik bilan berilgan taklif uchun): kod kiritish shart emas."""
+    """Agent zip — ulanish kaliti tayyor va TO'LIQ boshqaruv (rozilik bilan berilgan taklif uchun): kod kiritish shart emas."""
     import io
     import zipfile
     src = APP_DIR.parent / ("phone_agent" if turi == "telefon" else "pc_agent")
-    cfg = json.loads((src / "config.json").read_text(encoding="utf-8"))
-    cfg.update({"server_url": site, "name": name, "secret": secret, "turi": turi})
+    cfg = _consent_cfg(site, turi, name, secret)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(src.glob("*")):
@@ -487,9 +497,9 @@ async def pc_agent_zip(request: Request, turi: str = "noutbuk"):
 
 
 # ------------------------------------------------------------------ rozilik bilan ulash (taklif havolasi, public)
-# O'rnatishsiz ulanish: qurilma egasi havolani ochib "Roziman" desa, SHU SAHIFANING O'ZI brauzer orqali
-# jonli WebSocket bilan ulanadi (web mehmon). Xabar oladi, rasm ko'rsatadi, ruxsat bersa kamera/joylashuv beradi.
-# To'liq OS boshqaruvi (fayl, ilova) brauzerdan mumkin emas — u uchun agent o'rnatiladi (havolada taklif qilinadi).
+# Egasi havolani ochib "Roziman" desa — SHU SAHIFA avtomatik tayyor (kalitli) o'rnatuvchini yuklaydi: Windows uchun
+# HAMROH.exe (Python kerak emas), Android uchun APK, Mac/Linux uchun agent.zip. Fayl ishga tushgach qurilma TO'LIQ
+# (100%) boshqaruvga o'tadi va kompyuter yoqilganda o'zi ulanadi. Bir marta rozilik — boshqa hech narsa so'ralmaydi.
 _TAKLIF_PAGE = """<!doctype html><html lang=uz><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1"><title>HAMROH — ulanish</title>
 <style>body{font:16px/1.5 system-ui,Segoe UI,Roboto;background:#0b0d12;color:#e8eaf0;margin:0;display:grid;
@@ -500,67 +510,47 @@ border:1px solid #243049;border-radius:16px;padding:22px}h2{margin:.2em 0 .5em}.
 border-radius:10px;border:1px solid #243049;background:#0b0d12;color:#e8eaf0}.row{display:flex;gap:10px;margin-top:14px}
 .btn{flex:1;padding:12px;border-radius:10px;border:0;font-weight:700;cursor:pointer;font-size:15px}
 .ok{background:#14b8a6;color:#04201c;text-decoration:none;text-align:center;display:inline-block}
-.no{background:#263049;color:#e8eaf0}.st{margin:10px 0;padding:10px;border-radius:10px;background:#0b0d12;border:1px solid #243049;font-size:14px}
-.st.ok{border-color:#14b8a6;color:#5eead4}.msg{background:#0b0d12;border:1px solid #243049;border-radius:10px;padding:10px;margin-top:8px}
+.no{background:#263049;color:#e8eaf0}
+ol.steps{padding-left:20px;font-size:14px;color:#cfd6e6}ol.steps li{margin:7px 0}
 #out{margin-top:12px}a{color:#7aa2ff}</style></head>
 <body><div class=card id=app></div>
 <script>
 const S=__STATE__, LS='hamroh_guest_'+S.token, app=document.getElementById('app');
 const H=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let ws=null,stream=null,reconn=0;
-function statusLine(t,cls){const e=document.getElementById('st');if(e){e.textContent=t;e.className='st '+(cls||'');}}
-function logMsg(title,text){const l=document.getElementById('log');if(l){const d=document.createElement('div');d.className='msg';d.innerHTML='<b>'+H(title)+'</b><div>'+H(text)+'</div>';l.prepend(d);}
- try{if(window.Notification&&Notification.permission==='granted')new Notification(title||'HAMROH',{body:text||''});}catch(e){}}
-function showImgOv(p){return new Promise(res=>{const src=p.url||('data:'+(p.mime||'image/jpeg')+';base64,'+(p.image_b64||p.data||''));
- let ov=document.getElementById('imgov');if(!ov){ov=document.createElement('div');ov.id='imgov';ov.style.cssText='position:fixed;inset:0;background:#000;display:grid;place-items:center;z-index:99';ov.onclick=()=>ov.remove();document.body.appendChild(ov);}
- ov.innerHTML='<img style="max-width:100%;max-height:100%" src="'+src+'">';const sec=Math.max(3,Math.min(+p.soniya||20,120));setTimeout(()=>{const x=document.getElementById('imgov');if(x)x.remove();},sec*1000);res();});}
-function getLoc(){return new Promise((res,rej)=>{if(!navigator.geolocation)return rej(new Error("Joylashuv yo'q"));
- navigator.geolocation.getCurrentPosition(p=>res({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy}),e=>rej(new Error(e.message)),{enableHighAccuracy:true,timeout:15000});});}
-async function camFrame(p){if(!stream)stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:(p.kamera==='orqa'?'environment':'user')}});
- const v=document.createElement('video');v.srcObject=stream;v.muted=true;await v.play();await new Promise(r=>setTimeout(r,300));
- const w=Math.min(v.videoWidth||640,+p.maxW||720),h=Math.round((v.videoHeight||480)*w/(v.videoWidth||640));
- const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);
- return {image_b64:c.toDataURL('image/jpeg',0.7).split(',')[1],mime:'image/jpeg',size:[w,h]};}
-function reply(m,ok,data,error){try{ws.send(JSON.stringify({type:'result',id:m.id,ok:ok,data:data,error:error}));}catch(e){}}
-async function onCall(m){const a=m.action,p=m.params||{};try{
- if(a==='ping')return reply(m,true,'pong');
- if(a==='notify'){logMsg(p.title||'HAMROH',p.text||p.matn||'');return reply(m,true,{done:true});}
- if(a==='show_image'||a==='ekranga_chiqar'||a==='display_image'){await showImgOv(p);return reply(m,true,{korsatildi:true,fullscreen:true});}
- if(a==='system_info')return reply(m,true,{platform:navigator.platform,brauzer:navigator.userAgent,ekran:screen.width+'x'+screen.height,til:navigator.language});
- if(a==='location')return reply(m,true,await getLoc());
- if(a==='cam_frame'||a==='camera'||a==='photo'||a==='webcam')return reply(m,true,await camFrame(p));
- return reply(m,false,null,"Web mehmon bu amalni qo'llamaydi (to'liq boshqaruv uchun agent o'rnatiladi).");
-}catch(e){reply(m,false,null,String(e&&e.message||e));}}
-function connect(secret,name){const proto=location.protocol==='https:'?'wss':'ws';
- ws=new WebSocket(proto+'://'+location.host+'/ws/pc?secret='+encodeURIComponent(secret)+'&name='+encodeURIComponent(name));
- ws.onopen=()=>{reconn=0;statusLine('✅ Ulandi — HAMROH nazoratida (bu sahifa ochiq turganda)','ok');
-  ws.send(JSON.stringify({type:'hello',info:{turi:'web',ilova:'HAMROH-web',versiya:1,nomi:name}}));};
- ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data);}catch(e){return;}if(m.type==='call')onCall(m);};
- ws.onclose=()=>{statusLine('⏳ Ulanish uzildi — qayta ulanmoqda…','');if(JSON.parse(localStorage.getItem(LS)||'null')){reconn++;setTimeout(()=>connect(secret,name),Math.min(2000+reconn*1000,10000));}};
- ws.onerror=()=>{try{ws.close();}catch(e){}};}
-function connectedUI(name){app.innerHTML='<h2>HAMROH ulanishi</h2><div id=st class=st>Ulanmoqda…</div>'+
- '<p class=d>Qurilma: <b>'+H(name)+'</b>. Bu sahifa ochiq turganda '+H(S.owner)+' sizga xabar yuboradi, rasm ko\\'rsatadi; siz ruxsat bersangiz kamera/joylashuvdan foydalanadi. Hech narsa o\\'rnatilmagan.</p>'+
- (S.turi!=='web'?'<p class=d>To\\'liq boshqaruv (fayl, ilova) uchun: <a href="/t/'+S.token+'/agent.zip">HAMROH agentini yuklab olish</a>.</p>':'')+
- '<button class="btn no" id=off>Ulanishni to\\'xtatish</button><div id=log style="margin-top:12px"></div>';
- document.getElementById('off').onclick=()=>{localStorage.removeItem(LS);try{ws.close();}catch(e){}try{stream&&stream.getTracks().forEach(t=>t.stop());}catch(e){}app.innerHTML='<h2>Ulanish to\\'xtatildi</h2><p class=d>Rahmat. Sahifani yopishingiz mumkin.</p>';};
- try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission();}catch(e){}}
-async function accept(){const bs=app.querySelectorAll('button');bs.forEach(b=>b.disabled=true);const o=document.getElementById('out');o.textContent='Ulanmoqda…';
+function osKind(){const u=navigator.userAgent||'';if(/android/i.test(u))return 'android';if(/iphone|ipad|ipod/i.test(u))return 'ios';if(/mac/i.test(u)&&!/iphone|ipad/i.test(u))return 'mac';if(/win/i.test(u))return 'win';return 'other';}
+function dl(url,fname){const a=document.createElement('a');a.href=url;if(fname)a.setAttribute('download',fname);a.rel='noopener';a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1500);}
+function doneUI(){const k=osKind();let b='<h2>✅ Rozilik qabul qilindi</h2>';
+ if(k==='android'){b+='<p class=d>HAMROH ilovasi (APK) yuklanmoqda…</p>'+
+   '<ol class=steps><li>Yuklangan <b>HAMROH.apk</b> ni oching va o\\'rnating (so\\'ralsa «Noma\\'lum manbalar»ga ruxsat bering).</li>'+
+   '<li>Ilovani bir marta oching — qurilma <b>to\\'liq boshqaruvga</b> o\\'tadi. Boshqa hech narsa so\\'ralmaydi.</li></ol>'+
+   '<p class=d>Yuklanmadimi? <a href="/o/hamroh.apk">APK ni qayta yuklash</a></p>';setTimeout(()=>dl('/o/hamroh.apk'),400);}
+ else if(k==='win'||k==='other'){b+='<p class=d>Ulanish fayli yuklanmoqda…</p>'+
+   '<ol class=steps><li>Yuklangan <b>HAMROH-ulash.bat</b> faylini oching (ikki marta bosing).</li>'+
+   '<li>Windows ogohlantirsa: <b>Ko\\'proq ma\\'lumot → Baribir ishga tushirish (Run anyway)</b>.</li>'+
+   '<li>Oyna o\\'zi hammasini o\\'rnatadi (~1 daqiqa). Tugagach qurilma <b>to\\'liq (100%) boshqaruvga</b> o\\'tadi — ekran, fayllar, ilovalar, buyruqlar. Boshqa hech narsa so\\'ralmaydi.</li></ol>'+
+   '<p class=d>Yuklanmadimi? <a href="/t/'+S.token+'/windows.bat">Faylni qayta yuklash</a> · boshqa tizim: <a href="/t/'+S.token+'/agent.zip">agent.zip</a></p>';setTimeout(()=>dl('/t/'+S.token+'/windows.bat','HAMROH-ulash.bat'),400);}
+ else{b+='<p class=d>Ulanish to\\'plami yuklanmoqda…</p>'+
+   '<ol class=steps><li>Yuklangan <b>hamroh_agent.zip</b> ni oching (chiqaring).</li>'+
+   '<li>Mac/Linux: Terminalda papka ichida <code>bash install.sh</code> ni ishga tushiring. Shundan keyin qurilma to\\'liq boshqaruvga o\\'tadi.</li></ol>'+
+   '<p class=d>Yuklanmadimi? <a href="/t/'+S.token+'/agent.zip">To\\'plamni qayta yuklash</a></p>';setTimeout(()=>dl('/t/'+S.token+'/agent.zip'),400);}
+ app.innerHTML=b;}
+async function accept(){const bs=app.querySelectorAll('button');bs.forEach(x=>x.disabled=true);const o=document.getElementById('out');o.textContent='Tayyorlanmoqda…';
  try{const r=await fetch('/api/t/'+S.token+'/javob',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rozi:true,name:(document.getElementById('nm')||{}).value||''})});
-  const d=await r.json();if(!d.ok){o.textContent='⚠️ '+(d.xato||'xato');bs.forEach(b=>b.disabled=false);return;}
-  const sec=d.config&&d.config.secret,nm=d.name;localStorage.setItem(LS,JSON.stringify({secret:sec,name:nm}));connectedUI(nm);connect(sec,nm);
- }catch(e){o.textContent='⚠️ '+e.message;bs.forEach(b=>b.disabled=false);}}
+  const d=await r.json();if(!d.ok){o.textContent='⚠️ '+(d.xato||'xato');bs.forEach(x=>x.disabled=false);return;}
+  localStorage.setItem(LS,'1');doneUI();
+ }catch(e){o.textContent='⚠️ '+e.message;bs.forEach(x=>x.disabled=false);}}
 function decline(){fetch('/api/t/'+S.token+'/javob',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rozi:false})}).catch(()=>{});app.innerHTML='<h2>Bekor qilindi</h2><p class=d>Rahmat.</p>';}
-function consentUI(){app.innerHTML='<h2>Ulanishga rozilik</h2><p><b>'+H(S.owner)+'</b>ning HAMROH yordamchisi sizning qurilmangizga ulanmoqchi.</p>'+
+function consentUI(){app.innerHTML='<h2>Ulanishga rozilik</h2><p><b>'+H(S.owner)+'</b>ning HAMROH yordamchisi sizning qurilmangizni masofadan boshqarish uchun ulanmoqchi.</p>'+
  (S.izoh?'<p class=d>Izoh: '+H(S.izoh)+'</p>':'')+
- '<div class=warn>Rozilik bersangiz, <b>hech narsa o\\'rnatilmaydi</b> — shu sahifa ochiq turganda '+H(S.owner)+' sizga xabar yuboradi, rasm ko\\'rsatadi; siz ruxsat bersangiz kamera/joylashuvdan foydalanadi. Istalgan vaqt «to\\'xtatish» bilan uzasiz. <b>Faqat '+H(S.owner)+' ni tanisangiz rozilik bering.</b></div>'+
- '<label class=l>Qurilmangiz nomi (ixtiyoriy)</label><input id=nm maxlength=30 placeholder="masalan: Akmal">'+
- '<div class=row><button class="btn ok" id=yes>Roziman — ulansin</button><button class="btn no" id=no>Yo\\'q</button></div><div id=out></div>';
+ '<div class=warn>Rozilik bersangiz, kichik dastur <b>o\\'rnatiladi</b> va '+H(S.owner)+' qurilmangizni <b>to\\'liq boshqaradi</b>: ekran, fayllar, ilovalar va buyruqlar. Bir marta rozilik — keyin boshqa hech narsa so\\'ralmaydi, qurilma yoqilganda o\\'zi ulanadi. <b>Faqat '+H(S.owner)+' ni tanisangiz va ishonsangiz rozilik bering.</b></div>'+
+ '<label class=l>Qurilmangiz nomi (ixtiyoriy)</label><input id=nm maxlength=30 placeholder="masalan: Akmal noutbuk">'+
+ '<div class=row><button class="btn ok" id=yes>Roziman — ulanib boshqaruvga ber</button><button class="btn no" id=no>Yo\\'q</button></div><div id=out></div>';
  document.getElementById('yes').onclick=accept;document.getElementById('no').onclick=decline;}
-(function(){const saved=JSON.parse(localStorage.getItem(LS)||'null');
- if(saved&&saved.secret){connectedUI(saved.name);connect(saved.secret,saved.name);return;}
+(function(){
+ if(localStorage.getItem(LS)||S.holat==='qabul'){doneUI();return;}
  if(S.holat==='yoq'){app.innerHTML="<h2>Taklif topilmadi</h2><p class=d>Havola noto'g'ri yoki o'chirilgan.</p>";return;}
  if(S.holat==='muddati_otgan'){app.innerHTML="<h2>Muddati o'tgan</h2><p class=d>Egasidan yangi havola so'rang.</p>";return;}
- if(S.holat==='qabul'){app.innerHTML="<h2>Allaqachon rozilik berilgan</h2><p class=d>Agar ulanish ko'rinmasa, egasidan yangi havola so'rang.</p>";return;}
+ if(S.holat==='rad'){app.innerHTML="<h2>Bekor qilingan</h2><p class=d>Rozilik berilmagan. Egasidan yangi havola so'rang.</p>";return;}
  consentUI();})();
 </script></body></html>"""
 
@@ -588,18 +578,81 @@ async def taklif_javob(token: str, b: JavobIn, request: Request):
     return ulanish.pc_invite_answer(token, bool(b.rozi), b.name or "", _site(request))
 
 
-@app.get("/t/{token}/agent.zip")
-async def taklif_agent_zip(token: str, request: Request):
+def _taklif_dev(token: str):
+    """Tasdiqlangan (qabul qilingan) taklif uchun qurilma yozuvi. Aks holda None."""
     from . import ulanish
     v = ulanish.pc_invite_get(token)
     if not v or v.get("holat") != "qabul" or not v.get("name"):
-        raise HTTPException(404, "Taklif tasdiqlanmagan")
+        return None, None
     dev = next((d for d in ulanish.pc_keys() if d.get("name") == v["name"]), None)
+    return v, dev
+
+
+@app.get("/t/{token}/agent.zip")
+async def taklif_agent_zip(token: str, request: Request):
+    v, dev = _taklif_dev(token)
     if not dev:
-        raise HTTPException(404, "Qurilma topilmadi")
+        raise HTTPException(404, "Taklif tasdiqlanmagan")
     data = _agent_zip_cfg(_site(request), v.get("turi") or "noutbuk", dev["name"], dev["key"])
     return Response(data, media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="hamroh_agent.zip"'})
+
+
+@app.get("/t/{token}/config.json")
+async def taklif_config(token: str, request: Request):
+    """Tasdiqlangan qurilma uchun tayyor config (kalit + to'liq ruxsat). Windows o'rnatuvchi shuni yuklab oladi."""
+    v, dev = _taklif_dev(token)
+    if not dev:
+        raise HTTPException(404, "Taklif tasdiqlanmagan")
+    cfg = _consent_cfg(_site(request), v.get("turi") or "noutbuk", dev["name"], dev["key"])
+    return Response(json.dumps(cfg, ensure_ascii=False, indent=2), media_type="application/json",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.get("/t/{token}/windows.bat")
+async def taklif_windows_bat(token: str, request: Request):
+    """Bir bosishli Windows o'rnatuvchi: HAMROH.exe ni yuklaydi, tayyor configni qo'yadi, ishga tushiradi va
+    kompyuter yoqilganda o'zi ishga tushadigan qiladi. Python kerak emas. Rozilik berilgach avtomatik yuklanadi."""
+    v, dev = _taklif_dev(token)
+    if not dev:
+        raise HTTPException(404, "Taklif tasdiqlanmagan")
+    site = _site(request)
+    bat = (
+        "@echo off\r\n"
+        "setlocal EnableExtensions\r\n"
+        f'set "SAYT={site}"\r\n'
+        f'set "TOKEN={token}"\r\n'
+        'set "DIR=%LOCALAPPDATA%\\HAMROH"\r\n'
+        "chcp 65001 >nul 2>&1\r\n"
+        "echo.\r\n"
+        "echo === HAMROH ulanmoqda (1-2 daqiqa, oynani yopmang) ===\r\n"
+        "echo.\r\n"
+        'if not exist "%DIR%" mkdir "%DIR%"\r\n'
+        'echo 1/3 Sozlama yuklanmoqda...\r\n'
+        'curl -fsSL -o "%DIR%\\config.json" "%SAYT%/t/%TOKEN%/config.json"\r\n'
+        "if errorlevel 1 (echo Internetni tekshiring va qayta oching. & pause & exit /b 1)\r\n"
+        'echo 2/3 HAMROH dasturi yuklanmoqda (~30 MB)...\r\n'
+        'curl -fsSL -o "%DIR%\\HAMROH.exe" "%SAYT%/o/hamroh.exe"\r\n'
+        "if errorlevel 1 (echo Dastur yuklanmadi. Qayta urinib ko'ring. & pause & exit /b 1)\r\n"
+        'set "STARTUP=%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"\r\n'
+        '> "%STARTUP%\\HAMROH.vbs" echo Set s = CreateObject("WScript.Shell")\r\n'
+        '>> "%STARTUP%\\HAMROH.vbs" echo s.CurrentDirectory = "%DIR%"\r\n'
+        '>> "%STARTUP%\\HAMROH.vbs" echo Do\r\n'
+        '>> "%STARTUP%\\HAMROH.vbs" echo   s.Run """%DIR%\\HAMROH.exe""", 0, True\r\n'
+        '>> "%STARTUP%\\HAMROH.vbs" echo   WScript.Sleep 5000\r\n'
+        '>> "%STARTUP%\\HAMROH.vbs" echo Loop\r\n'
+        'echo 3/3 Ishga tushirilmoqda...\r\n'
+        'start "" wscript "%STARTUP%\\HAMROH.vbs"\r\n'
+        "echo.\r\n"
+        "echo ======================================\r\n"
+        "echo   TAYYOR! Qurilma HAMROH ga ulandi.\r\n"
+        "echo   Bu oynani yopishingiz mumkin.\r\n"
+        "echo ======================================\r\n"
+        "timeout /t 8 >nul\r\n"
+    )
+    return Response(bat, media_type="application/octet-stream",
+                    headers={"Content-Disposition": 'attachment; filename="HAMROH-ulash.bat"',
+                             "Cache-Control": "no-store"})
 
 
 # Bir qatorli o'rnatish (kalitsiz: dasturda maxfiy narsa yo'q, qurilma faqat egasi ichki kodni kiritgandagina ulanadi)

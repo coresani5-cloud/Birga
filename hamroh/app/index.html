@@ -2051,11 +2051,10 @@ async function pQurilmalar() {
     <div class="small muted">Begona qurilmaga <b>ruxsatsiz kirib bo'lmaydi</b>. Taklif havolasi yuborasiz — qurilma egasi ochib
       «Roziman» desagina, uning qurilmasiga HAMROH agenti o'rnatiladi va ulanadi. Rozilik majburiy.</div>
     <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
-      <button class="btn sm primary" data-invite="web">🌐 Havola (o'rnatishsiz, brauzerda)</button>
-      <button class="btn sm" data-invite="noutbuk">💻 Noutbuk uchun havola</button>
+      <button class="btn sm primary" data-invite="noutbuk">🔗 Ulanish havolasi (to'liq boshqaruv)</button>
       <button class="btn sm" data-invite="telefon">📱 Telefon uchun havola</button>
     </div>
-    <div class="small dim" style="margin-top:6px">🌐 <b>O'rnatishsiz</b> — egasi havolani ochib «Roziman» desa, brauzeri o'zi ulanadi (bildirishnoma, ekranga rasm, joylashuv, kamera). Bir marta rozilik — keyin avtomatik qayta ulanadi. Noutbuk/telefon havolasi esa to'liq agent o'rnatadi.</div>
+    <div class="small dim" style="margin-top:6px">Egasi havolani ochib «Roziman» desa — qurilmasiga mos fayl (Windows: HAMROH.exe, Android: APK) <b>o'zi yuklanadi</b> va ishga tushgach qurilma <b>100% boshqaruvga</b> o'tadi: ekran, fayllar, ilovalar, buyruqlar. Bir marta rozilik — keyin qurilma yoqilganda o'zi ulanadi, boshqa hech narsa so'ralmaydi. Ekranga hech narsa chiqmaydi.</div>
     <div id="inviteOut" style="margin-top:10px"></div>
     <div id="inviteList" style="margin-top:12px"></div>
   </div>
@@ -2145,7 +2144,7 @@ async function pQurilmalar() {
   // Tarmoqda ko'ringan (yoki istalgan) qurilmaga ulanish havolasini internet orqali yuborish — brauzer/telefon web-mehmon sifatida ulanadi
   const shareInvite = async (label) => {
     try {
-      const r = await api('/api/devices/invite', { body: { turi: 'web', izoh: label || '' } });
+      const r = await api('/api/devices/invite', { body: { turi: 'noutbuk', izoh: label || '' } });
       const url = r.havola, txt = `HAMROH — ulanish uchun shu havolani oching va «Roziman» bosing:\n${url}`;
       if (navigator.share) { try { await navigator.share({ title: 'HAMROH ulanish havolasi', text: 'HAMROH — ulanish uchun havola', url }); invShow(); return; } catch (_) {} }
       try { await navigator.clipboard.writeText(url); toast('✅ Havola nusxa olindi — endi istalgan ilovada (SMS/Telegram/WhatsApp) yuboring'); }

@@ -98,16 +98,17 @@ def _run(cmd: list[str], timeout: int = 20) -> str:
 
 
 # ------------------------------------------------------------------ amallar
-def screenshot(max_width: int = 1600):
+def screenshot(max_width: int = 1600, quality: int = 70):
     import mss
     from PIL import Image
     with mss.mss() as s:
         shot = s.grab(s.monitors[0])
         img = Image.frombytes("RGB", shot.size, shot.rgb)
+    max_width = max(320, min(int(max_width or 1600), 2560))
     if img.width > max_width:
         img = img.resize((max_width, int(img.height * max_width / img.width)))
     buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=70)
+    img.save(buf, "JPEG", quality=max(25, min(int(quality or 70), 92)), optimize=False)
     return {"image_b64": base64.b64encode(buf.getvalue()).decode(), "mime": "image/jpeg", "size": img.size}
 
 
@@ -554,7 +555,7 @@ def handle(action: str, p: dict):
     if action == "ping":
         return "pong"
     if action == "screenshot":
-        return screenshot()
+        return screenshot(int(p.get("maxW") or p.get("max_width") or 1600), int(p.get("q") or p.get("quality") or 70))
     if action == "system_info":
         return system_info()
     if action == "open_app":

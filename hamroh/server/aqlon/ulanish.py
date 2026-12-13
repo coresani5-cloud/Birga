@@ -319,6 +319,21 @@ def pc_remove(name: str) -> dict:
     return {"ok": True}
 
 
+def pc_clean() -> dict:
+    """Takroriy/eski nusxalarni tozalaydi: hozir ulanmagan yozuvlarni ro'yxatdan oladi, LEKIN bekor qilmaydi —
+    agenti hali o'rnatilgan haqiqiy qurilma imzolangan kaliti (hs1.) bilan qayta ulanganda o'zi ro'yxatga qaytadi."""
+    from .pc_hub import hub
+    online = set(hub.online)
+    keep, olib = [], []
+    for d in pc_keys():
+        (keep if d.get("name") in online else olib).append(d)
+    if olib:
+        db.kv_set("conn:pc", {"app": "pc", "qurilmalar": keep})
+        db.audit("boshliq", "pc_clean", {"olingan": [d.get("name") for d in olib]})
+    return {"ok": True, "tozalandi": len(olib), "qoldi": len(keep),
+            "olingan": [d.get("name") for d in olib]}
+
+
 def listing() -> dict:
     from .pc_hub import hub
     ig, oc, ws = get("instagram"), get("onec"), get("windsor")

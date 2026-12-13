@@ -783,7 +783,10 @@ function openLive(kind, dev) {
       state.busy = true;
       const cam = state.src.startsWith('cam');
       const act = cam ? 'cam_frame' : 'screenshot';
-      const prm = cam ? { kamera: state.src.split(':')[1], maxW: 720 } : {};
+      // Jonli ekran yengil kadrlar bilan oqadi (tezroq); boshqaruv rejimida yana ham yengilroq
+      const ph = kind === 'telefon';
+      const prm = cam ? { kamera: state.src.split(':')[1], maxW: 720 }
+        : (state.control ? { maxW: ph ? 820 : 1100, q: ph ? 55 : 48 } : { maxW: ph ? 900 : 1366, q: 60 });
       try {
         const r = await api('/api/pc/' + act + '?pc=' + encodeURIComponent(state.dev), { body: prm, noLogout: true });
         if (!state.stop) {
@@ -802,7 +805,10 @@ function openLive(kind, dev) {
       } catch (e) { if (!state.stop) meta.textContent = '⚠️ ' + e.message; }
       state.busy = false;
     }
-    if (!state.stop) state.timer = setTimeout(tick, state.src.startsWith('cam') ? 250 : (state.control ? 450 : 700));
+    // busy-guard kadrlarni navbatga qo'ymaydi; PC boshqaruvida deyarli darhol keyingi kadr — eng yuqori tezlik.
+    // Telefonda tizim skrinshotni ~sekundiga 1-2 marta cheklaydi, shuning uchun intervali kattaroq.
+    const nextMs = state.src.startsWith('cam') ? 200 : (state.control ? (kind === 'telefon' ? 600 : 60) : 400);
+    if (!state.stop) state.timer = setTimeout(tick, nextMs);
   };
   tick();
 }
@@ -1975,6 +1981,7 @@ async function pQurilmalar() {
       <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
         <button class="btn sm" data-img="show_image" data-devname="${esc(x.nomi)}" data-out="dev-${i}">🖼 Ekranga rasm chiqarish</button>
         <button class="btn sm" data-img="wallpaper" data-devname="${esc(x.nomi)}" data-out="dev-${i}">🏞 Fon (wallpaper) qilish</button>
+        <button class="btn sm" data-devdel="${esc(x.nomi)}" style="margin-left:auto;color:#fca5a5">🗑 Ro'yxatdan o'chirish</button>
       </div>
       <div data-out="dev-${i}" style="margin-top:12px"></div></div>`;
   };
@@ -2028,6 +2035,12 @@ async function pQurilmalar() {
           <button class="btn sm" data-copy="cmdWin2">📋 Nusxa</button></div>
         <div class="small dim">Chiqqan 6 belgili kodni yuqoridagi «Kod» maydoniga yozib «Ulash» ni bosing. Shundan keyin qurilma doim ulangan bo'ladi.</div>
       </div></details></div>
+    ${q.filter(x => x.ulangan === false).length ? `<div class="card" style="margin-bottom:12px;border-color:#7c5c1e">
+      <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div class="small">Ro'yxatda <b>${q.length}</b> ta qurilma bor, shundan <b>${q.filter(x => x.ulangan !== false).length}</b> tasi ulangan.
+          Eski/takroriy nusxalar bo'lsa, ulanmaganlarini bir bosishda tozalang (haqiqiy qurilma agenti qayta ulansa o'zi qaytadi).</div>
+        <button class="btn sm" id="devClean" style="color:#fbbf24">🧹 Ulanmagan nusxalarni tozalash</button>
+      </div></div>` : ''}
     <div class="grid g2">
     ${q.map((x, i) => devCard(x, i)).join('')}
     ${tel.length ? '' : emptyCard('mic', 'Telefon (Android)')}
@@ -2095,6 +2108,19 @@ async function pQurilmalar() {
     };
     inp.click();
   });
+  // Bitta qurilmani ro'yxatdan o'chirish
+  $$('[data-devdel]', el).forEach(b => b.onclick = async () => {
+    const nm = b.dataset.devdel;
+    if (!confirm(`«${nm}» qurilmasi ro'yxatdan o'chirilsinmi? (Agar qurilma hali ishlasa va qayta ulansa, yangi kod bilan ulashingiz kerak bo'ladi.)`)) return;
+    try { await api('/api/ulanish/pc?name=' + encodeURIComponent(nm), { method: 'DELETE' }); toast('✅ ' + nm + ' o\'chirildi'); setTimeout(pQurilmalar, 600); }
+    catch (er) { toast('⚠️ ' + er.message); } });
+  // Ulanmagan takroriy nusxalarni tozalash
+  const cl = $('#devClean'); if (cl) cl.onclick = async () => {
+    if (!confirm('Hozir ulanmagan qurilma nusxalari ro\'yxatdan olinsinmi? Haqiqiy qurilma agenti qayta ulansa — o\'zi ro\'yxatga qaytadi.')) return;
+    cl.disabled = true; cl.textContent = 'Tozalanmoqda…';
+    try { const r = await api('/api/devices/clean', { method: 'POST', body: {} });
+      toast(r.tozalandi ? `✅ ${r.tozalandi} ta nusxa tozalandi` : 'Tozalanadigan nusxa yo\'q'); setTimeout(pQurilmalar, 700); }
+    catch (er) { cl.disabled = false; cl.textContent = '🧹 Ulanmagan nusxalarni tozalash'; toast('⚠️ ' + er.message); } };
 }
 
 /* =====================================================================

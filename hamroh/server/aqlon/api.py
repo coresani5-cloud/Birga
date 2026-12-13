@@ -191,6 +191,13 @@ async def devices_waiting():
                          for k, v in hub.waiting.items()]}
 
 
+@app.post("/api/devices/clean", dependencies=[Depends(auth)])
+async def devices_clean():
+    """Takroriy/eski (ulanmagan) qurilma nusxalarini tozalaydi; haqiqiy qurilma qayta ulansa o'zi qaytadi."""
+    from . import ulanish
+    return ulanish.pc_clean()
+
+
 @app.websocket("/ws/pair")
 async def ws_pair(ws: WebSocket, code: str = "", turi: str = "noutbuk", name: str = ""):
     await hub.wait_pair(ws, code, turi, name or turi)

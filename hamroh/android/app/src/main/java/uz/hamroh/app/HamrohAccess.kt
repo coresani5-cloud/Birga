@@ -253,7 +253,8 @@ class HamrohAccess : AccessibilityService() {
 
     fun foreground(): String = rootInActiveWindow?.packageName?.toString() ?: currentPackage
 
-    fun screenshot(maxW: Int = 1280): JSONObject {
+    fun screenshot(maxW: Int = 1280, quality: Int = 70): JSONObject {
+        val mw = maxW.coerceIn(320, 2560); val q = quality.coerceIn(25, 92)
         if (Build.VERSION.SDK_INT < 30) throw IllegalStateException("Skrinshot Android 11 va undan yuqorida ishlaydi")
         val latch = CountDownLatch(1)
         var bmp: Bitmap? = null
@@ -273,9 +274,9 @@ class HamrohAccess : AccessibilityService() {
         })
         latch.await(10, TimeUnit.SECONDS)
         var b = bmp ?: throw IllegalStateException("Skrinshot olinmadi ($err)")
-        if (b.width > maxW) b = Bitmap.createScaledBitmap(b, maxW, b.height * maxW / b.width, true)
+        if (b.width > mw) b = Bitmap.createScaledBitmap(b, mw, b.height * mw / b.width, true)
         val out = ByteArrayOutputStream()
-        b.compress(Bitmap.CompressFormat.JPEG, 70, out)
+        b.compress(Bitmap.CompressFormat.JPEG, q, out)
         return JSONObject().put("image_b64", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).put("mime", "image/jpeg")
     }
 }

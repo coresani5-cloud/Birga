@@ -209,7 +209,7 @@ object Actions {
         "type_text" -> HamrohAccess.need().typeText(str(p, "text", "matn"), p.optBoolean("enter", false), str(p, "maydon", "field"))
         "click_text" -> HamrohAccess.need().clickText(str(p, "text", "matn"), i(p, "index", def = 0), p.optBoolean("uzoq", false))
         "screen_text" -> HamrohAccess.need().screenText()
-        "screenshot" -> HamrohAccess.need().screenshot()
+        "screenshot" -> HamrohAccess.need().screenshot(i(p, "maxW", "max_width", def = 1280), i(p, "q", "quality", def = 70))
         "wait" -> { Thread.sleep((d(p, "sekund", "seconds", def = 1.0).coerceIn(0.0, 120.0) * 1000).toLong()); JSONObject().put("kutildi", true) }
         "steps" -> steps(svc, p.optJSONArray("qadamlar") ?: p.optJSONArray("steps") ?: JSONArray())
         // ---- to'liq boshqaruv: ilovalar ro'yxati, istalgan intent, sozlamalar sahifalari, media, tizim tugmalari

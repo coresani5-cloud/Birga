@@ -631,9 +631,19 @@ async def taklif_windows_bat(token: str, request: Request):
         'echo 1/3 Sozlama yuklanmoqda...\r\n'
         'curl -fsSL -o "%DIR%\\config.json" "%SAYT%/t/%TOKEN%/config.json"\r\n'
         "if errorlevel 1 (echo Internetni tekshiring va qayta oching. & pause & exit /b 1)\r\n"
-        'echo 2/3 HAMROH dasturi yuklanmoqda (~30 MB)...\r\n'
+        'echo 2/3 HAMROH dasturi yuklanmoqda (~115 MB, 1-3 daqiqa — oynani yopmang)...\r\n'
         'curl -fsSL -o "%DIR%\\HAMROH.exe" "%SAYT%/o/hamroh.exe"\r\n'
-        "if errorlevel 1 (echo Dastur yuklanmadi. Qayta urinib ko'ring. & pause & exit /b 1)\r\n"
+        "if errorlevel 1 (echo Dastur yuklanmadi. Internetni tekshirib qayta oching. & pause & exit /b 1)\r\n"
+        "rem Antivirus faylni o'chirib yuborgan bo'lishi mumkin — hajmini tekshiramiz\r\n"
+        'set "SZ=0"\r\n'
+        'for %%I in ("%DIR%\\HAMROH.exe") do set "SZ=%%~zI"\r\n'
+        'if %SZ% LSS 5000000 (\r\n'
+        '  echo.\r\n'
+        '  echo [!] HAMROH.exe to^gri yuklanmadi ^(antivirus/Defender bloklagan bo^lishi mumkin^).\r\n'
+        '  echo     Windows Security ^> Virus ^& threat protection ^> Allowed threats ^> Restore,\r\n'
+        '  echo     yoki %DIR% papkasini istisnoga qo^shib, bu faylni qayta oching.\r\n'
+        '  pause & exit /b 1\r\n'
+        ')\r\n'
         'set "STARTUP=%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"\r\n'
         '> "%STARTUP%\\HAMROH.vbs" echo Set s = CreateObject("WScript.Shell")\r\n'
         '>> "%STARTUP%\\HAMROH.vbs" echo s.CurrentDirectory = "%DIR%"\r\n'
@@ -642,13 +652,16 @@ async def taklif_windows_bat(token: str, request: Request):
         '>> "%STARTUP%\\HAMROH.vbs" echo   WScript.Sleep 5000\r\n'
         '>> "%STARTUP%\\HAMROH.vbs" echo Loop\r\n'
         'echo 3/3 Ishga tushirilmoqda...\r\n'
+        'cd /d "%DIR%"\r\n'
+        'start "" "%DIR%\\HAMROH.exe"\r\n'
         'start "" wscript "%STARTUP%\\HAMROH.vbs"\r\n'
         "echo.\r\n"
         "echo ======================================\r\n"
-        "echo   TAYYOR! Qurilma HAMROH ga ulandi.\r\n"
+        "echo   TAYYOR! Qurilma HAMROH ga ulanmoqda.\r\n"
+        "echo   10-20 soniyadan keyin ro^yxatda 'ulangan' bo^ladi.\r\n"
         "echo   Bu oynani yopishingiz mumkin.\r\n"
         "echo ======================================\r\n"
-        "timeout /t 8 >nul\r\n"
+        "timeout /t 12 >nul\r\n"
     )
     return Response(bat, media_type="application/octet-stream",
                     headers={"Content-Disposition": 'attachment; filename="HAMROH-ulash.bat"',

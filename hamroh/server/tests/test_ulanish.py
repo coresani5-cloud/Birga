@@ -82,8 +82,8 @@ def test_pc_key_and_ws_auth(net):
     c = TestClient(__import__("aqlon.api", fromlist=["app"]).app)
     r = c.post("/api/ulanish/pc", json={"name": "mening noutbukim", "turi": "noutbuk"}, headers=H).json()
     cfg = r["config"]
-    assert r["name"] == "mening-noutbukim" and cfg["secret"].startswith("hamrohpc_") and cfg["server_url"].endswith("/ws/pc")
-    assert ulanish.pc_auth(cfg["secret"]) and not ulanish.pc_auth("hamrohpc_xato") and not ulanish.pc_auth("")
+    assert r["name"] == "mening-noutbukim" and cfg["secret"].startswith("hs1.") and cfg["server_url"].endswith("/ws/pc")
+    assert ulanish.pc_auth(cfg["secret"]) and not ulanish.pc_auth("hs1.xato") and not ulanish.pc_auth("")
     lst = c.get("/api/ulanish", headers=H).json()
     assert lst["pc"]["qurilmalar"][0]["name"] == "mening-noutbukim" and cfg["secret"] not in str(lst)
     for turi, fayl in (("noutbuk", "hamroh_agent.py"), ("telefon", "hamroh_phone.py")):

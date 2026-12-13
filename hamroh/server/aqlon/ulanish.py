@@ -294,10 +294,11 @@ def pc_make(name: str, turi: str) -> dict:
 
 
 def pc_new(name: str, server_url: str, turi: str = "noutbuk") -> dict:
-    """Qurilma (noutbuk / telefon / web mehmon) uchun alohida kalit va config.json."""
+    """Qurilma (noutbuk / telefon / web mehmon) uchun alohida kalit va config.json.
+    Kalit IMZOLANGAN (hs1.) — server qayta ishga tushsa yoki bazasi tozalansa ham qurilma o'zi qayta ulanadi."""
     turi = turi if turi in ("telefon", "web") else "noutbuk"
     name = re.sub(r"[^A-Za-z0-9_-]", "-", (name or turi).strip())[:30] or turi
-    key = "hamrohpc_" + secrets.token_urlsafe(32)
+    key = signed_key(name, turi)
     devs = [d for d in pc_keys() if d.get("name") != name] + [{"name": name, "key": key, "turi": turi, "qoshilgan": db.now()}]
     db.kv_set("conn:pc", {"app": "pc", "qurilmalar": devs})
     db.audit("boshliq", "pc_key_new", {"name": name, "turi": turi})

@@ -279,8 +279,14 @@ code.cmd{flex:1;min-width:0;display:block;padding:9px 12px;border-radius:10px;ba
 .live-ov.on{display:flex}
 .live-top{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
 .live-top .btn{min-width:92px}
-.live-img{max-width:min(96vw,760px);max-height:72vh;width:auto;border-radius:16px;border:1px solid var(--line2);background:#000;box-shadow:0 20px 60px -20px rgba(0,0,0,.8)}
+.live-img{max-width:min(96vw,980px);max-height:78vh;width:auto;height:auto;border-radius:16px;border:1px solid var(--line2);background:#000;box-shadow:0 20px 60px -20px rgba(0,0,0,.8)}
 .live-meta{font-size:12.5px;color:var(--muted)}
+/* Boshqaruv rejimi — ekran qurilmadagidek butun oynani egallaydi, boshqaruv tugmalari ustida suzib turadi */
+.live-ov.ctl{padding:0;gap:0}
+.live-ov.ctl .live-img{max-width:100vw;max-height:100vh;border-radius:0;border:0;box-shadow:none}
+.live-ov.ctl .live-top{position:absolute;top:calc(6px + var(--safe-t));left:8px;right:56px;z-index:3;opacity:.92;justify-content:flex-start}
+.live-ov.ctl .live-ctl{position:absolute;left:8px;right:8px;bottom:calc(8px + var(--safe-b));z-index:3;background:rgba(2,10,14,.72);padding:6px;border-radius:12px}
+.live-ov.ctl .live-meta{position:absolute;top:calc(54px + var(--safe-t));left:0;right:0;z-index:3;text-align:center;pointer-events:none;text-shadow:0 1px 4px #000}
 .live-x{position:absolute;top:calc(12px + var(--safe-t));right:14px;width:42px;height:42px;border-radius:50%;border:1px solid var(--line2);background:var(--card2);color:var(--text);font-size:20px}
 .skel{background:linear-gradient(90deg,rgba(148,163,184,.08),rgba(148,163,184,.16),rgba(148,163,184,.08));
   background-size:200% 100%;animation:sk 1.2s infinite;border-radius:12px;min-height:110px}
@@ -765,7 +771,10 @@ function openLive(kind, dev) {
   ov.querySelector('#liveCtlBtn').onclick = () => {
     state.control = !state.control;
     ov.querySelector('#liveCtlBtn').classList.toggle('primary', state.control);
-    if (state.control && kind !== 'telefon' && state.src !== 'screen') { state.src = 'screen'; ov.querySelectorAll('[data-src]').forEach(x => x.classList.toggle('primary', x.dataset.src === 'screen')); }
+    if (state.control && state.src !== 'screen') { state.src = 'screen'; ov.querySelectorAll('[data-src]').forEach(x => x.classList.toggle('primary', x.dataset.src === 'screen')); }
+    ov.classList.toggle('ctl', state.control);                          // ekran butun oynani egallaydi
+    if (state.control) { try { ov.requestFullscreen && ov.requestFullscreen(); } catch (e) {} }
+    else { try { document.fullscreenElement && document.exitFullscreen(); } catch (e) {} }
     syncCtl();
   };
   const tick = async () => {
@@ -801,7 +810,8 @@ function closeLive() {
   if (LIVE) { LIVE.stop = true; clearTimeout(LIVE.timer);
     if (LIVE.kind === 'telefon') { try { api('/api/pc/live_off?pc=' + encodeURIComponent(LIVE.dev), { body: {}, noLogout: true }); } catch (e) {} }
     LIVE = null; }
-  const ov = document.getElementById('liveOv'); if (ov) ov.classList.remove('on');
+  const ov = document.getElementById('liveOv'); if (ov) ov.classList.remove('on', 'ctl');
+  try { document.fullscreenElement && document.exitFullscreen(); } catch (e) {}
 }
 async function api(path, opt = {}) {
   const headers = Object.assign({}, opt.headers || {});

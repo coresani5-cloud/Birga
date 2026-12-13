@@ -2092,7 +2092,7 @@ async function pQurilmalar() {
     if (d && 'image_b64' in d && !d.image_b64) o.innerHTML = `<div class="small down">⚠️ Rasm kelmadi: HAMROH ilovasiga kamera ruxsatini bering (Sozlamalar → Ilovalar → HAMROH → Ruxsatlar).</div>`;
     else if (d && d.image_b64) o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Rasm">${d.galereya ? `<div class="small dim">Galereyaga saqlandi: ${esc(d.galereya)}</div>` : ''}`;
     else if (d && d.saqlandi && d.galereya) o.innerHTML = `<div class="small up">🎥 Video yozildi (${esc(d.soniya)} s, ${esc(d.kamera)} kamera) — galereyada: ${esc(d.galereya)}</div>`;
-    else if (d && Array.isArray(d.qurilmalar)) o.innerHTML = `<div class="small up">🌐 ${esc(d.tarmoq || '')} — ${d.soni} ta qurilma topildi (sizning IP: ${esc(d.mening_ip || '')})</div>
+    else if (d && Array.isArray(d.qurilmalar)) o.innerHTML = `<div class="small up">🌐 ${esc(d.tarmoq || '')} — ${d.soni} ta qurilma topildi (sizning IP: ${esc(d.mening_ip || '')})</div>${d.eslatma ? `<div class="small down">ℹ️ ${esc(d.eslatma)}</div>` : ''}
       <div class="list" style="margin-top:8px">${d.qurilmalar.map(x => `<div class="li"><div class="t">
         <b>${x.router ? '📶 ' : x.ozim ? '⭐ ' : '•'} ${esc(x.nomi || x.ip)}</b>${x.ishlab_chiqaruvchi ? ` <span class="badge">${esc(x.ishlab_chiqaruvchi)}</span>` : ''}${x.ozim ? ' <span class="badge b-ok">bu qurilma</span>' : x.router ? ' <span class="badge">router</span>' : ''}
         <div class="dim">IP: ${esc(x.ip)}${x.mac ? ` · ID (MAC): ${esc(x.mac)}` : ''}${(x.xizmatlar && x.xizmatlar.length) ? ` · ${x.xizmatlar.map(esc).join(', ')}` : ''}</div></div>

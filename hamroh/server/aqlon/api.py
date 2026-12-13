@@ -4,6 +4,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import time
 from datetime import timedelta
 from pathlib import Path
@@ -1014,11 +1015,78 @@ async def sync_now():
     return await sync_all()
 
 
+_SCAN_ACTIONS = ("network_scan", "tarmoq", "lan", "wifi_qurilmalar", "scan_network")
+
+# Server tomoni zaxira: eski agent (network_scan amalini bilmaydigan) uchun ham WiFi/LAN qurilmalarini ko'rsatish.
+# Har qanday versiyadagi agent `run_command` ni biladi — shuning uchun `arp -a` orqali ulangan qurilmalarni olamiz.
+_OUI_SRV = {
+    "fc:fb:fb": "Apple", "a4:83:e7": "Apple", "f0:18:98": "Apple", "3c:15:c2": "Apple", "d0:81:7a": "Apple",
+    "ac:de:48": "Apple", "88:66:5a": "Apple", "f4:f5:d8": "Google", "da:a1:19": "Google", "00:1a:11": "Google",
+    "50:8f:4c": "Xiaomi", "64:09:80": "Xiaomi", "fc:64:ba": "Xiaomi", "28:6c:07": "Xiaomi", "a4:50:46": "Xiaomi",
+    "00:1d:7e": "Cisco", "00:50:56": "VMware", "08:00:27": "VirtualBox", "b8:27:eb": "Raspberry Pi",
+    "dc:a6:32": "Raspberry Pi", "e4:5f:01": "Raspberry Pi", "00:0c:29": "VMware", "f8:ff:c2": "Apple",
+    "ac:bc:32": "Apple", "40:b0:76": "Asus", "2c:56:dc": "Asus", "38:d5:47": "Asus", "1c:b7:2c": "Asus",
+    "d4:6e:0e": "TP-Link", "50:c7:bf": "TP-Link", "a4:2b:b0": "TP-Link", "14:cc:20": "TP-Link",
+    "00:12:fb": "Samsung", "5c:0a:5b": "Samsung", "e8:50:8b": "Samsung", "34:23:ba": "Samsung",
+    "00:1e:c2": "Apple", "9c:b6:d0": "Rivet/Intel", "3c:a6:f6": "Apple", "48:5a:3f": "Wistron",
+}
+
+
+def _vendor_srv(mac: str) -> str:
+    return _OUI_SRV.get((mac or "")[:8].lower(), "")
+
+
+async def _scan_via_arp(pc: str | None) -> dict:
+    """arp -a buyrug'i orqali (eski agentlar ham qo'llaydi) tarmoqdagi qurilmalar ro'yxatini tuzadi."""
+    import re
+    r = await hub.call("run_command", {"cmd": "arp -a"}, pc=pc or None, timeout=40)
+    if not r.get("ok"):
+        return r
+    data = r.get("data") or {}
+    out = ""
+    for k in ("stdout", "chiqish", "natija", "output", "text"):
+        if isinstance(data.get(k), str) and data[k].strip():
+            out = data[k]; break
+    if not out and isinstance(data, str):
+        out = data
+    mening_ip = ""
+    mi = re.search(r"Interface:\s*(\d+\.\d+\.\d+\.\d+)", out)
+    if mi:
+        mening_ip = mi.group(1)
+    seen, qur = set(), []
+    pat = re.compile(r"(\d{1,3}(?:\.\d{1,3}){3})[\s\S]{0,40}?((?:[0-9a-fA-F]{2}[-:]){5}[0-9a-fA-F]{2})")
+    for ip, mac in pat.findall(out):
+        mac = mac.replace("-", ":").lower()
+        if ip in seen or ip.endswith(".255") or ip.startswith(("224.", "239.", "255.")):
+            continue
+        if mac in ("ff:ff:ff:ff:ff:ff",) or mac.startswith(("01:00:5e", "33:33", "ff:ff")):
+            continue
+        seen.add(ip)
+        last = ip.rsplit(".", 1)[-1]
+        qur.append({"ip": ip, "mac": mac, "nomi": ip,
+                    "ishlab_chiqaruvchi": _vendor_srv(mac),
+                    "router": last == "1", "ozim": bool(mening_ip) and ip == mening_ip})
+    qur.sort(key=lambda d: tuple(int(x) for x in d["ip"].split(".")))
+    tarmoq = (mening_ip.rsplit(".", 1)[0] + ".0/24") if mening_ip else ""
+    return {"ok": True, "data": {"qurilmalar": qur, "soni": len(qur), "tarmoq": tarmoq,
+                                 "mening_ip": mening_ip, "manba": "arp"}, "pc": r.get("pc")}
+
+
 @app.post("/api/pc/{action}", dependencies=[Depends(auth)])
 async def pc_action(action: str, params: dict | None = None, pc: str | None = None):
-    slow = action in ("network_scan", "tarmoq", "lan", "wifi_qurilmalar", "scan_network")
-    return await hub.call(action, params or {}, pc=pc or None,
-                          timeout=(90 if slow else 120 if action in ("video", "show_image", "wallpaper", "ekranga_chiqar") else 60))
+    slow = action in _SCAN_ACTIONS
+    r = await hub.call(action, params or {}, pc=pc or None,
+                       timeout=(90 if slow else 120 if action in ("video", "show_image", "wallpaper", "ekranga_chiqar") else 60))
+    # Eski agent network_scan ni bilmasa — server o'zi arp -a orqali ro'yxat tuzadi (hech narsa o'rnatish shart emas)
+    if slow and not r.get("ok") and re.search(r"Noma'?lum amal", str(r.get("error") or ""), re.I):
+        try:
+            fb = await _scan_via_arp(pc)
+            if fb.get("ok"):
+                fb["data"]["eslatma"] = "Eski agent orqali (arp) — to'liq ro'yxat uchun HAMROH.exe ni yangilang"
+                return fb
+        except Exception as e:  # noqa
+            log.warning("network_scan arp zaxira xatosi: %s", e)
+    return r
 
 
 VOICE_NOTE = ("[Bu buyruq egamning {turi}idan ({name}) ovoz bilan, ilovani ochmasdan aytildi: \"HAMROH, ...\". Amalni AYNAN SHU "

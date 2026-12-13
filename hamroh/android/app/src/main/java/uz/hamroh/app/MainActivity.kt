@@ -173,6 +173,8 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var toggle: Button
     private var webLoaded = false
+    private var customView: View? = null                    // HTML to'liq-ekran (jonli boshqaruv)
+    private var customCb: WebChromeClient.CustomViewCallback? = null
 
     private fun showWeb(on: Boolean) {
         setupView.visibility = if (on) View.GONE else View.VISIBLE
@@ -217,12 +219,34 @@ class MainActivity : Activity() {
                 // mikrofon/kamera: faqat o'z saytimizga va ilova ruxsati berilgan bo'lsa
                 if (request.origin.host == host) request.grant(request.resources) else request.deny()
             }
+            // HTML to'liq-ekran (jonli boshqaruvda ekran qurilmadagidek butun ekranni egallasin)
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                if (customView != null) { callback.onCustomViewHidden(); return }
+                customView = view; customCb = callback
+                (window.decorView as android.widget.FrameLayout).addView(view,
+                    android.widget.FrameLayout.LayoutParams(-1, -1))
+                web.visibility = View.GONE
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+            }
+            override fun onHideCustomView() {
+                val v = customView ?: return
+                (window.decorView as android.widget.FrameLayout).removeView(v)
+                customView = null
+                customCb?.onCustomViewHidden(); customCb = null
+                web.visibility = View.VISIBLE
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            }
         }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            customView != null -> web.evaluateJavascript("document.exitFullscreen&&document.exitFullscreen()", null)
             web.visibility == View.VISIBLE && web.canGoBack() -> web.goBack()
             setupView.visibility == View.VISIBLE && webLoaded -> showWeb(true)
             else -> @Suppress("DEPRECATION") super.onBackPressed()

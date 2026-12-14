@@ -414,3 +414,28 @@ body[data-view="visit"] .active-visit-bar{display:none}
   #pickerCard .row .search{flex-basis:100%}
   #pickerCard .row #pkSel{flex:1}
 }
+
+/* ---------- Tashrif: Boshlash / Tugatish, Tanlash, yakunlash oynasi ---------- */
+.visit-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;position:relative;z-index:1}
+.btn-big{padding:15px 18px;font-size:16px}
+.btn-ok.btn-big{font-size:17px}
+.visit-hero .btn-sm.btn-ghost{position:relative;z-index:1;background:rgba(255,255,255,.08)}
+.pk-row{grid-template-columns:56px minmax(0,1fr) auto}
+.pk-pick{min-width:118px}
+.pk-unit{min-width:30px}
+.more-card summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.more-card summary::-webkit-details-marker{display:none}
+.more-card summary::after{content:"▾";color:var(--b5);font-size:18px;transition:.2s}
+.more-card[open] summary::after{transform:rotate(180deg)}
+.more-card summary h3{margin:0}
+.more-body{margin-top:14px}
+.end-sec{border:1px solid var(--line);background:rgba(2,12,44,.45);border-radius:16px;padding:12px;margin:10px 0}
+.end-h{font-weight:800;color:#fff;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fab.is-ready{background:linear-gradient(180deg,#4ade80,#16a34a);box-shadow:0 12px 30px rgba(22,163,74,.45), inset 0 1px 0 rgba(255,255,255,.5)}
+.pick[data-due]{cursor:pointer}
+@media (max-width:780px){
+  .pk-row{grid-template-columns:48px minmax(0,1fr);grid-template-areas:"i t" "q q"}
+  .pk-row .pk-pick{grid-area:q;justify-self:end}
+  .visit-btns{gap:8px}
+  .btn-big{padding:14px 10px;font-size:15px}
+}

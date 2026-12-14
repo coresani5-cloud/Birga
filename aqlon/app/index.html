@@ -1502,7 +1502,7 @@ function closeModal() { $('#modal').classList.add('hidden'); $('#modal').innerHT
 /* =====================================================================
    4. Vazifalar + buyruqlar
    ===================================================================== */
-const VF = [['ochiq', 'Ochiq'], ['muddati_otgan', "Muddati o'tgan"], ['bajarildi', 'Bajarilgan'], ['', 'Hammasi']];
+const VF = [['ochiq', 'Ochiq'], ['doimiy', '♾ Doimiy'], ['vaqtinchalik', 'Vaqtinchalik'], ['muddati_otgan', "Muddati o'tgan"], ['bajarildi', 'Bajarilgan'], ['', 'Hammasi']];
 const PRI = { shoshilinch: ['b-bad', 'Shoshilinch'], yuqori: ['b-warn', 'Yuqori'], oddiy: ['b-info', 'Oddiy'], past: ['', 'Past'] };
 const ST = { yangi: 'Yangi', qabul: 'Qabul qilindi', jarayonda: 'Jarayonda', bajarildi: 'Bajarildi', kechikdi: 'Kechikdi', rad: 'Rad etildi' };
 function pilotNote(r) { return r && r.pilot_rejimi ? `<div class="confirm pilotc small"><b>🧪 Pilot rejimi — yuborilmadi.</b> Shunday yuborilgan bo'lardi:<div style="margin-top:6px">${kv(r.korinish)}</div></div>` : ''; }
@@ -1516,9 +1516,10 @@ async function pVazifalar() {
   <div class="card span2"><div class="row" style="margin-bottom:10px"><div class="tabs" style="margin:0">${VF.map(([k, n]) => `<button class="chip ${S.vf === k ? 'on' : ''}" data-vf="${k}">${n}</button>`).join('')}</div><span class="spacer"></span>
     <button class="btn primary sm" id="addTask">${ic('plus')} Vazifa</button></div>
     <div class="list">${t.vazifalar.map(v => { const p = PRI[v.priority] || ['', v.priority]; const late = v.status !== 'bajarildi' && v.deadline && v.deadline < new Date().toISOString().slice(0, 16).replace('T', ' ');
-      return `<div class="task"><button class="check ${v.status === 'bajarildi' ? 'on' : ''}" data-done="${v.id}" title="Bajarildi">${v.status === 'bajarildi' ? '✓' : ''}</button>
-      <div class="t"><b>${esc(v.title)}</b><div class="small muted">${esc(v.xodim || '—')} · <span class="${late ? 'down' : ''}">${v.deadline ? 'muddat ' + esc(v.deadline) : 'muddatsiz'}</span>${v.comment ? ' · 💬 ' + esc(v.comment) : ''}</div>
-      <div class="row" style="margin-top:6px"><span class="badge ${p[0]}">${p[1]}</span>
+      const doim = v.turi === 'doimiy';
+      return `<div class="task">${doim ? '<span class="check" title="Doimiy vazifa" style="display:grid;place-items:center">♾</span>' : `<button class="check ${v.status === 'bajarildi' ? 'on' : ''}" data-done="${v.id}" title="Bajarildi">${v.status === 'bajarildi' ? '✓' : ''}</button>`}
+      <div class="t"><b>${esc(v.title)}</b><div class="small muted">${esc(v.xodim || '—')} · ${doim ? '<b>doimiy</b>' : `<span class="${late ? 'down' : ''}">${v.deadline ? 'muddat ' + esc(v.deadline) : 'muddatsiz'}</span>`}${v.comment ? ' · 💬 ' + esc(v.comment) : ''}</div>
+      <div class="row" style="margin-top:6px"><span class="badge ${p[0]}">${p[1]}</span><button class="btn sm ghost" data-edit="${v.id}" title="Tahrirlash">✏️ Tahrirlash</button>
         <select class="input" style="width:auto;padding:4px 8px;font-size:12.5px" data-st="${v.id}">${Object.entries(ST).map(([k, n]) => `<option value="${k}" ${k === v.status ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <span class="stars">${[1, 2, 3, 4, 5].map(i => `<button data-rate="${v.id}:${i}" title="${i}">★</button>`).join('')}</span></div></div></div>`; }).join('') || '<div class="empty">Vazifa yo\'q</div>'}</div></div>
   <div class="card"><div class="row" style="margin-bottom:10px"><h3 style="margin:0">${ic('receipt')} Buyruqlar va qonunlar</h3><span class="spacer"></span><button class="btn sm" id="addDir">${ic('plus')}</button></div>
@@ -1529,6 +1530,7 @@ async function pVazifalar() {
       <div class="small"><span class="down">Tanishmagan:</span> ${b.tanishmagan.map(esc).join(', ') || '—'}</div></details>`; }).join('') || '<div class="empty">Hali yo\'q</div>'}</div></div></div>`;
   $$('[data-vf]', el).forEach(b => b.onclick = () => { S.vf = b.dataset.vf; pVazifalar(); });
   $$('[data-done]', el).forEach(b => b.onclick = () => setTask(b.dataset.done, { status: 'bajarildi' }));
+  $$('[data-edit]', el).forEach(b => b.onclick = () => vazifaForm(t.vazifalar.find(v => String(v.id) === b.dataset.edit)));
   $$('[data-st]', el).forEach(s => s.onchange = () => setTask(s.dataset.st, { status: s.value }));
   $$('[data-rate]', el).forEach(b => b.onclick = () => { const [id, r] = b.dataset.rate.split(':'); setTask(id, { rating: +r }); });
   $('#addTask').onclick = vazifaForm; $('#addDir').onclick = buyruqForm;
@@ -1538,19 +1540,34 @@ async function setTask(id, body) {
     if (r && r.ok === false) toast('⚠️ ' + (r.error || r.izoh || 'Bajarilmadi')); else toast('✅ Saqlandi'); pVazifalar(); }
   catch (e) { toast(e.message); }
 }
-function vazifaForm() {
+function vazifaForm(ed) {
   const d = new Date(Date.now() + 864e5); d.setHours(18, 0, 0, 0);
-  modal(`<h3>${ic('plus')} Yangi vazifa</h3><form id="vf">
-    <label class="f">Nima qilish kerak</label><input class="input" name="title" required>
-    <label class="f">Tavsif</label><textarea class="input" name="description" rows="2"></textarea>
-    <label class="f">Kimga</label><select class="input" name="assignee">${(S.emps || []).map(x => `<option value="${esc(x.name)}">${esc(x.name)} — ${esc(x.role)}</option>`).join('')}</select>
-    <div class="grid g2" style="gap:10px"><div><label class="f">Muddat</label><input class="input" type="datetime-local" name="deadline" value="${iso(d)}T18:00"></div>
-    <div><label class="f">Muhimlik</label><select class="input" name="priority">${Object.entries(PRI).map(([k, v]) => `<option value="${k}" ${k === 'oddiy' ? 'selected' : ''}>${v[1]}</option>`).join('')}</select></div></div>
+  const dl = ed ? (ed.deadline ? String(ed.deadline).slice(0, 16).replace(' ', 'T') : '') : `${iso(d)}T18:00`;
+  const turi = ed ? (ed.turi || 'vaqtinchalik') : 'vaqtinchalik';
+  modal(`<h3>${ed ? '✏️ Vazifani tahrirlash #' + ed.id : ic('plus') + ' Yangi vazifa'}</h3><form id="vf">
+    <label class="f">Turi</label><select class="input" name="turi" id="vfTuri"><option value="vaqtinchalik" ${turi === 'vaqtinchalik' ? 'selected' : ''}>Vaqtinchalik — bir martalik, muddatli</option><option value="doimiy" ${turi === 'doimiy' ? 'selected' : ''}>♾ Doimiy — har kungi vazifa (tugatilmaydi)</option></select>
+    <label class="f">Nima qilish kerak</label><input class="input" name="title" required value="${ed ? esc(ed.title) : ''}">
+    <label class="f">Tavsif</label><textarea class="input" name="description" rows="2">${ed ? esc(ed.description || '') : ''}</textarea>
+    <label class="f">Kimga</label><select class="input" name="assignee">${(S.emps || []).map(x => `<option value="${esc(x.name)}" ${ed && ed.xodim === x.name ? 'selected' : ''}>${esc(x.name)} — ${esc(x.role)}</option>`).join('')}</select>
+    <div class="grid g2" style="gap:10px"><div id="vfDl"><label class="f">Muddat</label><input class="input" type="datetime-local" name="deadline" value="${dl}"></div>
+    <div><label class="f">Muhimlik</label><select class="input" name="priority">${Object.entries(PRI).map(([k, v]) => `<option value="${k}" ${k === (ed ? ed.priority : 'oddiy') ? 'selected' : ''}>${v[1]}</option>`).join('')}</select></div></div>
     <div id="vfRes"></div>
-    <div class="row" style="margin-top:16px"><span class="spacer"></span><button type="button" class="btn" onclick="closeModal()">Yopish</button><button class="btn primary">Yuborish</button></div></form>`);
+    <div class="row" style="margin-top:16px">${ed ? '<button type="button" class="btn ghost" id="vfDel" style="color:#f87171">🗑 O\'chirish</button>' : ''}<span class="spacer"></span><button type="button" class="btn" onclick="closeModal()">Yopish</button><button class="btn primary">${ed ? 'Saqlash' : 'Yuborish'}</button></div></form>`);
+  const dlShow = () => { $('#vfDl').style.visibility = $('#vfTuri').value === 'doimiy' ? 'hidden' : 'visible'; };
+  $('#vfTuri').onchange = dlShow; dlShow();
+  if (ed) $('#vfDel').onclick = async () => { if (!confirm(`Vazifa #${ed.id} «${ed.title}» o'chirilsinmi? Xodimga bekor qilingani haqida xabar boradi.`)) return;
+    try { const r = await api('/api/tasks/' + ed.id, { method: 'DELETE' }); if (r.ok === false) return toast('⚠️ ' + r.error); closeModal(); toast("🗑 O'chirildi"); pVazifalar(); } catch (er) { toast(er.message); } };
   $('#vf').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target);
-    try { const r = await api('/api/tasks', { body: { title: f.get('title'), description: f.get('description'), assignee: f.get('assignee'),
-        deadline: (f.get('deadline') || '').replace('T', ' ') || null, priority: f.get('priority') } });
+    const body = { title: f.get('title'), description: f.get('description'), assignee: f.get('assignee'), turi: f.get('turi'),
+      deadline: f.get('turi') === 'doimiy' ? null : ((f.get('deadline') || '').replace('T', ' ') || null), priority: f.get('priority') };
+    if (ed) {
+      try { const r = await api('/api/tasks/' + ed.id, { method: 'PATCH', body: { ...body, deadline: body.deadline || '' } });
+        if (r.ok === false) return toast('⚠️ ' + (r.error || 'Xato'));
+        closeModal(); toast(r.xodimga_yuborildi ? "✅ Saqlandi, xodimga yangilangan vazifa yuborildi" : '✅ Saqlandi'); pVazifalar(); }
+      catch (er) { toast(er.message); }
+      return;
+    }
+    try { const r = await api('/api/tasks', { body });
       if (r.pilot_rejimi) { $('#vfRes').innerHTML = pilotNote(r); return; }
       if (r.ok === false) return toast('⚠️ ' + (r.error || 'Xato'));
       closeModal(); toast(r.telegramga_yuborildi ? '✅ Vazifa Telegram\'ga yuborildi' : '✅ Saqlandi (xodim botga ulanmagan)'); pVazifalar(); }
@@ -1911,7 +1928,7 @@ async function devLive(name, manba = 'ekran') {
   m.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;gap:10px';
   m.innerHTML = `<div class="row" style="gap:10px;align-items:center;width:100%;max-width:1200px"><b style="flex:1">${manba === 'kamera' ? '📹 Kamera' : '🔴 Ekran'} jonli: ${esc(name)}</b>
       <span class="small dim" id="liveFps">ulanmoqda…</span>
-      <select class="input" id="liveQ" style="width:auto;padding:5px 8px"><option value="720">Tez</option><option value="1100" selected>O'rtacha</option><option value="1600">Aniq</option></select>
+      <select class="input" id="liveQ" style="width:auto;padding:5px 8px"><option value="720" ${manba === 'ekran' ? 'selected' : ''}>Tez</option><option value="1100" ${manba === 'ekran' ? '' : 'selected'}>O'rtacha</option><option value="1600">Aniq</option></select>
       <button class="btn sm" id="liveShot" title="Rasmga olish">📸</button><button class="btn sm primary" id="liveX">✕ Yopish</button></div>
     ${manba === 'ekran' ? `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;width:100%;max-width:1200px">
       <label class="small"><input type="checkbox" id="liveCtl" checked> 🖱 Boshqarish</label>
@@ -1919,25 +1936,31 @@ async function devLive(name, manba = 'ekran') {
       ${[['Enter', 'enter'], ['⌫', 'backspace'], ['Esc', 'esc'], ['Tab', 'tab'], ['Ctrl+C', 'ctrl+c'], ['Ctrl+V', 'ctrl+v'], ['Ctrl+Z', 'ctrl+z'], ['Win', 'win'], ['Alt+Tab', 'alt+tab'],
          ['◀ Orqaga', 'back'], ['⌂', 'home'], ['▢', 'recents']].map(([n, k]) => `<button class="btn sm ghost" data-lk="${k}">${n}</button>`).join('')}
       <span class="small dim">Bosish · 2 marta bosish · o'ng tugma · sudrash · g'ildirak · klaviatura</span></div>` : ''}
-    <img id="liveImg" draggable="false" style="max-width:100%;max-height:calc(100vh - 130px);border-radius:10px;border:1px solid var(--line2);background:#000;touch-action:none;user-select:none;${manba === 'ekran' ? 'cursor:crosshair' : ''}" alt="">`;
+    <img id="liveImg" draggable="false" style="max-width:100%;max-height:calc(100vh - 130px);border-radius:10px;border:1px solid var(--line2);background:#000;touch-action:none;user-select:none;${manba === 'ekran' ? 'cursor:default' : ''}" alt="">`;
   document.body.appendChild(m);
   $('#liveX').onclick = liveStop;
   $('#liveShot').onclick = () => devAct(manba === 'kamera' ? 'camshot' : 'shot', name);
   const L = LIVE = { on: true, n: 0, t0: Date.now(), name, manba };
   if (manba === 'ekran') liveControl(name, L);
-  let prev = null;
-  while (L.on) {
-    try {
-      const w = +($('#liveQ') || { value: 1100 }).value;
-      const r = await api(`/api/devices/${encodeURIComponent(name)}/frame?manba=${manba}&w=${w}&q=${w > 1200 ? 70 : 50}`, { body: {} });
-      if (!L.on) break;
-      if (!r.ok) { $('#liveFps').textContent = '⚠️ ' + (r.error || 'xato'); await new Promise(z => setTimeout(z, 2000)); continue; }
-      const url = URL.createObjectURL(b64blob(r.data.image_b64, r.data.mime));
-      $('#liveImg').src = url; if (prev) URL.revokeObjectURL(prev); prev = url;
-      L.n++; const sec = (Date.now() - L.t0) / 1000; $('#liveFps').textContent = (L.n / sec).toFixed(1) + ' kadr/s';
-      if (sec > 20) { L.t0 = Date.now(); L.n = 0; }
-    } catch (e) { if (!L.on) break; const f = $('#liveFps'); if (f) f.textContent = '⚠️ ' + e.message; await new Promise(z => setTimeout(z, 2000)); }
-  }
+  let prev = null, seq = 0, shown = 0;
+  const worker = async () => {                       // 2 ta parallel so'rov — kadrlar tezroq keladi
+    while (L.on) {
+      const my = ++seq;
+      try {
+        const w = +($('#liveQ') || { value: 720 }).value;
+        const r = await api(`/api/devices/${encodeURIComponent(name)}/frame?manba=${manba}&w=${w}&q=${w > 1200 ? 70 : w > 800 ? 50 : 42}`, { body: {} });
+        if (!L.on) break;
+        if (!r.ok) { $('#liveFps').textContent = '⚠️ ' + (r.error || 'xato'); await new Promise(z => setTimeout(z, 2000)); continue; }
+        if (my < shown) continue;                         // eskirgan kadr — o'tkazib yuboriladi
+        shown = my;
+        const url = URL.createObjectURL(b64blob(r.data.image_b64, r.data.mime));
+        $('#liveImg').src = url; if (prev) URL.revokeObjectURL(prev); prev = url;
+        L.n++; const sec = (Date.now() - L.t0) / 1000; $('#liveFps').textContent = (L.n / sec).toFixed(1) + ' kadr/s';
+        if (sec > 20) { L.t0 = Date.now(); L.n = 0; }
+      } catch (e) { if (!L.on) break; const f = $('#liveFps'); if (f) f.textContent = '⚠️ ' + e.message; await new Promise(z => setTimeout(z, 2000)); }
+    }
+  };
+  await Promise.all(manba === 'ekran' ? [worker(), new Promise(z => setTimeout(z, 150)).then(worker)] : [worker()]);
   if (prev) URL.revokeObjectURL(prev);
 }
 async function devAct(act, name) {
@@ -2334,13 +2357,12 @@ async function pSozlama() {
           <button class="btn sm" data-uadd="instagram">Ulash</button></div></details>`}
         <div class="small" data-uout="instagram" style="margin-top:4px"></div></details>
       <details class="ubox"><summary>🧾 1C (internet orqali, OData) <span class="badge ${oc.ulangan ? 'b-ok' : ''}">${oc.ulangan ? esc(oc.host || '') : oc.env ? '.env' : 'ulanmagan'}</span></summary>
-        ${oc.ulangan ? `<div class="small" style="margin-top:6px">${esc(oc.host)} · foydalanuvchi ${esc(oc.user || '—')} · ${esc(String(oc.jadvallar ?? '—'))} jadval · faqat o'qish</div>
+        ${oc.ulangan ? `<div class="small" style="margin-top:6px">${esc(oc.host)} · ${esc(String(oc.jadvallar ?? '—'))} jadval · faqat o'qish</div>
           <div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button class="btn sm" data-askq="1C dan bugungi savdo, ombor qoldig'i va qarzdorlikni olib tahlil qil">📊 Tahlil qilish</button>
           <button class="btn sm ghost" data-udel="onec">O'chirish</button></div>`
         : `<div class="small dim" style="margin-top:6px">${esc(oc.yordam || '')} 1C faqat ofis ichida bo'lsa — pastdagi «Ofis kompyuteri» orqali ulang.</div>
           <input class="input" id="ocUrl" placeholder="https://server/baza/odata/standard.odata" style="margin-top:6px;padding:7px 10px">
-          <div class="row" style="margin-top:6px;gap:8px"><input class="input" id="ocUser" placeholder="1C login (faqat o'qish)" autocomplete="off" style="flex:1;min-width:0;padding:7px 10px">
-          <input class="input" id="ocPass" type="password" placeholder="parol" autocomplete="new-password" style="flex:1;min-width:0;padding:7px 10px"></div>
+          <input class="input" id="ocPass" type="password" placeholder="parol" autocomplete="new-password" style="margin-top:6px;padding:7px 10px">
           <button class="btn sm" style="margin-top:6px" data-uadd="onec">Ulash va tekshirish</button>`}
         <div class="small" data-uout="onec" style="margin-top:4px"></div></details>
       <details class="ubox"><summary>💻 Ofis kompyuteri · 1C · KSB <span class="badge ${(pc.online || []).length ? 'b-ok' : ''}">${(pc.online || []).length ? (pc.online || []).length + ' ta onlayn' : 'onlayn emas'}</span></summary>
@@ -2389,7 +2411,7 @@ async function pSozlama() {
   $$('[data-uadd]').forEach(b => b.onclick = async () => {
     const id = b.dataset.uadd, out = $(`[data-uout="${id}"]`);
     const body = id === 'windsor' ? { token: $('#wsKey').value.trim() } : id === 'instagram' ? { token: $('#igTok').value.trim() }
-      : { url: $('#ocUrl').value.trim(), user: $('#ocUser').value.trim(), password: $('#ocPass').value };
+      : { url: $('#ocUrl').value.trim(), password: $('#ocPass').value };
     if (id === 'onec' ? !body.url : !body.token) return toast("Maydonni to'ldiring");
     b.disabled = true; out.textContent = 'Tekshirilmoqda…';
     try { const r = await api('/api/ulanish/' + id, { body }); out.textContent = '✅ ' + (r.tahlil || 'Ulandi'); setTimeout(pSozlama, 2500); }

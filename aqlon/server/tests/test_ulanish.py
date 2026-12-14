@@ -75,6 +75,10 @@ def test_onec_connect_readonly(net):
     from aqlon.integrations import onec
     assert onec.odata.enabled and onec.odata.base == "https://1c.test/baza/odata/standard.odata"
     assert onec.odata.auth == ("oqish", "parol")
+    # ilovada faqat manzil + parol: login manzil ichida bo'lsa o'sha olinadi
+    r = run(ulanish.onec_add("https://oqish@1c.test/baza", "", "parol"))
+    assert r["ok"] and onec.odata.auth == ("oqish", "parol") and onec.odata.base == "https://1c.test/baza/odata/standard.odata"
+    assert "LOGIN@" in run(ulanish.onec_add("https://1c.test/baza", "", "xato"))["error"]
 
 
 def test_pc_key_and_ws_auth(net):

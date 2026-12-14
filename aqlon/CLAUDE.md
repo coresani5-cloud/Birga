@@ -29,6 +29,11 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   `/chat/completions`, Anthropic formatiga o'giriladi; kredit/kalit/limit xatosida keyingisiga o'tadi, `AQLON_LLM` bilan tartib). Tekinlarning narxi 0.
 - `server/aqlon/agent/tools.py` — 22 ta asbob. Xavfli amallar `tasdiqlandi=true` siz bajarilmaydi.
 - `server/aqlon/ops.py` — vazifa, buyruq/qonun, xodim amallari (agent, API va bot shu yerdan foydalanadi).
+  **Vazifa turi** (`tasks.turi`: `vaqtinchalik` | `doimiy`; eski bazaga `db._migrate` ustun qo'shadi): doimiy — muddatsiz, kechikmaydi
+  (`mark_overdue` o'tkazadi), botda «🏁 Bajarildi» tugmasi yo'q (`messenger.task_kb`, `task_cb` ham rad etadi). `ops.edit_task`
+  (nomi, tavsif, xodim — boshqasiga o'tkazish, muddat, muhimlik, turi, o'chirish; xodimga yangilangan karta/bekor xabari):
+  `PATCH /api/tasks/{id}` (yangi maydonlar), `DELETE /api/tasks/{id}`, asbob `vazifani_tahrirlash`, `vazifa_berish.turi`;
+  ilova Vazifalar: «♾ Doimiy»/«Vaqtinchalik» filtrlari, ✏️ Tahrirlash oynasi.
 - `server/aqlon/bots/messenger.py` — Telegram yuborish; `bots/worker_bot.py` — aiogram 3 bot.
 - `server/aqlon/integrations/` — `onec.py` (OData + COM), `ksb.py`, `hodim.py`, `instagram.py`.
 - **HODIM davomat** (`hodim.py`): HODIM worker'ning Agent API si (`HODIM_API_URL` = `.../api/agent`, `HODIM_AGENT_KEY`, Bearer,
@@ -50,7 +55,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   taklif havolasi saqlanadi va bot shu chatga qo'shilganda/birinchi xabarda `tg_conn.maybe_bind` o'zi ulaydi; `t.me/nom` -> `@nom`); kanal Sozlamalarda. Asbob `telegram_fayl_yubor`
   (rasm/video/audio/hujjat; boshliqdan boshqaga — tasdiq bilan). Ilovaga video/audio yuklash 45 MB gacha.
 - **Ulanishlar markazi** (Sozlamalar; `aqlon/ulanish.py`, `GET/POST/DELETE /api/ulanish/{instagram|onec|pc}`): Instagram tokeni
-  (IGAA…, `/me` bilan tekshiriladi), 1C OData (URL+login+parol, ichki IP rad etiladi — kompyuter orqali), ofis kompyuteri:
+  (IGAA…, `/me` bilan tekshiriladi), 1C OData (ilovada faqat URL+parol; login kerak bo'lsa URL ichida `https://LOGIN@server/...`, ichki IP rad etiladi — kompyuter orqali), ofis kompyuteri:
   har biriga `mudirpc_…` kalit + `config.json` (1C COM, KSB papka) brauzerda yuklab olinadi, 1C paroli serverda saqlanmaydi;
   `/ws/pc` shu kalitlarni yoki `AQLON_PC_SECRET` ni qabul qiladi; `GET /api/pc-agent.zip`. `ulanish.apply()` -> `settings`.
   Telegram tahlili `tg_tahlil.py` (`telegram_tahlil` asbobi, `GET /api/telegram/tahlil`): kanal postlari `tg_posts`
@@ -120,6 +125,8 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   (agent config.json ga saqlaydi). `GET /api/kuzatuv?qurilma=&sana=`, `POST /api/kuzatuv/sozlama`. Qurilmalar → «🕒 Kuzatuv tarixi».
   Qurilmada "MUDIR, ..." ovozli buyruq -> `api.device_voice` (`hub.on_voice`). Asboblar: `kompyuter`, `telefon` (xavfli amallar,
   `sms_send`/`call` — tasdiq bilan), `qurilmalar`.
+  Jonli oyna: 2 ta parallel kadr so'rovi (eskirgani tashlanadi), boshqaruvda standart «Tez» (720 px), oddiy strelka kursor;
+  agent kadrga sichqoncha ko'rsatkichini chizadi (`_cursor_pos`/`_draw_cursor` — mss uni olmaydi).
   Ilovalar: `android/` (Kotlin, `uz.mudir.app`, `Cfg.DEFAULT_SERVER = https://aqlon.onrender.com`, Accessibility orqali ekranni
   boshqarish, `app/mudir.keystore` — doimiy imzo, `MUDIR_KEYSTORE_PASS` bilan almashtirish mumkin) va `pc_agent/mudir_app.py` +
   `mudir_agent.py` + `mudir_ovoz.py` (Windows EXE, tray) + `mudir_1c.py` (1C COM, KSB eksport, events — eski `aqlon_pc_agent.py` dan).
@@ -204,7 +211,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (162 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (164 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

@@ -169,8 +169,8 @@ def windsor_public(c: dict) -> dict:
 
 # ------------------------------------------------------------------ 1C OData (faqat o'qish)
 ONEC_HELP = ("1C Konfigurator → Administrirovanie → «Publikaciya na veb-servere» → «Publikovat standartniy "
-             "interfeys OData» belgilang. Manzil: https://<server>/<baza>/odata/standard.odata. Faqat o'qish huquqli "
-             "alohida foydalanuvchi oching.")
+             "interfeys OData» belgilang. Manzil: https://<server>/<baza>/odata/standard.odata va parol. 1C foydalanuvchi "
+             "nomini so'rasa — manzilga qo'shing: https://LOGIN@<server>/<baza>/odata/standard.odata.")
 
 
 def _private(host: str) -> bool:
@@ -183,8 +183,16 @@ def _private(host: str) -> bool:
 
 
 async def onec_add(url: str, user: str, password: str) -> dict:
+    """1C OData: manzil + parol. Foydalanuvchi nomi alohida so'ralmaydi — kerak bo'lsa manzilda (https://login@server/...),
+    bo'lmasa bo'sh nom bilan (1C bazasida foydalanuvchilar ro'yxati bo'lmasa yoki OData uchun bo'sh nomli foydalanuvchi)."""
     url = (url or "").strip().rstrip("/")
     u = urlparse(url)
+    if u.username and not user:                                   # https://login:parol@server/... yoki https://login@server/...
+        from urllib.parse import unquote
+        user = unquote(u.username)
+        password = password or unquote(u.password or "")
+        url = url.replace(u.netloc, u.hostname + (f":{u.port}" if u.port else ""), 1)
+        u = urlparse(url)
     if u.scheme not in ("http", "https") or not u.hostname:
         return {"ok": False, "error": "Manzil http(s)://… ko'rinishida bo'lsin. " + ONEC_HELP}
     if _private(u.hostname):
@@ -198,7 +206,9 @@ async def onec_add(url: str, user: str, password: str) -> dict:
     except Exception as e:  # noqa
         return {"ok": False, "error": f"1C serveriga ulanib bo'lmadi ({type(e).__name__}). " + ONEC_HELP}
     if r.status_code == 401:
-        return {"ok": False, "error": "1C: login yoki parol noto'g'ri"}
+        return {"ok": False, "error": ("1C: parol noto'g'ri" if user else
+                                       "1C parol so'radi, lekin foydalanuvchi nomi kerak — manzilni shunday yozing: "
+                                       "https://LOGIN@server/baza/odata/standard.odata (parol — pastdagi maydonda)")}
     try:
         sets = [x.get("name") or x.get("url") for x in r.json().get("value", [])]
     except Exception:  # noqa

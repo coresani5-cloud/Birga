@@ -44,19 +44,70 @@ PRIO_ICON = {"past": "⚪", "oddiy": "🔵", "yuqori": "🟠", "shoshilinch": "�
 
 
 async def create_task(title: str, assignee: str | int, description: str = "", deadline: str | None = None,
-                      priority: str = "oddiy", created_by: str = "boshliq") -> dict:
+                      priority: str = "oddiy", created_by: str = "boshliq", turi: str = "vaqtinchalik") -> dict:
     emp = find_employee(assignee)
     if not emp:
         return {"ok": False, "error": f"'{assignee}' ismli xodim topilmadi"}
     if settings.pilot_mode:
         return pilot_blocked("vazifa", {"xodim": emp["name"], "sarlavha": title, "tavsif": description,
-                                        "muddat": deadline, "muhimlik": priority, "kim_berdi": created_by})
-    tid = db.ex("""INSERT INTO tasks(title,description,assignee_id,deadline,priority,created_by,created_at)
-                   VALUES (?,?,?,?,?,?,?)""", (title, description, emp["id"], deadline, priority, created_by, db.now()))
+                                        "muddat": deadline, "muhimlik": priority, "kim_berdi": created_by, "turi": turi})
+    turi = "doimiy" if turi == "doimiy" else "vaqtinchalik"
+    tid = db.ex("""INSERT INTO tasks(title,description,assignee_id,deadline,priority,created_by,created_at,turi)
+                   VALUES (?,?,?,?,?,?,?,?)""", (title, description, emp["id"], None if turi == "doimiy" else deadline,
+                                                 priority, created_by, db.now(), turi))
     db.audit(created_by, "task_create", {"id": tid, "title": title, "to": emp["name"]})
     db.ex("INSERT INTO task_log(task_id, ts, status, actor) VALUES (?,?,?,?)", (tid, db.now(), "yangi", created_by))
     sent = await messenger.send_task(emp, tid)
     return {"ok": True, "task_id": tid, "xodim": emp["name"], "telegramga_yuborildi": sent}
+
+
+async def edit_task(task_id: int, title: str | None = None, description: str | None = None,
+                    assignee: str | int | None = None, deadline: str | None = None, priority: str | None = None,
+                    turi: str | None = None, delete: bool = False, actor: str = "boshliq") -> dict:
+    """Vazifani tahrirlash (nomi, izohi, xodimi, muddati, muhimligi, turi: doimiy/vaqtinchalik) yoki o'chirish.
+    Xodimga yangilangan vazifa boradi (xodim almashsa — yangi xodimga)."""
+    t = db.q1("SELECT * FROM tasks WHERE id=?", (task_id,))
+    if not t:
+        return {"ok": False, "error": f"Vazifa #{task_id} topilmadi"}
+    if delete:
+        db.ex("DELETE FROM tasks WHERE id=?", (task_id,))
+        db.audit(actor, "task_delete", {"id": task_id, "title": t["title"]})
+        emp = db.q1("SELECT * FROM employees WHERE id=?", (t["assignee_id"],))
+        if emp and not settings.pilot_mode:
+            await messenger.send_text(emp.get("tg_id"), f"🗑 Vazifa #{task_id} «{t['title']}» bekor qilindi.")
+        return {"ok": True, "ochirildi": task_id}
+    sets, vals, changed = [], [], {}
+    new_emp = None
+    if assignee not in (None, ""):
+        new_emp = find_employee(assignee)
+        if not new_emp:
+            return {"ok": False, "error": f"'{assignee}' ismli xodim topilmadi"}
+        if new_emp["id"] != t["assignee_id"]:
+            sets.append("assignee_id=?"); vals.append(new_emp["id"]); changed["xodim"] = new_emp["name"]
+    if turi in ("doimiy", "vaqtinchalik") and turi != (t["turi"] or "vaqtinchalik"):
+        sets.append("turi=?"); vals.append(turi); changed["turi"] = turi
+        if turi == "doimiy":
+            sets.append("deadline=NULL")
+            if t["status"] in ("kechikdi", "bajarildi"):
+                sets.append("status='qabul'")
+    for col, v, key in (("title", title, "sarlavha"), ("description", description, "tavsif"),
+                        ("deadline", deadline, "muddat"), ("priority", priority, "muhimlik")):
+        if v is not None and v != t[col]:
+            sets.append(f"{col}=?"); vals.append(v or None if col == "deadline" else v); changed[key] = v
+    if not sets:
+        return {"ok": True, "ozgarish": "yo'q"}
+    db.ex(f"UPDATE tasks SET {', '.join(sets)} WHERE id=?", (*vals, task_id))
+    db.audit(actor, "task_edit", {"id": task_id, **changed})
+    sent = False
+    if not settings.pilot_mode:
+        emp = new_emp or db.q1("SELECT * FROM employees WHERE id=?", (t["assignee_id"],))
+        if emp:
+            sent = await messenger.send_task(emp, task_id, edited=new_emp is None)
+            if new_emp and t["assignee_id"]:
+                old = db.q1("SELECT * FROM employees WHERE id=?", (t["assignee_id"],))
+                if old:
+                    await messenger.send_text(old.get("tg_id"), f"↪️ Vazifa #{task_id} «{t['title']}» boshqa xodimga o'tkazildi.")
+    return {"ok": True, "task_id": task_id, "ozgardi": changed, "xodimga_yuborildi": sent}
 
 
 async def update_task(task_id: int, status: str | None = None, comment: str | None = None,
@@ -115,14 +166,16 @@ def directive_status(directive_id: int | None = None) -> dict:
 
 
 def list_tasks(status: str | None = None, assignee: str | None = None, limit: int = 30) -> dict:
-    sql = """SELECT t.id, t.title, t.status, t.priority, t.deadline, t.created_at, t.done_at, t.comment,
-             e.name xodim FROM tasks t LEFT JOIN employees e ON e.id=t.assignee_id WHERE 1=1"""
+    sql = """SELECT t.id, t.title, t.description, t.status, t.priority, t.deadline, t.created_at, t.done_at, t.comment,
+             COALESCE(t.turi,'vaqtinchalik') turi, t.assignee_id, e.name xodim FROM tasks t LEFT JOIN employees e ON e.id=t.assignee_id WHERE 1=1"""
     p = []
     if status == "ochiq":
         sql += " AND t.status IN ('yangi','qabul','jarayonda')"
     elif status == "muddati_otgan":
         sql += " AND t.status NOT IN ('bajarildi','rad') AND (t.status='kechikdi' OR t.deadline<?)"
         p.append(db.now())
+    elif status in ("doimiy", "vaqtinchalik"):
+        sql += " AND COALESCE(t.turi,'vaqtinchalik')=? AND t.status NOT IN ('rad')"; p.append(status)
     elif status:
         sql += " AND t.status=?"; p.append(status)
     if assignee:
@@ -141,7 +194,8 @@ def add_employee(name: str, role: str = "xodim", phone: str | None = None, onec_
 
 async def mark_overdue() -> list[dict]:
     rows = db.q("""SELECT t.*, e.name, e.tg_id FROM tasks t JOIN employees e ON e.id=t.assignee_id
-                   WHERE t.status IN ('yangi','qabul','jarayonda') AND t.deadline IS NOT NULL AND t.deadline<?""",
+                   WHERE t.status IN ('yangi','qabul','jarayonda') AND t.deadline IS NOT NULL AND t.deadline<?
+                     AND COALESCE(t.turi,'vaqtinchalik')<>'doimiy'""",
                 (db.now()[:16],))
     from . import biznes
     for t in rows:

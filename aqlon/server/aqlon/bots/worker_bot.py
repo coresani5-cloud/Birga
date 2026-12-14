@@ -185,6 +185,9 @@ async def task_cb(c: CallbackQuery):
     if not w or not t or t["assignee_id"] != w["id"]:
         await c.answer("Bu vazifa sizga tegishli emas", show_alert=True)
         return
+    if status == "bajarildi" and t["turi"] == "doimiy":
+        await c.answer("Bu doimiy vazifa — u tugatilmaydi, har kuni bajariladi", show_alert=True)
+        return
     await ops.update_task(int(tid), status, actor=w["name"])
     await c.message.edit_reply_markup(reply_markup=messenger.task_kb(int(tid), status))
     if status == "bajarildi":
@@ -374,7 +377,7 @@ async def my_tasks(m: Message):
     if not rows:
         await m.answer("Hozircha ochiq vazifa yo'q 🎉")
     for t in rows:
-        await m.answer(f"#{t['id']} *{t['title']}*\nHolat: {t['status']}" +
+        await m.answer(("♾ " if t["turi"] == "doimiy" else "") + f"#{t['id']} *{t['title']}*\nHolat: {t['status']}" +
                        (f"\nMuddat: {t['deadline']}" if t["deadline"] else ""),
                        reply_markup=messenger.task_kb(t["id"], t["status"]))
 

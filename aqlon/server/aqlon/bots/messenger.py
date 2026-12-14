@@ -83,12 +83,14 @@ async def notify_boss(text: str) -> int:
 
 def task_kb(task_id: int, status: str) -> InlineKeyboardMarkup:
     rows = []
+    t = db.q1("SELECT turi FROM tasks WHERE id=?", (task_id,))
+    doimiy = bool(t) and t["turi"] == "doimiy"
     if status == "yangi":
         rows.append([InlineKeyboardButton(text="✅ Qabul qildim", callback_data=f"t:{task_id}:qabul"),
                      InlineKeyboardButton(text="❌ Rad etish", callback_data=f"t:{task_id}:rad")])
     if status in ("yangi", "qabul"):
         rows.append([InlineKeyboardButton(text="🔄 Boshladim", callback_data=f"t:{task_id}:jarayonda")])
-    if status in ("qabul", "jarayonda", "kechikdi"):
+    if status in ("qabul", "jarayonda", "kechikdi") and not doimiy:     # doimiy vazifa tugatilmaydi
         rows.append([InlineKeyboardButton(text="🏁 Bajarildi", callback_data=f"t:{task_id}:bajarildi")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -104,12 +106,14 @@ def request_kb(rid: int, kind: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[row])
 
 
-async def send_task(emp: dict, task_id: int) -> bool:
+async def send_task(emp: dict, task_id: int, edited: bool = False) -> bool:
     t = db.q1("SELECT * FROM tasks WHERE id=?", (task_id,))
     from ..ops import PRIO_ICON
-    text = (f"{PRIO_ICON.get(t['priority'], '🔵')} *Yangi vazifa #{t['id']}*\n\n"
+    head = "✏️ Vazifa o'zgartirildi" if edited else ("📌 Doimiy vazifa" if t["turi"] == "doimiy" else "Yangi vazifa")
+    text = (f"{PRIO_ICON.get(t['priority'], '🔵')} *{head} #{t['id']}*\n\n"
             f"📝 {t['title']}\n" + (f"{t['description']}\n" if t["description"] else "") +
-            (f"⏳ Muddat: *{t['deadline']}*\n" if t["deadline"] else "") + f"⚡ Muhimlik: {t['priority']}")
+            (f"⏳ Muddat: *{t['deadline']}*\n" if t["deadline"] else "") + f"⚡ Muhimlik: {t['priority']}" +
+            ("\n♾ Bu doimiy vazifangiz — har kuni bajariladi" if t["turi"] == "doimiy" else ""))
     return await send_text(emp.get("tg_id"), text, task_kb(task_id, "yangi"))
 
 

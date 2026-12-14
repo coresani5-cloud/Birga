@@ -48,10 +48,19 @@ TOOLS = [
     T("vazifa_berish", "Xodimga vazifa berish — Telegram botga tugmalar bilan yuboriladi.",
       {"sarlavha": {"type": "string"}, "xodim": {"type": "string", "description": "ism yoki ID"},
        "tavsif": {"type": "string"}, "muddat": {"type": "string", "description": "YYYY-MM-DD HH:MM"},
-       "muhimlik": {"type": "string", "enum": ["past", "oddiy", "yuqori", "shoshilinch"]}},
+       "muhimlik": {"type": "string", "enum": ["past", "oddiy", "yuqori", "shoshilinch"]},
+       "turi": {"type": "string", "enum": ["vaqtinchalik", "doimiy"],
+                "description": "doimiy — xodimning har kungi doimiy vazifasi (tugatilmaydi, muddatsiz); vaqtinchalik — bir martalik"}},
       ["sarlavha", "xodim"]),
+    T("vazifani_tahrirlash", "Berilgan vazifani o'zgartirish: nomi, tavsifi, xodimi (boshqasiga o'tkazish), muddati, "
+      "muhimligi, turi (doimiy/vaqtinchalik) yoki o'chirish (ochirish=true). Xodimga yangilangan vazifa boradi. "
+      "ID bilmasang avval vazifalar asbobidan top.",
+      {"task_id": {"type": "integer"}, "sarlavha": {"type": "string"}, "tavsif": {"type": "string"},
+       "xodim": {"type": "string"}, "muddat": {"type": "string", "description": "YYYY-MM-DD HH:MM"},
+       "muhimlik": {"type": "string", "enum": ["past", "oddiy", "yuqori", "shoshilinch"]},
+       "turi": {"type": "string", "enum": ["vaqtinchalik", "doimiy"]}, "ochirish": {"type": "boolean"}}, ["task_id"]),
     T("vazifalar", "Vazifalar ro'yxati va holati.",
-      {"holat": {"type": "string", "description": "ochiq | muddati_otgan | bajarildi | yangi | jarayonda"},
+      {"holat": {"type": "string", "description": "ochiq | muddati_otgan | bajarildi | yangi | jarayonda | doimiy | vaqtinchalik"},
        "xodim": {"type": "string"}}),
     T("vazifani_yangilash", "Vazifa holatini o'zgartirish, izoh yoki baho (1-5) qo'yish.",
       {"task_id": {"type": "integer"}, "holat": {"type": "string"}, "izoh": {"type": "string"},
@@ -298,7 +307,10 @@ async def run_tool(name: str, a: dict) -> dict:
         return ops.add_employee(a["ism"], a.get("lavozim", "xodim"), a.get("telefon"))
     if name == "vazifa_berish":
         return await ops.create_task(a["sarlavha"], a["xodim"], a.get("tavsif", ""), a.get("muddat"),
-                                     a.get("muhimlik", "oddiy"))
+                                     a.get("muhimlik", "oddiy"), turi=a.get("turi") or "vaqtinchalik")
+    if name == "vazifani_tahrirlash":
+        return await ops.edit_task(int(a["task_id"]), a.get("sarlavha"), a.get("tavsif"), a.get("xodim"), a.get("muddat"),
+                                   a.get("muhimlik"), a.get("turi"), bool(a.get("ochirish")))
     if name == "vazifalar":
         return ops.list_tasks(a.get("holat"), a.get("xodim"))
     if name == "vazifani_yangilash":

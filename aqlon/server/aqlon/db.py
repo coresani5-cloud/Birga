@@ -89,7 +89,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     done_at TEXT,
     proof TEXT,
     comment TEXT,
-    rating INTEGER
+    rating INTEGER,
+    turi TEXT DEFAULT 'vaqtinchalik'     -- vaqtinchalik (bir martalik) | doimiy (har kungi vazifa, tugatilmaydi)
 );
 CREATE TABLE IF NOT EXISTS directives (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -282,7 +283,20 @@ def conn() -> sqlite3.Connection:
         _conn.row_factory = sqlite3.Row
         _conn.execute("PRAGMA journal_mode=WAL")
         _conn.executescript(SCHEMA)
+        _migrate(_conn)
     return _conn
+
+
+MIGRATIONS = [("tasks", "turi", "TEXT DEFAULT 'vaqtinchalik'")]
+
+
+def _migrate(c: sqlite3.Connection) -> None:
+    """Eski bazaga yangi ustunlarni qo'shadi (CREATE TABLE IF NOT EXISTS eski jadvalni o'zgartirmaydi)."""
+    for table, col, typ in MIGRATIONS:
+        cols = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+        if col not in cols:
+            c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    c.commit()
 
 
 @contextmanager

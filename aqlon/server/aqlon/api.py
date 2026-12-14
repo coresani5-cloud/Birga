@@ -87,11 +87,18 @@ class TaskIn(BaseModel):
     description: str = ""
     deadline: str | None = None
     priority: str = "oddiy"
+    turi: str = "vaqtinchalik"
 
 
 class TaskPatch(BaseModel):
     status: str | None = None
     comment: str | None = None
+    title: str | None = None
+    description: str | None = None
+    assignee: str | None = None
+    deadline: str | None = None
+    priority: str | None = None
+    turi: str | None = None
     rating: int | None = None
 
 
@@ -843,12 +850,21 @@ async def tasks(status: str | None = None, assignee: str | None = None):
 
 @app.post("/api/tasks", dependencies=[Depends(auth)])
 async def new_task(t: TaskIn):
-    return await ops.create_task(t.title, t.assignee, t.description, t.deadline, t.priority)
+    return await ops.create_task(t.title, t.assignee, t.description, t.deadline, t.priority, turi=t.turi)
 
 
 @app.patch("/api/tasks/{tid}", dependencies=[Depends(auth)])
 async def patch_task(tid: int, p: TaskPatch):
+    if any(v is not None for v in (p.title, p.description, p.assignee, p.deadline, p.priority, p.turi)):
+        r = await ops.edit_task(tid, p.title, p.description, p.assignee, p.deadline, p.priority, p.turi)
+        if not r.get("ok") or not (p.status or p.comment or p.rating):
+            return r
     return await ops.update_task(tid, p.status, p.comment, p.rating)
+
+
+@app.delete("/api/tasks/{tid}", dependencies=[Depends(auth)])
+async def delete_task(tid: int):
+    return await ops.edit_task(tid, delete=True)
 
 
 @app.get("/api/employees", dependencies=[Depends(auth)])

@@ -121,10 +121,40 @@ def _run(cmd: list[str], timeout: int = 20) -> str:
 
 
 # ------------------------------------------------------------------ amallar
+def _cursor_pos():
+    """Sichqoncha joyi (ekran pikselida) — faqat Windows."""
+    if OS != "Windows":
+        return None
+    try:
+        import ctypes
+
+        class PT(ctypes.Structure):
+            _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+        p = PT()
+        return (p.x, p.y) if ctypes.windll.user32.GetCursorPos(ctypes.byref(p)) else None
+    except Exception:  # noqa
+        return None
+
+
+def _draw_cursor(img, x: float, y: float, scale: float = 1.0):
+    """Kadrga sichqoncha ko'rsatkichini (oq strelka, qora chegara) chizadi — mss ko'rsatkichni rasmga olmaydi."""
+    from PIL import ImageDraw
+    k = max(0.8, scale)
+    pts = [(0, 0), (0, 17), (4, 13), (7, 20), (10, 19), (7, 12), (12, 12)]
+    poly = [(x + px * k, y + py * k) for px, py in pts]
+    d = ImageDraw.Draw(img)
+    d.polygon(poly, fill=(255, 255, 255), outline=(0, 0, 0))
+    d.line(poly + [poly[0]], fill=(0, 0, 0), width=1)
+
+
 def _grab(sct, max_width: int, quality: int) -> tuple[bytes, tuple]:
     from PIL import Image
-    shot = sct.grab(sct.monitors[0])
+    mon = sct.monitors[0]
+    shot = sct.grab(mon)
     img = Image.frombytes("RGB", shot.size, shot.rgb)
+    cur = _cursor_pos()
+    if cur:
+        _draw_cursor(img, cur[0] - mon["left"], cur[1] - mon["top"], img.width / 1600)
     if img.width > max_width:
         img = img.resize((max_width, int(img.height * max_width / img.width)))
     buf = io.BytesIO()

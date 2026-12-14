@@ -59,36 +59,21 @@ const CAT_ICON = { 'Quvurlar': '📏', 'Fitinglar': '🔩', 'Kranlar va ventilla
 const CATS = Object.keys(CAT_ICON);
 const P = (id, brand, cat, name, price, unit, promo) => ({ id, brand, cat, name, price, unit, promo: promo || 0, img: '', sku: '' });
 const DEFAULT_PRODUCTS = [
-  P('hp1', 'HydroPlast', 'Quvurlar', 'PPR quvur 20 mm PN20', 9000, 'metr'),
-  P('hp2', 'HydroPlast', 'Quvurlar', 'PPR quvur 25 mm PN20', 13000, 'metr'),
-  P('hp3', 'HydroPlast', 'Quvurlar', 'PPR quvur 32 mm PN20', 21000, 'metr'),
-  P('hp4', 'HydroPlast', 'Quvurlar', 'PPR quvur 20 mm shisha tolali (fiber)', 12000, 'metr', 5),
-  P('hp5', 'HydroPlast', 'Fitinglar', 'PPR burchak 90° 20 mm', 1500, 'dona'),
-  P('hp6', 'HydroPlast', 'Fitinglar', 'PPR uchlik (troynik) 20 mm', 1800, 'dona'),
-  P('hp7', 'HydroPlast', 'Fitinglar', 'PPR mufta 25 mm', 1600, 'dona'),
-  P('hp8', 'HydroPlast', 'Fitinglar', 'PPR o‘tish ichki rezba 20×1/2"', 9500, 'dona'),
-  P('hp9', 'HydroPlast', 'Kranlar va ventillar', 'PPR sharli kran 20 mm', 38000, 'dona'),
-  P('hp10', 'HydroPlast', 'Kranlar va ventillar', 'PPR sharli kran 25 mm', 52000, 'dona'),
-  P('wp1', 'WaterPro', 'Quvurlar', 'PPR quvur 20 mm PN25 (issiq suv)', 11000, 'metr'),
-  P('wp2', 'WaterPro', 'Quvurlar', 'PPR quvur 25 mm PN25 (issiq suv)', 16000, 'metr'),
-  P('wp3', 'WaterPro', 'Quvurlar', 'PPR quvur 40 mm PN20', 34000, 'metr'),
-  P('wp4', 'WaterPro', 'Fitinglar', 'PPR burchak 45° 25 mm', 2000, 'dona'),
-  P('wp5', 'WaterPro', 'Fitinglar', 'PPR uchlik o‘tish 25×20 mm', 2600, 'dona'),
-  P('wp6', 'WaterPro', 'Fitinglar', 'PPR amerikanka 25 mm', 24000, 'dona'),
-  P('wp7', 'WaterPro', 'Fitinglar', 'PPR zaglushka 20 mm', 900, 'dona'),
-  P('wp8', 'WaterPro', 'Kranlar va ventillar', 'PPR ventil 25 mm', 45000, 'dona', 10),
-  P('wp9', 'WaterPro', 'Isitish va kollektor', 'Kollektor 1" 3 chiqishli', 120000, 'dona'),
-  P('sc1', 'Sanicore', 'Smesitellar', 'Oshxona smesiteli', 320000, 'dona'),
-  P('sc2', 'Sanicore', 'Smesitellar', 'Vanna smesiteli dush bilan', 450000, 'dona', 7),
-  P('sc3', 'Sanicore', 'Kranlar va ventillar', 'Latun sharli kran 1/2"', 42000, 'dona'),
-  P('sc4', 'Sanicore', 'Kranlar va ventillar', 'Latun sharli kran 3/4"', 65000, 'dona'),
-  P('sc5', 'Sanicore', 'Kanalizatsiya', 'Kanalizatsiya quvuri 50 mm 1 m', 14000, 'dona'),
-  P('sc6', 'Sanicore', 'Kanalizatsiya', 'Kanalizatsiya quvuri 110 mm 2 m', 52000, 'dona'),
-  P('sc7', 'Sanicore', 'Kanalizatsiya', 'Sifon (rakovina uchun)', 35000, 'dona'),
-  P('sc8', 'Sanicore', 'Isitish va kollektor', 'Radiator kran 1/2"', 58000, 'dona'),
-  P('sc9', 'Sanicore', 'Asbob-uskunalar', 'PPR payvandlash apparati 20–63 mm', 650000, 'dona'),
-  P('sc10', 'Sanicore', 'Asbob-uskunalar', 'PPR quvur qaychisi 42 mm', 85000, 'dona'),
-  P('sc11', 'Sanicore', 'Boshqa', 'FUM lenta', 5000, 'dona'),
+  // WaterPro — rasmiy saytdan (waterpro.uz): nom, artikul, rasm. Narxlar kiritilmagan.
+  ...(window.CATALOG_WATERPRO || []),
+  // HydroPlast — rasmiy katalog havolasi kutilmoqda.
+  // Sanicore va boshqa kompaniyalar — umumiy pozitsiyalar, narxsiz (tahrirlab to'ldiriladi).
+  P('sc1', 'Sanicore', 'Smesitellar', 'Oshxona smesiteli', 0, 'dona'),
+  P('sc2', 'Sanicore', 'Smesitellar', 'Vanna smesiteli dush bilan', 0, 'dona'),
+  P('sc3', 'Sanicore', 'Kranlar va ventillar', 'Latun sharli kran 1/2"', 0, 'dona'),
+  P('sc4', 'Sanicore', 'Kranlar va ventillar', 'Latun sharli kran 3/4"', 0, 'dona'),
+  P('sc5', 'Sanicore', 'Kanalizatsiya', 'Kanalizatsiya quvuri 50 mm 1 m', 0, 'dona'),
+  P('sc6', 'Sanicore', 'Kanalizatsiya', 'Kanalizatsiya quvuri 110 mm 2 m', 0, 'dona'),
+  P('sc7', 'Sanicore', 'Kanalizatsiya', 'Sifon (rakovina uchun)', 0, 'dona'),
+  P('sc8', 'Sanicore', 'Isitish va kollektor', 'Radiator kran 1/2"', 0, 'dona'),
+  P('sc9', 'Sanicore', 'Asbob-uskunalar', 'PPR payvandlash apparati 20–63 mm', 0, 'dona'),
+  P('sc10', 'Sanicore', 'Asbob-uskunalar', 'PPR quvur qaychisi 42 mm', 0, 'dona'),
+  P('sc11', 'Sanicore', 'Boshqa', 'FUM lenta', 0, 'dona'),
 ];
 
 const DEMO_CLIENTS = [
@@ -115,32 +100,29 @@ function seed() {
   // O'tgan kunlar uchun buyurtma tarixi
   const orders = [], visits = [];
   for (let d = 6; d >= 1; d--) {
-    const n = 3 + ((d * 7) % 4);
+    const n = 2 + ((d * 7) % 3);
     for (let k = 0; k < n; k++) {
       const c = clients[(d * 3 + k * 5) % clients.length];
       const start = new Date(now - d * 864e5); start.setHours(9 + k * 2, (k * 17) % 60, 0, 0);
-      const items = [0, 1, 2].map(j => { const p = DEFAULT_PRODUCTS[(d + k * 3 + j * 5) % DEFAULT_PRODUCTS.length]; return { pid: p.id, qty: 2 + ((d + j + k) % 9), price: p.price }; });
-      const sum = items.reduce((s, x) => s + x.qty * x.price, 0);
-      const oid = 'o' + uid();
-      orders.push({ id: oid, clientId: c.id, items, discount: 0, total: sum, date: +start + 15 * 6e4, agent: 'Agent' });
-      visits.push({ id: 'v' + uid(), clientId: c.id, start: +start, end: +start + (12 + k * 4) * 6e4, durationSec: (12 + k * 4) * 60, result: 'Buyurtma olindi', rating: 3 + ((d + k) % 3), needs: [NEEDS[(d + k) % NEEDS.length]], competitors: [], complaint: '', note: 'Demo tashrif', photos: [], audios: [], orderId: oid, lat: c.lat, lng: c.lng, distance: 15 });
+      visits.push({ id: 'v' + uid(), clientId: c.id, start: +start, end: +start + (12 + k * 4) * 6e4, durationSec: (12 + k * 4) * 60, result: RESULTS[(d + k) % RESULTS.length], rating: 3 + ((d + k) % 3), needs: [NEEDS[(d + k) % NEEDS.length]], competitors: [], complaint: '', note: 'Demo tashrif', photos: [], audios: [], orderId: null, lat: c.lat, lng: c.lng, distance: 15 });
     }
   }
   const route = ['c4', 'c9', 'c8', 'c6', 'c3'];
-  return { v: 2, products: DEFAULT_PRODUCTS.map(p => ({ ...p })), clients, orders, visits, route: { day: dayKey(now), ids: route }, agent: { name: 'Agent: Aziz Rahimov', lat: null, lng: null, at: null }, active: null, cart: { clientId: null, items: {}, discount: 0 }, role: 'agent' };
+  return { v: 3, products: DEFAULT_PRODUCTS.map(p => ({ ...p })), clients, orders, visits, route: { day: dayKey(now), ids: route }, agent: { name: 'Agent: Aziz Rahimov', lat: null, lng: null, at: null }, active: null, cart: { clientId: null, items: {}, discount: 0 }, role: 'agent' };
 }
 
 /* ================= Holat ================= */
 const KEY = 'elchi-sfa-v1';
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
-if (!S || S.v !== 2) S = seed();
+if (!S || S.v !== 3) S = seed();
 if (S.route.day !== dayKey(Date.now())) S.route = { day: dayKey(Date.now()), ids: S.clients.slice(0, 5).map(c => c.id) };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Xotira to‘ldi: ' + e.message); } };
 const client = id => S.clients.find(c => c.id === id);
 const product = id => S.products.find(p => p.id === id);
 const brandOf = id => BRANDS.find(b => b.id === id) || BRANDS[2];
-const pIcon = p => CAT_ICON[p?.cat] || '📦';
+const pIcon = p => { const c = p?.cat || ''; if (CAT_ICON[c]) return CAT_ICON[c]; const l = c.toLowerCase();
+  return /труб|quvur/.test(l) ? '📏' : /кран|kran/.test(l) ? '🚰' : /канализ/.test(l) ? '🕳️' : /коллектор|безопас/.test(l) ? '🔥' : /фитинг|fiting/.test(l) ? '🔩' : '📦'; };
 const pName = id => { const p = product(id); return p ? p.name : 'O‘chirilgan mahsulot'; };
 function pImgHTML(p, cls = 'pimg') { return p.img ? `<img class="${cls}" data-pimg="${esc(p.img)}" alt="" loading="lazy">` : `<span class="${cls} pimg-ph">${pIcon(p)}</span>`; }
 async function hydrateImgs(root = document) {
@@ -650,12 +632,12 @@ function drawProducts() {
   const inBrand = S.products.filter(p => ordBrand === 'all' || p.brand === ordBrand);
   const cats = ['Barchasi', ...CATS.filter(k => inBrand.some(p => p.cat === k)), ...[...new Set(inBrand.map(p => p.cat))].filter(k => !CATS.includes(k))];
   if (!cats.includes(ordCat)) ordCat = 'Barchasi';
-  $('#catTabs').innerHTML = cats.map(k => `<span class="chip ${k === ordCat ? 'on' : ''}" data-cat="${esc(k)}">${k === 'Barchasi' ? '' : (CAT_ICON[k] || '📦') + ' '}${esc(k)}</span>`).join('');
+  $('#catTabs').innerHTML = cats.map(k => `<span class="chip ${k === ordCat ? 'on' : ''}" data-cat="${esc(k)}">${k === 'Barchasi' ? '' : pIcon({ cat: k }) + ' '}${esc(k)}</span>`).join('');
   $$('#catTabs .chip').forEach(ch => ch.onclick = () => { ordCat = ch.dataset.cat; drawProducts(); });
   const list = inBrand.filter(p => (ordCat === 'Barchasi' || p.cat === ordCat) && (!ordQ || (p.name + ' ' + (p.sku || '')).toLowerCase().includes(ordQ)));
   $('#pgrid').innerHTML = list.map(p => { const q = S.cart.items[p.id] || 0; const br = brandOf(p.brand); return `<div class="prod">
     <div class="pimg-wrap">${pImgHTML(p)}<span class="brand-tag" style="background:${br.color}">${esc(br.id === 'Sanicore' ? 'Sanicore+' : br.name)}</span>${p.promo ? `<span class="badge b-or promo-tag">−${p.promo}%</span>` : ''}<button class="edit-btn" data-edit="${p.id}" title="Tahrirlash">✏️</button></div>
-    <div class="nm">${esc(p.name)}</div>${p.sku ? `<div class="small muted">Art.: ${esc(p.sku)}</div>` : ''}<div class="pr">${money(priceOf(p))}${p.promo ? `<span class="old">${money(p.price)}</span>` : ''}</div><div class="small muted">1 ${esc(p.unit)}</div>
+    <div class="nm">${esc(p.name)}</div>${p.sku ? `<div class="small muted">Art.: ${esc(p.sku)}</div>` : ''}<div class="pr">${p.price ? money(priceOf(p)) + (p.promo ? `<span class="old">${money(p.price)}</span>` : '') : '<span class="muted small">Narx kiritilmagan</span>'}</div>
     <div class="qty"><button data-d="-1" data-p="${p.id}">−</button><input class="input" type="number" min="0" inputmode="numeric" value="${q}" data-p="${p.id}"><button data-d="1" data-p="${p.id}">＋</button></div></div>`; }).join('') || '<div class="empty">Bu bo‘limda mahsulot yo‘q. “＋ Mahsulot” orqali qo‘shing.</div>';
   $$('#pgrid .qty button').forEach(b => b.onclick = () => setQty(b.dataset.p, (S.cart.items[b.dataset.p] || 0) + +b.dataset.d));
   $$('#pgrid .qty input').forEach(i => i.onchange = () => setQty(i.dataset.p, +i.value));
@@ -673,9 +655,10 @@ function openProductEditor(id) {
     <div class="field"><label>Mahsulot nomi *</label><input class="input" id="peName" value="${esc(p.name)}" placeholder="Masalan: PPR quvur 20 mm PN20"></div>
     <div class="row"><div class="field grow"><label>Kategoriya</label><input class="input" id="peCat" list="catList" value="${esc(p.cat)}"><datalist id="catList">${CATS.map(k => `<option value="${k}">`).join('')}</datalist></div>
       <div class="field grow"><label>Artikul / kod</label><input class="input" id="peSku" value="${esc(p.sku || '')}"></div></div>
-    <div class="row"><div class="field grow"><label>Narx (so‘m) *</label><input class="input" id="pePrice" type="number" inputmode="numeric" value="${p.price}"></div>
+    <div class="row"><div class="field grow"><label>Narx (so‘m)</label><input class="input" id="pePrice" type="number" inputmode="numeric" value="${p.price || ''}" placeholder="kiritilmagan"></div>
       <div class="field" style="width:110px"><label>Birlik</label><input class="input" id="peUnit" list="unitList" value="${esc(p.unit)}"><datalist id="unitList"><option value="dona"><option value="metr"><option value="pachka"><option value="komplekt"><option value="quti"></datalist></div>
       <div class="field" style="width:90px"><label>Aksiya %</label><input class="input" id="pePromo" type="number" min="0" max="90" value="${p.promo || 0}"></div></div>
+    ${p.src ? `<p class="small"><a href="${esc(p.src)}" target="_blank" rel="noopener">🔗 Rasmiy saytdagi sahifasi</a></p>` : ''}
     <button class="btn btn-primary btn-block" id="peSave">✅ Saqlash</button>
     ${id ? '<button class="btn btn-ghost btn-block" id="peDel" style="margin-top:8px;color:var(--bad)">🗑️ Mahsulotni o‘chirish</button>' : ''}
     <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Bekor qilish</button>`);
@@ -684,10 +667,10 @@ function openProductEditor(id) {
   $('#peFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; file = await shrink(f); $('#peUrl').value = ''; preview(URL.createObjectURL(file)); };
   $('#peUrl').onchange = e => { file = null; img = e.target.value.trim(); preview(img); };
   $('#peSave').onclick = async () => {
-    const name = $('#peName').value.trim(), price = +$('#pePrice').value;
-    if (!name) return toast('Mahsulot nomini kiriting'); if (!(price > 0)) return toast('Narxni kiriting');
+    const name = $('#peName').value.trim(), price = Math.max(0, +$('#pePrice').value || 0);
+    if (!name) return toast('Mahsulot nomini kiriting');
     if (file) { const k = 'pr_' + uid(); await blobDB.put(k, file); img = 'idb:' + k; }
-    const data = { brand: $('#peBrand').value, name, cat: $('#peCat').value.trim() || 'Boshqa', sku: $('#peSku').value.trim(), price, unit: $('#peUnit').value.trim() || 'dona', promo: Math.min(90, Math.max(0, +$('#pePromo').value || 0)), img };
+    const data = { src: p.src || '', brand: $('#peBrand').value, name, cat: $('#peCat').value.trim() || 'Boshqa', sku: $('#peSku').value.trim(), price, unit: $('#peUnit').value.trim() || 'dona', promo: Math.min(90, Math.max(0, +$('#pePromo').value || 0)), img };
     if (id) Object.assign(product(id), data); else S.products.push({ id: 'p' + uid(), ...data });
     save(); closeSheet(); toast(id ? 'Mahsulot yangilandi' : 'Mahsulot qo‘shildi'); renderOrder();
   };
@@ -706,7 +689,7 @@ function drawCart() {
   const { lines, sub, disc, total } = cartTotals(); const c = client(S.cart.clientId);
   $('#cart').innerHTML = `<div class="card-h"><h3>🧾 Buyurtma</h3>${lines.length ? '<button class="btn btn-sm btn-ghost" id="clearCart">Tozalash</button>' : ''}</div>
     ${c ? `<div class="small muted" style="margin-bottom:8px">Mijoz: <b style="color:var(--navy)">${esc(c.name)}</b></div>` : '<div class="small" style="color:var(--bad);margin-bottom:8px">Mijoz tanlanmagan</div>'}
-    ${lines.length ? lines.map(l => `<div class="cart-line"><span>${pIcon(l.p)} ${esc(l.p.name)}<div class="small" style="color:${brandOf(l.p.brand).color}">${esc(brandOf(l.p.brand).name)}</div><div class="small muted">${l.qty} × ${money(priceOf(l.p))}</div></span><b>${money(l.sum)}</b></div>`).join('') : '<div class="empty small">Savat bo‘sh — mahsulot qo‘shing</div>'}
+    ${lines.length ? lines.map(l => `<div class="cart-line"><span>${pIcon(l.p)} ${esc(l.p.name)}<div class="small" style="color:${brandOf(l.p.brand).color}">${esc(brandOf(l.p.brand).name)}</div><div class="small muted">${l.qty} × ${l.p.price ? money(priceOf(l.p)) : 'narxsiz'}</div></span><b>${money(l.sum)}</b></div>`).join('') : '<div class="empty small">Savat bo‘sh — mahsulot qo‘shing</div>'}
     <div class="field" style="margin-top:12px"><label>Qo‘shimcha chegirma</label>
       <select class="input" id="discSel">${[0, 2, 3, 5, 7, 10].map(d => `<option value="${d}" ${+S.cart.discount === d ? 'selected' : ''}>${d ? d + '%' : 'Chegirmasiz'}</option>`).join('')}</select></div>
     <div class="tot"><span>Oraliq summa</span><span>${money(sub)}</span></div>

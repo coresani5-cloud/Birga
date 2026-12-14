@@ -343,6 +343,7 @@ function route(soft) {
   $$('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + curView));
   $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.view === curView || (curView === 'client' && a.dataset.view === 'clients') || (curView === 'catalog' && a.dataset.view === 'orders')));
   $('#viewTitle').textContent = TITLES[curView];
+  document.body.dataset.view = curView;
   const y = window.scrollY;
   ({ home: renderHome, clients: renderClients, map: renderMap, visit: renderVisit, orders: renderOrders, catalog: renderCatalog, manager: renderManager, client: renderClient })[curView]();
   if (soft && prev === curView) window.scrollTo(0, y); else window.scrollTo(0, 0);
@@ -725,10 +726,22 @@ function renderVisit() {
   el.innerHTML = `
     <div class="visit-hero">
       <div class="shop">🏪 ${esc(c.name)}</div>
-      <div class="addr">📍 ${esc(c.address)} · 📞 ${esc(c.phone)}</div>
+      <div class="addr">${esc(c.address)}${c.phone && c.phone !== '—' ? ' · ' + esc(c.phone) : ''}</div>
       <div class="timer js-timer">${fmtDur((Date.now() - a.start) / 1000)}</div>
       <div class="timer-sub">Boshlandi: ${fmtTime(a.start)} · ${a.real ? 'GPS ±' + Math.round(a.acc || 0) + ' m, do‘kondan ' + fmtDist(a.distance) : 'taxminiy joylashuv'}</div>
-      <div class="row"><button class="btn btn-danger" id="endVisit">⏹️ Tashrifni tugatish</button><a href="#pickerCard" class="btn btn-primary" id="jumpPicker">🧾 Mahsulot tanlash</a></div>
+      <div class="row"><button class="btn btn-danger" id="endVisit">⏹️ Tashrifni tugatish</button><button class="btn btn-ghost" id="cancelVisit">🗑️ Bekor qilish</button></div>
+    </div>
+    <div class="card shop-order" id="selCard">
+      <div class="card-h"><h3>🧾 ${esc(c.name)} — buyurtma</h3><span class="badge b-or" id="selCount"></span></div>
+      <div id="selList"></div>
+    </div>
+    <div class="card" id="pickerCard">
+      <div class="card-h"><h3>📚 Katalog</h3><span class="small muted">Mahsulot va miqdorini tanlang — yuqoridagi ro‘yxatga darhol yoziladi</span></div>
+      <div class="brand-tabs" id="pkBrands"></div>
+      <div class="row" style="margin-bottom:10px"><div class="search grow" style="margin:0"><input class="input" id="pkQ" placeholder="Nomi yoki kodi bo‘yicha qidirish…" value="${esc(pkQ)}"></div>
+        <button class="btn btn-ghost" id="pkSel">${pkShowSel ? 'Hammasi' : 'Faqat tanlanganlar'}</button></div>
+      <div class="cat-tabs" id="pkCats"></div>
+      <div class="pk-list" id="pkList"></div>
     </div>
     <div class="grid g2">
       <div>
@@ -745,26 +758,13 @@ function renderVisit() {
           <div class="card-h"><h3>Mahsulotlardan qoniqish darajasi</h3></div>
           <div class="stars" id="stars">${[1, 2, 3, 4, 5].map(i => `<button data-v="${i}" class="${a.rating >= i ? 'on' : ''}">⭐</button>`).join('')}</div>
         </div>
-      </div>
-      <div>
-        <div class="card"><div class="card-h"><h3>🧾 Tanlangan mahsulotlar</h3><span class="badge b-or" id="selCount"></span></div><div id="selList"></div></div>
-      </div>
-    </div>
-    <div class="card" id="pickerCard">
-      <div class="card-h"><h3>Qanday mahsulot kerak?</h3><span class="small muted">Do‘kon so‘ragan mahsulotlarni tanlang — tashrif tugagach zakaz bo‘ladi</span></div>
-      <div class="brand-tabs" id="pkBrands"></div>
-      <div class="row" style="margin-bottom:10px"><div class="search grow" style="margin:0"><input class="input" id="pkQ" placeholder="Nomi yoki kodi bo‘yicha qidirish…" value="${esc(pkQ)}"></div>
-        <button class="btn btn-ghost" id="pkSel">${pkShowSel ? 'Hammasi' : 'Faqat tanlanganlar'}</button></div>
-      <div class="cat-tabs" id="pkCats"></div>
-      <div class="pk-list" id="pkList"></div>
-    </div>
-    <div class="grid g2">
-      <div>
         <div class="card">
           <div class="card-h"><h3>Raqobatchilar haqida</h3></div>
           <div class="chip-row" data-multi="competitors" style="margin-bottom:10px">${COMPETITORS.map(r => `<span class="chip ${a.competitors.includes(r) ? 'on' : ''}" data-v="${esc(r)}">${r}</span>`).join('')}</div>
           <input class="input" data-bind="competitorNote" value="${esc(a.competitorNote)}" placeholder="Raqobatchi nomi, narxi, aksiyasi…">
         </div>
+      </div>
+      <div>
         <div class="card">
           <div class="card-h"><h3>Shikoyat va takliflar</h3></div>
           <textarea class="input" data-bind="complaint" placeholder="Mijozning shikoyati yoki taklifi…">${esc(a.complaint)}</textarea>
@@ -774,8 +774,6 @@ function renderVisit() {
           <div class="photo-list" id="photoList"></div>
           <div class="small muted" id="photoEmpty">Peshtaxta, vitrina yoki do‘kon tashqarisini suratga oling.</div>
         </div>
-      </div>
-      <div>
         <div class="card note-box">
           <h3>💬 Izoh qoldirish</h3>
           <textarea class="input" data-bind="note" placeholder="Yozma izoh: nima kelishildi, keyingi qadam…" style="min-height:120px">${esc(a.note)}</textarea>
@@ -794,7 +792,7 @@ function renderVisit() {
   $$('[data-multi] .chip', el).forEach(ch => ch.onclick = () => { const arr = A()[ch.parentElement.dataset.multi], v = ch.dataset.v; const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); ch.classList.toggle('on'); saveLocal(); });
   $$('#stars button').forEach(b => b.onclick = () => { A().rating = +b.dataset.v; $$('#stars button').forEach(x => x.classList.toggle('on', +x.dataset.v <= A().rating)); saveLocal(); });
   $$('[data-bind]', el).forEach(i => i.oninput = () => { A()[i.dataset.bind] = i.value; saveLocal(); });
-  $('#jumpPicker').onclick = e => { e.preventDefault(); $('#pickerCard').scrollIntoView({ behavior: 'smooth' }); };
+  $('#cancelVisit').onclick = cancelVisit;
   $('#endVisit').onclick = $('#endVisit2').onclick = endVisit;
   $('#payBtn').onclick = () => { A().payment = Math.max(0, +$('#payAmt').value || 0); saveLocal(); toast(A().payment ? 'To‘lov qayd etildi: ' + money(A().payment) : 'To‘lov olib tashlandi'); };
   $('#photoIn').onchange = async e => { for (const f of e.target.files) A().photos.push(await queueMedia(await shrink(f), 'ph')); saveLocal(); drawPhotos(); e.target.value = ''; };
@@ -900,6 +898,23 @@ async function toggleRec() {
   draw();
 }
 
+function cancelVisit() {
+  const a = L0.active; if (!a) return;
+  if (rec) return toast('Avval ovoz yozishni to‘xtating');
+  const n = Object.keys(a.items || {}).length;
+  openSheet(`<h2>🗑️ Tashrifni bekor qilish</h2>
+    <p>${esc(client(a.clientId)?.name || 'Do‘kon')} — ${fmtDur((Date.now() - a.start) / 1000)}</p>
+    <div class="debt-box warn">Tashrif saqlanmaydi${n ? `, tanlangan ${n} ta mahsulot ham o‘chadi` : ''}. Rasm va ovozli xabarlar ham o‘chiriladi.</div>
+    <button class="btn btn-danger btn-block" id="cancelOk">Ha, bekor qilish</button>
+    <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Davom ettirish</button>`);
+  $('#cancelOk').onclick = async () => {
+    const keys = [...a.photos, ...a.audios.map(x => x.key)];
+    MOUT = MOUT.filter(k => !keys.includes(k)); saveOut();
+    for (const k of keys) blobDB.del(k).catch(() => {});
+    L0.active = null; saveLocal(); closeSheet(); ping(true); toast('Tashrif bekor qilindi');
+    location.hash = '#home'; route();
+  };
+}
 function endVisit() {
   const a = L0.active; if (!a) return;
   if (rec) return toast('Avval ovoz yozishni to‘xtating');

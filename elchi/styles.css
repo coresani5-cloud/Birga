@@ -368,3 +368,49 @@ body.locked .app,body.locked .fab{visibility:hidden}
 }
 /* Kalitsiz OSM xaritasini qorong'i mavzuga moslash */
 .map-dim .leaflet-tile-pane{filter:invert(1) hue-rotate(195deg) brightness(.92) contrast(.88) saturate(.55)}
+
+/* ---------- Tuzatishlar: zoom, ustma-ust tushish, toshib chiqish ---------- */
+html,body{overflow-x:hidden;max-width:100%}
+body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.chip,.btn,.fab{position:relative;overflow:hidden}
+.main{overflow-x:hidden}
+.topbar h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.top-right{flex-shrink:0}
+.stat .lbl{padding-right:52px;line-height:1.3}
+.has-ico:not(.btn):not(.chip):not(.gps-pill):not(.icon-btn):not(.edit-btn):not(.rec-btn):not(.x) > .ico:first-child{margin-right:.45em}
+.card h3.has-ico,.sheet h2.has-ico,.visit-hero .shop.has-ico,.debt-box.has-ico{display:flex;align-items:center;gap:.45em}
+.card h3.has-ico > .ico,.sheet h2.has-ico > .ico,.visit-hero .shop.has-ico > .ico,.debt-box.has-ico > .ico{margin:0}
+.item .r{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.shop-order{border-color:var(--line-2)!important;background:linear-gradient(140deg,rgba(25,81,252,.35),rgba(6,20,64,.6))!important}
+.shop-order .cart-line b{display:flex;align-items:center;gap:8px}
+/* Suzuvchi tugma faqat kerakli sahifalarda */
+body[data-view="visit"] .fab,body[data-view="orders"] .fab,body[data-view="catalog"] .fab,body[data-view="client"] .fab,body[data-view="manager"] .fab{display:none}
+body[data-view="visit"] .active-visit-bar{display:none}
+@media (max-width:780px){
+  .input,select.input,textarea.input{font-size:16px}           /* iPhone kirish maydonida kattalashtirmaydi */
+  .topbar{gap:8px}
+  .topbar h1{font-size:18px}
+  .top-right .gps-pill{font-size:0;padding:7px 8px;line-height:0}
+  .top-right .gps-pill .ico{width:17px;height:17px;margin:0}
+  .stat .lbl{padding-right:38px;font-size:11px}
+  .main{padding-bottom:calc(170px + env(safe-area-inset-bottom))}
+  .fab{padding:12px 18px;font-size:14px;bottom:calc(92px + env(safe-area-inset-bottom))}
+  .fab .fab-tx{white-space:nowrap}
+  .visit-hero .row .btn{flex:1 1 auto}
+  .card-h{align-items:flex-start}
+  .card-h .small.muted{flex-basis:100%}
+  .order-card .row .btn{flex:1 1 auto}
+  .hand-card .row{flex-direction:column;align-items:stretch}
+  .tbl{font-size:13px}
+}
+@media (max-width:780px){
+  .top-right #syncPill,.top-right #gpsPill,.top-right #logoutBtn{font-size:0;padding:8px;line-height:0;border-radius:12px}
+  .stat .em{position:static;margin-bottom:8px;width:34px;height:34px}
+  .stat .lbl{padding-right:0}
+  .stat::after{display:none}
+}
+@media (max-width:780px){
+  .pk-list{max-height:none;overflow:visible}
+  #pickerCard .row .search{flex-basis:100%}
+  #pickerCard .row #pkSel{flex:1}
+}

@@ -7,7 +7,7 @@ Telefon va kompyuterga moslashgan veb-ilova (PWA). Hech qanday server talab qilm
 - **Xarita va marshrut** — mijozlar xaritada, eng yaqin do‘konlar, kunlik marshrut (borilgan/borilmagan), marshrutni optimallash.
 - **📍 Shu yerdaman** — GPS orqali joylashuv aniqlanadi, yaqin do‘kon tanlanadi yoki **shu nuqtaga yangi do‘kon/ishxona qo‘shiladi**, so‘ng **taymer** boshlanadi. “Tashrifni tugatish” vaqtni to‘xtatib, tashrifni saqlaydi.
 - **Tashrif** — suhbat natijasi, qoniqish darajasi (yulduzlar), kerakli mahsulotlar, raqobatchilar, shikoyat/takliflar, do‘kon rasmi, **yozma izoh** va **ovozli xabar** (mikrofon).
-- **Buyurtma** — katalog, aksiya narxlari, chegirma, to‘lov turi, mijoz qarzdorligi, nasiya.
+- **Buyurtma** — santexnika katalogi 3 bo‘limda: **HydroPlast**, **WaterPro**, **Sanicore va boshqa kompaniyalar**; kategoriyalar (quvurlar, fitinglar, kranlar…). “＋ Mahsulot” va ✏️ orqali mahsulot nomi, narxi, artikuli va rasmi (fayl yoki havola) qo‘shiladi/tahrirlanadi; aksiya narxlari, chegirma, to‘lov turi, mijoz qarzdorligi, nasiya.
 - **Rahbar nazorati** — agent qayerda, kunlik tashriflar, buyurtmalar, sotuv, haftalik grafik, top mahsulotlar, shikoyatlar, qarzdorlar.
 
 ## Ishga tushirish

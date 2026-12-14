@@ -268,3 +268,29 @@ textarea.input{min-height:90px;resize:vertical}
   .mobile-role{display:flex!important}
 }
 .mobile-role{display:none}
+
+/* Santexnika katalogi: brend bo'limlari va mahsulot rasmlari */
+.brand-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.brand-tabs button{--bc:var(--navy);border:2px solid var(--line);background:#fff;border-radius:14px;padding:12px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;box-shadow:var(--shadow);border-top:5px solid var(--bc)}
+.brand-tabs button b{color:var(--navy);font-size:15px;line-height:1.2}
+.brand-tabs button span{font-size:12px;color:var(--muted)}
+.brand-tabs button.on{border-color:var(--bc);background:color-mix(in srgb,var(--bc) 8%,#fff)}
+.pimg-wrap{position:relative;height:130px;border-radius:12px;background:#f2f6fb;display:grid;place-items:center;overflow:hidden;margin-bottom:4px}
+.pimg{width:100%;height:100%;object-fit:contain;background:#fff}
+.pimg-ph{font-size:46px;display:grid;place-items:center;background:none}
+.brand-tag{position:absolute;left:8px;top:8px;color:#fff;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px}
+.promo-tag{position:absolute;right:8px;bottom:8px}
+.edit-btn{position:absolute;right:6px;top:6px;width:30px;height:30px;border-radius:9px;border:0;background:rgba(255,255,255,.92);cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.pe-img{height:160px;border-radius:14px;background:#f2f6fb;display:grid;place-items:center;overflow:hidden;margin:12px 0}
+.pe-pic{width:100%;height:100%;object-fit:contain}
+.pe-pic.pimg-ph{font-size:60px}
+@media (max-width:780px){
+  .brand-tabs{grid-template-columns:repeat(2,1fr);gap:8px}
+  .brand-tabs button{padding:10px}
+  .brand-tabs button b{font-size:13.5px}
+  .pimg-wrap{height:100px}
+}
+.order-layout > *{min-width:0}
+.cat-tabs .chip{white-space:nowrap;flex-shrink:0}
+.pe-img,.pimg-wrap{position:relative}
+.pe-img img,.pimg-wrap img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}

@@ -25,6 +25,8 @@ def net(monkeypatch):
                 return httpx.Response(200, json={"user_id": "1789", "username": "sanicore", "followers_count": 1520,
                                                  "media_count": 88, "account_type": "BUSINESS"})
             return httpx.Response(200, json={"data": [], "followers_count": 1520, "media_count": 88, "username": "sanicore"})
+        if "1c.test" in u and req.url.scheme == "http":           # server http -> https ga yo'naltiradi (301)
+            return httpx.Response(301, headers={"Location": u.replace("http://", "https://", 1)})
         if "1c.test" in u:
             if req.headers.get("authorization") is None or req.url.host != "1c.test":
                 return httpx.Response(401)
@@ -79,6 +81,9 @@ def test_onec_connect_readonly(net):
     r = run(ulanish.onec_add("https://oqish@1c.test/baza", "", "parol"))
     assert r["ok"] and onec.odata.auth == ("oqish", "parol") and onec.odata.base == "https://1c.test/baza/odata/standard.odata"
     assert "LOGIN@" in run(ulanish.onec_add("https://1c.test/baza", "", "xato"))["error"]
+    # http manzil 301 bilan https ga yo'naltirilsa ham ulanadi va haqiqiy (https) manzil saqlanadi
+    r = run(ulanish.onec_add("http://oqish@1c.test/baza", "", "parol"))
+    assert r["ok"] and onec.odata.base == "https://1c.test/baza/odata/standard.odata"
 
 
 def test_pc_key_and_ws_auth(net):

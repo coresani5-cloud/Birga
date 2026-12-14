@@ -201,8 +201,12 @@ async def onec_add(url: str, user: str, password: str) -> dict:
     if not url.lower().endswith("standard.odata"):
         url += "/odata/standard.odata" if "/odata" not in url.lower() else ""
     try:
-        async with httpx.AsyncClient(auth=(user or "", password or ""), timeout=25) as c:
+        async with httpx.AsyncClient(auth=(user or "", password or ""), timeout=25, follow_redirects=True) as c:
             r = await c.get(url + "/", params={"$format": "json"})
+        if r.history:                                    # 301/302 (masalan http -> https): haqiqiy manzil saqlanadi
+            final = str(r.url).split("?")[0].rstrip("/")
+            if final.lower().endswith("standard.odata"):
+                url = final
     except Exception as e:  # noqa
         return {"ok": False, "error": f"1C serveriga ulanib bo'lmadi ({type(e).__name__}). " + ONEC_HELP}
     if r.status_code == 401:
@@ -214,6 +218,12 @@ async def onec_add(url: str, user: str, password: str) -> dict:
     except Exception:  # noqa
         sets = None
     if r.status_code != 200 or sets is None:
+        if "html" in r.headers.get("content-type", ""):
+            return {"ok": False, "error": ("Bu manzil veb-sahifa qaytardi, 1C OData emas — bazada OData e'lon qilinmagan "
+                                           "bo'lishi mumkin (bulut 1C bo'lsa, xizmat ko'rsatuvchidan «OData publikatsiya» "
+                                           "va manzilini so'rang). " + ONEC_HELP)}
+        if r.status_code == 404:
+            return {"ok": False, "error": "1C: bu manzilda OData topilmadi (404). Baza nomi to'g'riligini tekshiring. " + ONEC_HELP}
         return {"ok": False, "error": f"1C OData javob bermadi (HTTP {r.status_code}). " + ONEC_HELP}
     c = {"app": "onec", "key": password or "", "user": user or "", "url": url, "jadvallar": len(sets),
          "qoshilgan": db.now(), "tekshirilgan": db.now()}

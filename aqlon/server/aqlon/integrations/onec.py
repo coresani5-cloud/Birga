@@ -79,7 +79,7 @@ class ODataClient:
             params["$select"] = select
         if top:
             params["$top"] = str(top)
-        async with httpx.AsyncClient(auth=self.auth, timeout=120) as c:
+        async with httpx.AsyncClient(auth=self.auth, timeout=120, follow_redirects=True) as c:
             r = await c.get(f"{self.base}/{entity}", params=params)
             r.raise_for_status()
             return r.json().get("value", [])

@@ -114,6 +114,7 @@ if (!C || (AUTH && C.uid !== AUTH.user.id)) C = emptyCache();
 let OUT = LS.get('elchi-outbox' + SFX, []);              // yuborilmagan hujjatlar
 let MOUT = LS.get('elchi-media-out' + SFX, []);          // yuborilmagan media kalitlari
 let L0 = LS.get('elchi-local' + SFX, { active: null, pos: null, ui: {} }); // shu qurilma holati
+if (BOSS && (L0.active || L0.ready)) { L0.active = null; L0.ready = null; LS.set('elchi-local' + SFX, L0); } // boshliq panelida tashrif bo'lmaydi
 const saveCache = () => { C.uid = AUTH?.user.id; LS.set('elchi-cache-v4' + SFX, C); };
 const saveOut = () => { LS.set('elchi-outbox' + SFX, OUT); LS.set('elchi-media-out' + SFX, MOUT); updateSyncPill(); };
 const saveLocal = () => LS.set('elchi-local' + SFX, L0);
@@ -244,7 +245,7 @@ async function showLogin(msg) {
   document.body.classList.add('locked');
   const box = $('#login');
   box.classList.remove('hidden');
-  box.innerHTML = `<div class="login-card"><img src="logo-dark.png" alt="Elchi" class="login-logo"><p class="muted">${BOSS ? 'Boshliq paneli' : 'Savdo agentlari tizimi'}</p><div id="loginBody"><div class="empty">Yuklanmoqda…</div></div></div>`;
+  box.innerHTML = `<div class="login-card"><img src="logo-dark.png" alt="Elchi" class="login-logo"><p class="muted panel-tag">${BOSS ? '🔐 Boshliq paneli' : '🚶 Agent paneli'}</p><div id="loginBody"><div class="empty">Yuklanmoqda…</div></div></div>`;
   let r;
   try { r = await api('/api/users'); } catch (e) {
     $('#loginBody').innerHTML = `<div class="debt-box">Server bilan aloqa yo‘q: ${esc(e.message)}</div><button class="btn btn-primary btn-block" id="retry">Qayta urinish</button>`;
@@ -269,7 +270,7 @@ async function showLogin(msg) {
     $('#loginBody').innerHTML = `${msg ? `<div class="debt-box">${esc(msg)}</div>` : ''}
       <div class="field"><label>Boshliq kodi</label><input class="input code-input" id="pin" type="password" inputmode="numeric" maxlength="12" autocomplete="current-password" autofocus></div>
       <button class="btn btn-primary btn-block" id="loginBtn">🔐 Kirish</button>
-      <a class="boss-link" href="/">← Agentlar ilovasi</a>`;
+`;
     const go = async () => { try { onLogin(await api('/api/login-code', { method: 'POST', json: { code: $('#pin').value } })); } catch (e) { toast(e.message); $('#pin').value = ''; } };
     $('#pin').onkeydown = e => { if (e.key === 'Enter') go(); };
     $('#loginBtn').onclick = go; setTimeout(() => $('#pin')?.focus(), 50);
@@ -279,10 +280,26 @@ async function showLogin(msg) {
   const agents = r.users.filter(u => u.role !== 'manager');
   $('#loginBody').innerHTML = `${msg ? `<div class="debt-box">${esc(msg)}</div>` : ''}
     <div class="small muted" style="margin-bottom:8px">Kim sifatida kirasiz?</div>
-    <div class="user-list">${agents.map(u => `<button class="pick" data-u="${esc(u.id)}"><div class="avatar" style="width:38px;height:38px">${esc(initials(u.name))}</div><div style="text-align:left"><b>${esc(u.name)}</b><div class="small muted">Agent</div></div></button>`).join('') || '<div class="empty small">Hali agent qo‘shilmagan. Boshliq panelida qo‘shing.</div>'}</div>
+    ${LS.get('elchi-pending', null) && !agents.some(u => u.name.toLowerCase() === String(LS.get('elchi-pending', '')).toLowerCase()) ? `<div class="debt-box warn">⏳ “${esc(LS.get('elchi-pending', ''))}” nomidan so‘rov yuborilgan. Boshliq tasdiqlagach ismingiz shu ro‘yxatda chiqadi.</div>` : ''}
+    <div class="user-list">${agents.map(u => `<button class="pick" data-u="${esc(u.id)}"><div class="avatar" style="width:38px;height:38px">${esc(initials(u.name))}</div><div style="text-align:left"><b>${esc(u.name)}</b><div class="small muted">Agent</div></div></button>`).join('') || '<div class="empty small">Hozircha tasdiqlangan agent yo‘q. Pastdagi “Ro‘yxatdan o‘tish” orqali so‘rov yuboring yoki boshliqdan ism va PIN oling.</div>'}</div>
     <div id="pinBox" class="hidden"><div class="field" style="margin-top:12px"><label>PIN-kod</label><input class="input code-input" id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></div>
     <button class="btn btn-primary btn-block" id="loginBtn">Kirish</button></div>
-    <a class="boss-link" href="/boshliq">🔐 Boshliq paneli</a>`;
+    <button class="btn btn-ghost btn-block" id="regBtn" style="margin-top:14px">＋ Ro‘yxatdan o‘tish (yangi agent)</button>`;
+  $('#regBtn').onclick = () => {
+    $('#loginBody').innerHTML = `<div class="card-h"><h3>Agent sifatida ro‘yxatdan o‘tish</h3></div>
+      <p class="small muted" style="margin-top:0">So‘rov boshliqqa boradi. Tasdiqlangach shu ism va PIN bilan kirasiz.</p>
+      <div class="field"><label>Ism familiya</label><input class="input" id="rgName" autocomplete="name"></div>
+      <div class="field"><label>Telefon</label><input class="input" id="rgPhone" type="tel" placeholder="+998 __ ___ __ __"></div>
+      <div class="field"><label>PIN-kod (4–8 raqam)</label><input class="input code-input" id="rgPin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></div>
+      <button class="btn btn-primary btn-block" id="rgSave">📨 So‘rov yuborish</button>
+      <button class="btn btn-ghost btn-block" id="rgBack" style="margin-top:8px">← Orqaga</button>`;
+    $('#rgBack').onclick = () => showLogin();
+    $('#rgSave').onclick = async () => {
+      try { await api('/api/register', { method: 'POST', json: { name: $('#rgName').value, phone: $('#rgPhone').value, pin: $('#rgPin').value } });
+        LS.set('elchi-pending', $('#rgName').value.trim()); toast('So‘rov yuborildi. Boshliq tasdiqlashini kuting'); showLogin(); }
+      catch (e) { toast(e.message); }
+    };
+  };
   $$('#loginBody [data-u]').forEach(b => b.onclick = () => { sel = b.dataset.u; $$('#loginBody [data-u]').forEach(x => x.classList.toggle('sel', x === b)); $('#pinBox').classList.remove('hidden'); $('#pin').focus(); });
   const go = async () => { try { onLogin(await api('/api/login', { method: 'POST', json: { userId: sel, pin: $('#pin').value } })); } catch (e) { toast(e.message); $('#pin').value = ''; } };
   $('#loginBody').addEventListener('keydown', e => { if (e.key === 'Enter' && sel) go(); });
@@ -301,9 +318,10 @@ function logout(expired) {
   showLogin(expired ? 'Sessiya tugadi. Qayta kiring.' : '');
 }
 function applyUser() {
+  const bs = document.querySelector('.brand-sub'); if (bs) bs.textContent = BOSS ? 'Boshliq paneli' : 'Agent paneli';
   if (!BOSS && isMgr()) { location.href = '/boshliq'; return; }
   document.body.classList.toggle('role-manager', isMgr());
-  $('#agentName').textContent = me().name ? `${me().name} · ${isMgr() ? 'Rahbar' : 'Agent'}` : '';
+  $('#agentName').textContent = me().name ? `${me().name} · ${isMgr() ? 'Boshliq' : 'Agent'}` : '';
 }
 
 /* ================= GPS ================= */
@@ -1157,7 +1175,7 @@ function renderManager() {
   const el = $('#view-manager');
   const tv = todayVisits(), allOrd = orders();
   const todayOrd = allOrd.filter(o => isToday(o.date));
-  const agents = C.users.filter(u => u.active !== 0);
+  const agents = C.users.filter(u => u.active !== 0 && !u.pending);
   const pingOf = id => C.pings.find(p => p.user_id === id);
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (6 - i)); const k = dayKey(d);
     return { lbl: ['Ya', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'][d.getDay()], v: visits().filter(v => dayKey(v.start) === k).length, o: allOrd.filter(o => dayKey(o.date) === k).length }; });
@@ -1167,7 +1185,15 @@ function renderManager() {
   const topP = Object.values(prodQty).sort((a, b) => b.n - a.n).slice(0, 8); const topMax = topP[0]?.n || 1; const bMax = Math.max(1, ...Object.values(brandQty));
   const compl = visits().filter(v => v.complaint).sort((a, b) => b.start - a.start).slice(0, 6);
   const avg = tv.length ? tv.reduce((s, v) => s + v.durationSec, 0) / tv.length : 0;
+  const pendingUs = C.users.filter(u => u.pending);
+  const activeAgents = C.users.filter(u => u.role === 'agent' && u.active && !u.pending);
   el.innerHTML = `
+    ${pendingUs.length ? `<div class="card hand-card"><div class="card-h"><h3>📨 Ro‘yxatdan o‘tish so‘rovlari</h3><span class="badge b-or">${pendingUs.length}</span></div>
+      ${pendingUs.map(u => `<div class="cart-line" style="align-items:center"><span><b>${esc(u.name)}</b><div class="small muted">${esc(u.phone || 'telefon yo‘q')}</div></span>
+        <span class="row" style="gap:6px"><button class="btn btn-sm btn-ok" data-appr="${esc(u.id)}">✅ Tasdiqlash</button><button class="btn btn-sm btn-ghost" data-rej="${esc(u.id)}">✕ Rad etish</button></span></div>`).join('')}</div>` : ''}
+    ${!activeAgents.length ? `<div class="card hand-card"><div class="card-h"><h3>🚶 Agent panelini ishga tushirish</h3></div>
+      <p class="small muted" style="margin-top:0">Agent paneli (<b style="color:#fff">${esc(location.origin)}</b>) ishlashi uchun kamida bitta agent kerak. Agentning ismi va PIN-kodini kiriting — keyin unga havola va PIN yuborasiz.</p>
+      <div class="row"><input class="input grow" id="qaName" placeholder="Agent ismi familiyasi"><input class="input" id="qaPin" inputmode="numeric" maxlength="8" placeholder="PIN (4–8)" style="width:130px"><button class="btn btn-primary" id="qaSave">＋ Qo‘shish</button></div></div>` : ''}
     <div class="grid g4">
       <div class="stat"><span class="em">🚶</span><div class="lbl">Tashriflar (bugun)</div><div class="val">${tv.length}</div><div class="sub">o‘rtacha ${Math.round(avg / 60)} daq</div></div>
       <div class="stat"><span class="em">🧾</span><div class="lbl">Zakazlar (bugun)</div><div class="val">${todayOrd.length}</div><div class="sub">konversiya ${tv.length ? Math.round(tv.filter(v => v.orderId).length / tv.length * 100) : 0}%</div></div>
@@ -1208,17 +1234,29 @@ function renderManager() {
       <div class="small muted">Hozir: <b style="color:#fff">${esc(MAP_PROVIDERS[mapCfg().provider].name)}</b>${mapCfg().provider === 'osm' ? ' — tiniq qorong‘i xarita uchun API kalit kiriting' : ''}</div></div>
     <div class="card"><div class="card-h"><h3>👥 Xodimlar</h3><button class="btn btn-sm btn-primary" id="addUser">＋ Agent qo‘shish</button></div>
       <div class="tbl-wrap"><table class="tbl"><tr><th>Ism</th><th>Rol</th><th>Holat</th><th></th></tr>
-      ${C.users.map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === me().id ? ' <span class="small muted">(siz)</span>' : ''}</td><td>${u.role === 'manager' ? 'Rahbar' : 'Agent'}</td><td>${u.active === 0 ? '<span class="badge b-bad">O‘chirilgan</span>' : '<span class="badge b-ok">Faol</span>'}</td>
+      ${C.users.filter(u => !u.pending).map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === me().id ? ' <span class="small muted">(siz)</span>' : ''}${u.phone ? `<div class="small muted">${esc(u.phone)}</div>` : ''}</td><td>${u.role === 'manager' ? 'Boshliq' : 'Agent'}</td><td>${u.active === 0 ? '<span class="badge b-bad">O‘chirilgan</span>' : '<span class="badge b-ok">Faol</span>'}</td>
         <td style="text-align:right;white-space:nowrap"><button class="btn btn-sm btn-ghost" data-upin="${esc(u.id)}">🔑 PIN</button>${u.id !== me().id ? `<button class="btn btn-sm btn-ghost" data-uact="${esc(u.id)}" data-on="${u.active === 0 ? 1 : 0}">${u.active === 0 ? 'Faollashtirish' : 'O‘chirish'}</button>` : ''}</td></tr>`).join('')}</table></div>
-      <p class="small muted">Har bir agent o‘z ismi va PIN-kodi bilan kiradi. PIN-ni agentga shaxsan bering.</p></div>`;
+      <p class="small muted">Agentlar <b style="color:#fff">${esc(location.origin)}</b> manzilida o‘z ismi va PIN-kodi bilan kiradi. Boshliq paneli alohida: <b style="color:#fff">${esc(location.origin)}/boshliq</b> — bu manzilni agentlarga bermang.</p></div>`;
+  const shareAgent = (name, pin) => {
+    const txt = `Elchi — agent paneli\nHavola: ${location.origin}\nIsm: ${name}\nPIN: ${pin}`;
+    openSheet(`<h2>✅ Agent qo‘shildi</h2><p class="small muted">Quyidagi ma’lumotni agentga yuboring:</p>
+      <div class="end-sec" style="white-space:pre-line;font-weight:700;color:#fff">${esc(txt)}</div>
+      <div class="row"><button class="btn btn-ghost grow" id="saCopy">📋 Nusxa</button><a class="btn btn-primary grow" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(location.origin)}&text=${encodeURIComponent(txt)}">✈️ Telegram</a></div>
+      <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Yopish</button>`);
+    $('#saCopy').onclick = () => copyText(txt);
+  };
+  const addAgent = async (name, role, pin) => { await api('/api/users', { method: 'POST', json: { name, role, pin } }); await sync(); renderManager(); if (role === 'agent') shareAgent(name.trim(), pin); else toast('Boshliq qo‘shildi'); };
+  const qs = $('#qaSave'); if (qs) qs.onclick = async () => { try { await addAgent($('#qaName').value, 'agent', $('#qaPin').value); } catch (e) { toast(e.message); } };
+  $$('[data-appr]').forEach(b => b.onclick = async () => { try { await api('/api/users/' + b.dataset.appr, { method: 'PUT', json: { approve: true } }); toast('Agent tasdiqlandi'); await sync(); renderManager(); } catch (e) { toast(e.message); } });
+  $$('[data-rej]').forEach(b => b.onclick = async () => { if (!confirm('So‘rov rad etilsinmi?')) return; try { await api('/api/users/' + b.dataset.rej, { method: 'PUT', json: { approve: false } }); await sync(); renderManager(); } catch (e) { toast(e.message); } });
   $('#mapKeyBtn').onclick = openMapSettings;
   $('#addUser').onclick = () => {
     openSheet(`<h2>＋ Yangi xodim</h2>
       <div class="field"><label>Ism familiya</label><input class="input" id="nuName"></div>
-      <div class="field"><label>Rol</label><select class="input" id="nuRole"><option value="agent">Agent</option><option value="manager">Rahbar</option></select></div>
-      <div class="field"><label>PIN-kod (4–8 raqam)</label><input class="input" id="nuPin" inputmode="numeric" maxlength="8"></div>
+      <div class="field"><label>Rol</label><select class="input" id="nuRole"><option value="agent">Agent</option><option value="manager">Boshliq (6–12 xonali kod)</option></select></div>
+      <div class="field"><label>PIN-kod</label><input class="input" id="nuPin" inputmode="numeric" maxlength="12"></div>
       <button class="btn btn-primary btn-block" id="nuSave">✅ Qo‘shish</button><button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Bekor qilish</button>`);
-    $('#nuSave').onclick = async () => { try { await api('/api/users', { method: 'POST', json: { name: $('#nuName').value, role: $('#nuRole').value, pin: $('#nuPin').value } }); closeSheet(); toast('Xodim qo‘shildi'); await sync(); renderManager(); } catch (e) { toast(e.message); } };
+    $('#nuSave').onclick = async () => { try { closeSheet; await addAgent($('#nuName').value, $('#nuRole').value, $('#nuPin').value); } catch (e) { toast(e.message); } };
   };
   $$('[data-upin]').forEach(b => b.onclick = () => {
     openSheet(`<h2>🔑 Yangi PIN</h2><p class="small muted">${esc(userName(b.dataset.upin))} uchun. Eski sessiyalari yopiladi.</p><div class="field"><label>PIN-kod (4–8 raqam)</label><input class="input" id="npPin" inputmode="numeric" maxlength="8"></div>
@@ -1245,7 +1283,7 @@ function renderManager() {
 /* ================= Umumiy UI ================= */
 function updateActiveUI() {
   const a = L0.active, r = L0.ready, fab = $('#fab');
-  $('#activeBar').classList.toggle('hidden', !(a || r) || curView === 'visit');
+  $('#activeBar').classList.toggle('hidden', BOSS || !(a || r) || curView === 'visit');
   fab.classList.toggle('in-visit', !!a); fab.classList.toggle('is-ready', !a && !!r);
   fab.querySelector('.fab-tx').textContent = a ? 'Tugatish' : r ? 'Boshlash' : 'Shu yerdaman';
   fab.querySelector('.fab-ic').innerHTML = ic(a ? 'stop' : r ? 'store' : 'pin');
@@ -1274,7 +1312,7 @@ $('#fab').onclick = () => L0.active ? (curView === 'visit' ? endVisit() : (locat
 $('#sheetBg').onclick = closeSheet;
 $('#optRoute').onclick = optimizeRoute;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
-window.addEventListener('hashchange', () => route());
+window.addEventListener('hashchange', () => { closeSheet(); route(); });
 window.addEventListener('online', () => { online = true; sync(); });
 window.addEventListener('offline', () => { online = false; updateSyncPill(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });

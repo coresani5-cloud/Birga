@@ -20,6 +20,8 @@ let ready = false;
 async function init(db) {
   if (ready) return;
   await db.batch(SCHEMA.map(s => db.prepare(s)));
+  // Eski bazaga yangi ustunlar (bir marta; mavjud bo'lsa xato e'tiborsiz)
+  for (const q of ['ALTER TABLE users ADD COLUMN pending INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE users ADD COLUMN phone TEXT']) { try { await db.prepare(q).run(); } catch {} }
   ready = true;
 }
 
@@ -77,10 +79,26 @@ async function handleApi(req, env, path) {
     await db.prepare('INSERT INTO sessions (token, user_id, created) VALUES (?, ?, ?)').bind(token, id, Date.now()).run();
     return json({ token, user: { id, name, role: 'manager' } });
   }
+  if (path === '/api/register' && m === 'POST') {
+    // Agent o'zi ro'yxatdan o'tadi -> boshliq tasdiqlaguncha kira olmaydi
+    if (await tooMany(req, db)) return err('Juda ko‘p urinish. 15 daqiqadan keyin qayta urining', 429);
+    const b = await req.json();
+    const name = cleanName(b.name), phone = String(b.phone || '').replace(/[^\d+ ]/g, '').slice(0, 20);
+    if (!name || !validPin(b.pin)) return err('Ism va 4–8 xonali PIN kerak');
+    const pend = await db.prepare('SELECT COUNT(*) AS n FROM users WHERE pending = 1').first();
+    if (pend.n >= 30) return err('Tasdiqlanmagan so‘rovlar juda ko‘p. Boshliqqa murojaat qiling', 429);
+    const id = 'u' + rid(6);
+    await db.prepare('INSERT INTO users (id, name, role, pin_hash, active, pending, phone, created) VALUES (?, ?, ?, ?, 0, 1, ?, ?)').bind(id, name, 'agent', await hashPin(id, b.pin), phone, Date.now()).run();
+    return json({ ok: true, pending: true });
+  }
   if (path === '/api/login' && m === 'POST') {
     if (await tooMany(req, db)) return err('Juda ko‘p urinish. 15 daqiqadan keyin qayta urining', 429);
     const b = await req.json();
     const u = await db.prepare("SELECT id, name, role, pin_hash FROM users WHERE id = ? AND active = 1 AND role = 'agent'").bind(String(b.userId || '')).first();
+    if (!u && b.name) {
+      const pu = await db.prepare("SELECT id, pin_hash FROM users WHERE pending = 1 AND name = ? COLLATE NOCASE").bind(cleanName(b.name)).first();
+      if (pu && validPin(b.pin) && (await hashPin(pu.id, b.pin)) === pu.pin_hash) return err('Boshliq hali tasdiqlamagan. Tasdiqlangach kira olasiz', 403);
+    }
     if (!u || !validPin(b.pin) || (await hashPin(u.id, b.pin)) !== u.pin_hash) { await failed(req, db); return err('PIN noto‘g‘ri', 401); }
     return json({ token: await newSession(db, u.id), user: { id: u.id, name: u.name, role: u.role } });
   }
@@ -142,7 +160,7 @@ async function handleApi(req, env, path) {
     const since = Number(new URL(req.url).searchParams.get('since') || 0);
     const now = Date.now();
     const { results: docs } = await db.prepare('SELECT kind, id, data, user_id, updated, deleted FROM docs WHERE updated > ? ORDER BY updated LIMIT 5000').bind(since).all();
-    const { results: users } = await db.prepare('SELECT id, name, role, active FROM users ORDER BY name').all();
+    const { results: users } = await db.prepare('SELECT id, name, role, active, pending, phone FROM users ORDER BY name').all();
     const { results: pings } = await db.prepare('SELECT * FROM pings').all();
     const { results: st } = await db.prepare('SELECT k, v FROM settings').all();
     const settings = Object.fromEntries(st.map(r => [r.k, JSON.parse(r.v)]));
@@ -202,6 +220,11 @@ async function handleApi(req, env, path) {
       if (!t || !pinOk(t.role, b.pin)) return err(t?.role === 'manager' ? '6–12 xonali kod kerak' : '4–8 xonali PIN kerak');
       await db.prepare('UPDATE users SET pin_hash = ? WHERE id = ?').bind(await hashPin(um[1], b.pin), um[1]).run();
       await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(um[1]).run();
+    }
+    if (b.approve !== undefined) {
+      if (b.approve) await db.prepare('UPDATE users SET active = 1, pending = 0 WHERE id = ?').bind(um[1]).run();
+      else await db.prepare('DELETE FROM users WHERE id = ? AND pending = 1').bind(um[1]).run();
+      return json({ ok: true });
     }
     if (b.active !== undefined) {
       if (um[1] === me.id) return err('O‘zingizni o‘chira olmaysiz');

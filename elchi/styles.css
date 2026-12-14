@@ -439,3 +439,5 @@ body[data-view="visit"] .active-visit-bar{display:none}
   .visit-btns{gap:8px}
   .btn-big{padding:14px 10px;font-size:15px}
 }
+body.boss .active-visit-bar{display:none!important}
+.panel-tag{font-weight:800;color:var(--b6)!important;letter-spacing:.04em}

@@ -7,6 +7,7 @@ Tashqariga hech qachon to'liq kalit/parol chiqmaydi — faqat niqoblangan ko'rin
 """
 import hmac
 import ipaddress
+import logging
 import re
 import secrets
 from urllib.parse import urlparse
@@ -17,6 +18,9 @@ from . import db
 from .config import settings
 
 _ENV: dict = {}
+
+
+log = logging.getLogger('aqlon.ulanish')
 
 
 def _mask(s: str) -> str:
@@ -200,31 +204,52 @@ async def onec_add(url: str, user: str, password: str) -> dict:
                                       "«Ofis kompyuteri» bo'limi orqali ulang (1C shu kompyuterdan o'qiladi)."}
     if not url.lower().endswith("standard.odata"):
         url += "/odata/standard.odata" if "/odata" not in url.lower() else ""
-    try:
-        async with httpx.AsyncClient(auth=(user or "", password or ""), timeout=25, follow_redirects=True) as c:
-            r = await c.get(url + "/", params={"$format": "json"})
-        if r.history:                                    # 301/302 (masalan http -> https): haqiqiy manzil saqlanadi
+    cands = [url] + ([url.replace("http://", "https://", 1)] if url.startswith("http://") else [])
+    tried, r, sets = [], None, None
+    async with httpx.AsyncClient(auth=(user or "", password or ""), timeout=25, follow_redirects=True) as cl:
+        for cand in cands:
+            try:
+                r = await cl.get(cand + "/", params={"$format": "json"})
+                if r.history and r.status_code == 401:     # boshqa port/hostga yo'naltirilganda httpx parolni olib tashlaydi
+                    r = await cl.get(str(r.url))
+            except Exception as e:  # noqa
+                tried.append(f"{cand}: ulanib bo'lmadi ({type(e).__name__})")
+                log.info("1C OData sinov %s: %s", cand, type(e).__name__)
+                continue
             final = str(r.url).split("?")[0].rstrip("/")
-            if final.lower().endswith("standard.odata"):
-                url = final
-    except Exception as e:  # noqa
-        return {"ok": False, "error": f"1C serveriga ulanib bo'lmadi ({type(e).__name__}). " + ONEC_HELP}
-    if r.status_code == 401:
-        return {"ok": False, "error": ("1C: parol noto'g'ri" if user else
-                                       "1C parol so'radi, lekin foydalanuvchi nomi kerak — manzilni shunday yozing: "
-                                       "https://LOGIN@server/baza/odata/standard.odata (parol — pastdagi maydonda)")}
-    try:
-        sets = [x.get("name") or x.get("url") for x in r.json().get("value", [])]
-    except Exception:  # noqa
-        sets = None
-    if r.status_code != 200 or sets is None:
+            ctype = r.headers.get("content-type", "")
+            title = ""
+            if "html" in ctype:
+                m = re.search(r"<title>([^<]{0,80})", r.text or "", re.I)
+                title = m.group(1).strip() if m else ""
+            info = f"HTTP {r.status_code}" + (f", yo'naltirildi -> {final}" if r.history else "") + \
+                (f", veb-sahifa «{title}»" if "html" in ctype else "")
+            tried.append(info)
+            log.info("1C OData sinov %s: %s (%s)", cand, info, ctype[:40])
+            try:
+                sets = [x.get("name") or x.get("url") for x in r.json().get("value", [])] if r.status_code == 200 else None
+            except Exception:  # noqa
+                sets = None
+            if sets is not None:
+                url = final if final.lower().endswith("standard.odata") else cand
+                break
+            if r.status_code == 401:
+                break
+    javob = " Server javobi: " + "; ".join(tried[-3:]) + "." if tried else ""
+    if r is None:
+        return {"ok": False, "error": "1C serveriga ulanib bo'lmadi." + javob + " " + ONEC_HELP}
+    if sets is None:
+        if r.status_code == 401:
+            return {"ok": False, "error": ("1C: parol noto'g'ri" if user else
+                                           "1C parol so'radi, lekin foydalanuvchi nomi kerak — manzilni shunday yozing: "
+                                           "https://LOGIN@server/baza (parol — pastdagi maydonda)") + "." + javob}
         if "html" in r.headers.get("content-type", ""):
-            return {"ok": False, "error": ("Bu manzil veb-sahifa qaytardi, 1C OData emas — bazada OData e'lon qilinmagan "
-                                           "bo'lishi mumkin (bulut 1C bo'lsa, xizmat ko'rsatuvchidan «OData publikatsiya» "
-                                           "va manzilini so'rang). " + ONEC_HELP)}
+            return {"ok": False, "error": ("Bu manzil 1C ning veb-sahifasini qaytardi, OData emas — bazada OData yoqilmagan "
+                                           "(bulut 1C bo'lsa, xizmat ko'rsatuvchidan «OData publikatsiya» qilib berishni "
+                                           "so'rang)." + javob)}
         if r.status_code == 404:
-            return {"ok": False, "error": "1C: bu manzilda OData topilmadi (404). Baza nomi to'g'riligini tekshiring. " + ONEC_HELP}
-        return {"ok": False, "error": f"1C OData javob bermadi (HTTP {r.status_code}). " + ONEC_HELP}
+            return {"ok": False, "error": "1C: bu manzilda OData topilmadi (404) — OData yoqilmagan yoki baza nomi xato." + javob}
+        return {"ok": False, "error": f"1C OData javob bermadi." + javob + " " + ONEC_HELP}
     c = {"app": "onec", "key": password or "", "user": user or "", "url": url, "jadvallar": len(sets),
          "qoshilgan": db.now(), "tekshirilgan": db.now()}
     db.kv_set("conn:onec", c)

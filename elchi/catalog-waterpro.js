@@ -9,7 +9,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/d58620dd7498.jpg",
+"img": "img/waterpro/d58620dd7498.webp",
 "src": "https://www.waterpro.uz/product/otvod-kanalizacionnyi-90-pph"
 },
 {
@@ -21,7 +21,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/9710595cbff2.jpg",
+"img": "img/waterpro/9710595cbff2.webp",
 "src": "https://www.waterpro.uz/product/otvod-kanalizacionnyi-45-pph"
 },
 {
@@ -33,7 +33,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/6e8f044476ba.jpg",
+"img": "img/waterpro/6e8f044476ba.webp",
 "src": "https://www.waterpro.uz/product/mufta-kanalizacionnaia-pph"
 },
 {
@@ -45,7 +45,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/fbec306b9e3b.jpg",
+"img": "img/waterpro/fbec306b9e3b.webp",
 "src": "https://www.waterpro.uz/product/troinik-kanalizacionnyi-90-pph"
 },
 {
@@ -57,7 +57,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/59922175e7be.jpg",
+"img": "img/waterpro/59922175e7be.webp",
 "src": "https://www.waterpro.uz/product/troinik-kosoi-kanalizacionnyi-45-pph"
 },
 {
@@ -69,7 +69,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/b9fb17d4666a.jpg",
+"img": "img/waterpro/b9fb17d4666a.webp",
 "src": "https://www.waterpro.uz/product/troinik-kosoi-perexodnoi-kanalizacionnyi-45-pph"
 },
 {
@@ -81,7 +81,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/d6276327ad01.jpg",
+"img": "img/waterpro/d6276327ad01.webp",
 "src": "https://www.waterpro.uz/product/troinik-perexodnoi-kanalizacionnyi-90-pph"
 },
 {
@@ -93,7 +93,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/ee876ad8116d.jpg",
+"img": "img/waterpro/ee876ad8116d.webp",
 "src": "https://www.waterpro.uz/product/reviziia-kanalizacionnaia-pph"
 },
 {
@@ -105,7 +105,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/972b82f0fe31.jpg",
+"img": "img/waterpro/972b82f0fe31.webp",
 "src": "https://www.waterpro.uz/product/otvod-kanalizacionnyi-135-pph"
 },
 {
@@ -117,7 +117,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/40c46b9610e0.jpg",
+"img": "img/waterpro/40c46b9610e0.webp",
 "src": "https://www.waterpro.uz/product/mufta-perexodnaia-kanalizacionnaia-pph"
 },
 {
@@ -129,7 +129,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/8c7525472e2a.jpg",
+"img": "img/waterpro/8c7525472e2a.webp",
 "src": "https://www.waterpro.uz/product/zagluska-kanalizacionnaia-pph"
 },
 {
@@ -141,7 +141,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/9d43c26824bc.jpg",
+"img": "img/waterpro/9d43c26824bc.webp",
 "src": "https://www.waterpro.uz/product/klipsa-kanalizacionnaia-pph"
 },
 {
@@ -153,7 +153,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/6b51b27c8897.jpg",
+"img": "img/waterpro/6b51b27c8897.webp",
 "src": "https://www.waterpro.uz/product/otvod-polipropilenovyi-ppr-90-gradusov"
 },
 {
@@ -165,7 +165,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/ed5bfbaf89d8.jpg",
+"img": "img/waterpro/ed5bfbaf89d8.webp",
 "src": "https://www.waterpro.uz/product/otvod-polipropilenovyi-pp-r-45-gradusov"
 },
 {
@@ -177,7 +177,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/c5518c92f187.jpg",
+"img": "img/waterpro/c5518c92f187.webp",
 "src": "https://www.waterpro.uz/product/mufta-perexodnaia-polipropilenovaia-pp-r-naruznaiavnutrenniaia"
 },
 {
@@ -189,7 +189,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/bbab4d80fe82.jpg",
+"img": "img/waterpro/bbab4d80fe82.webp",
 "src": "https://www.waterpro.uz/product/troinik-polipropilenovyi-pp-r"
 },
 {
@@ -201,7 +201,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/9577c84da876.jpg",
+"img": "img/waterpro/9577c84da876.webp",
 "src": "https://www.waterpro.uz/product/troinik-perexodnoi-polipropilenovyi-pp-r"
 },
 {
@@ -213,7 +213,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/fca12f1f1518.jpg",
+"img": "img/waterpro/fca12f1f1518.webp",
 "src": "https://www.waterpro.uz/product/mufta-polipropilenovaia-pp-r"
 },
 {
@@ -225,7 +225,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4c0fbdc00219.jpg",
+"img": "img/waterpro/4c0fbdc00219.webp",
 "src": "https://www.waterpro.uz/product/obvod-mostik-polipropilenovyi-pp-r"
 },
 {
@@ -237,7 +237,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/be9f5c2c42f3.jpg",
+"img": "img/waterpro/be9f5c2c42f3.webp",
 "src": "https://www.waterpro.uz/product/otvod-polnoproxodnoi-polipropilenovyi-pp-r-90-gradusov"
 },
 {
@@ -249,7 +249,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/3413a9773121.jpg",
+"img": "img/waterpro/3413a9773121.webp",
 "src": "https://www.waterpro.uz/product/troinik-y-obraznyi-polnoproxodnoi-polipropilenovyi-pp-r"
 },
 {
@@ -261,7 +261,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/516b82cdb409.jpg",
+"img": "img/waterpro/516b82cdb409.webp",
 "src": "https://www.waterpro.uz/product/manzetnaia-probka-s-rezboi-polipropilenovaia-pp-r"
 },
 {
@@ -273,7 +273,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4b2ce90dcdd1.jpg",
+"img": "img/waterpro/4b2ce90dcdd1.webp",
 "src": "https://www.waterpro.uz/product/raspredelitelnyi-blok-polipropilenovyi-pp-r"
 },
 {
@@ -285,7 +285,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/cb0370e3f895.jpg",
+"img": "img/waterpro/cb0370e3f895.webp",
 "src": "https://www.waterpro.uz/product/komplekt-burt-i-flanec-polipropilenovyi-pp-r"
 },
 {
@@ -297,7 +297,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/0b8f916094db.jpg",
+"img": "img/waterpro/0b8f916094db.webp",
 "src": "https://www.waterpro.uz/product/krestovina-obraznyi-mostik-polipropilenovyi-pp-r"
 },
 {
@@ -309,7 +309,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/d07dd9b6c1dd.jpg",
+"img": "img/waterpro/d07dd9b6c1dd.webp",
 "src": "https://www.waterpro.uz/product/krestovina-polipropilenovaia-pp-r"
 },
 {
@@ -321,7 +321,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/2e880fc03d08.jpg",
+"img": "img/waterpro/2e880fc03d08.webp",
 "src": "https://www.waterpro.uz/product/klipsa-polipropilenovaia-pp-r"
 },
 {
@@ -333,7 +333,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/928d159071ed.jpg",
+"img": "img/waterpro/928d159071ed.webp",
 "src": "https://www.waterpro.uz/product/klipsa-s-zashhelkoi-polipropilenovaia-pp-r"
 },
 {
@@ -345,7 +345,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/27b5458aa3fa.jpg",
+"img": "img/waterpro/27b5458aa3fa.webp",
 "src": "https://www.waterpro.uz/product/zagluska-polipropilenovaia-pp-r"
 },
 {
@@ -357,7 +357,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/ab16ef34bb0e.jpg",
+"img": "img/waterpro/ab16ef34bb0e.webp",
 "src": "https://www.waterpro.uz/product/otvod-z-obraznyi-polipropilenovyi-pp-r"
 },
 {
@@ -369,7 +369,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/9c2543704359.jpg",
+"img": "img/waterpro/9c2543704359.webp",
 "src": "https://www.waterpro.uz/product/obratnyi-klapan-polipropilenovyi-pp-r"
 },
 {
@@ -381,7 +381,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/a68c2b15389f.jpg",
+"img": "img/waterpro/a68c2b15389f.webp",
 "src": "https://www.waterpro.uz/product/setcatyi-filtr-polipropilenovyi-pp-r"
 },
 {
@@ -393,7 +393,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/1f641af78800.jpg",
+"img": "img/waterpro/1f641af78800.webp",
 "src": "https://www.waterpro.uz/product/adapter-s-nakidnoi-gaikoi-nippel-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -405,7 +405,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/36a42d2b6259.jpg",
+"img": "img/waterpro/36a42d2b6259.webp",
 "src": "https://www.waterpro.uz/product/adapter-s-nakidnoi-gaikoi-uglovoi-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -417,7 +417,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/27ef2f382482.jpg",
+"img": "img/waterpro/27ef2f382482.webp",
 "src": "https://www.waterpro.uz/product/adapter-uglovoi-nr-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -429,7 +429,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/baf1e328bfa9.jpg",
+"img": "img/waterpro/baf1e328bfa9.webp",
 "src": "https://www.waterpro.uz/product/adapter-troinik-kombinirovannyi-nr-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -441,7 +441,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/41f07b83e951.jpg",
+"img": "img/waterpro/41f07b83e951.webp",
 "src": "https://www.waterpro.uz/product/adapter-troinik-kombinirovannyi-vr-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -453,7 +453,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/048fe3197ea1.jpg",
+"img": "img/waterpro/048fe3197ea1.webp",
 "src": "https://www.waterpro.uz/product/adapter-s-vnutrennei-rezboi-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -465,7 +465,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/d5001a88d9a0.jpg",
+"img": "img/waterpro/d5001a88d9a0.webp",
 "src": "https://www.waterpro.uz/product/adapter-s-naruznoi-rezboi-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -477,7 +477,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4c36a1048d9c.jpg",
+"img": "img/waterpro/4c36a1048d9c.webp",
 "src": "https://www.waterpro.uz/product/otvod-s-nastennym-krepleniem-vr-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -489,7 +489,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4a3e1fd6dcc1.jpg",
+"img": "img/waterpro/4a3e1fd6dcc1.webp",
 "src": "https://www.waterpro.uz/product/otvod-s-nastennym-krepleniem-nr-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -501,7 +501,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/0ae02b861667.jpg",
+"img": "img/waterpro/0ae02b861667.webp",
 "src": "https://www.waterpro.uz/product/dvoinoi-otvod-s-kreplenie-vr-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -513,7 +513,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/92d47a5c9d12.jpg",
+"img": "img/waterpro/92d47a5c9d12.webp",
 "src": "https://www.waterpro.uz/product/uglovoi-kran-dlia-radiatora-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -525,7 +525,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/b1ae3f51eef0.jpg",
+"img": "img/waterpro/b1ae3f51eef0.webp",
 "src": "https://www.waterpro.uz/product/priamoi-kran-dlia-radiatora-polipropilenovyi-pp-r-ecoline"
 },
 {
@@ -537,7 +537,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/0b1fecfd2759.jpg",
+"img": "img/waterpro/0b1fecfd2759.webp",
 "src": "https://www.waterpro.uz/product/adapter-s-vnutrennei-rezboi-polipropilenovyi-pp-r-premium"
 },
 {
@@ -549,7 +549,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/5d27a3a2aad6.jpg",
+"img": "img/waterpro/5d27a3a2aad6.webp",
 "src": "https://www.waterpro.uz/product/adapter-s-naruznoi-rezboi-polipropilenovyi-pp-r-premium"
 },
 {
@@ -561,7 +561,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/89af12f7f139.jpg",
+"img": "img/waterpro/89af12f7f139.webp",
 "src": "https://www.waterpro.uz/product/otvod-s-nastennym-krepleniem-vr-polipropilenovyi-pp-r-premium"
 },
 {
@@ -573,7 +573,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/0b5aff04b2e9.jpg",
+"img": "img/waterpro/0b5aff04b2e9.webp",
 "src": "https://www.waterpro.uz/product/otvod-s-nastennym-krepleniem-nr-polipropilenovyi-pp-r-premium"
 },
 {
@@ -585,7 +585,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/6bbbd7140887.jpg",
+"img": "img/waterpro/6bbbd7140887.webp",
 "src": "https://www.waterpro.uz/product/dvoinoi-otvod-s-kreplenie-vr-polipropilenovyi-pp-r-premium"
 },
 {
@@ -597,7 +597,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/ef7f922152f8.jpg",
+"img": "img/waterpro/ef7f922152f8.webp",
 "src": "https://www.waterpro.uz/product/rakor-amerikanka-s-vnutrennei-rezboi-polipropilenovyi-pp-r-premium"
 },
 {
@@ -609,7 +609,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/93d01a2cd6a6.jpg",
+"img": "img/waterpro/93d01a2cd6a6.webp",
 "src": "https://www.waterpro.uz/product/rakor-amerikanka-s-naruznoi-rezboi-polipropilenovyi-pp-r-premium"
 },
 {
@@ -621,7 +621,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/ee3210eb162b.jpg",
+"img": "img/waterpro/ee3210eb162b.webp",
 "src": "https://www.waterpro.uz/product/sarovoi-kran-polipropilenovyi-pp-r-premium"
 },
 {
@@ -633,7 +633,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/90b5ee40f40b.jpg",
+"img": "img/waterpro/90b5ee40f40b.webp",
 "src": "https://www.waterpro.uz/product/sarovoi-kran-s-krasnoi-aliuminievoi-ruckoi-polipropilenovyi-pp-r-premium"
 },
 {
@@ -645,7 +645,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/9bc8fc0d176b.jpg",
+"img": "img/waterpro/9bc8fc0d176b.webp",
 "src": "https://www.waterpro.uz/product/sarovoi-kran-s-sinei-aliuminievoi-ruckoi-polipropilenovyi-pp-r-premium"
 },
 {
@@ -657,7 +657,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/d0f88e52ee74.jpg",
+"img": "img/waterpro/d0f88e52ee74.webp",
 "src": "https://www.waterpro.uz/product/adapter-s-nakidnoi-gaikoi-polipropilenovyi-pp-r-s-class"
 },
 {
@@ -669,7 +669,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/bc111440f78d.jpg",
+"img": "img/waterpro/bc111440f78d.webp",
 "src": "https://www.waterpro.uz/product/adapter-s-vnutrennei-rezboi-polipropilenovyi-pp-r-ecoline-copy"
 },
 {
@@ -681,7 +681,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/de351578c6ea.jpg",
+"img": "img/waterpro/de351578c6ea.webp",
 "src": "https://www.waterpro.uz/product/adapter-s-naruznoi-rezboi-polipropilenovyi-pp-r-s-class"
 },
 {
@@ -693,7 +693,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/b4f21bc43dae.jpg",
+"img": "img/waterpro/b4f21bc43dae.webp",
 "src": "https://www.waterpro.uz/product/otvod-s-nastennym-krepleniem-vr-polipropilenovyi-pp-r-s-class"
 },
 {
@@ -705,7 +705,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/1b97d6d2387c.jpg",
+"img": "img/waterpro/1b97d6d2387c.webp",
 "src": "https://www.waterpro.uz/product/otvod-s-nastennym-krepleniem-nr-polipropilenovyi-pp-r-s-class"
 },
 {
@@ -717,7 +717,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/6a0b162c4e75.jpg",
+"img": "img/waterpro/6a0b162c4e75.webp",
 "src": "https://www.waterpro.uz/product/dvoinoi-otvod-s-kreplenie-vr-polipropilenovyi-pp-r-s-class"
 },
 {
@@ -729,7 +729,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/fa9c27d55641.jpg",
+"img": "img/waterpro/fa9c27d55641.webp",
 "src": "https://www.waterpro.uz/product/dvoinoi-otvod-s-kreplenie-vr-u-polipropilenovyi-pp-r-s-class"
 },
 {
@@ -741,7 +741,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/a22d1485c79a.jpg",
+"img": "img/waterpro/a22d1485c79a.webp",
 "src": "https://www.waterpro.uz/product/uglovoi-kran-dlia-radiatora-polipropilenovyi-pp-r-s-class"
 },
 {
@@ -753,7 +753,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/3806c7689ad8.jpg",
+"img": "img/waterpro/3806c7689ad8.webp",
 "src": "https://www.waterpro.uz/product/priamoi-kran-dlia-radiatora-polipropilenovyi-pp-r-s-class"
 },
 {
@@ -765,7 +765,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/2be9e7ad64ef.jpg",
+"img": "img/waterpro/2be9e7ad64ef.webp",
 "src": "https://www.waterpro.uz/product/sarovoi-kran-s-sinei-ruckoi-polipropilenovyi-pp-r-s-class"
 },
 {
@@ -777,7 +777,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/5138bf4f0a81.jpg",
+"img": "img/waterpro/5138bf4f0a81.webp",
 "src": "https://www.waterpro.uz/product/sarovoi-kran-s-krasnoi-ruckoi-polipropilenovyi-pp-r-s-class"
 },
 {
@@ -789,7 +789,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/084ef36b2d95.jpg",
+"img": "img/waterpro/084ef36b2d95.webp",
 "src": "https://www.waterpro.uz/product/baraskovyi-kran-polipropilenovyi-pp-r-s-class"
 },
 {
@@ -801,7 +801,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/36fec8aeda4a.jpg",
+"img": "img/waterpro/36fec8aeda4a.webp",
 "src": "https://www.waterpro.uz/product/baraskovyi-kran-s-udlinennoi-kran-buksoi-polipropilenovyi-pp-r"
 },
 {
@@ -813,7 +813,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/7555cb8b22ea.jpg",
+"img": "img/waterpro/7555cb8b22ea.webp",
 "src": "https://www.waterpro.uz/product/baraskovyi-kran-ekskliuzivnyi-polipropilenovyi-pp-r"
 },
 {
@@ -825,7 +825,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4d77f35610f9.jpg",
+"img": "img/waterpro/4d77f35610f9.webp",
 "src": "https://www.waterpro.uz/product/baraskovyi-kran-polipropilenovyi-pp-r"
 },
 {
@@ -837,7 +837,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/39fbf085ab08.jpg",
+"img": "img/waterpro/39fbf085ab08.webp",
 "src": "https://www.waterpro.uz/product/baraskovyi-kran-s-xromirovannoi-ruckoi-polipropilenovyi-pp-r"
 },
 {
@@ -849,7 +849,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/ff38b3911c8d.jpg",
+"img": "img/waterpro/ff38b3911c8d.webp",
 "src": "https://www.waterpro.uz/product/kran-buksa-dlia-baraskovogo-krana-s-ruckoi-iz-polipropilena-pp-r"
 },
 {
@@ -861,7 +861,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/840ed37c4112.jpg",
+"img": "img/waterpro/840ed37c4112.webp",
 "src": "https://www.waterpro.uz/product/kran-buksa-dlia-baraskovogo-krana"
 },
 {
@@ -873,7 +873,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/2adebcad0fb7.jpg",
+"img": "img/waterpro/2adebcad0fb7.webp",
 "src": "https://www.waterpro.uz/product/dielektriceskaia-mufta-nr-nr"
 },
 {
@@ -885,7 +885,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/befecdd960d5.jpg",
+"img": "img/waterpro/befecdd960d5.webp",
 "src": "https://www.waterpro.uz/product/dielektriceskaia-mufta-nr-vr"
 },
 {
@@ -897,7 +897,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/a315d34a414b.jpg",
+"img": "img/waterpro/a315d34a414b.webp",
 "src": "https://www.waterpro.uz/product/troinik-dvuxploskostnoi"
 },
 {
@@ -909,7 +909,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/ef2e31081d9b.jpg",
+"img": "img/waterpro/ef2e31081d9b.webp",
 "src": "https://www.waterpro.uz/product/mufta-kanalizacionnaia-pvc-u"
 },
 {
@@ -921,7 +921,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/27d6ed13eb4a.jpg",
+"img": "img/waterpro/27d6ed13eb4a.webp",
 "src": "https://www.waterpro.uz/product/otvod-kanalizacionnyi-45-pvc-u"
 },
 {
@@ -933,7 +933,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/1b9e8356f2cd.jpg",
+"img": "img/waterpro/1b9e8356f2cd.webp",
 "src": "https://www.waterpro.uz/product/otvod-kanalizacionnyi-90-pvc-u"
 },
 {
@@ -945,7 +945,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/35b1e2687c01.jpg",
+"img": "img/waterpro/35b1e2687c01.webp",
 "src": "https://www.waterpro.uz/product/troinik-kanalizacionnyi-90-pvc-u"
 },
 {
@@ -957,7 +957,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/16f26e16dbdb.jpg",
+"img": "img/waterpro/16f26e16dbdb.webp",
 "src": "https://www.waterpro.uz/product/troinik-perexodnoi-kanalizacionnyi-90-pvc-u"
 },
 {
@@ -969,7 +969,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/cc3d0fc5e222.jpg",
+"img": "img/waterpro/cc3d0fc5e222.webp",
 "src": "https://www.waterpro.uz/product/mufta-perexodnaia-kanalizacionnaia-pvc-u"
 },
 {
@@ -981,7 +981,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/e9e1084f63c2.jpg",
+"img": "img/waterpro/e9e1084f63c2.webp",
 "src": "https://www.waterpro.uz/product/gruppa-bezopasnosti-kotla"
 },
 {
@@ -993,7 +993,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/0d5e39834f0a.jpg",
+"img": "img/waterpro/0d5e39834f0a.webp",
 "src": "https://www.waterpro.uz/product/avtomaticeskii-vozduxootvodcik"
 },
 {
@@ -1005,7 +1005,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/fbec4f1db3d5.jpg",
+"img": "img/waterpro/fbec4f1db3d5.webp",
 "src": "https://www.waterpro.uz/product/predoxranitelnyi-klapan"
 },
 {
@@ -1017,7 +1017,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/9019c949d966.jpg",
+"img": "img/waterpro/9019c949d966.webp",
 "src": "https://www.waterpro.uz/product/gruppa-bezopasnosti-kollektora"
 },
 {
@@ -1029,7 +1029,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4c9959917c4a.jpg",
+"img": "img/waterpro/4c9959917c4a.webp",
 "src": "https://www.waterpro.uz/product/truba-kanalizacionnaia-o-50-pp-h-tolshhina-stenki-18-mm"
 },
 {
@@ -1041,7 +1041,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/b011250e55e8.jpg",
+"img": "img/waterpro/b011250e55e8.webp",
 "src": "https://www.waterpro.uz/product/truba-kanalizacionnaia-o-110-pph-tolshhina-stenki-28-mm"
 },
 {
@@ -1053,7 +1053,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/f32cbea0503b.jpg",
+"img": "img/waterpro/f32cbea0503b.webp",
 "src": "https://www.waterpro.uz/product/truba-kanalizacionnaia-o-160-pph-tolshhina-stenki-44-mm"
 },
 {
@@ -1065,7 +1065,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/53f01c1697d5.jpg",
+"img": "img/waterpro/53f01c1697d5.webp",
 "src": "https://www.waterpro.uz/product/truba-kanalizacionnaia-o-200-pph-tolshhina-stenki-55-mm"
 },
 {
@@ -1077,7 +1077,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4ab413b557d9.jpg",
+"img": "img/waterpro/4ab413b557d9.webp",
 "src": "https://www.waterpro.uz/product/truba-kanalizacionnaia-o-50-pvc-u-tolshhina-stenki-18-mm"
 },
 {
@@ -1089,7 +1089,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/e775d226ecbe.jpg",
+"img": "img/waterpro/e775d226ecbe.webp",
 "src": "https://www.waterpro.uz/product/truba-kanalizacionnaia-o-75-pvc-u-tolshhina-stenki-22-mm"
 },
 {
@@ -1101,7 +1101,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/2873c434d3e1.jpg",
+"img": "img/waterpro/2873c434d3e1.webp",
 "src": "https://www.waterpro.uz/product/truba-kanalizacionnaia-o-110-pvc-u-tolshhina-stenki-32-mm"
 },
 {
@@ -1113,7 +1113,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/ce574f0a309f.jpg",
+"img": "img/waterpro/ce574f0a309f.webp",
 "src": "https://www.waterpro.uz/product/truba-kanalizacionnaia-o-160-pvc-u-tolshhina-stenki-44-mm"
 },
 {
@@ -1125,7 +1125,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/18e6f5bcdfc1.jpg",
+"img": "img/waterpro/18e6f5bcdfc1.webp",
 "src": "https://www.waterpro.uz/product/truba-kanalizacionnaia-o-200-pvc-u-tolshhina-stenki-55-mm"
 },
 {
@@ -1137,7 +1137,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/237ac4b18554.jpg",
+"img": "img/waterpro/237ac4b18554.webp",
 "src": "https://www.waterpro.uz/product/raspredelitelnyi-kollektor"
 },
 {
@@ -1149,7 +1149,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4698c2ca9638.jpg",
+"img": "img/waterpro/4698c2ca9638.webp",
 "src": "https://www.waterpro.uz/product/raspredelitelnyi-kollektor-s-baraskovym-kranom"
 },
 {
@@ -1161,7 +1161,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/93844d13506e.jpg",
+"img": "img/waterpro/93844d13506e.webp",
 "src": "https://www.waterpro.uz/product/raspredelitelnyi-kollektor-s-mini-sarovym-kranom"
 },
 {
@@ -1173,7 +1173,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/3fbd8718ddd8.jpg",
+"img": "img/waterpro/3fbd8718ddd8.webp",
 "src": "https://www.waterpro.uz/product/raspredelitelnyi-kollektor-s-rasxodomerom"
 },
 {
@@ -1185,7 +1185,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/519838e6bb63.jpg",
+"img": "img/waterpro/519838e6bb63.webp",
 "src": "https://www.waterpro.uz/product/raspredelitelnyi-kollektor-dlia-lucevoi-razvodki"
 },
 {
@@ -1197,7 +1197,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/6249a66cdcfe.jpg",
+"img": "img/waterpro/6249a66cdcfe.webp",
 "src": "https://www.waterpro.uz/product/obratnyi-klapan-latunnyi-na-polipropilenovuiu-trubu-ppr-ppr"
 },
 {
@@ -1209,7 +1209,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/d7126d976a5a.jpg",
+"img": "img/waterpro/d7126d976a5a.webp",
 "src": "https://www.waterpro.uz/product/obratnyi-klapan-latunnyi-vr-vr"
 },
 {
@@ -1221,7 +1221,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4dfe92833da2.jpg",
+"img": "img/waterpro/4dfe92833da2.webp",
 "src": "https://www.waterpro.uz/product/filtr-setcatyi-iz-latuni-vr-vr"
 },
 {
@@ -1233,7 +1233,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/12cd71ced9df.jpg",
+"img": "img/waterpro/12cd71ced9df.webp",
 "src": "https://www.waterpro.uz/product/rakor-razieemnyi-amerikanka-iz-latuni-nr-vr"
 },
 {
@@ -1245,7 +1245,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/99722e256046.jpg",
+"img": "img/waterpro/99722e256046.webp",
 "src": "https://www.waterpro.uz/product/rakor-90-razieemnyi-amerikanka-iz-latuni-nr-vr"
 },
 {
@@ -1257,7 +1257,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/a3106f062d50.jpg",
+"img": "img/waterpro/a3106f062d50.webp",
 "src": "https://www.waterpro.uz/product/boconok-latunnyi-nr-nr"
 },
 {
@@ -1269,7 +1269,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/944cdc49f36f.jpg",
+"img": "img/waterpro/944cdc49f36f.webp",
 "src": "https://www.waterpro.uz/product/perexodnik-latunnyi-nr-nr"
 },
 {
@@ -1281,7 +1281,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/c4f3d5f599bf.jpg",
+"img": "img/waterpro/c4f3d5f599bf.webp",
 "src": "https://www.waterpro.uz/product/nippel-povorotnyi-dlia-soedineniia-kollektora-nr-nr"
 },
 {
@@ -1293,7 +1293,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/09c041ecd719.jpg",
+"img": "img/waterpro/09c041ecd719.webp",
 "src": "https://www.waterpro.uz/product/perexodnik-redukcionnyi-latunnyi-br-nr"
 },
 {
@@ -1305,7 +1305,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/103108802dd5.jpg",
+"img": "img/waterpro/103108802dd5.webp",
 "src": "https://www.waterpro.uz/product/mufta-latunnaia-vr-vr"
 },
 {
@@ -1317,7 +1317,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/5fd662678e96.jpg",
+"img": "img/waterpro/5fd662678e96.webp",
 "src": "https://www.waterpro.uz/product/troinik-redukcionnyi-latunnyi-nr-nr-vr"
 },
 {
@@ -1329,7 +1329,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4d39ded96ee1.jpg",
+"img": "img/waterpro/4d39ded96ee1.webp",
 "src": "https://www.waterpro.uz/product/troinik-redukcionnyi-latunnyi-vr-vr-nr"
 },
 {
@@ -1341,7 +1341,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/131828980d06.jpg",
+"img": "img/waterpro/131828980d06.webp",
 "src": "https://www.waterpro.uz/product/otvod-90-iz-latuni-vr-vr"
 },
 {
@@ -1353,7 +1353,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/5f70efa70058.jpg",
+"img": "img/waterpro/5f70efa70058.webp",
 "src": "https://www.waterpro.uz/product/otvod-90-iz-latuni-vr-hr"
 },
 {
@@ -1365,7 +1365,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/85dc57307d09.jpg",
+"img": "img/waterpro/85dc57307d09.webp",
 "src": "https://www.waterpro.uz/product/otvod-90-iz-latuni-vr-vr-copy"
 },
 {
@@ -1377,7 +1377,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/2baf1a6d2b59.jpg",
+"img": "img/waterpro/2baf1a6d2b59.webp",
 "src": "https://www.waterpro.uz/product/udlinitel-xromirovannyi-o-15-vr-hr"
 },
 {
@@ -1389,7 +1389,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/fb5338c10535.jpg",
+"img": "img/waterpro/fb5338c10535.webp",
 "src": "https://www.waterpro.uz/product/udlinitel-xromirovannyi-o-20-34-vr-hr"
 },
 {
@@ -1401,7 +1401,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/8c5bc82bad1b.jpg",
+"img": "img/waterpro/8c5bc82bad1b.webp",
 "src": "https://www.waterpro.uz/product/udlinitel-xromirovannyi-o-25-1-vr-hr"
 },
 {
@@ -1413,7 +1413,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/3000cf392255.jpg",
+"img": "img/waterpro/3000cf392255.webp",
 "src": "https://www.waterpro.uz/product/udlinitel-xromirovannyi-o-15-12-nr-hr"
 },
 {
@@ -1425,7 +1425,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/29adbba1b7c6.jpg",
+"img": "img/waterpro/29adbba1b7c6.webp",
 "src": "https://www.waterpro.uz/product/udlinitel-xromirovannyi-o-20-34-nr-hr"
 },
 {
@@ -1437,7 +1437,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/ed4395b73ba9.jpg",
+"img": "img/waterpro/ed4395b73ba9.webp",
 "src": "https://www.waterpro.uz/product/udlinitel-xromirovannyi-o-25-1-nr-hr"
 },
 {
@@ -1449,7 +1449,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/b75678883410.jpg",
+"img": "img/waterpro/b75678883410.webp",
 "src": "https://www.waterpro.uz/product/filtr-universalnyi-iz-latuni-vr-vr"
 },
 {
@@ -1461,7 +1461,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/35468cb3fc89.jpg",
+"img": "img/waterpro/35468cb3fc89.webp",
 "src": "https://www.waterpro.uz/product/vrezka-v-bak-latunnaia-nr-nr"
 },
 {
@@ -1473,7 +1473,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/c9199dfd20eb.jpg",
+"img": "img/waterpro/c9199dfd20eb.webp",
 "src": "https://www.waterpro.uz/product/zagluska-latunnaia-usilennaia-vr"
 },
 {
@@ -1485,7 +1485,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/0eec84de3406.jpg",
+"img": "img/waterpro/0eec84de3406.webp",
 "src": "https://www.waterpro.uz/product/zagluska-latunnaia-usilennaia-nr"
 },
 {
@@ -1497,7 +1497,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/a2d0632bf577.jpg",
+"img": "img/waterpro/a2d0632bf577.webp",
 "src": "https://www.waterpro.uz/product/nakidnaia-gaika-iz-latuni-vr-nr"
 },
 {
@@ -1509,7 +1509,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4910a41f9e82.jpg",
+"img": "img/waterpro/4910a41f9e82.webp",
 "src": "https://www.waterpro.uz/product/trexxodovoi-termostaticeskii-smesitelnyi-klapan"
 },
 {
@@ -1521,7 +1521,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/41b69cf45c55.jpg",
+"img": "img/waterpro/41b69cf45c55.webp",
 "src": "https://www.waterpro.uz/product/mufta-soedinitelnaia-kombinirovannaia-s-vr-16x12"
 },
 {
@@ -1533,7 +1533,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/328e0861041f.jpg",
+"img": "img/waterpro/328e0861041f.webp",
 "src": "https://www.waterpro.uz/product/mufta-soedinitelnaia-kombinirovannaia-s-nr-16x12"
 },
 {
@@ -1545,7 +1545,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/c4102ea5e949.jpg",
+"img": "img/waterpro/c4102ea5e949.webp",
 "src": "https://www.waterpro.uz/product/mufta-promezutocnaia-soedinitelnaia-16x16"
 },
 {
@@ -1557,7 +1557,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/7a7f97200553.jpg",
+"img": "img/waterpro/7a7f97200553.webp",
 "src": "https://www.waterpro.uz/product/troinik-promezutocnyi-soedinitelnyi-16x16x16"
 },
 {
@@ -1569,7 +1569,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/01e7bb937ab1.jpg",
+"img": "img/waterpro/01e7bb937ab1.webp",
 "src": "https://www.waterpro.uz/product/ugol-promezutocnyi-soedinitelnyi-s-nr"
 },
 {
@@ -1581,7 +1581,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/a00c3eae1586.jpg",
+"img": "img/waterpro/a00c3eae1586.webp",
 "src": "https://www.waterpro.uz/product/ugol-promezutocnyi-soedinitelnyi-s-vr"
 },
 {
@@ -1593,7 +1593,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/c7054a84e6d8.jpg",
+"img": "img/waterpro/c7054a84e6d8.webp",
 "src": "https://www.waterpro.uz/product/ugol-promezutocnyi-soedinitelnyi-16x16"
 },
 {
@@ -1605,7 +1605,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/135f3df9cb43.jpg",
+"img": "img/waterpro/135f3df9cb43.webp",
 "src": "https://www.waterpro.uz/product/otvod-90-s-nastennym-krepleniem-s-vr-1612"
 },
 {
@@ -1617,7 +1617,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/885ab5711dc0.jpg",
+"img": "img/waterpro/885ab5711dc0.webp",
 "src": "https://www.waterpro.uz/product/truba-pe-rt-krasnaia"
 },
 {
@@ -1629,7 +1629,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/1787f27780f9.jpg",
+"img": "img/waterpro/1787f27780f9.webp",
 "src": "https://www.waterpro.uz/product/truba-pe-rt-seraia"
 },
 {
@@ -1641,7 +1641,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/047698bd8b6e.jpg",
+"img": "img/waterpro/047698bd8b6e.webp",
 "src": "https://www.waterpro.uz/product/truba-pe-rt-evon"
 },
 {
@@ -1653,7 +1653,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/6413748a1040.jpg",
+"img": "img/waterpro/6413748a1040.webp",
 "src": "https://www.waterpro.uz/product/truba-pert-al-pert-piatisloinaia"
 },
 {
@@ -1665,7 +1665,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/b37358ccb616.jpg",
+"img": "img/waterpro/b37358ccb616.webp",
 "src": "https://www.waterpro.uz/product/truba-iz-ssitogo-polietilena-pe-xa"
 },
 {
@@ -1677,7 +1677,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/16d6f51c5aac.jpg",
+"img": "img/waterpro/16d6f51c5aac.webp",
 "src": "https://www.waterpro.uz/product/truba-pex-al-pex-laser-piatisloinaia"
 },
 {
@@ -1689,7 +1689,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/06245a129ffa.jpg",
+"img": "img/waterpro/06245a129ffa.webp",
 "src": "https://www.waterpro.uz/product/truba-pex-al-pex-laser-red-s-termoizoliacionnoi-obolockoi"
 },
 {
@@ -1701,7 +1701,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/f7806aeb08a4.jpg",
+"img": "img/waterpro/f7806aeb08a4.webp",
 "src": "https://www.waterpro.uz/product/truba-pex-al-pex-laser-blue-s-termoizoliacionnoi-obolockoi"
 },
 {
@@ -1713,7 +1713,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/a6e3e0dc1a26.jpg",
+"img": "img/waterpro/a6e3e0dc1a26.webp",
 "src": "https://www.waterpro.uz/product/skoba-dlia-krepleniia-trub-teplogo-pola-pod-pistolet-tacker"
 },
 {
@@ -1725,7 +1725,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/edef1375ac38.jpg",
+"img": "img/waterpro/edef1375ac38.webp",
 "src": "https://www.waterpro.uz/product/reguliruemyi-fiksator-dlia-trub-teplogo-pola"
 },
 {
@@ -1737,7 +1737,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/0298a7d1f450.jpg",
+"img": "img/waterpro/0298a7d1f450.webp",
 "src": "https://www.waterpro.uz/product/truba-polipropilenovaia-ppr-pn-10-xvs"
 },
 {
@@ -1749,7 +1749,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/f6c1dbe450e7.jpg",
+"img": "img/waterpro/f6c1dbe450e7.webp",
 "src": "https://www.waterpro.uz/product/truba-polipropilenovaia-ppr-pn-16-xvs"
 },
 {
@@ -1761,7 +1761,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/c8ddc355d2ab.jpg",
+"img": "img/waterpro/c8ddc355d2ab.webp",
 "src": "https://www.waterpro.uz/product/truba-polipropilenovaia-ppr-pn-16-xvs-2-metrovaia"
 },
 {
@@ -1773,7 +1773,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/469cef8f9c1d.jpg",
+"img": "img/waterpro/469cef8f9c1d.webp",
 "src": "https://www.waterpro.uz/product/truba-polipropilenovaia-ppr-pn-20-gvs"
 },
 {
@@ -1785,7 +1785,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/7498f2070264.jpg",
+"img": "img/waterpro/7498f2070264.webp",
 "src": "https://www.waterpro.uz/product/truba-polipropilenovaia-ppr-pn-25-gvs-s-aliuminievoi-folgoi"
 },
 {
@@ -1797,7 +1797,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/cd6e0ab90c2e.jpg",
+"img": "img/waterpro/cd6e0ab90c2e.webp",
 "src": "https://www.waterpro.uz/product/truba-polipropilenovaia-ppr-pn-16-xvs-s-termoizoliacionnoi-obolockoi"
 },
 {
@@ -1809,7 +1809,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/67109673a83a.jpg",
+"img": "img/waterpro/67109673a83a.webp",
 "src": "https://www.waterpro.uz/product/truba-polipropilenovaia-ppr-pn-20-gvs-s-termoizoliacionnoi-obolockoi"
 },
 {
@@ -1821,7 +1821,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/89b7dfff1f8b.jpg",
+"img": "img/waterpro/89b7dfff1f8b.webp",
 "src": "https://www.waterpro.uz/product/press-mufta"
 },
 {
@@ -1833,7 +1833,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/c2fe1542e1ac.jpg",
+"img": "img/waterpro/c2fe1542e1ac.webp",
 "src": "https://www.waterpro.uz/product/press-mufta-perexodnaia"
 },
 {
@@ -1845,7 +1845,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/f814bbcb3263.jpg",
+"img": "img/waterpro/f814bbcb3263.webp",
 "src": "https://www.waterpro.uz/product/press-mufta-kombinirovannaia-s-vr"
 },
 {
@@ -1857,7 +1857,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/242dd8beb109.jpg",
+"img": "img/waterpro/242dd8beb109.webp",
 "src": "https://www.waterpro.uz/product/press-mufta-kombinirovannaia-s-nr"
 },
 {
@@ -1869,7 +1869,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/5999afa5ec43.jpg",
+"img": "img/waterpro/5999afa5ec43.webp",
 "src": "https://www.waterpro.uz/product/press-otvod-90"
 },
 {
@@ -1881,7 +1881,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/a97a41656440.jpg",
+"img": "img/waterpro/a97a41656440.webp",
 "src": "https://www.waterpro.uz/product/press-otvod-90-kombinirovannyi-s-nr"
 },
 {
@@ -1893,7 +1893,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/2c913c1465f7.jpg",
+"img": "img/waterpro/2c913c1465f7.webp",
 "src": "https://www.waterpro.uz/product/press-otvod-90-kombinirovannyi-s-vr"
 },
 {
@@ -1905,7 +1905,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/129da912a5f8.jpg",
+"img": "img/waterpro/129da912a5f8.webp",
 "src": "https://www.waterpro.uz/product/press-troinik"
 },
 {
@@ -1917,7 +1917,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/ab2078679505.jpg",
+"img": "img/waterpro/ab2078679505.webp",
 "src": "https://www.waterpro.uz/product/press-troinik-perexodnoi"
 },
 {
@@ -1929,7 +1929,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/f5a520e13a25.jpg",
+"img": "img/waterpro/f5a520e13a25.webp",
 "src": "https://www.waterpro.uz/product/press-otvod-s-nastennym-krepleniem-s-vr-1612"
 },
 {
@@ -1941,7 +1941,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/b11a41bdbda2.jpg",
+"img": "img/waterpro/b11a41bdbda2.webp",
 "src": "https://www.waterpro.uz/product/press-usastik-vr"
 },
 {
@@ -1953,7 +1953,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/f71087ab64d6.jpg",
+"img": "img/waterpro/f71087ab64d6.webp",
 "src": "https://www.waterpro.uz/product/u-obraznyi-press-usastik-vr"
 },
 {
@@ -1965,7 +1965,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/c76f8908295e.jpg",
+"img": "img/waterpro/c76f8908295e.webp",
 "src": "https://www.waterpro.uz/product/press-ugolnik-s-dvoinym-krepleniem-vr"
 },
 {
@@ -1977,7 +1977,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/2f0fb6dc6e9e.jpg",
+"img": "img/waterpro/2f0fb6dc6e9e.webp",
 "src": "https://www.waterpro.uz/product/press-sarovoi-kran-s-vr"
 },
 {
@@ -1989,7 +1989,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/26a1af60a1f1.jpg",
+"img": "img/waterpro/26a1af60a1f1.webp",
 "src": "https://www.waterpro.uz/product/press-sarovoi-kran-s-nr"
 },
 {
@@ -2001,7 +2001,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/c960530f5c88.jpg",
+"img": "img/waterpro/c960530f5c88.webp",
 "src": "https://www.waterpro.uz/product/teflonovaia-uplotnitelnaia-lenta-fum-lenta"
 },
 {
@@ -2013,7 +2013,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/3831be97f140.jpg",
+"img": "img/waterpro/3831be97f140.webp",
 "src": "https://www.waterpro.uz/product/gibkii-metalliceskii-slang-iz-nerzaveiushhei-stali-12"
 },
 {
@@ -2025,7 +2025,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/b57c5b65e073.jpg",
+"img": "img/waterpro/b57c5b65e073.webp",
 "src": "https://www.waterpro.uz/product/gibkii-metalliceskii-slang-iz-nerzaveiushhei-stali-34"
 },
 {
@@ -2037,7 +2037,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/75d2b7ac0d5d.jpg",
+"img": "img/waterpro/75d2b7ac0d5d.webp",
 "src": "https://www.waterpro.uz/product/metalliceskii-xomut"
 },
 {
@@ -2049,7 +2049,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/d0b413d8f6e7.jpg",
+"img": "img/waterpro/d0b413d8f6e7.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-iz-latuni-standart-vr-vr"
 },
 {
@@ -2061,7 +2061,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/b98868a1f95f.jpg",
+"img": "img/waterpro/b98868a1f95f.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-iz-latuni-premium-vr-vr"
 },
 {
@@ -2073,7 +2073,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/32e7d4cc2d35.jpg",
+"img": "img/waterpro/32e7d4cc2d35.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-iz-latuni-standart-vr-vr-dlia-gaza"
 },
 {
@@ -2085,7 +2085,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/d757104ccda0.jpg",
+"img": "img/waterpro/d757104ccda0.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-iz-latuni-babocka-nr-vr-dlia-gaza"
 },
 {
@@ -2097,7 +2097,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/13b4c6eda4a4.jpg",
+"img": "img/waterpro/13b4c6eda4a4.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-iz-latuni-babocka-vr-vr"
 },
 {
@@ -2109,7 +2109,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/50da9af8ea2d.jpg",
+"img": "img/waterpro/50da9af8ea2d.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-iz-latuni-babocka-nr-vr-krasnyi"
 },
 {
@@ -2121,7 +2121,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/d418cddcfabb.jpg",
+"img": "img/waterpro/d418cddcfabb.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-iz-latuni-babocka-nr-vr-sinii"
 },
 {
@@ -2133,7 +2133,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/f42dfd0d79dc.jpg",
+"img": "img/waterpro/f42dfd0d79dc.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-s-razieemnoi-muftoi-iz-latuni-babocka-nr-vr-krasnyi"
 },
 {
@@ -2145,7 +2145,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/4507b879f724.jpg",
+"img": "img/waterpro/4507b879f724.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-s-razieemnoi-muftoi-iz-latuni-babocka-nr-vr-krasnyi-kopiia"
 },
 {
@@ -2157,7 +2157,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/94682c82dea2.jpg",
+"img": "img/waterpro/94682c82dea2.webp",
 "src": "https://www.waterpro.uz/product/mini-sarovoi-kran-s-nr-pod-obzim-truby-o-16"
 },
 {
@@ -2169,7 +2169,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/155e2c0d739a.jpg",
+"img": "img/waterpro/155e2c0d739a.webp",
 "src": "https://www.waterpro.uz/product/mini-sarovoi-kran-s-vr-pod-obzim-truby-o-16"
 },
 {
@@ -2181,7 +2181,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/f68dfc4e96d4.jpg",
+"img": "img/waterpro/f68dfc4e96d4.webp",
 "src": "https://www.waterpro.uz/product/mini-sarovoi-kran-pod-obzim-truby-o-16x16"
 },
 {
@@ -2193,7 +2193,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/64de1c514e7d.jpg",
+"img": "img/waterpro/64de1c514e7d.webp",
 "src": "https://www.waterpro.uz/product/komplekt-kranov-dlia-radiatora-nr-vr"
 },
 {
@@ -2205,7 +2205,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/485efdcf996e.jpg",
+"img": "img/waterpro/485efdcf996e.webp",
 "src": "https://www.waterpro.uz/product/komplekt-kranov-dlia-radiatora-s-termogolovkoi-nr-vr"
 },
 {
@@ -2217,7 +2217,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/5c032a53e31d.jpg",
+"img": "img/waterpro/5c032a53e31d.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-s-termometrom-dlia-kollektora-ppr-nr-priamoi"
 },
 {
@@ -2229,7 +2229,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/eb85b1240aac.jpg",
+"img": "img/waterpro/eb85b1240aac.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-s-termometrom-dlia-kollektora-ppr-nr-uglovoi"
 },
 {
@@ -2241,7 +2241,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/7760da661acd.jpg",
+"img": "img/waterpro/7760da661acd.webp",
 "src": "https://www.waterpro.uz/product/kran-sarovoi-iz-latuni-s-termometrom-vr-vr"
 },
 {
@@ -2253,7 +2253,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/26ce98dfece9.jpg",
+"img": "img/waterpro/26ce98dfece9.webp",
 "src": "https://www.waterpro.uz/product/uglovoi-kran-dlia-radiatora-s-soedinitelnoi-rezboi-vr-nr"
 },
 {
@@ -2265,7 +2265,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/54ef03eb9f60.jpg",
+"img": "img/waterpro/54ef03eb9f60.webp",
 "src": "https://www.waterpro.uz/product/otsekaiushhii-kran-dlia-polotencesusitelia-vr-nr"
 },
 {
@@ -2277,7 +2277,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/7eb09f7b256f.jpg",
+"img": "img/waterpro/7eb09f7b256f.webp",
 "src": "https://www.waterpro.uz/product/otsekaiushhii-kran-s-trexugolnoi-ruckoi-nr-nr"
 },
 {
@@ -2289,7 +2289,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/e7370833123d.jpg",
+"img": "img/waterpro/e7370833123d.webp",
 "src": "https://www.waterpro.uz/product/otsekaiushhii-kran-nr-nr"
 },
 {
@@ -2301,7 +2301,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/1d5d90118d08.jpg",
+"img": "img/waterpro/1d5d90118d08.webp",
 "src": "https://www.waterpro.uz/product/komplekt-otsekaiushhix-kranov-nr-nr"
 },
 {
@@ -2313,7 +2313,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/7cd4435ff2ca.jpg",
+"img": "img/waterpro/7cd4435ff2ca.webp",
 "src": "https://www.waterpro.uz/product/otsekaiushhii-sarovoi-kran-s-filtrom-nr-nr"
 },
 {
@@ -2325,7 +2325,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/b5d2760f52a6.jpg",
+"img": "img/waterpro/b5d2760f52a6.webp",
 "src": "https://www.waterpro.uz/product/otvod-press-nippelnyi-90-ab"
 },
 {
@@ -2337,7 +2337,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/1191fa9f0036.jpg",
+"img": "img/waterpro/1191fa9f0036.webp",
 "src": "https://www.waterpro.uz/product/otvod-90-press-aa"
 },
 {
@@ -2349,7 +2349,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/22b92ff1e46e.jpg",
+"img": "img/waterpro/22b92ff1e46e.webp",
 "src": "https://www.waterpro.uz/product/otvod-45-press-aa-kopiia"
 },
 {
@@ -2361,7 +2361,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/d07f627fbbcf.jpg",
+"img": "img/waterpro/d07f627fbbcf.webp",
 "src": "https://www.waterpro.uz/product/otvod-press-nippelnyi-45-ab"
 },
 {
@@ -2373,7 +2373,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/9aeea0744d75.jpg",
+"img": "img/waterpro/9aeea0744d75.webp",
 "src": "https://www.waterpro.uz/product/mufta-press-aa"
 },
 {
@@ -2385,7 +2385,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/d0fe2b734ab9.jpg",
+"img": "img/waterpro/d0fe2b734ab9.webp",
 "src": "https://www.waterpro.uz/product/mufta-press-perexodnaia-aa"
 },
 {
@@ -2397,7 +2397,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/33cb9a7be31e.jpg",
+"img": "img/waterpro/33cb9a7be31e.webp",
 "src": "https://www.waterpro.uz/product/mufta-press-perexodnaia-ab"
 },
 {
@@ -2409,7 +2409,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/6460651f757e.jpg",
+"img": "img/waterpro/6460651f757e.webp",
 "src": "https://www.waterpro.uz/product/reguliruemaia-mufta-press-aa"
 },
 {
@@ -2421,7 +2421,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/3ab2c1bf1e6d.jpg",
+"img": "img/waterpro/3ab2c1bf1e6d.webp",
 "src": "https://www.waterpro.uz/product/troinik-press-redukcionnyi-s-vnutrennei-rezboi-afa"
 },
 {
@@ -2433,7 +2433,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/5ef476c64be5.jpg",
+"img": "img/waterpro/5ef476c64be5.webp",
 "src": "https://www.waterpro.uz/product/troinik-press-aaa"
 },
 {
@@ -2445,7 +2445,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/0eb4d0c224c6.jpg",
+"img": "img/waterpro/0eb4d0c224c6.webp",
 "src": "https://www.waterpro.uz/product/troinik-redukcionnyi-press-aaa"
 },
 {
@@ -2457,7 +2457,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/23fb6f492db8.jpg",
+"img": "img/waterpro/23fb6f492db8.webp",
 "src": "https://www.waterpro.uz/product/krestovina-press-aaaa"
 },
 {
@@ -2469,7 +2469,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/14e83f335d41.jpg",
+"img": "img/waterpro/14e83f335d41.webp",
 "src": "https://www.waterpro.uz/product/zagluska-press-a"
 },
 {
@@ -2481,7 +2481,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/82067c740777.jpg",
+"img": "img/waterpro/82067c740777.webp",
 "src": "https://www.waterpro.uz/product/adapter-press-s-naruznoi-rezboi-am"
 },
 {
@@ -2493,7 +2493,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/398debe5ff60.jpg",
+"img": "img/waterpro/398debe5ff60.webp",
 "src": "https://www.waterpro.uz/product/adapter-press-s-vnutrennei-rezboi-af"
 },
 {
@@ -2505,7 +2505,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/8cae78739ac3.jpg",
+"img": "img/waterpro/8cae78739ac3.webp",
 "src": "https://www.waterpro.uz/product/otvod-press-90-s-vnutrennei-rezboi-af"
 },
 {
@@ -2517,7 +2517,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/a751d301bfab.jpg",
+"img": "img/waterpro/a751d301bfab.webp",
 "src": "https://www.waterpro.uz/product/troinik-redukcionnyi-s-vnutrennei-rezboi-aaf"
 },
 {
@@ -2529,7 +2529,7 @@ window.CATALOG_WATERPRO = [
 "price": 0,
 "unit": "dona",
 "promo": 0,
-"img": "img/waterpro/ae93558b8c57.jpg",
+"img": "img/waterpro/ae93558b8c57.webp",
 "src": "https://www.waterpro.uz/product/truba-iz-uglerodistoi-stali-ocinkovannaia"
 }
 ];

@@ -1,0 +1,196 @@
+// Elchi umumiy baza: Cloudflare Worker + D1.
+// Barcha agentlar va rahbar bir xil ma'lumotni ko'radi (mijozlar, tashriflar, zakazlar, joylashuv).
+// Statik fayllar (STATIC) build.py tomonidan shu fayl oldiga qo'shiladi.
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, pin_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, created INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS docs (kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, user_id TEXT, updated INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kind, id))`,
+  `CREATE INDEX IF NOT EXISTS docs_updated ON docs(updated)`,
+  `CREATE TABLE IF NOT EXISTS pings (user_id TEXT PRIMARY KEY, lat REAL, lng REAL, acc REAL, at INTEGER, active_client TEXT, active_since INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS media (key TEXT NOT NULL, idx INTEGER NOT NULL, mime TEXT, data BLOB NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (key, idx))`,
+];
+const KINDS = new Set(['client', 'visit', 'order', 'route', 'product']);
+const CHUNK = 900 * 1024;
+const MAX_MEDIA = 12 * 1024 * 1024;
+
+let ready = false;
+async function init(db) {
+  if (ready) return;
+  await db.batch(SCHEMA.map(s => db.prepare(s)));
+  ready = true;
+}
+
+const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+const err = (msg, status = 400) => json({ error: msg }, status);
+const rid = (n = 16) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+async function hashPin(userId, pin) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('elchi:' + userId + ':' + pin));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
+const cleanName = n => String(n || '').trim().slice(0, 60);
+
+async function auth(req, db) {
+  const h = req.headers.get('authorization') || '';
+  const token = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!token) return null;
+  return db.prepare('SELECT u.id, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND u.active = 1').bind(token).first();
+}
+
+async function handleApi(req, env, path) {
+  const db = env.DB;
+  await init(db);
+  const m = req.method;
+
+  // --- Kirish ---
+  if (path === '/api/users' && m === 'GET') {
+    const { results } = await db.prepare('SELECT id, name, role FROM users WHERE active = 1 ORDER BY role DESC, name').all();
+    return json({ users: results, setup: results.length === 0 && !(await db.prepare('SELECT 1 FROM users LIMIT 1').first()) });
+  }
+  if (path === '/api/setup' && m === 'POST') {
+    // Birinchi ishga tushirish: rahbar akkaunti (faqat bitta ham foydalanuvchi bo'lmasa)
+    if (await db.prepare('SELECT 1 FROM users LIMIT 1').first()) return err('Tizim allaqachon sozlangan', 409);
+    const b = await req.json();
+    const name = cleanName(b.name);
+    if (!name || !validPin(b.pin)) return err('Ism va 4–8 xonali PIN kerak');
+    const id = 'u' + rid(6);
+    await db.prepare('INSERT INTO users (id, name, role, pin_hash, created) VALUES (?, ?, ?, ?, ?)').bind(id, name, 'manager', await hashPin(id, b.pin), Date.now()).run();
+    const token = rid(24);
+    await db.prepare('INSERT INTO sessions (token, user_id, created) VALUES (?, ?, ?)').bind(token, id, Date.now()).run();
+    return json({ token, user: { id, name, role: 'manager' } });
+  }
+  if (path === '/api/login' && m === 'POST') {
+    const b = await req.json();
+    const u = await db.prepare('SELECT id, name, role, pin_hash FROM users WHERE id = ? AND active = 1').bind(String(b.userId || '')).first();
+    if (!u || !validPin(b.pin) || (await hashPin(u.id, b.pin)) !== u.pin_hash) return err('PIN noto‘g‘ri', 401);
+    const token = rid(24);
+    await db.prepare('INSERT INTO sessions (token, user_id, created) VALUES (?, ?, ?)').bind(token, u.id, Date.now()).run();
+    return json({ token, user: { id: u.id, name: u.name, role: u.role } });
+  }
+
+  // --- Media (rasm, audio): kalit tasodifiy va uzun, o'qish ochiq ---
+  const mm = path.match(/^\/api\/media\/([A-Za-z0-9_-]{16,80})$/);
+  if (mm && m === 'GET') {
+    const { results } = await db.prepare('SELECT mime, data FROM media WHERE key = ? ORDER BY idx').bind(mm[1]).all();
+    if (!results.length) return new Response('Topilmadi', { status: 404 });
+    const parts = results.map(r => new Uint8Array(r.data));
+    const total = parts.reduce((s, p) => s + p.length, 0); const out = new Uint8Array(total); let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return new Response(out, { headers: { 'content-type': results[0].mime || 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });
+  }
+
+  const me = await auth(req, db);
+  if (!me) return err('Kirish talab qilinadi', 401);
+
+  if (mm && m === 'PUT') {
+    const buf = new Uint8Array(await req.arrayBuffer());
+    if (!buf.length || buf.length > MAX_MEDIA) return err('Fayl hajmi noto‘g‘ri');
+    if (await db.prepare('SELECT 1 FROM media WHERE key = ? LIMIT 1').bind(mm[1]).first()) return json({ ok: true });
+    const mime = (req.headers.get('content-type') || 'application/octet-stream').slice(0, 80);
+    const st = [];
+    for (let i = 0, k = 0; i < buf.length; i += CHUNK, k++) st.push(db.prepare('INSERT INTO media (key, idx, mime, data, created) VALUES (?, ?, ?, ?, ?)').bind(mm[1], k, mime, buf.slice(i, i + CHUNK), Date.now()));
+    await db.batch(st);
+    return json({ ok: true });
+  }
+
+  if (path === '/api/me' && m === 'GET') return json({ user: me });
+  if (path === '/api/logout' && m === 'POST') {
+    await db.prepare('DELETE FROM sessions WHERE token = ?').bind((req.headers.get('authorization') || '').slice(7)).run();
+    return json({ ok: true });
+  }
+
+  // --- Sinxronlash ---
+  if (path === '/api/sync' && m === 'GET') {
+    const since = Number(new URL(req.url).searchParams.get('since') || 0);
+    const now = Date.now();
+    const { results: docs } = await db.prepare('SELECT kind, id, data, user_id, updated, deleted FROM docs WHERE updated > ? ORDER BY updated LIMIT 5000').bind(since).all();
+    const { results: users } = await db.prepare('SELECT id, name, role, active FROM users ORDER BY name').all();
+    const { results: pings } = await db.prepare('SELECT * FROM pings').all();
+    const more = docs.length === 5000;
+    return json({ docs: docs.map(d => ({ ...d, data: JSON.parse(d.data) })), users, pings, now: more ? docs[docs.length - 1].updated : now, more, me });
+  }
+  if (path === '/api/docs' && m === 'POST') {
+    const list = await req.json();
+    if (!Array.isArray(list) || list.length > 200) return err('Noto‘g‘ri so‘rov');
+    const now = Date.now(); const st = []; const out = [];
+    for (const d of list) {
+      if (!d || !KINDS.has(d.kind) || typeof d.id !== 'string' || d.id.length > 80) return err('Noto‘g‘ri hujjat');
+      if (d.kind === 'product' && me.role !== 'manager') return err('Katalogni faqat rahbar o‘zgartiradi', 403);
+      const data = JSON.stringify(d.data || {});
+      if (data.length > 200000) return err('Hujjat juda katta');
+      // Agent faqat o'z hujjatini o'zgartiradi (mijozlar umumiy); rahbar hammasini
+      if (me.role !== 'manager' && d.kind !== 'client') {
+        const ex = await db.prepare('SELECT user_id FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
+        if (ex && ex.user_id && ex.user_id !== me.id) return err('Bu hujjat boshqa agentniki', 403);
+      }
+      if (d.deleted && d.kind === 'client' && me.role !== 'manager') return err('Mijozni faqat rahbar o‘chiradi', 403);
+      st.push(db.prepare(`INSERT INTO docs (kind, id, data, user_id, updated, deleted) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(kind, id) DO UPDATE SET data = excluded.data, updated = excluded.updated, deleted = excluded.deleted`).bind(d.kind, d.id, data, me.id, now, d.deleted ? 1 : 0));
+      out.push({ kind: d.kind, id: d.id, updated: now });
+    }
+    if (st.length) await db.batch(st);
+    return json({ ok: true, saved: out, now });
+  }
+  if (path === '/api/ping' && m === 'POST') {
+    const b = await req.json();
+    const num = v => (typeof v === 'number' && isFinite(v) ? v : null);
+    await db.prepare(`INSERT INTO pings (user_id, lat, lng, acc, at, active_client, active_since) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET lat = COALESCE(excluded.lat, lat), lng = COALESCE(excluded.lng, lng), acc = excluded.acc, at = excluded.at, active_client = excluded.active_client, active_since = excluded.active_since`)
+      .bind(me.id, num(b.lat), num(b.lng), num(b.acc), Date.now(), b.activeClient ? String(b.activeClient).slice(0, 80) : null, num(b.activeSince)).run();
+    return json({ ok: true });
+  }
+
+  // --- Foydalanuvchilar (faqat rahbar) ---
+  if (path === '/api/users' && m === 'POST') {
+    if (me.role !== 'manager') return err('Faqat rahbar', 403);
+    const b = await req.json();
+    const name = cleanName(b.name), role = b.role === 'manager' ? 'manager' : 'agent';
+    if (!name || !validPin(b.pin)) return err('Ism va 4–8 xonali PIN kerak');
+    const id = 'u' + rid(6);
+    await db.prepare('INSERT INTO users (id, name, role, pin_hash, created) VALUES (?, ?, ?, ?, ?)').bind(id, name, role, await hashPin(id, b.pin), Date.now()).run();
+    return json({ user: { id, name, role } });
+  }
+  const um = path.match(/^\/api\/users\/(u[a-f0-9]{12})$/);
+  if (um && m === 'PUT') {
+    if (me.role !== 'manager') return err('Faqat rahbar', 403);
+    const b = await req.json();
+    if (b.pin !== undefined) {
+      if (!validPin(b.pin)) return err('4–8 xonali PIN kerak');
+      await db.prepare('UPDATE users SET pin_hash = ? WHERE id = ?').bind(await hashPin(um[1], b.pin), um[1]).run();
+      await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(um[1]).run();
+    }
+    if (b.active !== undefined) {
+      if (um[1] === me.id) return err('O‘zingizni o‘chira olmaysiz');
+      await db.prepare('UPDATE users SET active = ? WHERE id = ?').bind(b.active ? 1 : 0, um[1]).run();
+      if (!b.active) await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(um[1]).run();
+    }
+    if (b.name !== undefined && cleanName(b.name)) await db.prepare('UPDATE users SET name = ? WHERE id = ?').bind(cleanName(b.name), um[1]).run();
+    return json({ ok: true });
+  }
+  return err('Topilmadi', 404);
+}
+
+function serveStatic(path) {
+  if (path.endsWith('/')) path += 'index.html';
+  const f = STATIC[path];
+  if (!f) return new Response('Topilmadi', { status: 404 });
+  const bin = Uint8Array.from(atob(f[1]), c => c.charCodeAt(0));
+  return new Response(bin, { headers: {
+    'content-type': f[0],
+    'cache-control': /\.(jpg|png|webp)$/.test(path) ? 'public, max-age=604800' : 'no-cache',
+    'permissions-policy': 'geolocation=(self), microphone=(self), camera=(self)',
+    'x-content-type-options': 'nosniff',
+  } });
+}
+
+export default {
+  async fetch(req, env) {
+    const path = new URL(req.url).pathname;
+    if (path.startsWith('/api/')) {
+      try { return await handleApi(req, env, path); }
+      catch (e) { return err('Server xatosi: ' + (e && e.message || e), 500); }
+    }
+    return serveStatic(path);
+  },
+};

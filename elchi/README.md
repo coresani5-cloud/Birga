@@ -1,19 +1,23 @@
 # Elchi — savdo agentlari tizimi (SFA)
 
-Telefon va kompyuterga moslashgan veb-ilova (PWA). Hech qanday server talab qilmaydi — `elchi/` papkasini istalgan statik hostingga qo‘ying.
+Santexnika savdo agentlari uchun ilova: telefon va kompyuterda ishlaydi. Manzil: https://elchi.coresani5.workers.dev
 
 ## Imkoniyatlar
-- **Mijozlar** — baza, qidiruv, qarzdorlar/yaqinlar filtri, xarid tarixi, tashriflar tarixi.
-- **Xarita va marshrut** — mijozlar xaritada, eng yaqin do‘konlar, kunlik marshrut (borilgan/borilmagan), marshrutni optimallash.
-- **📍 Shu yerdaman** — GPS orqali joylashuv aniqlanadi, yaqin do‘kon tanlanadi yoki **shu nuqtaga yangi do‘kon/ishxona qo‘shiladi**, so‘ng **taymer** boshlanadi. “Tashrifni tugatish” vaqtni to‘xtatib, tashrifni saqlaydi.
-- **Tashrif** — suhbat natijasi, qoniqish darajasi (yulduzlar), kerakli mahsulotlar, raqobatchilar, shikoyat/takliflar, do‘kon rasmi, **yozma izoh** va **ovozli xabar** (mikrofon).
-- **Buyurtma** — santexnika katalogi 3 bo‘limda: **HydroPlast**, **WaterPro**, **Sanicore va boshqa kompaniyalar**; kategoriyalar (quvurlar, fitinglar, kranlar…). “＋ Mahsulot” va ✏️ orqali mahsulot nomi, narxi, artikuli va rasmi (fayl yoki havola) qo‘shiladi/tahrirlanadi; aksiya narxlari, chegirma, to‘lov turi, mijoz qarzdorligi, nasiya.
-- **Rahbar nazorati** — agent qayerda, kunlik tashriflar, buyurtmalar, sotuv, haftalik grafik, top mahsulotlar, shikoyatlar, qarzdorlar.
+- **Kirish:** har bir xodim o‘z ismi va PIN-kodi bilan kiradi. Birinchi ochilganda rahbar akkaunti yaratiladi, agentlarni rahbar qo‘shadi.
+- **Umumiy baza (server):** mijozlar, tashriflar, zakazlar, rasm/audio va agentlar joylashuvi Cloudflare D1 bazasida. Internet bo‘lmasa ilova ishlayveradi, ma’lumot keyin yuboriladi.
+- **📍 Shu yerdaman:** GPS bilan do‘konni tanlash yoki shu nuqtaga yangi do‘kon qo‘shish, taymer.
+- **Tashrif:** suhbat natijasi, qoniqish darajasi, **“Qanday mahsulot kerak?”** — HydroPlast, WaterPro, Sanicore va boshqalar bo‘limlaridan mahsulot va miqdor tanlash, raqobatchilar, shikoyat, rasm, yozma izoh, ovozli xabar, to‘lov.
+- **Zakazlar:** tashrif tugagach tanlangan mahsulotlar do‘kon nomidan zakaz bo‘ladi. Holatlar: Yangi → Korxonaga topshirildi (agent) → Qabul qilindi (rahbar). Yig‘ma ro‘yxat va nusxa olish (Telegram uchun).
+- **Katalog:** HydroPlast (hydro.uz rasmiy PDF katalogi, 129 pozitsiya), WaterPro (waterpro.uz, 211 pozitsiya), Sanicore va boshqalar. Rahbar narx, rasm va yangi mahsulot kiritadi.
+- **Rahbar nazorati:** agentlar xaritada, tashriflar jurnali, zakazlar statistikasi, shikoyatlar, xodimlarni boshqarish.
 
-## Ishga tushirish
+## Tuzilishi
+- `index.html`, `app.js`, `styles.css` — ilova; `catalog-*.js`, `img/` — katalog.
+- `server/api.js` — API (Worker + D1); `server/build.py` hamma fayllarni bitta Worker’ga yig‘adi.
+
+## Joylash
 ```bash
-cd elchi && python3 -m http.server 8080
+python3 elchi/server/build.py
+cd elchi/server && npx wrangler deploy
 ```
-So‘ng `http://localhost:8080` ni oching. GPS va mikrofon faqat **HTTPS** (yoki localhost) da ishlaydi.
-
-Ma’lumotlar hozircha brauzerda saqlanadi (localStorage + IndexedDB). Bir nechta agent va rahbar bitta bazada ishlashi uchun keyingi bosqichda server/API ulanadi.
+Mahalliy sinov: `cd elchi/server && npx wrangler dev --local`.

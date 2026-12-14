@@ -8,6 +8,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS docs (kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, user_id TEXT, updated INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kind, id))`,
   `CREATE INDEX IF NOT EXISTS docs_updated ON docs(updated)`,
   `CREATE TABLE IF NOT EXISTS pings (user_id TEXT PRIMARY KEY, lat REAL, lng REAL, acc REAL, at INTEGER, active_client TEXT, active_since INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS fails (ip TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS media (key TEXT NOT NULL, idx INTEGER NOT NULL, mime TEXT, data BLOB NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (key, idx))`,
 ];
@@ -121,6 +122,16 @@ async function handleApi(req, env, path) {
   }
 
   if (path === '/api/me' && m === 'GET') return json({ user: me });
+  if (path === '/api/settings' && m === 'PUT') {
+    // Faqat boshliq: xarita provayderi va API kaliti (kalit brauzerda xarita plitkalari uchun ishlatiladi)
+    if (me.role !== 'manager') return err('Faqat boshliq', 403);
+    const b = await req.json();
+    const prov = ['osm', 'maptiler', 'stadia', 'mapbox', 'carto'].includes(b.provider) ? b.provider : 'osm';
+    const key = String(b.key || '').trim().slice(0, 300);
+    if (prov !== 'osm' && !/^[A-Za-z0-9._\-]+$/.test(key)) return err('API kalit noto‘g‘ri ko‘rinishda');
+    await db.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('map', JSON.stringify({ provider: prov, key: prov === 'osm' ? '' : key, at: Date.now() })).run();
+    return json({ ok: true });
+  }
   if (path === '/api/logout' && m === 'POST') {
     await db.prepare('DELETE FROM sessions WHERE token = ?').bind((req.headers.get('authorization') || '').slice(7)).run();
     return json({ ok: true });
@@ -133,8 +144,10 @@ async function handleApi(req, env, path) {
     const { results: docs } = await db.prepare('SELECT kind, id, data, user_id, updated, deleted FROM docs WHERE updated > ? ORDER BY updated LIMIT 5000').bind(since).all();
     const { results: users } = await db.prepare('SELECT id, name, role, active FROM users ORDER BY name').all();
     const { results: pings } = await db.prepare('SELECT * FROM pings').all();
+    const { results: st } = await db.prepare('SELECT k, v FROM settings').all();
+    const settings = Object.fromEntries(st.map(r => [r.k, JSON.parse(r.v)]));
     const more = docs.length === 5000;
-    return json({ docs: docs.map(d => ({ ...d, data: JSON.parse(d.data) })), users, pings, now: more ? docs[docs.length - 1].updated : now, more, me });
+    return json({ docs: docs.map(d => ({ ...d, data: JSON.parse(d.data) })), users, pings, now: more ? docs[docs.length - 1].updated : now, more, me, settings });
   }
   if (path === '/api/docs' && m === 'POST') {
     const list = await req.json();

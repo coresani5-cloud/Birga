@@ -366,3 +366,5 @@ body.locked .app,body.locked .fab{visibility:hidden}
   .nav .ic{width:34px;height:30px;border-radius:10px}
   .nav .ic .ico{width:18px;height:18px}
 }
+/* Kalitsiz OSM xaritasini qorong'i mavzuga moslash */
+.map-dim .leaflet-tile-pane{filter:invert(1) hue-rotate(195deg) brightness(.92) contrast(.88) saturate(.55)}

@@ -202,6 +202,7 @@ async function sync() {
       const r = await api('/api/sync?since=' + C.since);
       for (const d of r.docs) { (C.docs[d.kind] ||= {})[d.id] = { data: d.data, user_id: d.user_id, updated: d.updated, deleted: !!d.deleted }; changed = true; }
       C.users = r.users; C.pings = r.pings; C.since = r.now; more = r.more;
+      if (r.settings && JSON.stringify(r.settings) !== JSON.stringify(C.settings || {})) { C.settings = r.settings; refreshTiles(); }
       if (r.me && AUTH) { AUTH.user = r.me; LS.set('elchi-auth' + SFX, AUTH); }
     }
     saveCache(); bump(); online = true; updateSyncPill();
@@ -528,14 +529,69 @@ function openMapPicker(cb, title, start) {
   const set = ll => { at = { lat: ll.lat, lng: ll.lng }; mk.setLatLng(ll); $('#pickAt').textContent = at.lat.toFixed(5) + ', ' + at.lng.toFixed(5); };
   pm.on('click', e => set(e.latlng)); mk.on('dragend', () => set(mk.getLatLng()));
   $('#pickMe').onclick = async () => { const p = await getFreshPos(); if (p) { set({ lat: p.lat, lng: p.lng }); pm.setView([p.lat, p.lng], 17); } };
-  $('#pickOk').onclick = () => { pm.remove(); cb({ ...at, real: false, picked: true }); };
+  $('#pickOk').onclick = () => { MAPS.delete(pm); pm.remove(); cb({ ...at, real: false, picked: true }); };
   setTimeout(() => pm.invalidateSize(), 120);
 }
 
 /* ================= Xarita ================= */
 let map, layer, meMarker, mgrMap;
 function pinIcon(color, label) { return L.divIcon({ className: '', html: `<div class="pin" style="background:${color}"><span>${label}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28] }); }
-function tiles(m) { L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }).addTo(m); }
+/* Xarita plitkalari: boshliq kiritgan API kalit bo'yicha; kalit yo'q bo'lsa — OpenStreetMap (qorong'i filtr bilan) */
+const MAP_PROVIDERS = {
+  osm: { name: 'OpenStreetMap (bepul, kalitsiz)', url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', opt: { subdomains: 'abc', attribution: '© OpenStreetMap' }, dim: true },
+  maptiler: { name: 'MapTiler (qorong‘i)', url: 'https://api.maptiler.com/maps/streets-v2-dark/256/{z}/{x}/{y}.png?key={k}', opt: { attribution: '© MapTiler © OpenStreetMap' }, help: 'cloud.maptiler.com → Account → API keys' },
+  stadia: { name: 'Stadia Maps (Alidade Dark)', url: 'https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key={k}', opt: { attribution: '© Stadia Maps © OpenMapTiles © OpenStreetMap' }, help: 'client.stadiamaps.com → API keys' },
+  mapbox: { name: 'Mapbox (Dark)', url: 'https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}@2x?access_token={k}', opt: { attribution: '© Mapbox © OpenStreetMap' }, help: 'account.mapbox.com → Access tokens (pk. bilan boshlanadi)' },
+  carto: { name: 'CARTO (Dark Matter)', url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?api_key={k}', opt: { subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }, help: 'carto.com/basemaps/apikey' },
+};
+const mapCfg = () => { const c = C.settings?.map; return c && MAP_PROVIDERS[c.provider] && (c.provider === 'osm' || c.key) ? c : { provider: 'osm', key: '' }; };
+const tileURL = (cfg, z = 12, x = 2701, y = 1529) => MAP_PROVIDERS[cfg.provider].url.replace('{k}', encodeURIComponent(cfg.key || '')).replace('{s}', 'a').replace('{r}', '').replace('{z}', z).replace('{x}', x).replace('{y}', y);
+const MAPS = new Set();
+function tiles(m) {
+  const cfg = mapCfg(), p = MAP_PROVIDERS[cfg.provider];
+  if (m._elTiles) m.removeLayer(m._elTiles);
+  m._elTiles = L.tileLayer(p.url.replace('{k}', encodeURIComponent(cfg.key || '')), { maxZoom: 19, ...p.opt }).addTo(m);
+  m.getContainer().classList.toggle('map-dim', !!p.dim);
+  MAPS.add(m); m.on('unload', () => MAPS.delete(m));
+}
+function refreshTiles() { if (typeof L !== 'undefined') MAPS.forEach(m => { try { tiles(m); } catch { MAPS.delete(m); } }); }
+function openMapSettings() {
+  const cur = mapCfg();
+  openSheet(`<h2>🗺️ Xarita API kaliti</h2>
+    <p class="small muted" style="margin-top:0">Haqiqiy, tiniq qorong‘i xarita uchun provayderni tanlang va API kalitni kiriting. Kalit serverda saqlanadi va barcha agentlarda avtomatik ishlaydi.</p>
+    <div class="field"><label>Provayder</label><select class="input" id="msProv">${Object.entries(MAP_PROVIDERS).map(([k, v]) => `<option value="${k}" ${k === cur.provider ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+    <div class="field" id="msKeyBox"><label>API kalit</label><input class="input" id="msKey" autocomplete="off" spellcheck="false" value="${esc(cur.key || '')}" placeholder="Kalitni shu yerga joylang"><div class="small muted" id="msHelp" style="margin-top:4px"></div></div>
+    <div class="pick-map" id="msPrev" style="height:200px"></div>
+    <div class="small" id="msTest" style="margin:8px 0"></div>
+    <div class="row"><button class="btn btn-ghost grow" id="msTry">🎯 Sinab ko‘rish</button><button class="btn btn-primary grow" id="msSave">✅ Saqlash</button></div>
+    <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Yopish</button>`);
+  let pm = null;
+  const val = () => ({ provider: $('#msProv').value, key: $('#msKey').value.trim() });
+  const upd = () => { const p = MAP_PROVIDERS[$('#msProv').value]; $('#msKeyBox').classList.toggle('hidden', $('#msProv').value === 'osm'); $('#msHelp').textContent = p.help ? 'Kalitni olish: ' + p.help : ''; };
+  const test = () => {
+    const cfg = val(); if (cfg.provider !== 'osm' && !cfg.key) return toast('Kalitni kiriting');
+    $('#msTest').innerHTML = '⏳ Tekshirilmoqda…';
+    const img = new Image();
+    img.onload = () => { $('#msTest').innerHTML = '<span style="color:var(--ok)">✅ Kalit ishlayapti</span>'; };
+    img.onerror = () => { $('#msTest').innerHTML = '<span style="color:var(--bad)">⚠️ Plitka yuklanmadi — kalit yoki provayder noto‘g‘ri, yoki kalitga shu sayt manzili ruxsat etilmagan</span>'; };
+    img.src = tileURL(cfg);
+    if (typeof L !== 'undefined') {
+      const p = MAP_PROVIDERS[cfg.provider];
+      if (!pm) pm = L.map('msPrev', { zoomControl: false }).setView([(pos || CENTER).lat, (pos || CENTER).lng], 13);
+      if (pm._t) pm.removeLayer(pm._t);
+      pm._t = L.tileLayer(p.url.replace('{k}', encodeURIComponent(cfg.key || '')), { maxZoom: 19, ...p.opt }).addTo(pm);
+      pm.getContainer().classList.toggle('map-dim', !!p.dim); setTimeout(() => pm.invalidateSize(), 100);
+    }
+  };
+  $('#msProv').onchange = () => { upd(); if ($('#msProv').value === 'osm' || $('#msKey').value.trim()) test(); else $('#msTest').textContent = ''; };
+  $('#msTry').onclick = test;
+  $('#msSave').onclick = async () => {
+    const cfg = val(); if (cfg.provider !== 'osm' && !cfg.key) return toast('Kalitni kiriting');
+    try { await api('/api/settings', { method: 'PUT', json: cfg }); C.settings = { ...(C.settings || {}), map: { ...cfg } }; saveCache(); refreshTiles(); pm?.remove(); closeSheet(); toast('Xarita sozlamasi saqlandi'); }
+    catch (e) { toast(e.message); }
+  };
+  upd(); setTimeout(test, 150);
+}
 function updateMeMarker() {
   if (!map || !pos) return;
   const ic = L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
@@ -1065,11 +1121,14 @@ function renderManager() {
         ${clients().filter(c => c.debt > 0).sort((a, b) => b.debt - a.debt).slice(0, 5).map(c => `<div class="row small" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><a href="#client/${esc(c.id)}">${esc(c.name)}</a><b style="color:var(--bad)">${money(c.debt)}</b></div>`).join('') || '<div class="small muted">Qarzdor yo‘q</div>'}
       </div>
     </div>
+    <div class="card"><div class="card-h"><h3>🗺️ Xarita</h3><button class="btn btn-sm btn-navy" id="mapKeyBtn">🔑 API kalit kiritish</button></div>
+      <div class="small muted">Hozir: <b style="color:#fff">${esc(MAP_PROVIDERS[mapCfg().provider].name)}</b>${mapCfg().provider === 'osm' ? ' — tiniq qorong‘i xarita uchun API kalit kiriting' : ''}</div></div>
     <div class="card"><div class="card-h"><h3>👥 Xodimlar</h3><button class="btn btn-sm btn-primary" id="addUser">＋ Agent qo‘shish</button></div>
       <div class="tbl-wrap"><table class="tbl"><tr><th>Ism</th><th>Rol</th><th>Holat</th><th></th></tr>
       ${C.users.map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === me().id ? ' <span class="small muted">(siz)</span>' : ''}</td><td>${u.role === 'manager' ? 'Rahbar' : 'Agent'}</td><td>${u.active === 0 ? '<span class="badge b-bad">O‘chirilgan</span>' : '<span class="badge b-ok">Faol</span>'}</td>
         <td style="text-align:right;white-space:nowrap"><button class="btn btn-sm btn-ghost" data-upin="${esc(u.id)}">🔑 PIN</button>${u.id !== me().id ? `<button class="btn btn-sm btn-ghost" data-uact="${esc(u.id)}" data-on="${u.active === 0 ? 1 : 0}">${u.active === 0 ? 'Faollashtirish' : 'O‘chirish'}</button>` : ''}</td></tr>`).join('')}</table></div>
       <p class="small muted">Har bir agent o‘z ismi va PIN-kodi bilan kiradi. PIN-ni agentga shaxsan bering.</p></div>`;
+  $('#mapKeyBtn').onclick = openMapSettings;
   $('#addUser').onclick = () => {
     openSheet(`<h2>＋ Yangi xodim</h2>
       <div class="field"><label>Ism familiya</label><input class="input" id="nuName"></div>
@@ -1085,7 +1144,7 @@ function renderManager() {
   });
   $$('[data-uact]').forEach(b => b.onclick = async () => { try { await api('/api/users/' + b.dataset.uact, { method: 'PUT', json: { active: b.dataset.on === '1' } }); await sync(); renderManager(); } catch (e) { toast(e.message); } });
   if (typeof L !== 'undefined') {
-    if (mgrMap) { mgrMap.remove(); mgrMap = null; }
+    if (mgrMap) { MAPS.delete(mgrMap); mgrMap.remove(); mgrMap = null; }
     const pts = C.pings.filter(p => p.lat != null);
     const c0 = pts[0] || pos || CENTER;
     mgrMap = L.map('mgrMap').setView([c0.lat, c0.lng], 12); tiles(mgrMap);

@@ -8,6 +8,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS docs (kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, user_id TEXT, updated INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kind, id))`,
   `CREATE INDEX IF NOT EXISTS docs_updated ON docs(updated)`,
   `CREATE TABLE IF NOT EXISTS pings (user_id TEXT PRIMARY KEY, lat REAL, lng REAL, acc REAL, at INTEGER, active_client TEXT, active_since INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS fails (ip TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS media (key TEXT NOT NULL, idx INTEGER NOT NULL, mime TEXT, data BLOB NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (key, idx))`,
 ];
 const KINDS = new Set(['client', 'visit', 'order', 'route', 'product']);
@@ -29,6 +30,21 @@ async function hashPin(userId, pin) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
+const validCode = p => typeof p === 'string' && /^\d{6,12}$/.test(p);   // boshliq kodi
+const pinOk = (role, p) => role === 'manager' ? validCode(p) : validPin(p);
+async function tooMany(req, db) {
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  const since = Date.now() - 15 * 60e3;
+  await db.prepare('DELETE FROM fails WHERE at < ?').bind(since).run();
+  const r = await db.prepare('SELECT COUNT(*) AS n FROM fails WHERE ip = ?').bind(ip).first();
+  return r.n >= 8;
+}
+const failed = (req, db) => db.prepare('INSERT INTO fails (ip, at) VALUES (?, ?)').bind(req.headers.get('cf-connecting-ip') || 'x', Date.now()).run();
+async function newSession(db, id) {
+  const token = rid(24);
+  await db.prepare('INSERT INTO sessions (token, user_id, created) VALUES (?, ?, ?)').bind(token, id, Date.now()).run();
+  return token;
+}
 const cleanName = n => String(n || '').trim().slice(0, 60);
 
 async function auth(req, db) {
@@ -53,7 +69,7 @@ async function handleApi(req, env, path) {
     if (await db.prepare('SELECT 1 FROM users LIMIT 1').first()) return err('Tizim allaqachon sozlangan', 409);
     const b = await req.json();
     const name = cleanName(b.name);
-    if (!name || !validPin(b.pin)) return err('Ism va 4–8 xonali PIN kerak');
+    if (!name || !validCode(b.pin)) return err('Ism va 6–12 xonali boshliq kodi kerak');
     const id = 'u' + rid(6);
     await db.prepare('INSERT INTO users (id, name, role, pin_hash, created) VALUES (?, ?, ?, ?, ?)').bind(id, name, 'manager', await hashPin(id, b.pin), Date.now()).run();
     const token = rid(24);
@@ -61,12 +77,22 @@ async function handleApi(req, env, path) {
     return json({ token, user: { id, name, role: 'manager' } });
   }
   if (path === '/api/login' && m === 'POST') {
+    if (await tooMany(req, db)) return err('Juda ko‘p urinish. 15 daqiqadan keyin qayta urining', 429);
     const b = await req.json();
-    const u = await db.prepare('SELECT id, name, role, pin_hash FROM users WHERE id = ? AND active = 1').bind(String(b.userId || '')).first();
-    if (!u || !validPin(b.pin) || (await hashPin(u.id, b.pin)) !== u.pin_hash) return err('PIN noto‘g‘ri', 401);
-    const token = rid(24);
-    await db.prepare('INSERT INTO sessions (token, user_id, created) VALUES (?, ?, ?)').bind(token, u.id, Date.now()).run();
-    return json({ token, user: { id: u.id, name: u.name, role: u.role } });
+    const u = await db.prepare("SELECT id, name, role, pin_hash FROM users WHERE id = ? AND active = 1 AND role = 'agent'").bind(String(b.userId || '')).first();
+    if (!u || !validPin(b.pin) || (await hashPin(u.id, b.pin)) !== u.pin_hash) { await failed(req, db); return err('PIN noto‘g‘ri', 401); }
+    return json({ token: await newSession(db, u.id), user: { id: u.id, name: u.name, role: u.role } });
+  }
+  if (path === '/api/login-code' && m === 'POST') {
+    // Boshliq paneli: faqat kod bilan kirish
+    if (await tooMany(req, db)) return err('Juda ko‘p urinish. 15 daqiqadan keyin qayta urining', 429);
+    const b = await req.json();
+    if (typeof b.code === 'string' && /^\d{4,12}$/.test(b.code)) {   // eski 4–8 xonali kodlar ham ishlaydi
+      const { results } = await db.prepare("SELECT id, name, role, pin_hash FROM users WHERE active = 1 AND role = 'manager'").all();
+      for (const u of results) if ((await hashPin(u.id, b.code)) === u.pin_hash) return json({ token: await newSession(db, u.id), user: { id: u.id, name: u.name, role: u.role } });
+    }
+    await failed(req, db);
+    return err('Kod noto‘g‘ri', 401);
   }
 
   // --- Media (rasm, audio): kalit tasodifiy va uzun, o'qish ochiq ---
@@ -124,7 +150,10 @@ async function handleApi(req, env, path) {
         const ex = await db.prepare('SELECT user_id FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
         if (ex && ex.user_id && ex.user_id !== me.id) return err('Bu hujjat boshqa agentniki', 403);
       }
-      if (d.deleted && d.kind === 'client' && me.role !== 'manager') return err('Mijozni faqat rahbar o‘chiradi', 403);
+      if (d.deleted && d.kind === 'client' && me.role !== 'manager') {
+        const ex = await db.prepare('SELECT user_id FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
+        if (ex && ex.user_id !== me.id) return err('Bu do‘konni faqat qo‘shgan agent yoki boshliq o‘chiradi', 403);
+      }
       st.push(db.prepare(`INSERT INTO docs (kind, id, data, user_id, updated, deleted) VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(kind, id) DO UPDATE SET data = excluded.data, updated = excluded.updated, deleted = excluded.deleted`).bind(d.kind, d.id, data, me.id, now, d.deleted ? 1 : 0));
       out.push({ kind: d.kind, id: d.id, updated: now });
@@ -146,7 +175,7 @@ async function handleApi(req, env, path) {
     if (me.role !== 'manager') return err('Faqat rahbar', 403);
     const b = await req.json();
     const name = cleanName(b.name), role = b.role === 'manager' ? 'manager' : 'agent';
-    if (!name || !validPin(b.pin)) return err('Ism va 4–8 xonali PIN kerak');
+    if (!name || !pinOk(role, b.pin)) return err(role === 'manager' ? 'Boshliq uchun 6–12 xonali kod kerak' : 'Ism va 4–8 xonali PIN kerak');
     const id = 'u' + rid(6);
     await db.prepare('INSERT INTO users (id, name, role, pin_hash, created) VALUES (?, ?, ?, ?, ?)').bind(id, name, role, await hashPin(id, b.pin), Date.now()).run();
     return json({ user: { id, name, role } });
@@ -156,7 +185,8 @@ async function handleApi(req, env, path) {
     if (me.role !== 'manager') return err('Faqat rahbar', 403);
     const b = await req.json();
     if (b.pin !== undefined) {
-      if (!validPin(b.pin)) return err('4–8 xonali PIN kerak');
+      const t = await db.prepare('SELECT role FROM users WHERE id = ?').bind(um[1]).first();
+      if (!t || !pinOk(t.role, b.pin)) return err(t?.role === 'manager' ? '6–12 xonali kod kerak' : '4–8 xonali PIN kerak');
       await db.prepare('UPDATE users SET pin_hash = ? WHERE id = ?').bind(await hashPin(um[1], b.pin), um[1]).run();
       await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(um[1]).run();
     }
@@ -171,7 +201,9 @@ async function handleApi(req, env, path) {
   return err('Topilmadi', 404);
 }
 
-function serveStatic(path) {
+function serveStatic(path, url) {
+  if (path === '/boshliq/') return Response.redirect(new URL('/boshliq', url).href, 301);
+  if (path === '/boshliq') path = '/index.html';
   if (path.endsWith('/')) path += 'index.html';
   const f = STATIC[path];
   if (!f) return new Response('Topilmadi', { status: 404 });
@@ -191,6 +223,6 @@ export default {
       try { return await handleApi(req, env, path); }
       catch (e) { return err('Server xatosi: ' + (e && e.message || e), 500); }
     }
-    return serveStatic(path);
+    return serveStatic(path, req.url);
   },
 };

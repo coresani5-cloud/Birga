@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2a5b">
+<title>Elchi — savdo agentlari tizimi</title>
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <!-- Sidebar (kompyuter) / Bottom nav (telefon) -->
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="logo.png" alt="Elchi logotipi">
+      <div>
+        <div class="brand-name">Elchi</div>
+        <div class="brand-sub">Savdo agentlari tizimi</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <a href="#home" data-view="home"><span class="ic">🏠</span><span>Bosh sahifa</span></a>
+      <a href="#clients" data-view="clients"><span class="ic">🏪</span><span>Mijozlar</span></a>
+      <a href="#map" data-view="map"><span class="ic">🗺️</span><span>Xarita</span></a>
+      <a href="#visit" data-view="visit"><span class="ic">⏱️</span><span>Tashrif</span></a>
+      <a href="#order" data-view="order"><span class="ic">🧾</span><span>Buyurtma</span></a>
+      <a href="#manager" data-view="manager" class="mgr-only"><span class="ic">📊</span><span>Rahbar</span></a>
+    </nav>
+    <div class="role-box">
+      <label>Rol</label>
+      <div class="seg" id="roleSeg">
+        <button data-role="agent">Agent</button>
+        <button data-role="manager">Rahbar</button>
+      </div>
+      <div class="agent-name" id="agentName"></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <img src="logo.png" alt="" class="top-logo">
+      <h1 id="viewTitle">Bosh sahifa</h1>
+      <div class="top-right">
+        <span class="gps-pill" id="gpsPill" title="GPS holati">📡 GPS…</span>
+      </div>
+    </header>
+
+    <div class="active-visit-bar hidden" id="activeBar">
+      <span class="pulse"></span>
+      <span id="activeBarText">Tashrif davom etmoqda</span>
+      <b id="activeBarTimer">00:00:00</b>
+      <a href="#visit" class="btn btn-sm btn-light">Ochish</a>
+    </div>
+
+    <section class="view" id="view-home"></section>
+    <section class="view" id="view-clients"></section>
+    <section class="view" id="view-map">
+      <div class="map-wrap">
+        <div id="map" class="map"></div>
+        <div class="map-legend">
+          <span><i class="dot dot-done"></i>Borilgan</span>
+          <span><i class="dot dot-plan"></i>Rejada</span>
+          <span><i class="dot dot-other"></i>Boshqa</span>
+          <span><i class="dot dot-me"></i>Men</span>
+        </div>
+      </div>
+      <div class="map-side">
+        <div class="card">
+          <div class="card-h"><h3>Kunlik marshrut</h3><button class="btn btn-sm btn-ghost" id="optRoute">⚡ Optimallash</button></div>
+          <ol class="route-list" id="routeList"></ol>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>Eng yaqin do‘konlar</h3></div>
+          <ul class="near-list" id="nearList"></ul>
+        </div>
+      </div>
+    </section>
+    <section class="view" id="view-visit"></section>
+    <section class="view" id="view-order"></section>
+    <section class="view" id="view-manager"></section>
+    <section class="view" id="view-client"></section>
+  </main>
+</div>
+
+<!-- Asosiy tugma: Shu yerdaman -->
+<button class="fab" id="fab" aria-label="Shu yerdaman">
+  <span class="fab-ic">📍</span><span class="fab-tx">Shu yerdaman</span>
+</button>
+
+<!-- Pastdan chiquvchi oyna -->
+<div class="sheet-bg hidden" id="sheetBg"></div>
+<div class="sheet hidden" id="sheet" role="dialog" aria-modal="true">
+  <div class="sheet-grip"></div>
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

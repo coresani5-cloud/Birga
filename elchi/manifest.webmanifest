@@ -1,0 +1,10 @@
+{
+  "name": "Elchi — savdo agentlari tizimi",
+  "short_name": "Elchi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f6fb",
+  "theme_color": "#0b2a5b",
+  "icons": [{ "src": "logo.png", "sizes": "171x216", "type": "image/png", "purpose": "any" }]
+}

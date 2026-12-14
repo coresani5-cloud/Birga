@@ -319,7 +319,7 @@ function logout(expired) {
 }
 function applyUser() {
   const bs = document.querySelector('.brand-sub'); if (bs) bs.textContent = BOSS ? 'Boshliq paneli' : 'Agent paneli';
-  if (!BOSS && isMgr()) { location.href = '/boshliq'; return; }
+  if (!BOSS && isMgr()) { AUTH = null; LS.set('elchi-auth' + SFX, null); C = emptyCache(); saveCache(); showLogin(); return; }
   document.body.classList.toggle('role-manager', isMgr());
   $('#agentName').textContent = me().name ? `${me().name} · ${isMgr() ? 'Boshliq' : 'Agent'}` : '';
 }
@@ -425,7 +425,7 @@ function renderClients() {
     el.innerHTML = `
       <div class="row" style="margin-bottom:12px">
         <div class="search grow" style="margin:0"><input class="input" id="cq" placeholder="Do‘kon, egasi, manzil yoki telefon…"></div>
-        <button class="btn btn-primary" id="addClientBtn">＋ GPS bilan qo‘shish</button>
+        ${BOSS ? '' : '<button class="btn btn-primary" id="addClientBtn">＋ GPS bilan qo‘shish</button>'}
         <button class="btn btn-navy" id="addClientMap">🗺️ Xaritadan belgilash</button>
       </div>
       <div class="chip-row" id="cf" style="margin-bottom:14px">
@@ -434,7 +434,7 @@ function renderClients() {
       <div class="client-grid" id="clist"></div>`;
     $('#cq').addEventListener('input', e => { clientQ = e.target.value.toLowerCase(); drawClients(); });
     $('#cf').addEventListener('click', e => { const c = e.target.closest('.chip'); if (!c) return; clientF = c.dataset.f; $$('#cf .chip').forEach(x => x.classList.toggle('on', x === c)); drawClients(); });
-    $('#addClientBtn').onclick = async () => openNewClient(await getFreshPos());
+    const acb = $('#addClientBtn'); if (acb) acb.onclick = async () => openNewClient(await getFreshPos());
     $('#addClientMap').onclick = () => openMapPicker(p => openNewClient(p), 'Yangi do‘kon joyini belgilang');
   }
   drawClients();
@@ -474,9 +474,9 @@ function renderClient() {
       <div class="addr">📍 ${esc(c.address)} ${pos ? '· ' + fmtDist(distM(pos, c)) : ''}</div>
       <div class="addr small">Qo‘shgan: ${esc(userName(c._by))} · ${c.createdAt ? fmtDate(c.createdAt) : ''}</div>
       <div class="row">
-        <button class="btn btn-primary js-visit-this" data-id="${esc(c.id)}">📍 Shu yerdaman</button>
+        ${BOSS ? '' : `<button class="btn btn-primary js-visit-this" data-id="${esc(c.id)}">📍 Shu yerdaman</button>`}
         <a class="btn btn-light" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}">🧭 Yo‘l</a>
-        <button class="btn btn-light js-route-toggle" data-id="${esc(c.id)}">${inRoute ? '− Marshrutdan olish' : '＋ Marshrutga'}</button>
+        ${BOSS ? '' : `<button class="btn btn-light js-route-toggle" data-id="${esc(c.id)}">${inRoute ? '− Marshrutdan olish' : '＋ Marshrutga'}</button>`}
         <button class="btn btn-light" id="editClient">✏️ Tahrirlash</button>
       </div>
     </div>
@@ -649,7 +649,7 @@ function renderMap() {
     const color = done ? '#22c55e' : ri >= 0 ? '#3781fc' : '#4b5d86';
     const m = L.marker([c.lat, c.lng], { icon: pinIcon(color, done ? '✓' : ri >= 0 ? ri + 1 : '•') }).addTo(layer);
     m.bindPopup(`<b>${esc(c.name)}</b><br>${esc(c.address)}<br>📞 ${esc(c.phone)}${c.debt > 0 ? `<br>Qarz: <b style="color:var(--bad)">${money(c.debt)}</b>` : ''}${pos ? '<br>Masofa: ' + fmtDist(distM(pos, c)) : ''}
-      <div style="display:flex;gap:6px;margin-top:8px"><button class="btn btn-sm btn-primary js-visit-this" data-id="${esc(c.id)}">📍 Shu yerdaman</button><a class="btn btn-sm btn-ghost" href="#client/${esc(c.id)}">Karta</a></div>`);
+      <div style="display:flex;gap:6px;margin-top:8px">${BOSS ? '' : `<button class="btn btn-sm btn-primary js-visit-this" data-id="${esc(c.id)}">📍 Shu yerdaman</button>`}<a class="btn btn-sm btn-ghost" href="#client/${esc(c.id)}">Karta</a></div>`);
     if (ri >= 0) routeLine[ri] = [c.lat, c.lng];
   });
   const pts = routeLine.filter(Boolean); if (pos) pts.unshift([pos.lat, pos.lng]);
@@ -1115,7 +1115,6 @@ let catBrand = 'HydroPlast', catCat = '', catQ = '';
 function renderCatalog() {
   const el = $('#view-catalog'); const all = products();
   el.innerHTML = `
-    <a href="#orders" class="btn btn-sm btn-ghost" style="margin-bottom:12px">← Zakazlar</a>
     <div class="brand-tabs" id="catBrands">${BRANDS.map(b => `<button data-b="${b.id}" class="${catBrand === b.id ? 'on' : ''}" style="--bc:${b.color}"><b>${esc(b.name)}</b><span>${all.filter(p => p.brand === b.id).length} ta mahsulot</span></button>`).join('')}</div>
     <div class="row" style="margin-bottom:10px">
       <div class="search grow" style="margin:0"><input class="input" id="catQ" placeholder="Nomi yoki kodi…" value="${esc(catQ)}"></div>
@@ -1302,7 +1301,7 @@ document.addEventListener('click', e => {
   if (t.matches('#logoutBtn')) return logout();
   if (t.matches('[data-close]')) return closeSheet();
   if (t.matches('.js-checkin')) return openCheckin();
-  if (t.matches('.js-visit-this')) { if (L0.active) { location.hash = '#visit'; return toast('Avval joriy tashrifni yakunlang'); } return getFreshPos().then(p => { const c = client(t.dataset.id); if (c) selectShop(c.id, p, p ? distM(p, c) : null); }); }
+  if (t.matches('.js-visit-this')) { if (BOSS) return; if (L0.active) { location.hash = '#visit'; return toast('Avval joriy tashrifni yakunlang'); } return getFreshPos().then(p => { const c = client(t.dataset.id); if (c) selectShop(c.id, p, p ? distM(p, c) : null); }); }
   if (t.matches('.js-route-toggle')) { const ids = routeIds(), i = ids.indexOf(t.dataset.id); i >= 0 ? ids.splice(i, 1) : ids.push(t.dataset.id); setRoute(ids); toast(i >= 0 ? 'Marshrutdan olindi' : 'Marshrutga qo‘shildi'); return route(true); }
   if (t.matches('[data-up]')) { const i = +t.dataset.up, a = routeIds(); if (i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; setRoute(a); renderMap(); } return; }
   if (t.matches('[data-rm]')) { setRoute(routeIds().filter(x => x !== t.dataset.rm)); renderMap(); return; }
@@ -1319,6 +1318,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 
 setGps('wait', '📡 GPS…'); updateSyncPill();
 if (AUTH && BOSS && AUTH.user.role !== 'manager') { AUTH = null; }
+if (AUTH && !BOSS && AUTH.user.role === 'manager') { AUTH = null; LS.set('elchi-auth', null); C = emptyCache(); } // eski boshliq sessiyasi agent panelida ishlamaydi
 if (AUTH) { applyUser(); route(); sync(); } else showLogin();
 startGps(); setInterval(tick, 1000); setInterval(() => ping(), 60000);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

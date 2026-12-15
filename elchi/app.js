@@ -99,8 +99,12 @@ const ORDER_ST = { new: { t: 'Yangi', c: 'b-or' }, handed: { t: 'Korxonaga topsh
 
 /* ================= Rejim: agent ilovasi yoki boshliq paneli (/boshliq) ================= */
 const BOSS = /^\/boshliq/.test(location.pathname);
-const SFX = BOSS ? '-boss' : '';
+const DEMO = /^\/demo/.test(location.pathname);     // sinov: serversiz, namunaviy ma'lumot
+const LIGHT = DEMO;                                    // yangi yorug' premium dizayn (hozircha faqat demoda)
+const SFX = BOSS ? '-boss' : DEMO ? '-demo' : '';
 document.body.classList.toggle('boss', BOSS);
+document.body.classList.toggle('theme-light', LIGHT);
+document.body.classList.toggle('demo', DEMO);
 
 /* ================= Saqlash: kesh, navbat, sessiya ================= */
 const LS = {
@@ -108,6 +112,8 @@ const LS = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Xotira to‘ldi'); } },
 };
 let AUTH = LS.get('elchi-auth' + SFX, null);            // { token, user }
+const DEMO_USER = { id: 'demo-agent', name: 'Aziz Karimov', role: 'agent' };
+if (DEMO) AUTH = { token: 'demo', user: DEMO_USER };
 let C = LS.get('elchi-cache-v4' + SFX, null);            // server ma'lumotlari keshi
 const emptyCache = () => ({ since: 0, docs: {}, users: [], pings: [] });
 if (!C || (AUTH && C.uid !== AUTH.user.id)) C = emptyCache();
@@ -172,6 +178,7 @@ const unitFmt = u => u === 'metr' ? 'm' : u === 'dona' ? 'dona' : u;
 /* ================= Server bilan aloqa ================= */
 let online = navigator.onLine, syncing = false, syncTimer = null;
 async function api(path, opts = {}) {
+  if (DEMO) return demoApi(path, opts);
   const h = { ...(opts.headers || {}) };
   if (AUTH?.token) h.authorization = 'Bearer ' + AUTH.token;
   if (opts.json !== undefined) { h['content-type'] = 'application/json'; opts.body = JSON.stringify(opts.json); }
@@ -180,6 +187,41 @@ async function api(path, opts = {}) {
   if (r.status === 401 && AUTH && !path.includes('/login')) { logout(true); throw new Error('Sessiya tugadi, qayta kiring'); }
   if (!r.ok) throw new Error(data?.error || ('Xato ' + r.status));
   return data;
+}
+/* Demo: server o'rniga — hammasi shu brauzerda */
+async function demoApi(path, opts) {
+  if (path.startsWith('/api/sync')) return { docs: [], users: [DEMO_USER, { id: 'demo-boss', name: 'Boshliq (demo)', role: 'manager', active: 1 }], pings: [], now: Date.now(), more: false, me: DEMO_USER, settings: C.settings || {} };
+  if (path === '/api/users') return { users: [DEMO_USER], setup: false };
+  return { ok: true, saved: [], now: Date.now() };
+}
+function seedDemo() {
+  const now = Date.now(), d = 864e5;
+  const shops = [
+    ['Usta Santexnika', 'Akmal Yusupov', 'Chilonzor 9-kv, 12-uy', '+998 90 123 45 67', 41.2856, 69.2044, 1250000],
+    ['Suv Olami', 'Dilnoza Karimova', 'Yunusobod 4-mavze, 18', '+998 93 555 11 22', 41.3640, 69.2870, 0],
+    ['Mega Qurilish', 'Sardor Raximov', 'Mirzo Ulug‘bek ko‘ch., 56', '+998 97 700 70 70', 41.3260, 69.3350, 3400000],
+    ['Quvur Market', 'Jasur Aliyev', 'Amir Temur shoh ko‘chasi, 108', '+998 91 444 88 99', 41.3380, 69.2850, 540000],
+    ['Do‘stlik Santexnika', 'Gulnora Tursunova', 'Sergeli 7, 33-uy', '+998 99 321 65 87', 41.2260, 69.2210, 0],
+    ['Havas Qurilish', 'Bekzod Ergashev', 'Shayxontohur, Navoiy ko‘ch. 14', '+998 90 909 09 09', 41.3230, 69.2400, 870000],
+    ['Oqim', 'Malika Sobirova', 'Olmazor, Qorasaroy 27', '+998 94 111 22 33', 41.3480, 69.2190, 0],
+    ['Bobur Fitinglar', 'Otabek Nazarov', 'Yakkasaroy, Bobur ko‘ch. 5', '+998 95 600 60 60', 41.2920, 69.2600, 2100000],
+  ];
+  const put = (kind, id, data, by = DEMO_USER.id) => { (C.docs[kind] ||= {})[id] = { data, user_id: by, updated: now, deleted: false }; };
+  shops.forEach((x, i) => put('client', 'dc' + i, { name: x[0], owner: x[1], address: x[2], phone: x[3], lat: x[4], lng: x[5], debt: x[6], createdAt: now - (30 - i) * d, nextVisit: i < 3 ? now - (i % 2) * d : now + (i + 2) * d }));
+  const pick = ['hp45', 'hp46', 'hp17', 'hp36', 'hp11', 'hp7', 'hp54', 'hp66', 'hp86', 'hp3', 'wp20', 'wp40'];
+  for (let k = 0; k < 6; k++) {
+    const ci = (k * 3) % shops.length, t = now - (k + 1) * d * 1.3;
+    const items = [0, 1, 2].map(j => { const p = product(pick[(k * 2 + j * 3) % pick.length]) || products()[k + j]; return { pid: p.id, brand: p.brand, name: p.name, sku: p.sku, unit: p.unit, qty: (j + 1) * (k + 2), price: 0 }; });
+    put('order', 'do' + k, { clientId: 'dc' + ci, clientName: shops[ci][0], clientAddress: shops[ci][2], visitId: 'dv' + k, agentName: DEMO_USER.name, date: t, status: k < 2 ? 'new' : k < 4 ? 'handed' : 'accepted', note: '', items, handedAt: k >= 2 ? t + 6e6 : null });
+    put('visit', 'dv' + k, { clientId: 'dc' + ci, clientName: shops[ci][0], start: t - 18 * 6e4, end: t, durationSec: 18 * 60, result: 'Buyurtma olindi', rating: 4, competitors: [], note: 'Demo tashrif', photos: [], audios: [], orderId: 'do' + k, agentName: DEMO_USER.name });
+  }
+  put('route', DEMO_USER.id + '_' + dayKey(now), { ids: ['dc3', 'dc0', 'dc7', 'dc5', 'dc1'], day: dayKey(now) });
+  C.seeded = true; C.uid = DEMO_USER.id; bump(); saveCache();
+}
+function resetDemo() {
+  if (!confirm('Demo ma’lumotlar boshlang‘ich holatga qaytarilsinmi?')) return;
+  ['elchi-auth-demo', 'elchi-cache-v4-demo', 'elchi-outbox-demo', 'elchi-media-out-demo', 'elchi-local-demo'].forEach(k => localStorage.removeItem(k));
+  location.reload();
 }
 function scheduleSync(ms = 15000) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, ms); }
 async function sync() {
@@ -221,6 +263,7 @@ function softRefresh() {
 }
 function updateSyncPill(errMsg) {
   const p = $('#syncPill'); if (!p) return;
+  if (DEMO) { p.className = 'gps-pill demo-pill'; p.textContent = 'DEMO'; p.title = 'Demo rejim: ma’lumotlar faqat shu qurilmada'; return; }
   const n = OUT.length + MOUT.length;
   p.className = 'gps-pill ' + (!online ? 'bad' : n ? '' : 'ok');
   p.textContent = !online ? `☁️ Oflayn${n ? ' · ' + n : ''}` : n ? `☁️ Yuborilmoqda · ${n}` : '☁️ Saqlangan';
@@ -312,12 +355,14 @@ function onLogin(a) {
   applyUser(); route(); sync(); ping(true);
 }
 function logout(expired) {
+  if (DEMO) return resetDemo();
   if (!expired && (OUT.length || MOUT.length) && !confirm('Serverga yuborilmagan ma’lumot bor. Baribir chiqasizmi?')) return;
   if (!expired) api('/api/logout', { method: 'POST' }).catch(() => {});
   AUTH = null; LS.set('elchi-auth' + SFX, null);
   showLogin(expired ? 'Sessiya tugadi. Qayta kiring.' : '');
 }
 function applyUser() {
+  if (LIGHT) $$('img[src="logo-dark.png"]').forEach(i => i.src = 'logo.png');
   const bs = document.querySelector('.brand-sub'); if (bs) bs.textContent = BOSS ? 'Boshliq paneli' : 'Agent paneli';
   if (!BOSS && isMgr()) { AUTH = null; LS.set('elchi-auth' + SFX, null); C = emptyCache(); saveCache(); showLogin(); return; }
   document.body.classList.toggle('role-manager', isMgr());
@@ -351,7 +396,7 @@ function getFreshPos() {
 }
 
 /* ================= Router ================= */
-const TITLES = { home: 'Bosh sahifa', clients: 'Do‘konlar', map: 'Xarita va marshrut', visit: 'Tashrif', orders: 'Zakazlar', catalog: 'Mahsulotlar katalogi', manager: 'Boshliq paneli', client: 'Do‘kon kartasi' };
+const TITLES = { product: 'Mahsulot', home: 'Bosh sahifa', clients: 'Do‘konlar', map: 'Xarita va marshrut', visit: 'Tashrif', orders: 'Zakazlar', catalog: 'Katalog', manager: 'Boshliq paneli', client: 'Do‘kon kartasi' };
 let curView = 'home', curArg = null;
 function route(soft) {
   if (!AUTH) return;
@@ -361,25 +406,103 @@ function route(soft) {
   if (BOSS && ['home', 'visit'].includes(curView)) curView = 'manager';
   if (curView === 'manager' && !isMgr()) { location.hash = '#home'; return; }
   $$('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + curView));
-  $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.view === curView || (curView === 'client' && a.dataset.view === 'clients') || (curView === 'catalog' && a.dataset.view === 'orders')));
-  $('#viewTitle').textContent = TITLES[curView];
+  $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.view === curView || (curView === 'client' && a.dataset.view === 'clients') || (curView === 'product' && a.dataset.view === 'catalog')));
+  $('#viewTitle').textContent = LIGHT && curView === 'home' ? greet() + ', ' + (me().name || '').split(' ')[0] : TITLES[curView];
   document.body.dataset.view = curView;
   const y = window.scrollY;
-  ({ home: renderHome, clients: renderClients, map: renderMap, visit: renderVisit, orders: renderOrders, catalog: renderCatalog, manager: renderManager, client: renderClient })[curView]();
+  ({ product: renderProduct, home: renderHome, clients: renderClients, map: renderMap, visit: renderVisit, orders: renderOrders, catalog: renderCatalog, manager: renderManager, client: renderClient })[curView]();
   if (soft && prev === curView) window.scrollTo(0, y); else window.scrollTo(0, 0);
   updateActiveUI();
 }
 
 /* ================= Bosh sahifa ================= */
+const greet = () => { const h = new Date().getHours(); return h < 11 ? 'Xayrli tong' : h < 17 ? 'Xayrli kun' : 'Xayrli kech'; };
+const HOT_IDS = ['hp45', 'hp66', 'hp36', 'hp46', 'hp11', 'hp86', 'hp7', 'hp54'];
+const UI_IMG = { hp45: 'img/ui/kran.webp', hp46: 'img/ui/ventil.webp', hp66: 'img/ui/brass2.webp', hp54: 'img/ui/brass.webp', hp36: 'img/ui/filtr.webp', hp11: 'img/ui/troynik.webp', hp7: 'img/ui/mufta.webp', hp86: 'img/ui/tank.webp' };
+const HOME_CATS = [['Ommabop', 'bolt', ''], ['Quvurlar', 'pipe', 'труб'], ['Kranlar', 'valve', 'кран'], ['Fitinglar', 'drop', 'фитинг'], ['Sig‘imlar', 'tank', 'ёмкост']];
+function hotProducts() {
+  const cnt = {}; orders().forEach(o => o.items.forEach(i => cnt[i.pid] = (cnt[i.pid] || 0) + 1));
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  return [...new Set([...top, ...HOT_IDS])].map(product).filter(Boolean).slice(0, 8);
+}
+function premiumHomeHTML() {
+  const rids = routeIds(), done = rids.filter(visitedToday).length;
+  const due = clients().filter(c => c.nextVisit && c.nextVisit <= new Date().setHours(23, 59, 59, 999) && !visitedToday(c.id));
+  const plan = Math.max(rids.length, due.length);
+  const near = pos ? clients().map(c => ({ c, d: distM(pos, c) })).sort((x, y) => x.d - y.d)[0] : null;
+  const a = L0.active, r = L0.ready;
+  const heroBtn = a ? '<a href="#visit" class="wbtn">Tashrifni ochish</a>' : r ? '<a href="#visit" class="wbtn">▶ Boshlash</a>' : '<button class="wbtn js-checkin">Shu yerdaman</button>';
+  return `${DEMO ? `<div class="demo-note">🧪 Demo rejim — namunaviy do‘konlar, ma’lumot faqat shu telefonda saqlanadi. <button class="linkbtn" id="demoReset">Qaytadan boshlash</button></div>` : ''}
+    <div class="lh-hero">
+      <div class="lh-txt"><h2>${a ? 'Tashrif<br>davom etmoqda' : plan ? `Bugungi reja:<br>${plan} ta do‘kon` : 'Bugun yangi<br>do‘konlar'}</h2>
+        <p>${a ? esc(client(a.clientId)?.name || '') : `${done} tasi bajarildi.${near ? ' Eng yaqini — ' + fmtDist(near.d) : ''}`}</p>${heroBtn}</div>
+      <img src="img/ui/kran.webp" alt="">
+    </div>
+    <div class="lh-cats">${HOME_CATS.map(([t, icn, kw], i) => `<button class="lh-cat ${i === 0 ? 'on' : ''}" data-kw="${esc(kw)}"><span>${ic(icn)}</span>${t}</button>`).join('')}</div>
+    <div class="lh-h"><b>Ko‘p so‘raladi</b><a href="#catalog">Hammasi</a></div>
+    <div class="lh-row">${hotProducts().map(p => `<div class="lh-card" data-pp="${esc(p.id)}">
+      <button class="lh-fav ${favs().includes(p.id) ? 'on' : ''}" data-fav="${esc(p.id)}" aria-label="Sevimli">${ic('heart')}</button>
+      <div class="lh-img">${UI_IMG[p.id] ? `<img src="${UI_IMG[p.id]}" alt="">` : pImgHTML(p)}</div>
+      <b>${esc(p.name)}</b><small>${esc(brandOf(p.brand).short)} · ${esc(p.cat.split(' ')[0])}</small>
+      <div class="lh-pr"><span>${p.sku ? 'Kod ' + esc(p.sku) : unitFmt(p.unit)}</span><button class="lh-plus" data-add="${esc(p.id)}" aria-label="Tanlash">+</button></div></div>`).join('')}</div>`;
+}
+const favs = () => L0.favs || [];
+function toggleFav(id) { L0.favs = favs().includes(id) ? favs().filter(x => x !== id) : [...favs(), id]; saveLocal(); return favs().includes(id); }
+function quickAdd(id) {
+  if (!L0.active) { location.hash = '#product/' + id; return toast('Zakazga qo‘shish uchun avval do‘konda “Boshlash” ni bosing'); }
+  L0.active.items[id] = (L0.active.items[id] || 0) + 1; saveLocal(); saveDraft(); updateActiveUI();
+  toast('Tanlandi: ' + (product(id)?.name || '') + ' · ' + qtyFmt(L0.active.items[id]));
+}
+function bindPremium(root) {
+  $$('[data-pp]', root).forEach(c => c.onclick = e => { if (e.target.closest('[data-fav],[data-add]')) return; location.hash = '#product/' + c.dataset.pp; });
+  $$('[data-fav]', root).forEach(b => b.onclick = () => b.classList.toggle('on', toggleFav(b.dataset.fav)));
+  $$('[data-add]', root).forEach(b => b.onclick = () => quickAdd(b.dataset.add));
+  $$('.lh-cat', root).forEach(b => b.onclick = () => { catKw = b.dataset.kw; catCat = ''; catQ = ''; location.hash = '#catalog'; });
+  const dr = $('#demoReset', root); if (dr) dr.onclick = resetDemo;
+}
+/* Mahsulot sahifasi */
+function renderProduct() {
+  const el = $('#view-product'); const p = product(curArg);
+  if (!p) { el.innerHTML = '<div class="empty">Mahsulot topilmadi</div>'; return; }
+  const br = brandOf(p.brand);
+  const sibs = products().filter(x => x.cat === p.cat && x.id !== p.id).slice(0, 8);
+  const n = orders().reduce((s, o) => s + (o.items.some(i => i.pid === p.id) ? 1 : 0), 0);
+  const inVisit = L0.active?.items[p.id] || 0;
+  el.innerHTML = `
+    <div class="pd-top"><button class="pd-ib" id="pdBack" aria-label="Orqaga">${ic('up', 'rot-l')}</button><button class="pd-ib ${favs().includes(p.id) ? 'on' : ''}" id="pdFav" aria-label="Sevimli">${ic('heart')}</button></div>
+    <h1 class="pd-title">${esc(p.name)}</h1><div class="pd-sub">${esc(br.name)} · ${esc(p.cat)}</div>
+    <div class="pd-stage"><div class="pd-dots"></div>${UI_IMG[p.id] ? `<img src="${UI_IMG[p.id]}" alt="">` : pImgHTML(p, 'pd-img')}
+      <div class="pd-price"><small>${p.price ? 'Narx' : 'Kod'}</small><b>${p.price ? money(p.price) : esc(p.sku || '—')}</b></div></div>
+    <div class="pd-panel">
+      <div class="pd-rt"><b>Tavsif</b><span>${n ? `${n} ta zakazda` : 'Hali zakaz yo‘q'}</span></div>
+      <p class="pd-desc">${esc(br.name)} — ${esc(p.cat.toLowerCase())}. O‘lchov birligi: ${unitFmt(p.unit)}.${p.sku ? ' Katalog kodi: ' + esc(p.sku) + '.' : ''} ${p.src ? `<a href="${esc(p.src)}" target="_blank" rel="noopener">Rasmiy sahifa</a>` : ''}</p>
+      ${sibs.length ? `<div class="pd-lbl">Shu turdagi</div><div class="pd-vars">${sibs.map(x => `<button class="pd-var" data-pp="${esc(x.id)}" title="${esc(x.name)}">${UI_IMG[x.id] ? `<img src="${UI_IMG[x.id]}" alt="">` : pImgHTML(x)}</button>`).join('')}</div>` : ''}
+      ${inVisit ? `<div class="pd-lbl">Bu tashrifda tanlangan: <b>${qtyFmt(inVisit)} ${unitFmt(p.unit)}</b></div>` : ''}
+    </div>
+    <div class="pd-buy"><div class="qty pd-q"><button id="pdMinus">−</button><input class="input" id="pdQty" type="number" min="1" inputmode="decimal" value="${inVisit || 1}"><button id="pdPlus">＋</button></div>
+      <button class="btn btn-primary pd-cta" id="pdAdd">${ic('receipt')} ${L0.active ? (inVisit ? 'Yangilash' : 'Tanlash') : 'Tanlash'}</button></div>`;
+  hydrateImgs(el); bindPremium(el);
+  $('#pdBack').onclick = () => history.length > 1 ? history.back() : (location.hash = '#catalog');
+  $('#pdFav').onclick = () => $('#pdFav').classList.toggle('on', toggleFav(p.id));
+  const q = $('#pdQty');
+  $('#pdMinus').onclick = () => q.value = Math.max(1, (+q.value || 1) - 1);
+  $('#pdPlus').onclick = () => q.value = (+q.value || 0) + 1;
+  $('#pdAdd').onclick = () => {
+    if (!L0.active) return toast('Avval do‘konda “Shu yerdaman” → “Boshlash” ni bosing');
+    L0.active.items[p.id] = Math.max(1, +q.value || 1); saveLocal(); saveDraft(); updateActiveUI();
+    toast('“' + p.name + '” tanlandi · ' + qtyFmt(L0.active.items[p.id]) + ' ' + unitFmt(p.unit)); renderProduct();
+  };
+}
 function renderHome() {
   setTimeout(() => $$('#view-home [data-due]').forEach(b => b.onclick = () => location.hash = '#client/' + b.dataset.due), 0);
+  if (LIGHT) setTimeout(() => { bindPremium($('#view-home')); hydrateImgs($('#view-home')); }, 0);
   const tv = todayVisits(me().id);
   const myOrders = orders().filter(o => o._by === me().id);
   const newOrders = myOrders.filter(o => o.status === 'new');
   const todayOrd = myOrders.filter(o => isToday(o.date));
   const rids = routeIds(), done = rids.filter(visitedToday).length;
   const a = L0.active;
-  $('#view-home').innerHTML = `
+  $('#view-home').innerHTML = (LIGHT ? premiumHomeHTML() : '') + `
     <div class="grid g4">
       <div class="stat"><span class="em">📍</span><div class="lbl">Bugungi tashriflar</div><div class="val">${tv.length}</div><div class="sub">Marshrut: ${done}/${rids.length}</div></div>
       <div class="stat"><span class="em">🧾</span><div class="lbl">Bugungi zakazlar</div><div class="val">${todayOrd.length}</div><div class="sub">${todayOrd.reduce((s, o) => s + o.items.length, 0)} pozitsiya</div></div>
@@ -908,8 +1031,11 @@ function drawSelected() {
   if (!ids.length) { box.innerHTML = '<div class="empty small">“📚 Kataloglar” tugmasini bosing va mahsulotlarni “＋ Tanlash” bilan belgilang. Tanlanganlar shu do‘kon nomiga darhol saqlanadi.</div>'; return; }
   const by = BRANDS.map(b => ({ b, list: ids.map(product).filter(p => p && p.brand === b.id) })).filter(x => x.list.length);
   box.innerHTML = by.map(({ b, list }) => `<div class="sel-brand"><span class="brand-chip" style="background:${b.color}">${esc(b.name)}</span></div>` +
-    list.map(p => `<div class="cart-line"><span>${esc(p.name)}${p.sku ? `<div class="small muted">Kod: ${esc(p.sku)}</div>` : ''}</span><b style="white-space:nowrap">${qtyFmt(a.items[p.id])} ${unitFmt(p.unit)} <button class="icon-btn" data-rmsel="${esc(p.id)}" title="Olib tashlash">✕</button></b></div>`).join('')).join('');
-  $$('[data-rmsel]', box).forEach(b => b.onclick = () => setItem(b.dataset.rmsel, 0, $(`#pkList .pk-row[data-p="${CSS.escape(b.dataset.rmsel)}"]`)));
+    list.map(p => `<div class="sel-row" data-sp="${esc(p.id)}"><div class="pk-img">${UI_IMG[p.id] && LIGHT ? `<img src="${UI_IMG[p.id]}" alt="">` : pImgHTML(p)}</div>
+      <div class="sel-t"><b>${esc(p.name)}</b><small>${p.sku ? 'Kod: ' + esc(p.sku) + ' · ' : ''}${unitFmt(p.unit)}</small></div>
+      <div class="qty sel-q"><button data-sd="-1" aria-label="Kamaytirish">−</button><span>${qtyFmt(a.items[p.id])}</span><button data-sd="1" class="dk" aria-label="Ko‘paytirish">＋</button></div></div>`).join('')).join('');
+  $$('.sel-row', box).forEach(r => $$('[data-sd]', r).forEach(bt => bt.onclick = () => { const id = r.dataset.sp; setItem(id, (a.items[id] || 0) + +bt.dataset.sd, $(`#pkList .pk-row[data-p="${CSS.escape(id)}"]`)); }));
+  hydrateImgs(box);
 }
 async function shrink(file) {
   try {
@@ -1111,7 +1237,7 @@ function bindOrderButtons(root) {
 async function copyText(t) { try { await navigator.clipboard.writeText(t); toast('Nusxa olindi — Telegramga joylashingiz mumkin'); } catch { openSheet(`<h2>Nusxa olish</h2><textarea class="input" style="min-height:240px">${esc(t)}</textarea><button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Yopish</button>`); } }
 
 /* ================= Katalog ================= */
-let catBrand = 'HydroPlast', catCat = '', catQ = '';
+let catBrand = 'HydroPlast', catCat = '', catQ = '', catKw = '';
 function renderCatalog() {
   const el = $('#view-catalog'); const all = products();
   el.innerHTML = `
@@ -1123,23 +1249,24 @@ function renderCatalog() {
     <div class="cat-tabs" id="catCats"></div>
     <div class="prod-grid" id="pgrid"></div>
     <p class="small muted">Manba: HydroPlast — hydro.uz (rasmiy PDF katalog), WaterPro — waterpro.uz. ${isMgr() ? 'Narxlarni ✏️ orqali kiritasiz.' : ''}</p>`;
-  $$('#catBrands button').forEach(b => b.onclick = () => { catBrand = b.dataset.b; catCat = ''; renderCatalog(); });
+  $$('#catBrands button').forEach(b => b.onclick = () => { catBrand = b.dataset.b; catCat = ''; catKw = ''; renderCatalog(); });
   $('#catQ').oninput = e => { catQ = e.target.value.toLowerCase(); drawCatalog(); };
   const ap = $('#addProd'); if (ap) ap.onclick = () => openProductEditor(null);
   drawCatalog();
 }
 function drawCatalog() {
-  const inB = products().filter(p => p.brand === catBrand);
+  const inB = catKw ? products().filter(p => p.cat.toLowerCase().includes(catKw)) : products().filter(p => p.brand === catBrand);
   const cats = [...new Set(inB.map(p => p.cat))];
   $('#catCats').innerHTML = [`<span class="chip ${!catCat ? 'on' : ''}" data-c="">Barchasi</span>`, ...cats.map(k => `<span class="chip ${k === catCat ? 'on' : ''}" data-c="${esc(k)}">${pIcon({ cat: k })} ${esc(k)}</span>`)].join('');
   $$('#catCats .chip').forEach(ch => ch.onclick = () => { catCat = ch.dataset.c; drawCatalog(); });
   const list = inB.filter(p => (!catCat || p.cat === catCat) && (!catQ || (p.name + ' ' + (p.sku || '')).toLowerCase().includes(catQ)));
-  const br = brandOf(catBrand);
-  $('#pgrid').innerHTML = list.map(p => `<div class="prod">
-    <div class="pimg-wrap">${pImgHTML(p)}<span class="brand-tag" style="background:${br.color}">${esc(br.short)}</span>${isMgr() ? `<button class="edit-btn" data-edit="${esc(p.id)}" title="Tahrirlash">✏️</button>` : ''}</div>
+  $('#pgrid').innerHTML = (catKw ? `<div class="kw-bar">Filtr: <b>${esc(HOME_CATS.find(x => x[2] === catKw)?.[0] || catKw)}</b> · ${list.length} ta <button class="linkbtn" id="kwClear">✕ olib tashlash</button></div>` : '') + list.map(p => { const br = brandOf(p.brand); return `<div class="prod" data-pp="${esc(p.id)}">
+    <div class="pimg-wrap">${UI_IMG[p.id] && LIGHT ? `<img src="${UI_IMG[p.id]}" alt="">` : pImgHTML(p)}<span class="brand-tag" style="background:${br.color}">${esc(br.short)}</span>${isMgr() ? `<button class="edit-btn" data-edit="${esc(p.id)}" title="Tahrirlash">✏️</button>` : ''}</div>
     <div class="nm">${esc(p.name)}</div>${p.sku ? `<div class="small muted">Kod: ${esc(p.sku)}</div>` : ''}<div class="small muted">${esc(p.cat)}</div>
-    <div class="pr">${p.price ? money(p.price) + ' <span class="small muted">/ ' + unitFmt(p.unit) + '</span>' : '<span class="muted small">Narx kiritilmagan</span>'}</div></div>`).join('') || '<div class="empty">Topilmadi</div>';
-  $$('#pgrid [data-edit]').forEach(b => b.onclick = () => openProductEditor(b.dataset.edit));
+    <div class="pr">${p.price ? money(p.price) + ' <span class="small muted">/ ' + unitFmt(p.unit) + '</span>' : '<span class="muted small">Narx kiritilmagan</span>'}</div></div>`; }).join('') || '<div class="empty">Topilmadi</div>';
+  $$('#pgrid [data-edit]').forEach(b => b.onclick = e => { e.stopPropagation(); openProductEditor(b.dataset.edit); });
+  if (!isMgr()) bindPremium($('#pgrid'));
+  const kc = $('#kwClear'); if (kc) kc.onclick = () => { catKw = ''; drawCatalog(); };
   hydrateImgs($('#pgrid'));
 }
 function openProductEditor(id) {
@@ -1319,6 +1446,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 setGps('wait', '📡 GPS…'); updateSyncPill();
 if (AUTH && BOSS && AUTH.user.role !== 'manager') { AUTH = null; }
 if (AUTH && !BOSS && AUTH.user.role === 'manager') { AUTH = null; LS.set('elchi-auth', null); C = emptyCache(); } // eski boshliq sessiyasi agent panelida ishlamaydi
+if (DEMO && !C.seeded) seedDemo();
 if (AUTH) { applyUser(); route(); sync(); } else showLogin();
 startGps(); setInterval(tick, 1000); setInterval(() => ping(), 60000);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

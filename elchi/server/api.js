@@ -240,13 +240,15 @@ async function handleApi(req, env, path) {
 function serveStatic(path, url) {
   if (path === '/boshliq/') return Response.redirect(new URL('/boshliq', url).href, 301);
   if (path === '/boshliq') path = '/index.html';
+  if (path === '/demo/') return Response.redirect(new URL('/demo', url).href, 301);
+  if (path === '/demo') path = '/index.html';
   if (path.endsWith('/')) path += 'index.html';
   const f = STATIC[path];
   if (!f) return new Response('Topilmadi', { status: 404 });
   const bin = Uint8Array.from(atob(f[1]), c => c.charCodeAt(0));
   return new Response(bin, { headers: {
     'content-type': f[0],
-    'cache-control': /\.(jpg|png|webp)$/.test(path) ? 'public, max-age=604800' : 'no-cache',
+    'cache-control': /\.(jpg|png|webp|woff2)$/.test(path) ? 'public, max-age=604800' : 'no-cache',
     'permissions-policy': 'geolocation=(self), microphone=(self), camera=(self)',
     'x-content-type-options': 'nosniff',
   } });

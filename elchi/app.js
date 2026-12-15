@@ -1447,6 +1447,9 @@ setGps('wait', '📡 GPS…'); updateSyncPill();
 if (AUTH && BOSS && AUTH.user.role !== 'manager') { AUTH = null; }
 if (AUTH && !BOSS && AUTH.user.role === 'manager') { AUTH = null; LS.set('elchi-auth', null); C = emptyCache(); } // eski boshliq sessiyasi agent panelida ishlamaydi
 if (DEMO && !C.seeded) seedDemo();
+// Boshliq paneli har ochilganda "Panel" bo'limidan boshlanadi; logo bosilsa — bosh bo'limga
+if (BOSS && location.hash !== '#manager') history.replaceState(null, '', location.pathname + '#manager');
+$$('.brand img').forEach(i => { i.style.cursor = 'pointer'; i.title = BOSS ? 'Panel' : 'Asosiy'; i.onclick = () => location.hash = BOSS ? '#manager' : '#home'; });
 if (AUTH) { applyUser(); route(); sync(); } else showLogin();
 startGps(); setInterval(tick, 1000); setInterval(() => ping(), 60000);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

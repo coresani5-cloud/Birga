@@ -1157,13 +1157,13 @@ function renderOrders() {
   const ha = $('#handAll'); if (ha) ha.onclick = () => {
     const mine = shown.filter(o => o.status === 'new' && (o._by === me().id || isMgr()));
     if (!confirm(`${mine.length} ta zakaz korxonaga topshirildi deb belgilansinmi?`)) return;
-    mine.forEach(o => putDoc('order', o.id, { ...o, status: 'handed', handedAt: Date.now() })); bump(); renderOrders(); toast(C.settings?.tgbot?.ulangan ? 'Zakazlar topshirildi — ishxonaga Telegram orqali yuborildi' : 'Zakazlar topshirildi');
+    mine.forEach(o => putDoc('order', o.id, { ...o, status: 'handed', handedAt: Date.now() })); bump(); renderOrders(); toast(C.settings?.tgbot?.subs?.length ? 'Zakazlar topshirildi — Telegram orqali yuborildi' : 'Zakazlar topshirildi');
   };
   const ac = $('#aggCopy'); if (ac) ac.onclick = () => copyText(aggList.map(i => `${i.name}${i.sku ? ' [' + i.sku + ']' : ''} — ${qtyFmt(i.qty)} ${unitFmt(i.unit)} (${brandOf(i.brand).short})`).join('\n'));
   bindOrderButtons(el);
 }
 function bindOrderButtons(root) {
-  $$('[data-hand]', root).forEach(b => b.onclick = () => { const o = getDoc('order', b.dataset.hand); putDoc('order', o.id, { ...o, status: 'handed', handedAt: Date.now() }); bump(); route(true); toast(C.settings?.tgbot?.ulangan ? 'Topshirildi — ishxonaga Telegram orqali yuborildi' : 'Topshirildi'); });
+  $$('[data-hand]', root).forEach(b => b.onclick = () => { const o = getDoc('order', b.dataset.hand); putDoc('order', o.id, { ...o, status: 'handed', handedAt: Date.now() }); bump(); route(true); toast(C.settings?.tgbot?.subs?.length ? 'Topshirildi — Telegram orqali yuborildi' : 'Topshirildi'); });
   $$('[data-accept]', root).forEach(b => b.onclick = () => { const o = getDoc('order', b.dataset.accept); putDoc('order', o.id, { ...o, status: 'accepted', handedAt: o.handedAt || Date.now(), acceptedAt: Date.now(), acceptedBy: me().name }); bump(); route(true); toast('Qabul qilindi'); });
   $$('[data-odel]', root).forEach(b => b.onclick = () => { const o = getDoc('order', b.dataset.odel); if (!confirm('Zakaz o‘chirilsinmi?')) return; putDoc('order', o.id, o, true); bump(); route(true); });
   $$('[data-ocopy]', root).forEach(b => b.onclick = () => copyText(orderText(getDoc('order', b.dataset.ocopy))));
@@ -1230,24 +1230,27 @@ function openProductEditor(id) {
 }
 
 /* ================= Rahbar nazorati ================= */
+function tgSubsHTML(t) {
+  return t.subs?.length ? `Qabul qiluvchilar: ${t.subs.map(x => `<b style="color:#fff">${esc(x)}</b>`).join(', ')}`
+    : `<span style="color:#fcd34d">Hali hech kim ulanmagan — zakaz oladigan odam Telegramda <b>@${esc(t.bot || 'bot')}</b> ni ochib <b>/start</b> bossin.</span>`;
+}
 function openTgBot() {
   const t = C.settings?.tgbot || {};
-  openSheet(`<h2>✈️ Zakazlar ishxonaga — Telegram bot</h2>
+  openSheet(`<h2>✈️ Zakazlar — Telegram bot</h2>
     <ol class="small" style="padding-left:18px;line-height:1.6">
-      <li>Telegramda <b>@BotFather</b> → <b>/newbot</b> → nom bering → bergan <b>tokenni</b> nusxalang.</li>
-      <li>Shu botni <b>ishxona guruhiga</b> qo‘shing va guruhda <b>/start</b> yoki biror so‘z yozing.</li>
-      <li>Tokenni pastga qo‘yib <b>«Ulash va guruhni topish»</b> ni bosing — guruhga sinov xabari keladi.</li></ol>
-    ${t.ulangan ? `<div class="debt-box ok">Ulangan: @${esc(t.bot)} → ${esc(t.chatTitle || 'guruh')}</div>` : ''}
+      <li>Telegramda <b>@BotFather</b> → <b>/newbot</b> → nom bering → bergan <b>tokenni</b> nusxalang va pastga qo‘ying.</li>
+      <li>Zakaz oladigan har bir odam Telegramda botni ochib <b>/start</b> bosadi — zakazlar shu profillarga keladi. <b>/stop</b> — to‘xtatish.</li></ol>
+    ${t.ulangan ? `<div class="debt-box ok">Ulangan: @${esc(t.bot)}<br>${tgSubsHTML(t)}</div>` : ''}
     <div class="field"><label>Bot tokeni${t.bot ? ' (o‘zgartirmasangiz bo‘sh qoldiring)' : ''}</label><input class="input" id="tgTok" placeholder="123456789:AA…" autocomplete="off"></div>
-    <button class="btn btn-primary btn-block" id="tgSave">🔗 Ulash va guruhni topish</button>
+    <button class="btn btn-primary btn-block" id="tgSave">🔗 ${t.bot ? 'Yangilash' : 'Ulash'}</button>
     ${t.bot ? '<button class="btn btn-ghost btn-block" id="tgDel" style="margin-top:8px">Botni uzish</button>' : ''}
     <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Yopish</button>`);
   $('#tgSave').onclick = async () => {
     const b = $('#tgSave'); b.disabled = true; b.textContent = 'Tekshirilmoqda…';
-    try { const r = await api('/api/tgbot', { method: 'POST', json: { token: $('#tgTok').value.trim(), detect: true } });
-      C.settings = { ...(C.settings || {}), tgbot: { ulangan: r.ulangan, bot: r.bot, chatTitle: r.chatTitle } }; saveCache(); closeSheet(); renderManager();
-      toast(`Ulandi: @${r.bot} → ${r.chatTitle} (guruhga sinov xabari yuborildi)`);
-    } catch (e) { toast(e.message, 6000); b.disabled = false; b.textContent = '🔗 Ulash va guruhni topish'; }
+    try { const r = await api('/api/tgbot', { method: 'POST', json: { token: $('#tgTok').value.trim() } });
+      C.settings = { ...(C.settings || {}), tgbot: { ulangan: r.ulangan, bot: r.bot, subs: r.subs || [] } }; saveCache(); closeSheet(); renderManager();
+      toast(`Ulandi: @${r.bot}. ${r.subs?.length ? r.subs.length + ' ta qabul qiluvchi' : 'Endi botda /start bosing'}`, 5000);
+    } catch (e) { toast(e.message, 6000); b.disabled = false; b.textContent = '🔗 Ulash'; }
   };
   const d = $('#tgDel'); if (d) d.onclick = async () => { if (!confirm('Bot uzilsinmi? Zakazlar Telegramga yuborilmaydi.')) return;
     try { await api('/api/tgbot', { method: 'POST', json: { remove: true } }); C.settings = { ...(C.settings || {}) }; delete C.settings.tgbot; saveCache(); closeSheet(); renderManager(); toast('Bot uzildi'); } catch (e) { toast(e.message); } };
@@ -1313,8 +1316,8 @@ function renderManager() {
     </div>
     <div class="card"><div class="card-h"><h3>🗺️ Xarita</h3><button class="btn btn-sm btn-navy" id="mapKeyBtn">🔑 API kalit kiritish</button></div>
       <div class="small muted">Hozir: <b style="color:#fff">${esc(MAP_PROVIDERS[mapCfg().provider].name)}</b>${mapCfg().provider === 'osm' ? ' — tiniq qorong‘i xarita uchun API kalit kiriting' : ''}</div></div>
-    <div class="card"><div class="card-h"><h3>✈️ Zakazlar ishxonaga (Telegram bot)</h3><button class="btn btn-sm btn-navy" id="tgBotBtn">${C.settings?.tgbot?.ulangan ? '⚙️ Sozlash' : '🔗 Botni ulash'}</button></div>
-      <div class="small muted">${C.settings?.tgbot?.ulangan ? `Ulangan: <b style="color:#fff">@${esc(C.settings.tgbot.bot)}</b> → <b style="color:#fff">${esc(C.settings.tgbot.chatTitle || 'guruh')}</b>.${C.settings.tgbot.guruh === false ? ' <span style="color:#fcd34d">Guruh hali topilmadi — botni ishxona guruhiga qo‘shing va guruhda /start yozing.</span>' : ''} Agent «Korxonaga topshirdim» bosganda zakaz (do‘kon, mahsulotlar, miqdor, izoh) shu yerga keladi.` : 'Agent zakazni korxonaga topshirganda do‘kon nomi, mahsulotlar va miqdorlari ishxona Telegram guruhiga avtomatik yuboriladi.'}</div></div>
+    <div class="card"><div class="card-h"><h3>✈️ Zakazlar Telegramga (bot)</h3><button class="btn btn-sm btn-navy" id="tgBotBtn">${C.settings?.tgbot?.ulangan ? '⚙️ Sozlash' : '🔗 Botni ulash'}</button></div>
+      <div class="small muted">${C.settings?.tgbot?.ulangan ? `Bot: <b style="color:#fff">@${esc(C.settings.tgbot.bot)}</b>. ${tgSubsHTML(C.settings.tgbot)}<br>Agent «Korxonaga topshirdim» bosganda zakaz (do‘kon, mahsulotlar, miqdor, izoh) botga /start bosgan har bir profilga keladi.` : 'Agent zakazni korxonaga topshirganda do‘kon nomi, mahsulotlar va miqdorlari botga /start bosgan Telegram profillarga avtomatik yuboriladi.'}</div></div>
     <div class="card"><div class="card-h"><h3>👥 Xodimlar</h3><button class="btn btn-sm btn-primary" id="addUser">＋ Agent qo‘shish</button></div>
       <div class="tbl-wrap"><table class="tbl"><tr><th>Ism</th><th>Rol</th><th>Holat</th><th></th></tr>
       ${C.users.filter(u => !u.pending).map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === me().id ? ' <span class="small muted">(siz)</span>' : ''}${u.phone ? `<div class="small muted">${esc(u.phone)}</div>` : ''}</td><td>${u.role === 'manager' ? 'Boshliq' : 'Agent'}</td><td>${u.active === 0 ? '<span class="badge b-bad">O‘chirilgan</span>' : '<span class="badge b-ok">Faol</span>'}</td>

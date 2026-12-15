@@ -50,7 +50,7 @@ async function newSession(db, id) {
 }
 const cleanName = n => String(n || '').trim().slice(0, 60);
 
-// --- Telegram bot: zakaz korxonaga topshirilganda ishxona guruhiga yuboriladi ---
+// --- Telegram bot: zakaz korxonaga topshirilganda botga /start bosgan profillarga yuboriladi ---
 async function tg(token, method, body) {
   try {
     const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
@@ -73,26 +73,51 @@ function orderMsg(o, agent) {
     `\n🚶 Agent: ${tgEsc(o.agentName || agent || '')}\n\n${lines.join('\n')}\n\nJami: ${(o.items || []).length} pozitsiya` +
     (o.note ? `\n💬 Izoh: ${tgEsc(o.note)}` : '');
 }
-// Guruh hali aniqlanmagan bo'lsa: bot qo'shilgan guruhni getUpdates dan topib saqlaydi
-async function detectChat(db, cfg) {
-  const up = await tg(cfg.token, 'getUpdates', { limit: 100, allowed_updates: ['message', 'my_chat_member'] });
-  const chats = [];
-  for (const u of (up.result || []).reverse()) {
-    const c = (u.message || u.my_chat_member || {}).chat;
-    if (c && !chats.find(x => x.id === c.id)) chats.push({ id: c.id, title: c.title || [c.first_name, c.last_name].filter(Boolean).join(' '), type: c.type });
-  }
-  const pick = chats.find(c => c.type === 'group' || c.type === 'supergroup') || chats[0];
-  if (!pick) return null;
-  cfg.chat = pick.id; cfg.chatTitle = pick.title;
-  await db.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('tgbot', JSON.stringify(cfg)).run();
-  await tg(cfg.token, 'sendMessage', { chat_id: pick.id, text: '✅ Elchi ulandi: korxonaga topshirilgan zakazlar shu yerga keladi.' });
-  return pick;
+// Qabul qiluvchilar: botga /start bosgan shaxsiy profillar (cfg.subs). /stop — chiqish.
+const saveCfg = (db, cfg) => db.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('tgbot', JSON.stringify(cfg)).run();
+async function hookSecret(token) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('elchi-hook:' + token));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 48);
 }
+// Bitta Telegram xabarini qayta ishlaydi; o'zgarsa true
+async function tgHandle(cfg, msg) {
+  const c = msg?.chat; if (!c || c.type !== 'private' || typeof msg.text !== 'string') return false;
+  cfg.subs ||= [];
+  const name = [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || String(c.id);
+  if (/^\/start\b/.test(msg.text)) {
+    const had = cfg.subs.find(x => x.id === c.id);
+    if (!had) cfg.subs.push({ id: c.id, name, user: c.username || '' }); else had.name = name;
+    await tg(cfg.token, 'sendMessage', { chat_id: c.id, text: '✅ Siz ulandingiz. Agentlar zakazni «Korxonaga topshirish» qilganda zakaz shu yerga keladi.\n\nTo‘xtatish: /stop' });
+    return true;
+  }
+  if (/^\/stop\b/.test(msg.text)) {
+    cfg.subs = cfg.subs.filter(x => x.id !== c.id);
+    await tg(cfg.token, 'sendMessage', { chat_id: c.id, text: '⏹ Zakazlar endi sizga yuborilmaydi. Qayta ulanish: /start' });
+    return true;
+  }
+  return false;
+}
+// Botni tayyorlaydi: bot nomi, avval bosilgan /start lar (getUpdates) va webhook (/api/tghook)
+async function tgSetup(db, cfg, origin) {
+  if (!cfg.bot) { const r = await tg(cfg.token, 'getMe'); if (r.ok) cfg.bot = r.result.username; else return { error: r.description || 'token xato' }; }
+  const url = origin + '/api/tghook';
+  if (cfg.hook !== url) {
+    await tg(cfg.token, 'deleteWebhook', {});
+    const up = await tg(cfg.token, 'getUpdates', { limit: 100, allowed_updates: ['message'] });
+    for (const u of up.result || []) await tgHandle(cfg, u.message);
+    const w = await tg(cfg.token, 'setWebhook', { url, secret_token: await hookSecret(cfg.token), allowed_updates: ['message'], drop_pending_updates: true });
+    if (w.ok) cfg.hook = url;
+  }
+  await saveCfg(db, cfg);
+  return { ok: true };
+}
+
+const tgPublic = c => ({ ulangan: !!c.token, bot: c.bot || '', subs: (c.subs || []).map(x => x.name + (x.user ? ' (@' + x.user + ')' : '')) });
 
 async function sendOrders(db, list, agent) {
   const cfg = await tgCfg(db);
-  if (!cfg || !cfg.token) return 0;
-  if (!cfg.chat && !(await detectChat(db, cfg))) return 0;
+  const to = (cfg?.token && cfg.subs) || [];
+  if (!to.length) return 0;
   let n = 0;
   for (const o of list) {
     const parts = [''];                                    // Telegram: bitta xabar 4096 belgigacha — qatorlab bo'linadi
@@ -100,8 +125,8 @@ async function sendOrders(db, list, agent) {
       if ((parts[parts.length - 1] + line).length > 3800) parts.push('');
       parts[parts.length - 1] += (parts[parts.length - 1] ? '\n' : '') + line;
     }
-    for (const part of parts) {
-      const r = await tg(cfg.token, 'sendMessage', { chat_id: cfg.chat, text: part, parse_mode: 'HTML', disable_web_page_preview: true });
+    for (const s of to) for (const part of parts) {
+      const r = await tg(cfg.token, 'sendMessage', { chat_id: s.id, text: part, parse_mode: 'HTML', disable_web_page_preview: true });
       if (r.ok) n++;
     }
   }
@@ -183,6 +208,13 @@ async function handleApi(req, env, path) {
     return new Response(out, { headers: { 'content-type': results[0].mime || 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });
   }
 
+  if (path === '/api/tghook' && m === 'POST') {
+    const cfg = await tgCfg(db);
+    if (!cfg?.token || req.headers.get('x-telegram-bot-api-secret-token') !== (await hookSecret(cfg.token))) return err('Ruxsat yo‘q', 403);
+    const u = await req.json().catch(() => ({}));
+    if (await tgHandle(cfg, u.message)) await saveCfg(db, cfg);
+    return json({ ok: true });
+  }
   const me = await auth(req, db);
   if (!me) return err('Kirish talab qilinadi', 401);
 
@@ -209,25 +241,17 @@ async function handleApi(req, env, path) {
     return json({ ok: true });
   }
   if (path === '/api/tgbot' && m === 'POST') {
-    // Boshliq: @BotFather tokeni; bot ishxona guruhiga qo'shilib, guruhda biror xabar yozilgach «guruhni topish»
+    // Boshliq: @BotFather tokeni. Zakazlar botga /start bosgan shaxsiy profillarga yuboriladi.
     if (me.role !== 'manager') return err('Faqat boshliq', 403);
     const b = await req.json();
     const cur = (await tgCfg(db)) || {};
-    if (b.remove) { await db.prepare("DELETE FROM settings WHERE k = 'tgbot'").run(); return json({ ok: true }); }
+    if (b.remove) { if (cur.token) await tg(cur.token, 'deleteWebhook', {}); await db.prepare("DELETE FROM settings WHERE k = 'tgbot'").run(); return json({ ok: true }); }
     const token = String(b.token || cur.token || '').trim();
     if (!/^\d{6,12}:[A-Za-z0-9_-]{30,50}$/.test(token)) return err('Bot tokeni noto‘g‘ri (@BotFather bergan: 123456:ABC…)');
-    const meR = await tg(token, 'getMe');
-    if (!meR.ok) return err('Telegram tokenni qabul qilmadi: ' + (meR.description || ''));
-    const cfg = { ...cur, token, bot: meR.result.username };
-    if (b.detect) {
-      delete cfg.chat; delete cfg.chatTitle;
-      if (!(await detectChat(db, cfg))) {
-        await db.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('tgbot', JSON.stringify(cfg)).run();
-        return err('Bot saqlandi, lekin hali guruhdan xabar olmagan. Botni ishxona guruhiga qo‘shing va guruhda /start yozing — birinchi zakazda guruh o‘zi topiladi yoki shu tugmani qayta bosing');
-      }
-    }
-    await db.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('tgbot', JSON.stringify(cfg)).run();
-    return json({ ok: true, bot: cfg.bot, chatTitle: cfg.chatTitle || '', ulangan: !!cfg.chat });
+    const cfg = token === cur.token ? { ...cur, bot: '', hook: '' } : { token, subs: [] };
+    const r = await tgSetup(db, cfg, new URL(req.url).origin);
+    if (r.error) return err('Telegram tokenni qabul qilmadi: ' + r.error);
+    return json({ ok: true, ...tgPublic(cfg) });
   }
   if (path === '/api/logout' && m === 'POST') {
     await db.prepare('DELETE FROM sessions WHERE token = ?').bind((req.headers.get('authorization') || '').slice(7)).run();
@@ -243,14 +267,12 @@ async function handleApi(req, env, path) {
     const { results: pings } = await db.prepare('SELECT * FROM pings').all();
     const { results: st } = await db.prepare('SELECT k, v FROM settings').all();
     const settings = Object.fromEntries(st.map(r => [r.k, JSON.parse(r.v)]));
-    if (settings.tgbot?.token && (!settings.tgbot.chat || !settings.tgbot.bot) && !(settings.tgbot.tried > now - 60000)) {
-      // Token bazaga qo'yilgan, lekin guruh/bot nomi hali aniqlanmagan — ilova sinxronlanganda bir urinish (daqiqada 1)
-      const cfg = settings.tgbot; cfg.tried = now;
-      if (!cfg.bot) { const r = await tg(cfg.token, 'getMe'); if (r.ok) cfg.bot = r.result.username; }
-      if (!cfg.chat) await detectChat(db, cfg);
-      await db.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('tgbot', JSON.stringify(cfg)).run();
+    if (settings.tgbot?.token && (!settings.tgbot.hook || !settings.tgbot.bot) && !(settings.tgbot.tried > now - 60000)) {
+      // Token bazaga qo'yilgan, bot hali sozlanmagan — ilova sinxronlanganda bir urinish (daqiqada 1)
+      settings.tgbot.tried = now;
+      await tgSetup(db, settings.tgbot, new URL(req.url).origin);
     }
-    if (settings.tgbot) settings.tgbot = { ulangan: !!settings.tgbot.token, guruh: !!settings.tgbot.chat, bot: settings.tgbot.bot || '', chatTitle: settings.tgbot.chatTitle || '' };
+    if (settings.tgbot) settings.tgbot = tgPublic(settings.tgbot);
     const more = docs.length === 5000;
     return json({ docs: docs.map(d => ({ ...d, data: JSON.parse(d.data) })), users, pings, now: more ? docs[docs.length - 1].updated : now, more, me, settings });
   }

@@ -1,0 +1,106 @@
+"""CCTV (Seetong/DVR) — ofis kompyuteri agenti orqali: sozlama, kamera tanlash, vaqt oralig'idagi kadrlar."""
+import asyncio
+import base64
+import json
+
+from fastapi.testclient import TestClient
+
+from aqlon import cctv, db, media
+from aqlon.agent import tools
+from aqlon.api import app
+from aqlon.pc_hub import hub
+
+H = {"Authorization": "Bearer test-token"}
+JPG = base64.b64encode(b"\xff\xd8\xff\xe0" + b"0" * 200).decode()
+
+
+class Dev:
+    def __init__(self):
+        self.calls, self.configs = [], []
+
+    async def send_text(self, text):
+        m = json.loads(text)
+        if m.get("type") == "config":
+            self.configs.append(m)
+            return
+        self.calls.append((m["action"], m["params"]))
+        p = m["params"]
+        if m["action"] == "cctv_frames":
+            data = {"kanal": p["kanal"], "manba": "arxiv", "jami": 3,
+                    "rasmlar": [{"vaqt": "2026-12-13 01:00:00", "b64": JPG}, {"vaqt": "2026-12-13 02:30:00", "b64": JPG}],
+                    "video": [JPG] * 2}
+        elif m["action"] == "cctv_snapshot":
+            data = {"image_b64": JPG, "kanal": p["kanal"]}
+        elif m["action"] == "cctv_test":
+            data = {"ishladi": ["1", "2"], "ishlamadi": [], "usul": "ONVIF", "image_b64": JPG}
+        else:
+            data = {"ok": 1}
+        asyncio.get_running_loop().call_soon(
+            lambda: hub.pending.pop(m["id"]).set_result({"type": "result", "ok": True, "data": data}))
+
+
+def _setup():
+    hub.agents.clear()
+    pc = Dev()
+    hub.agents["ofis-pc"] = pc
+    hub.info["ofis-pc"] = {"turi": "kompyuter", "host": "OFIS"}
+    db.kv_del(cctv.KEY)
+    return pc
+
+
+def test_sozlama_parol_serverda_saqlanmaydi():
+    pc = _setup()
+    c = TestClient(app)
+    try:
+        r = c.post("/api/cctv", headers=H, json={"ip": "192.168.1.108", "login": "admin", "parol": "maxfiy123", "kanallar": 3,
+                                                 "nomlar": {"1": "Kassa", "2": "Ombor"}}).json()
+        assert r["ok"] and r["yuborildi"]
+        assert "maxfiy123" not in json.dumps(db.kv_get(cctv.KEY))          # serverda parol yo'q
+        assert pc.configs[-1]["cctv"]["parol"] == "maxfiy123"               # faqat agentga
+        assert [k["nom"] for k in r["sozlama"]["kameralar"]] == ["Kassa", "Ombor", "3-kamera"]
+        t = c.post("/api/cctv/test", headers=H, json={}).json()
+        assert t["ok"] and t["fayl_id"] and t["ishladi"] == ["1", "2"]
+    finally:
+        hub.agents.clear()
+
+
+def test_kamera_tanlash_va_kadrlar():
+    pc = _setup()
+    asyncio.run(cctv.save({"ip": "10.0.0.5", "kanallar": 10, "nomlar": {"2": "Ombor"}}))
+    try:
+        # kamera aytilmagan, 10 ta kamera — qaysi ekanini so'raydi
+        r = asyncio.run(cctv.frames(None, "2026-12-13", "1", "4"))
+        assert r["qaysi_kamera"] and len(r["kameralar"]) == 10
+        assert not any(a == "cctv_frames" for a, _ in pc.calls)
+        assert cctv.resolve("ombor")[0] == 2 and cctv.resolve("7")[0] == 7 and cctv.resolve("11")[0] is None
+        r = asyncio.run(cctv.frames("Ombor", "2026-12-13", "1", "4", soni=5, video=False))
+        assert r["ok"] and r["kanal"] == 2 and len(r["fayl_idlar"]) == 2
+        act, p = pc.calls[-1]
+        assert act == "cctv_frames" and p["dan"] == "2026-12-13 01:00" and p["gacha"] == "2026-12-13 04:00" and p["kanal"] == 2
+        assert media.get(r["fayl_id"])[1] == "image/jpeg"
+        bad = asyncio.run(cctv.frames(2, "2026-12-13", "04:00", "01:00"))
+        assert not bad["ok"]
+    finally:
+        hub.agents.clear()
+
+
+def test_asbob_cctv():
+    pc = _setup()
+    asyncio.run(cctv.save({"ip": "10.0.0.5", "kanallar": 2}))
+    try:
+        r = asyncio.run(tools.run_tool("cctv", {"amal": "kameralar"}))
+        assert r["sozlangan"] and len(r["kameralar"]) == 2
+        r = asyncio.run(tools.run_tool("cctv", {"amal": "kadrlar", "sana": "2026-12-13", "dan": "01:00", "gacha": "04:00"}))
+        assert r.get("qaysi_kamera")
+        r = asyncio.run(tools.run_tool("cctv", {"amal": "rasm", "kamera": "1"}))
+        assert r["ok"] and r["fayl_id"]
+        assert any(t["name"] == "cctv" for t in tools.TOOLS)
+    finally:
+        hub.agents.clear()
+
+
+def test_sozlanmagan():
+    hub.agents.clear()
+    db.kv_del(cctv.KEY)
+    r = asyncio.run(cctv.snapshot("1"))
+    assert not r["ok"] and "CCTV" in r["error"]

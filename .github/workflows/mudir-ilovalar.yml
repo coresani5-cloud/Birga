@@ -77,7 +77,7 @@ jobs:
               --add-data "app_config.json;." --add-data "icon.ico;." --add-data "versiya.txt;." \
               --collect-data speech_recognition --hidden-import pystray._win32 \
               --hidden-import comtypes.stream --hidden-import win32com.client --hidden-import pythoncom \
-              --hidden-import mudir_1c --hidden-import mudir_ovoz --hidden-import mudir_versiya --hidden-import cv2 --hidden-import tkinter --hidden-import PIL.ImageTk --collect-binaries cv2 mudir_app.py
+              --hidden-import mudir_1c --hidden-import mudir_cctv --hidden-import mudir_ovoz --hidden-import mudir_versiya --hidden-import cv2 --hidden-import tkinter --hidden-import PIL.ImageTk --collect-binaries cv2 mudir_app.py
             cp dist/MUDIR.exe "$RUNNER_TEMP/MUDIR.exe"
           } 2>&1 | tee "$RUNNER_TEMP/windows-build.log"
       - name: EXE ichida kamera kutubxonasi ochilishini tekshirish
@@ -90,7 +90,7 @@ jobs:
           Write-Output "exe selftest ok"
       - name: Ishga tushishini tekshirish
         working-directory: aqlon/pc_agent
-        run: python -c "import mudir_agent, mudir_app, mudir_1c, cv2; print('import ok, cv2', cv2.__version__)"
+        run: python -c "import mudir_agent, mudir_app, mudir_1c, mudir_cctv, cv2; print('import ok, cv2', cv2.__version__)"
       - name: Relizga joylash
         env:
           GH_TOKEN: ${{ github.token }}

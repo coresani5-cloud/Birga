@@ -211,6 +211,9 @@ def selftest() -> int:
         import cv2  # noqa: F401
         import mss  # noqa: F401
         import numpy  # noqa: F401
+        import mudir_cctv  # noqa: F401
+        if not cv2.videoio_registry.hasBackend(cv2.CAP_FFMPEG):
+            raise RuntimeError("cv2 da FFMPEG (RTSP) yo'q — CCTV ishlamaydi")
         if ag.VERSION == "dev":
             raise RuntimeError("versiya o'qilmadi (mudir_versiya)")
         return 0

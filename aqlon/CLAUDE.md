@@ -180,6 +180,16 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   hammasi band bo'lsa asl ovoz. `AQLON_OVOZ_SPACES` — ro'yxat, `AQLON_OVOZ_SELFTEST=1` — ishga tushganda log sinovi.
   `GET/POST/PATCH {yoqiq}/DELETE /api/ovozim`, `POST /api/ovozim/sinov` -> `{audio_b64, soniya, xizmat}`; `device_voice` javobida `ovozim: true`.
   (O'z Docker Space'imiz HF da PRO talab qiladi — shuning uchun ochiq xizmatlar.)
+- **CCTV (Seetong / DVR / NVR)** (`aqlon/cctv.py` + `pc_agent/mudir_cctv.py`): Seetong bulut ilovasi API bermaydi, shuning uchun DVR
+  bilan bitta tarmoqdagi ofis kompyuteri agenti lokal RTSP/ONVIF orqali ulanadi. Sozlama `kv conn:cctv` (ip, port, login, kanallar,
+  `nomlar {"1":"Kassa"}`, `oraliq` s, `hajm_gb`, `url`/`ijro_url` shablonlari, `qurilma`) — **parol serverda saqlanmaydi**, faqat
+  `config` xabarida agentga (agent config.json `cctv`; parolsiz kelsa eskisini saqlaydi). Agent: `cctv_scan` (WS-Discovery + port skan),
+  `cctv_test` (ONVIF GetProfiles/GetStreamUri, bo'lmasa ma'lum RTSP yo'llari — Seetong `/mpeg4`, XMeye, Hikvision, Dahua...; ishlagani `uris`),
+  `cctv_snapshot`, `cctv_frames` (arxivdan; bo'lmasa `ijro_url` {ch}{start}{end} shabloni bilan DVR dan), arxiv — har `oraliq` s da
+  har kameradan 640 px kadr `%LOCALAPPDATA%/MUDIR/cctv/<kanal>/<YYYYMMDD>/<HHMMSS>.jpg` (hajm chegarasida eski kunlar o'chadi).
+  `GET/POST /api/cctv`, `/api/cctv/scan|test|snapshot|kadrlar`; asbob `cctv` (kameralar|rasm|kadrlar|holat): kamera aytilmasa va
+  bir nechta bo'lsa `qaysi_kamera` qaytadi — agent so'raydi; kadrlar = N rasm + timelapse MP4 (`ekran.encode_mp4`), `_deliver` bilan.
+  Ilova: Sozlamalar → Ulanishlar markazi → «📹 CCTV kameralar». EXE: `--hidden-import mudir_cctv`, selftest cv2 FFMPEG backend.
 - `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,
@@ -215,7 +225,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (164 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (168 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

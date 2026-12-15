@@ -1021,6 +1021,44 @@ async def kuzatuv_sozlama(body: dict = Body(...)):
     return {"ok": True, "sozlama": await kuzatuv.set_cfg(int(body.get("daqiqa") or 0), bool(body.get("kamera")))}
 
 
+@app.get("/api/cctv", dependencies=[Depends(auth)])
+async def cctv_get(holat: bool = False):
+    """CCTV (Seetong/DVR) sozlamasi; holat=true — kompyuterdagi arxiv holati ham."""
+    from . import cctv
+    return await cctv.status() if holat else cctv.public()
+
+
+@app.post("/api/cctv", dependencies=[Depends(auth)])
+async def cctv_save(body: dict = Body(...)):
+    from . import cctv
+    return await cctv.save(body)
+
+
+@app.post("/api/cctv/scan", dependencies=[Depends(auth)])
+async def cctv_scan():
+    from . import cctv
+    return await cctv.scan()
+
+
+@app.post("/api/cctv/test", dependencies=[Depends(auth)])
+async def cctv_test(body: dict = Body(default={})):
+    from . import cctv
+    return await cctv.test(str(body.get("parol") or ""))
+
+
+@app.post("/api/cctv/snapshot", dependencies=[Depends(auth)])
+async def cctv_snapshot(body: dict = Body(default={})):
+    from . import cctv
+    return await cctv.snapshot(body.get("kamera"))
+
+
+@app.post("/api/cctv/kadrlar", dependencies=[Depends(auth)])
+async def cctv_kadrlar(body: dict = Body(...)):
+    from . import cctv
+    return await cctv.frames(body.get("kamera"), body.get("sana") or "", body.get("dan") or "", body.get("gacha") or "",
+                             int(body.get("soni") or 8), body.get("video", True) is not False)
+
+
 @app.post("/api/devices/{name}/input", dependencies=[Depends(auth)])
 async def device_input(name: str, body: dict = Body(...)):
     """Jonli oynadan to'liq boshqaruv: {tur: click|double|right|drag|scroll|text|key|back|home|recents, x, y, ...}."""

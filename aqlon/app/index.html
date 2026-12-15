@@ -2258,6 +2258,74 @@ async function loadAccount() {
 /* =====================================================================
    11. Sozlamalar / Holat
    ===================================================================== */
+// ---------- CCTV (Seetong / DVR) — ofis kompyuteri orqali
+async function loadCctv() {
+  const box = $('#cctvBody'); if (!box) return;
+  let c;
+  try { c = await api('/api/cctv'); } catch (e) { box.textContent = '⚠️ ' + e.message; return; }
+  $('#cctvBadge').textContent = c.sozlangan ? (c.kameralar || []).length + ' kamera' : 'ulanmagan';
+  $('#cctvBadge').classList.toggle('b-ok', !!c.sozlangan);
+  const inp = (id, ph, v, t = 'text', st = '') => `<input class="input" id="${id}" type="${t}" placeholder="${ph}" value="${esc(v ?? '')}" autocomplete="${t === 'password' ? 'new-password' : 'off'}" style="flex:1;min-width:0;padding:7px 10px;${st}">`;
+  box.innerHTML = `<div>Seetong ilovasi bulut orqali ishlaydi va tashqi dasturga yo'l bermaydi, lekin DVR/NVR o'zi <b>ofis tarmog'ida RTSP/ONVIF</b> beradi.
+      MUDIR DVR bilan bitta tarmoqdagi <b>ofis kompyuteri</b> orqali ulanadi, har ${esc(String(c.oraliq || 60))} soniyada har kameradan kadr saqlaydi va
+      «13-dekabr soat 1 dan 4 gacha 2-kameradan kadrlarni yubor» kabi buyruqlarni bajaradi.</div>
+    <ol style="margin:6px 0 0 18px;padding:0"><li>DVR ekranida: <b>Menu → Network</b> — IP manzilni ko'ring (masalan 192.168.1.108). RTSP/ONVIF yoqilgan bo'lsin.</li>
+      <li>Pastda «🔎 Tarmoqdan qidirish» — MUDIR o'zi topishga harakat qiladi.</li><li>Login (odatda <b>admin</b>) va DVR parolini kiriting → «Saqlash va tekshirish».</li></ol>
+    <div class="row" style="margin-top:8px;gap:8px">${inp('ccIp', 'DVR IP (192.168.1.108)', c.ip)}${inp('ccPort', 'RTSP port', c.port || 554, 'number', 'max-width:110px')}</div>
+    <div class="row" style="margin-top:6px;gap:8px">${inp('ccUser', 'login (admin)', c.login || 'admin')}${inp('ccPass', c.sozlangan ? 'parol (o\'zgarmasa bo\'sh)' : 'DVR paroli', '', 'password')}</div>
+    <div class="row" style="margin-top:6px;gap:8px;align-items:center"><span>Kameralar soni</span>${inp('ccN', '4', c.kanallar || 4, 'number', 'max-width:80px')}
+      <span>Kadr har</span><select class="input" id="ccIv" style="width:auto;padding:6px 8px">${[[0, "o'chiq"], [10, '10 s'], [30, '30 s'], [60, '1 daq'], [120, '2 daq'], [300, '5 daq']].map(([v, t]) => `<option value="${v}" ${+c.oraliq === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <span>Arxiv</span><select class="input" id="ccGb" style="width:auto;padding:6px 8px">${[1, 3, 5, 10, 20].map(v => `<option value="${v}" ${+c.hajm_gb === v ? 'selected' : ''}>${v} GB</option>`).join('')}</select></div>
+    <div style="margin-top:6px">Kamera nomlari (bot va MUDIR so'raganda shu nomlar bilan):</div>
+    <div class="row" id="ccNames" style="margin-top:4px;gap:6px;flex-wrap:wrap">${(c.kameralar || []).map(k => `<input class="input" data-ccn="${k.kanal}" value="${esc(c.nomlar?.[k.kanal] || '')}" placeholder="${k.kanal}-kamera (masalan Kassa)" style="width:150px;padding:6px 8px">`).join('')}</div>
+    <details style="margin-top:6px"><summary class="dim">Qo'shimcha (ixtiyoriy)</summary>
+      <div class="row" style="margin-top:6px;gap:8px">${inp('ccHttp', 'ONVIF/HTTP port', c.http_port || 80, 'number', 'max-width:130px')}${inp('ccDev', 'Kompyuter nomi (bo\'sh — ofis kompyuteri)', c.qurilma)}</div>
+      ${inp('ccUrl', "RTSP shablon: rtsp://{u}:{p}@IP:554/ch{ch2}/0 (bo'sh — avtomatik)", c.url, 'text', 'margin-top:6px;width:100%')}
+      ${inp('ccPlay', "DVR ijro (playback) shabloni: ...{ch}...{start}...{end} — o'tgan yozuvlar uchun", c.ijro_url, 'text', 'margin-top:6px;width:100%')}</details>
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="ccSave">💾 Saqlash va tekshirish</button>
+      <button class="btn sm ghost" id="ccScan">🔎 Tarmoqdan qidirish</button>
+      ${c.sozlangan ? `<button class="btn sm ghost" id="ccShot">📸 Kameradan rasm</button><button class="btn sm ghost" id="ccStat">📊 Arxiv holati</button>
+        <button class="btn sm ghost" data-askq="Kechagi kun soat 13:00 dan 14:00 gacha kameradan kadrlarni yubor">🎞 Kadrlarni so'rash</button>` : ''}</div>
+    <div id="ccOut" style="margin-top:6px"></div>`;
+  const out = $('#ccOut');
+  const busy = (b, t) => { b.disabled = true; out.textContent = t; };
+  $('#ccSave').onclick = async e => {
+    const b = e.target, nomlar = {}; $$('[data-ccn]').forEach(x => { if (x.value.trim()) nomlar[x.dataset.ccn] = x.value.trim(); });
+    const body = { ip: $('#ccIp').value.trim(), port: +$('#ccPort').value || 554, login: $('#ccUser').value.trim() || 'admin', kanallar: +$('#ccN').value || 4,
+      oraliq: +$('#ccIv').value, hajm_gb: +$('#ccGb').value, http_port: +$('#ccHttp').value || 80, qurilma: $('#ccDev').value.trim(),
+      url: $('#ccUrl').value.trim(), ijro_url: $('#ccPlay').value.trim(), nomlar };
+    const parol = $('#ccPass').value; if (parol) body.parol = parol;
+    if (!body.ip) return toast('DVR IP manzilini kiriting');
+    busy(b, 'Saqlanmoqda…');
+    try { const r = await api('/api/cctv', { body }); out.textContent = r.yuborildi ? 'Kameralarga ulanib ko\'rilmoqda (1–3 daqiqa)…' : '⚠️ ' + (r.eslatma || '');
+      if (r.yuborildi) { const t = await api('/api/cctv/test', { body: parol ? { parol } : {} });
+        out.innerHTML = t.ok ? `✅ Ulandi (${esc(t.usul || '')}): ${t.ishladi.map(x => x + '-kamera').join(', ')}${t.ishlamadi?.length ? ` · ishlamadi: ${t.ishlamadi.join(', ')}` : ''}${t.fayl_id ? `<br><img data-ccimg="${t.fayl_id}" style="max-width:100%;border-radius:10px;margin-top:6px">` : ''}`
+          : '⚠️ ' + esc(t.error || t.maslahat || 'Ulanib bo\'lmadi');
+        $('#ccPass').value = ''; ccImgs(); }
+    } catch (x) { out.textContent = '⚠️ ' + x.message; }
+    b.disabled = false; setTimeout(loadCctvBadge, 300); };
+  $('#ccScan').onclick = async e => { busy(e.target, 'Ofis tarmog\'i qidirilmoqda (~30 s)…');
+    try { const r = await api('/api/cctv/scan', { body: {} });
+      out.innerHTML = r.ok ? (r.topildi?.length ? 'Topildi (bosib tanlang):<br>' + r.topildi.map(d => `<button class="btn sm ghost" data-ccip="${esc(d.ip)}" style="margin:3px">${esc(d.ip)} · ${esc(d.turi)}${d.onvif ? ' · ONVIF' : ''} · ${d.portlar.join(',')}</button>`).join('') : 'Hech narsa topilmadi. ' + esc(r.maslahat || ''))
+        : '⚠️ ' + esc(r.error);
+      $$('[data-ccip]').forEach(x => x.onclick = () => { $('#ccIp').value = x.dataset.ccip; toast('IP qo\'yildi — parolni kiriting va saqlang'); });
+    } catch (x) { out.textContent = '⚠️ ' + x.message; } e.target.disabled = false; };
+  if ($('#ccShot')) $('#ccShot').onclick = async e => {
+    const k = (c.kameralar || []).length > 1 ? prompt('Qaysi kamera? (raqami yoki nomi)\n' + c.kameralar.map(x => `${x.kanal} — ${x.nom}`).join('\n'), '1') : '1';
+    if (!k) return; busy(e.target, 'Kadr olinmoqda…');
+    try { const r = await api('/api/cctv/snapshot', { body: { kamera: k } });
+      out.innerHTML = r.ok ? `${esc(r.kamera)}:<br><img data-ccimg="${r.fayl_id}" style="max-width:100%;border-radius:10px;margin-top:6px">` : '⚠️ ' + esc(r.error || (r.qaysi_kamera ? 'Kamera topilmadi' : ''));
+      ccImgs();
+    } catch (x) { out.textContent = '⚠️ ' + x.message; } e.target.disabled = false; };
+  if ($('#ccStat')) $('#ccStat').onclick = async e => { busy(e.target, 'Tekshirilmoqda…');
+    try { const r = await api('/api/cctv?holat=true'); const h = r.holat;
+      out.innerHTML = h ? `Kompyuter: <b>${esc(r.kompyuter || '')}</b> · ishlayotgan kameralar: ${esc((h.aniqlangan || []).join(', ') || "yo'q")}<br>Arxiv: ${h.arxiv_kadr} kadr, ${h.arxiv_mb} MB${h.arxiv_boshi ? ', ' + esc(h.arxiv_boshi) + ' dan' : ''}${Object.keys(h.xatolar || {}).length ? '<br>⚠️ ' + Object.entries(h.xatolar).map(([k, v]) => k + '-kamera: ' + esc(v)).join('; ') : ''}`
+        : '⚠️ ' + esc(r.xato || 'Kompyuter javob bermadi');
+    } catch (x) { out.textContent = '⚠️ ' + x.message; } e.target.disabled = false; };
+}
+function ccImgs() { $$('img[data-ccimg]').forEach(async im => { try { im.src = await fileLink(im.dataset.ccimg); im.removeAttribute('data-ccimg'); } catch {} }); }
+async function loadCctvBadge() { try { const c = await api('/api/cctv'); const b = $('#cctvBadge'); if (b) { b.textContent = c.sozlangan ? c.kameralar.length + ' kamera' : 'ulanmagan'; b.classList.toggle('b-ok', !!c.sozlangan); } } catch {} }
+
 async function pSozlama() {
   const el = $('#page-sozlama');
   if (!el.innerHTML) el.innerHTML = skel(2);
@@ -2383,6 +2451,7 @@ async function pSozlama() {
         <div class="small" id="pcOut" style="margin-top:6px"></div>
         <div class="small dim" style="margin-top:6px">O'rnatish: 1) «Agent dasturi»ni yuklab, kompyuterda arxivdan chiqaring. 2) Yaratilgan <b>config.json</b> ni shu papkaga qo'ying.
           3) Python 3.11+ o'rnating, <b>install.bat</b> ni ishga tushiring — agent Windows yoqilganda o'zi ishga tushadi. Bir necha soniyada bu yerda «onlayn» bo'ladi.</div></details>
+      <details class="ubox" id="cctvBox"><summary>📹 CCTV kameralar (Seetong / DVR) <span class="badge" id="cctvBadge">…</span></summary><div id="cctvBody" class="small dim" style="margin-top:6px">Yuklanmoqda…</div></details>
     </div>
     <div class="card"><h3>${ic('gear')} Tizim ma'lumotlari</h3>
       <div class="kvg">${info.map(([n, v]) => `<div><span class="dim">${n}</span><b>${esc(String(v ?? '—'))}</b></div>`).join('')}</div>
@@ -2421,7 +2490,7 @@ async function pSozlama() {
     toast(r.tahlil); setTimeout(pSozlama, 600); } catch (x) { toast('⚠️ ' + x.message); } };
   $$('[data-udel]').forEach(b => b.onclick = async () => { if (!confirm("Ulanish o'chirilsinmi?")) return;
     await api('/api/ulanish/' + b.dataset.udel, { method: 'DELETE' }); pSozlama(); });
-  loadAiKeys(); loadAccount(); loadOvozim();
+  loadAiKeys(); loadAccount(); loadOvozim(); loadCctv();
   $$('[data-pcdel]').forEach(b => b.onclick = async () => { if (!confirm(b.dataset.pcdel + " kompyuteri kaliti o'chirilsinmi? Agent uzildi.")) return;
     await api('/api/ulanish/pc?name=' + encodeURIComponent(b.dataset.pcdel), { method: 'DELETE' }); pSozlama(); });
   $('#pcNew').onclick = async () => {

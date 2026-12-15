@@ -163,6 +163,8 @@ class PCHub:
             except Exception:  # noqa
                 pass
             await kuzatuv.push(ws)
+            from . import cctv
+            await cctv.push(name, ws)
             self._bg(yangilash.on_connect(name))
         try:
             while True:

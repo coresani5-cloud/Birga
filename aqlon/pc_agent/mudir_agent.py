@@ -94,6 +94,7 @@ VERSION = _version()
 UPDATE_URL = "https://github.com/coresani5-cloud/Birga/releases/download/mudir-latest/MUDIR.exe"
 
 import mudir_1c  # noqa: E402
+import mudir_cctv  # noqa: E402
 
 mudir_1c.init(CFG, BASE)
 
@@ -930,6 +931,8 @@ def handle(action: str, p: dict):
         return gui(action, p)
     if action == "steps":
         return steps(p.get("qadamlar") or p.get("steps") or [])
+    if action in mudir_cctv.ACTIONS:
+        return mudir_cctv.handle(action, p)
     if action in mudir_1c.ACTIONS:
         return mudir_1c.handle(action, p)
     raise ValueError(f"Noma'lum amal: {action}")
@@ -1166,6 +1169,7 @@ async def main():
     if wake:
         wake.start()
     threading.Thread(target=kuzatuv_loop, daemon=True).start()
+    mudir_cctv.init(CFG, _save_cfg, BASE)
     threading.Thread(target=auto_update_loop, daemon=True).start()
     while True:
         sender = events = kuz = None
@@ -1175,7 +1179,7 @@ async def main():
                 await ws.send(json.dumps({"type": "hello", "info": {"turi": TURI, "ofis_1c": mudir_1c.enabled(), "host": platform.node(),
                                                                     "os": OS, "py": sys.version[:6], "ovoz": bool(wake),
                                                                     "ilova": "MUDIR.exe" if FROZEN else "Python agent",
-                                                                    "versiya": VERSION, "kuzatuv": kuzatuv_cfg(), "mac": _mac(),
+                                                                    "versiya": VERSION, "kuzatuv": kuzatuv_cfg(), "mac": _mac(), "cctv": bool(mudir_cctv.cfg().get("ip")),
                                                                     "ovoz_holat": "Tinglamoqda" if wake else _REC.get("off", "")}}))
                 if wake:
                     sender = asyncio.create_task(wake.sender(ws))
@@ -1191,6 +1195,9 @@ async def main():
                             CFG["kuzatuv"] = msg["kuzatuv"]
                             _save_cfg()
                             log.info("Kuzatuv sozlamasi: %s", kuzatuv_cfg())
+                        if isinstance(msg.get("cctv"), dict):
+                            mudir_cctv.update_cfg(msg["cctv"])
+                            log.info("CCTV sozlamasi yangilandi: %s", msg["cctv"].get("ip"))
                         continue
                     if msg.get("type") != "call":
                         continue

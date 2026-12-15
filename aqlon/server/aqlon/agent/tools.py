@@ -268,6 +268,20 @@ TOOLS = [
       "steps (qadamlar: [{amal, params, kut}]).",
       {"amal": {"type": "string"}, "params": {"type": "object"}, "qurilma": QURILMA, "tasdiqlandi": CONFIRM}, ["amal"]),
     T("qurilmalar", "Qaysi qurilmalar (ofis kompyuteri, noutbuk, telefon) hozir MUDIR ga ulangan."),
+    T("cctv", "Kuzatuv kameralari (CCTV, Seetong DVR/NVR) — ofis kompyuteri orqali. amal: kameralar (ro'yxat va nomlari), "
+      "rasm (kameradan hozirgi kadr), kadrlar (sana + dan/gacha vaqt oralig'idagi kadrlar: bir nechta rasm va tezlashtirilgan "
+      "qisqa video; masalan '13-dekabr soat 1 dan 4 gacha' -> sana=2026-12-13, dan=01:00, gacha=04:00), holat. "
+      "Kamera ko'p bo'lsa va boshliq qaysi kamera ekanini aytmagan bo'lsa — kamera ni bo'sh qoldirma: avval kameralar "
+      "ro'yxatini ko'rsatib QAYSI KAMERADAN kerakligini so'ra. Natijadagi fayllar boshliqqa o'zi yetkaziladi "
+      "(Telegramdan so'ralsa — shu chatga).",
+      {"amal": {"type": "string", "enum": ["kameralar", "rasm", "kadrlar", "holat"]},
+       "kamera": {"type": "string", "description": "kamera raqami (1,2,...) yoki nomi"},
+       "sana": {"type": "string", "description": "YYYY-MM-DD (bo'sh — bugun)"},
+       "dan": {"type": "string", "description": "HH:MM"}, "gacha": {"type": "string", "description": "HH:MM"},
+       "soni": {"type": "integer", "description": "nechta rasm (1-20, standart 8)"},
+       "video": {"type": "boolean", "description": "tezlashtirilgan video ham (standart true)"},
+       "yuborish": {"type": "string", "description": "bo'sh — boshliqqa; xodim ismi/guruh — o'shanga (tasdiq bilan)"}},
+      ["amal"]),
 ]
 
 
@@ -525,6 +539,21 @@ async def run_tool(name: str, a: dict) -> dict:
             data["rasm_id"] = rid
             res["eslatma"] = f"Ekran rasmi saqlandi: rasm_id={rid}. Uni xodimga, guruhga yoki boshliqqa yuborish mumkin."
         return res
+    if name == "cctv":
+        from .. import cctv
+        amal = a.get("amal") or "kameralar"
+        if amal == "kameralar":
+            c = cctv.cfg()
+            return {"sozlangan": bool(c.get("ip")), "kameralar": cctv.cameras(),
+                    **({} if c.get("ip") else {"eslatma": "CCTV ulanmagan: Sozlamalar → Ulanishlar → 📹 CCTV kameralar"})}
+        if amal == "holat":
+            return await cctv.status()
+        r = await (cctv.snapshot(a.get("kamera")) if amal == "rasm" else
+                   cctv.frames(a.get("kamera"), a.get("sana") or "", a.get("dan") or "", a.get("gacha") or "",
+                               int(a.get("soni") or 8), a.get("video", True) is not False))
+        if r.get("ok") and r.get("fayl_id"):
+            r["yuborildi"] = await _deliver(r.get("fayl_idlar") or [r["fayl_id"]], a)
+        return r
     if name == "qurilmalar":
         return {"ulangan": [{"nomi": n, "turi": hub.kind(n), "info": hub.info.get(n, {})} for n in hub.online],
                 "oxirgi_uzilish": hub.last_seen or db.kv_get("pc_last_seen")}

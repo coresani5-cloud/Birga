@@ -54,6 +54,8 @@ def cfg() -> dict:
     c.setdefault("kanallar", 4)
     c.setdefault("oraliq", 60)            # arxiv: har necha soniyada bitta kadr (0 — o'chiq)
     c.setdefault("hajm_gb", 3)
+    if not c.get("parol"):
+        c["parol"] = "123456"             # Seetong DVR/NVR standart paroli (admin / 123456)
     return c
 
 

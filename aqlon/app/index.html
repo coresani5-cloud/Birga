@@ -2269,10 +2269,11 @@ async function loadCctv() {
   box.innerHTML = `<div>Seetong ilovasi bulut orqali ishlaydi va tashqi dasturga yo'l bermaydi, lekin DVR/NVR o'zi <b>ofis tarmog'ida RTSP/ONVIF</b> beradi.
       MUDIR DVR bilan bitta tarmoqdagi <b>ofis kompyuteri</b> orqali ulanadi, har ${esc(String(c.oraliq || 60))} soniyada har kameradan kadr saqlaydi va
       «13-dekabr soat 1 dan 4 gacha 2-kameradan kadrlarni yubor» kabi buyruqlarni bajaradi.</div>
-    <ol style="margin:6px 0 0 18px;padding:0"><li>DVR ekranida: <b>Menu → Network</b> — IP manzilni ko'ring (masalan 192.168.1.108). RTSP/ONVIF yoqilgan bo'lsin.</li>
-      <li>Pastda «🔎 Tarmoqdan qidirish» — MUDIR o'zi topishga harakat qiladi.</li><li>Login (odatda <b>admin</b>) va DVR parolini kiriting → «Saqlash va tekshirish».</li></ol>
+    <ol style="margin:6px 0 0 18px;padding:0"><li>IP manzil: DVR ga ulangan monitorda <b>sichqoncha o'ng tugmasi → Main Menu → Network</b> (yoki routerning «ulangan qurilmalar» ro'yxati). Yoki pastdagi «🔎 Tarmoqdan qidirish».</li>
+      <li>Login/parol — Seetong ilovasiga DVR qo'shilgandagi <b>qurilma paroli</b> (Seetong akkaunt paroli emas!). Standart: <b>admin / 123456</b>.</li>
+      <li>Kameralar sonini kiriting va «Saqlash va tekshirish» — MUDIR RTSP (554 yoki 2001-port, <code>/mpeg4</code>) va ONVIF ni o'zi sinaydi.</li></ol>
     <div class="row" style="margin-top:8px;gap:8px">${inp('ccIp', 'DVR IP (192.168.1.108)', c.ip)}${inp('ccPort', 'RTSP port', c.port || 554, 'number', 'max-width:110px')}</div>
-    <div class="row" style="margin-top:6px;gap:8px">${inp('ccUser', 'login (admin)', c.login || 'admin')}${inp('ccPass', c.sozlangan ? 'parol (o\'zgarmasa bo\'sh)' : 'DVR paroli', '', 'password')}</div>
+    <div class="row" style="margin-top:6px;gap:8px">${inp('ccUser', 'login (admin)', c.login || 'admin')}${inp('ccPass', c.sozlangan ? 'parol (o\'zgarmasa bo\'sh)' : 'DVR paroli (Seetong standart: 123456)', '', 'password')}</div>
     <div class="row" style="margin-top:6px;gap:8px;align-items:center"><span>Kameralar soni</span>${inp('ccN', '4', c.kanallar || 4, 'number', 'max-width:80px')}
       <span>Kadr har</span><select class="input" id="ccIv" style="width:auto;padding:6px 8px">${[[0, "o'chiq"], [10, '10 s'], [30, '30 s'], [60, '1 daq'], [120, '2 daq'], [300, '5 daq']].map(([v, t]) => `<option value="${v}" ${+c.oraliq === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <span>Arxiv</span><select class="input" id="ccGb" style="width:auto;padding:6px 8px">${[1, 3, 5, 10, 20].map(v => `<option value="${v}" ${+c.hajm_gb === v ? 'selected' : ''}>${v} GB</option>`).join('')}</select></div>

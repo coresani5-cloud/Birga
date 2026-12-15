@@ -1,0 +1,9 @@
+name = "elchi"
+main = "dist/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "elchi"
+database_id = "4316926c-4290-4d64-906d-1e71b276de33"

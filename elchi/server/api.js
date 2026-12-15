@@ -12,7 +12,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS fails (ip TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS media (key TEXT NOT NULL, idx INTEGER NOT NULL, mime TEXT, data BLOB NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (key, idx))`,
 ];
-const KINDS = new Set(['client', 'visit', 'order', 'route', 'product']);
+const KINDS = new Set(['client', 'visit', 'order', 'route', 'product', 'brand']);
 const CHUNK = 900 * 1024;
 const MAX_MEDIA = 12 * 1024 * 1024;
 
@@ -282,7 +282,8 @@ async function handleApi(req, env, path) {
     const now = Date.now(); const st = []; const out = []; const handed = [];
     for (const d of list) {
       if (!d || !KINDS.has(d.kind) || typeof d.id !== 'string' || d.id.length > 80) return err('Noto‘g‘ri hujjat');
-      if (d.kind === 'product' && me.role !== 'manager') return err('Katalogni faqat rahbar o‘zgartiradi', 403);
+      // Agent yangi mahsulot/bo'lim qo'sha oladi (o'zi qo'shganini o'zgartiradi); asosiy katalogni faqat rahbar
+      if ((d.kind === 'product' || d.kind === 'brand') && me.role !== 'manager' && !new RegExp('^' + d.kind[0] + '[0-9a-f]{24}$').test(d.id)) return err('Katalogni faqat rahbar o‘zgartiradi', 403);
       const data = JSON.stringify(d.data || {});
       if (data.length > 200000) return err('Hujjat juda katta');
       // Agent faqat o'z hujjatini o'zgartiradi (mijozlar umumiy); rahbar hammasini

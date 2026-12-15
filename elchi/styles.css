@@ -444,3 +444,6 @@ body.boss .active-visit-bar{display:none!important}
 @media (max-width:780px){ .nav a{font-size:9.5px;padding:7px 1px} .nav .ic{width:32px;height:28px} }
 .nav a span:last-child{white-space:nowrap}
 .fab{position:fixed}   /* .btn/.chip qoidasidagi position:relative suzuvchi tugmani buzmasin */
+/* Yon menyu: faqat logo, o'rtada */
+.brand{justify-content:center;padding:10px 8px 26px}
+.brand img{width:92px;height:116px;object-fit:contain}

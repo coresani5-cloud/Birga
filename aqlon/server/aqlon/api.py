@@ -203,7 +203,9 @@ async def devices_list():
              for n in hub.online if n.lower() not in known]      # ro'yxatda yo'q, lekin ulangan (umumiy kalit)
     from . import yangilash
     lw, la = await asyncio.gather(yangilash.latest("windows"), yangilash.latest("android"))
+    seen = db.kv_get("qurilma_oxirgi") or {}
     for r in rows:
+        r["oxirgi"] = None if r["online"] else seen.get(r["name"])
         v = yangilash.version_of(r["info"])
         new = la if r["turi"] == "telefon" else lw
         exe = r["turi"] == "telefon" or "exe" in str(r["info"].get("ilova") or "").lower()

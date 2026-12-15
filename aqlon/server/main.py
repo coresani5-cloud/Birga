@@ -18,6 +18,26 @@ logging.getLogger("httpx").setLevel(logging.WARNING)      # so'rov manzilida bot
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
+class _HideSecrets(logging.Filter):
+    """Qurilma kaliti va tokenlar so'rov manzilida keladi (/ws/pc?secret=...) — logga niqoblab yoziladi."""
+    _re = __import__("re").compile(r"((?:secret|token|key|api_key)=)[^&\s\"]+", __import__("re").I)
+
+    def filter(self, record):
+        try:
+            msg = record.getMessage()
+        except Exception:  # noqa
+            return True
+        if "=" in msg:
+            new = self._re.sub(r"\1***", msg)
+            if new != msg:
+                record.msg, record.args = new, ()
+        return True
+
+
+for _name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+    logging.getLogger(_name).addFilter(_HideSecrets())
+
+
 async def main():
     db.conn()
     if settings.demo_mode and demo_data.seed():

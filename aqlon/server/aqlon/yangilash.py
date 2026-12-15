@@ -32,10 +32,12 @@ echo boshlandi > "%MUDIRYDIR%\\yangilash.log"
 curl.exe -fsSL --retry 3 -o "%MUDIRYDIR%\\MUDIR.new.exe" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 if errorlevel 1 goto xato
 echo yuklandi >> "%MUDIRYDIR%\\yangilash.log"
+schtasks /change /tn "MUDIR nazorat" /disable > nul 2>&1
 taskkill /f /im MUDIR.exe >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 ping -n 5 127.0.0.1 > nul
 move /y "%MUDIRYDIR%\\MUDIR.new.exe" "%MUDIRYDIR%\\MUDIR.exe" >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 start "" "%MUDIRYDIR%\\MUDIR.exe" --yashirin
+schtasks /change /tn "MUDIR nazorat" /enable > nul 2>&1
 echo ishga tushirildi >> "%MUDIRYDIR%\\yangilash.log"
 schtasks /delete /tn "MUDIR yangilash" /f > nul 2>&1
 exit

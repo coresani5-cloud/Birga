@@ -125,6 +125,10 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   (agent config.json ga saqlaydi). `GET /api/kuzatuv?qurilma=&sana=`, `POST /api/kuzatuv/sozlama`. Qurilmalar → «🕒 Kuzatuv tarixi».
   Qurilmada "MUDIR, ..." ovozli buyruq -> `api.device_voice` (`hub.on_voice`). Asboblar: `kompyuter`, `telefon` (xavfli amallar,
   `sms_send`/`call` — tasdiq bilan), `qurilmalar`.
+  **Doim ulangan**: MUDIR.exe o'rnatilganda Windows vazifasi «MUDIR nazorat» (har 5 daq `--yashirin`, `_single_instance` ikkinchi nusxani
+  yopadi) — jarayon to'xtasa qayta ishga tushadi; yangilash .bat i uni vaqtincha o'chiradi. Uzilgach 3 s da qayta ulanadi.
+  Har qurilmaning oxirgi uzilgan vaqti `kv qurilma_oxirgi` -> `/api/devices` `oxirgi`. `main._HideSecrets` — uvicorn logida
+  `secret=/token=/key=` niqoblanadi (qurilma kaliti URL da keladi).
   Jonli oyna: 2 ta parallel kadr so'rovi (eskirgani tashlanadi), boshqaruvda standart «Tez» (720 px), oddiy strelka kursor;
   agent kadrga sichqoncha ko'rsatkichini chizadi (`_cursor_pos`/`_draw_cursor` — mss uni olmaydi).
   Ilovalar: `android/` (Kotlin, `uz.mudir.app`, `Cfg.DEFAULT_SERVER = https://aqlon.onrender.com`, Accessibility orqali ekranni

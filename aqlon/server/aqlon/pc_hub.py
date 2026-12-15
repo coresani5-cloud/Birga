@@ -204,6 +204,9 @@ class PCHub:
                 return
             self.agents.pop(name, None)
             self.last_seen = db.local_now().isoformat(timespec="seconds")
+            seen = db.kv_get("qurilma_oxirgi") or {}
+            seen[name] = db.now()
+            db.kv_set("qurilma_oxirgi", seen, sync=False)
             db.kv_set("pc_last_seen", self.last_seen)
             db.audit("pc:" + name, "disconnect", "")
 

@@ -48,6 +48,14 @@ def _install_self():
             winreg.SetValueEx(k, "MUDIR", 0, winreg.REG_SZ, f'"{exe}" --yashirin')
     except Exception as e:  # noqa
         logging.getLogger("mudir-app").warning("Avtomatik ishga tushirish yoqilmadi: %s", e)
+    # Nazoratchi: MUDIR qandaydir sabab bilan to'xtasa, Windows uni har 5 daqiqada qayta ishga tushiradi
+    # (ikkinchi nusxa ochilmaydi — `_single_instance`); qurilma doim ulangan turadi
+    try:
+        subprocess.run(["schtasks", "/create", "/f", "/tn", "MUDIR nazorat", "/sc", "minute", "/mo", "5",
+                        "/tr", f'"{exe}" --yashirin'], capture_output=True, timeout=30,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception as e:  # noqa
+        logging.getLogger("mudir-app").warning("Nazoratchi qo'shilmadi: %s", e)
     # eski Python agenti (setup.bat / setup.ps1) — ikki nusxa bir vaqtda ishlamasin
     startup = Path(os.getenv("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "MUDIR.vbs"
     if startup.exists():

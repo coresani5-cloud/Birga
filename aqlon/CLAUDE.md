@@ -85,6 +85,12 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   agent -> javob `voice.tts(human=True)` -> `voice.to_ogg` (imageio-ffmpeg, libopus) -> Telegram «ovozli xabar»; uzun javob matn ham.
 - **Telefon unumdorligi**: zarrachali yuz va avatar ~30 kadr/s, sahifa/yuz ko'rinmasa chizilmaydi, kam xotirali qurilmada
   `dpr<=1.5`, `shadowBlur` yo'q; ovoz Blob URL (eskisi bo'shatiladi); chatda ko'pi bilan 80 xabar.
+- **Server joyi (dekabr 2026 dan)**: Render workspace `mudir2` (`tea-dch2spuq1p3s73fvb4ag`), servis `mudir`
+  (`srv-dch2tnivcj2c739ngt10`) — **https://mudir-5sth.onrender.com**, bepul tarif (workspace'da yolg'iz — oyiga 750 soat yetadi),
+  autoDeploy o'chiq: push'dan keyin `trigger_deploy`. Eski `aqlon.onrender.com` (`srv-dc8gpl2fngtc7390qgv0`, «mudir space»)
+  bepul soat limiti tugab to'xtatilgan. **Server ko'chirilsa**: `aqlon/server-manzil.txt` ga yangi manzil -> workflow uni
+  relizga qo'yadi; kompyuter agenti (`server_url_loop`) va telefon (`Updater.checkServer`) har 5 daqiqada o'qib, standart
+  `…onrender.com` manzilda bo'lsa yangisiga o'zi o'tadi (qurilma kalitlari omborda — qayta ulash shart emas).
 - **Uyg'oqlik**: Render bepul tarifi 15 daqiqa so'rovsiz serverni uxlatadi. `deploy/keepalive/` — Cloudflare cron worker
   `mudir-uygoq` har 10 daqiqada `/healthz` ga so'rov yuboradi. PWA `api()` 502/503/504 yoki tarmoq xatosida ~70 s qayta urinadi va
   «Server uyg'onmoqda» yozuvini ko'rsatadi; ilova ochilganda `wakePing()`. Zaxira: `scheduler.self_ping` har 9 daqiqada `RENDER_EXTERNAL_URL/healthz`.

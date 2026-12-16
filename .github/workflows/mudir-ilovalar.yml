@@ -9,6 +9,7 @@ on:
     paths:
       - "aqlon/android/**"
       - "aqlon/pc_agent/**"
+      - "aqlon/server-manzil.txt"
       - ".github/workflows/mudir-ilovalar.yml"
   workflow_dispatch:
 
@@ -99,6 +100,8 @@ jobs:
           gh release upload mudir-latest "$RUNNER_TEMP/MUDIR.exe" --clobber
           echo "1.${GITHUB_RUN_NUMBER}" > "$RUNNER_TEMP/windows-versiya.txt"
           gh release upload mudir-latest "$RUNNER_TEMP/windows-versiya.txt" --clobber
+          # server ko'chirilsa: qurilmalar shu fayldagi yangi manzilga o'zi o'tadi (fayl bo'lmasa — hech narsa)
+          if [ -s "$GITHUB_WORKSPACE/aqlon/server-manzil.txt" ]; then gh release upload mudir-latest "$GITHUB_WORKSPACE/aqlon/server-manzil.txt" --clobber; fi
       - name: Xato jurnali
         if: failure()
         env:

@@ -62,7 +62,19 @@ object Updater {
         throw IllegalStateException("Juda ko'p yo'naltirish")
     }
 
+    /** Server ko'chirilsa: relizdagi `server-manzil.txt` — standart (…onrender.com) manzildagi ilova yangisiga o'zi o'tadi. */
+    private fun checkServer(ctx: Context) {
+        val new = open("$BASE/server-manzil.txt").inputStream.use { it.readBytes().decodeToString().trim().trimEnd('/') }
+        Cfg.init(ctx)
+        val cur = Cfg.server.trimEnd('/')
+        if (new.startsWith("https://") && !new.contains(' ') && new != cur && cur.contains(".onrender.com")) {
+            Cfg.server = new
+            Log.i(TAG, "Server manzili yangilandi: $cur -> $new")
+        }
+    }
+
     fun check(ctx: Context) {
+        try { checkServer(ctx) } catch (e: Exception) { Log.i(TAG, "server manzili: $e") }
         val cur = BuildConfigLite.version(ctx)
         val latest = open("$BASE/android-versiya.txt").inputStream.use { it.readBytes().decodeToString().trim() }
         if (latest.isEmpty() || !newer(latest, cur)) return

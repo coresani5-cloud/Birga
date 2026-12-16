@@ -31,7 +31,7 @@ from pathlib import Path
 
 import websockets
 
-DEFAULT_SERVER = "https://aqlon.onrender.com"
+DEFAULT_SERVER = "https://mudir-5sth.onrender.com"
 FROZEN = getattr(sys, "frozen", False)          # MUDIR.exe (PyInstaller) sifatida ishlayapti
 if sys.stdout is None:                          # oynasiz .exe da print() xato bermasin
     sys.stdout = open(os.devnull, "w", encoding="utf-8")
@@ -714,6 +714,7 @@ echo yuklab bolmadi >> "%MUDIRYDIR%\\yangilash.log"
 
 
 VERSION_URL = "https://github.com/coresani5-cloud/Birga/releases/download/mudir-latest/windows-versiya.txt"
+SERVER_FILE_URL = "https://github.com/coresani5-cloud/Birga/releases/download/mudir-latest/server-manzil.txt"
 
 
 def _vnum(v: str) -> tuple:
@@ -741,6 +742,26 @@ def auto_update_loop():
                 self_update()
         except Exception as e:  # noqa
             log.info("Yangilanish tekshiruvi: %s", type(e).__name__)
+        time.sleep(300)
+
+
+def server_url_loop():
+    """Server ko'chirilsa: relizdagi `server-manzil.txt` dagi yangi manzilga o'zi o'tadi (serverga bog'liq emas).
+    Faqat standart (…onrender.com) manzilda ishlayotgan qurilmalar o'zgaradi — qo'lda boshqa manzil qo'yilgan bo'lsa tegmaydi."""
+    import time
+    import urllib.request
+    time.sleep(30)
+    while True:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(SERVER_FILE_URL, headers={"User-Agent": "MUDIR"}), timeout=20) as r:
+                new = r.read(200).decode().strip().rstrip("/")
+            cur = str(CFG.get("server_url") or "").rstrip("/")
+            if new.startswith("https://") and " " not in new and new != cur and ".onrender.com" in cur:
+                CFG["server_url"] = new
+                _save_cfg()
+                log.info("Server manzili yangilandi: %s -> %s", cur, new)
+        except Exception as e:  # noqa
+            log.info("Server manzili tekshiruvi: %s", type(e).__name__)
         time.sleep(300)
 
 
@@ -1164,15 +1185,16 @@ async def main():
     await pair_loop()
     if "--pair-only" in sys.argv:          # install.bat: faqat ulash (kod ekranda ko'rinadi), keyin fon rejimida ishlaydi
         return
-    url = _agent_url()
     wake = make_wake()
     if wake:
         wake.start()
     threading.Thread(target=kuzatuv_loop, daemon=True).start()
     mudir_cctv.init(CFG, _save_cfg, BASE)
     threading.Thread(target=auto_update_loop, daemon=True).start()
+    threading.Thread(target=server_url_loop, daemon=True).start()
     while True:
         sender = events = kuz = None
+        url = _agent_url()                 # har ulanishda — server manzili o'zgargan bo'lishi mumkin
         try:
             async with websockets.connect(url, max_size=50 * 1024 * 1024, ping_interval=25) as ws:
                 log.info("Serverga ulandi: %s", CFG["server_url"])

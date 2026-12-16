@@ -8,7 +8,7 @@ import android.os.Looper
 
 /** Ilova sozlamalari (server manzili, qurilma kaliti, ulash kodi, ovoz). */
 object Cfg {
-    const val DEFAULT_SERVER = "https://aqlon.onrender.com"
+    const val DEFAULT_SERVER = "https://mudir-5sth.onrender.com"
     private var p: SharedPreferences? = null
 
     fun init(ctx: Context) {

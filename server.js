@@ -499,7 +499,7 @@ app.post('/api/auth/send-email', rateLimit('email', 8, 3600e3), wrap(async (req,
 
 // ===== 1c) EMAIL + KOD bilan kirish (asosiy usul) =====
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
-const EMAIL_PER_DAY = Number(process.env.EMAIL_PER_DAY) || 10;
+const EMAIL_PER_DAY = Number(process.env.EMAIL_PER_DAY) || 40;
 const EMAIL_PER_IP_DAY = Number(process.env.EMAIL_PER_IP_DAY) || 300; // CGNAT: bitta IP ortida yuzlab foydalanuvchi bo'lishi mumkin
 const normEmail = (e) => String(e || '').trim().toLowerCase();
 async function mailCode(email, code, lang, extra = '') {

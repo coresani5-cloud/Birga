@@ -50,19 +50,38 @@ async def no_stale_shell(request: Request, call_next):
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
-_fails: dict[str, list[float]] = {}   # IP -> noto'g'ri urinishlar vaqti
+_fails: dict[str, list[float]] = {}   # kalit -> noto'g'ri urinishlar vaqti
+WINDOW = 600                          # 10 daqiqa
+LOGIN_MAX = 8                         # login: bitta IP + email uchun
+TOKEN_MAX = 120                       # fon so'rovlaridagi eski token: login'ga TA'SIR QILMAYDI, faqat shu bucket
 
 
-def _check_ip(ip: str):
+def _count(key: str) -> int:
     now = time.time()
-    _fails[ip] = [t for t in _fails.get(ip, []) if now - t < 600]
-    if len(_fails[ip]) >= 5:
-        raise HTTPException(429, "Juda ko'p noto'g'ri urinish. 10 daqiqadan keyin qayta urining.")
+    arr = [t for t in _fails.get(key, []) if now - t < WINDOW]
+    if arr:
+        _fails[key] = arr
+    else:
+        _fails.pop(key, None)
+    return len(arr)
 
 
-def _fail(ip: str):
-    _fails.setdefault(ip, []).append(time.time())
+def _check_ip(ip: str, who: str = "", kind: str = "login"):
+    """kind="login": faqat login urinishlari (IP+email bo'yicha) sanaladi; kind="token": ilovaning fon so'rovlari."""
+    key = f"{kind}:{ip}:{who.strip().lower()}" if kind == "login" else f"token:{ip}"
+    if _count(key) >= (LOGIN_MAX if kind == "login" else TOKEN_MAX):
+        raise HTTPException(429, "Juda ko'p noto'g'ri urinish. Birozdan keyin (≈10 daqiqa) qayta urining.",
+                            headers={"Retry-After": str(WINDOW)})
+
+
+def _fail(ip: str, who: str = "", kind: str = "login"):
+    key = f"{kind}:{ip}:{who.strip().lower()}" if kind == "login" else f"token:{ip}"
+    _fails.setdefault(key, []).append(time.time())
     db.audit("api", "auth_fail", ip)
+
+
+def _clear(ip: str, who: str = ""):
+    _fails.pop(f"login:{ip}:{who.strip().lower()}", None)
 
 
 def _token_ok(tok: str) -> bool:
@@ -72,9 +91,9 @@ def _token_ok(tok: str) -> bool:
 
 def auth(request: Request, authorization: str = Header(default="")):
     ip = request.client.host if request.client else "?"
-    _check_ip(ip)
+    _check_ip(ip, kind="token")
     if not _token_ok(authorization.replace("Bearer ", "").strip()):
-        _fail(ip)
+        _fail(ip, kind="token")
         raise HTTPException(401, "Ruxsat yo'q")
 
 
@@ -122,16 +141,19 @@ async def login(body: dict, request: Request):
     """Email + parol (doimiy sessiya kaliti qaytadi) yoki kirish kaliti (AQLON_BOSS_TOKEN) bilan kirish."""
     from . import account
     ip = request.client.host if request.client else "?"
-    _check_ip(ip)
+    who = str(body.get("email") or "")
+    _check_ip(ip, who)
     if body.get("email"):
         if not account.check(body.get("email", ""), body.get("password", "")):
-            _fail(ip)
+            _fail(ip, who)
             raise HTTPException(401, "Email yoki parol noto'g'ri")
+        _clear(ip, who)
         tok = account.new_session(request.headers.get("user-agent", ""))
         return {"ok": True, "token": tok, "email": account.get()["email"], "owner": settings.owner}
     if not body.get("token") or not hmac.compare_digest(str(body.get("token")), settings.boss_token):
-        _fail(ip)
+        _fail(ip, who)
         raise HTTPException(401, "Kalit noto'g'ri")
+    _clear(ip, who)
     return {"ok": True, "token": body["token"], "owner": settings.owner, "akkaunt_bor": bool(account.get())}
 
 

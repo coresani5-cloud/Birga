@@ -841,6 +841,7 @@ async function api(path, opt = {}) {
   if (!r.ok) {
     let d = data && data.detail;
     if (Array.isArray(d)) d = d.map(x => x.msg).join('; ');
+    if (!d && r.status === 429) d = "Juda ko'p urinish. Bir necha daqiqadan keyin qayta urining.";
     throw new Error(d || ('Xato: ' + r.status));
   }
   return data;

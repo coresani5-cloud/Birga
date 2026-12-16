@@ -199,7 +199,7 @@ async function sendCode(isResend) {
   try {
     const r = await api('/api/auth/email/send', { body: { email } });
     auth.email = r.email; store.set('birga_email', r.email);
-    $('#code-target').textContent = r.email;
+    $('#code-target').textContent = r.email; triedCodes.clear();
     boxes.forEach((i) => (i.value = '')); $('#code-err').textContent = '';
     if (r.devCode) { $('#dev-code').innerHTML = `${esc(t('dev_code_email'))} <b>${r.devCode}</b>`; $('#dev-code').classList.remove('hidden'); }
     else $('#dev-code').classList.add('hidden');
@@ -251,11 +251,15 @@ boxes.forEach((inp, i) => {
 // Pochtadan nusxalangan kodni avtomatik qo'yish (sahifaga qaytganda)
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || $('#step-code').classList.contains('hidden') || boxes.some((b) => b.value)) return;
-  try { const txt = await navigator.clipboard.readText(); const m = (txt || '').match(/\b\d{5}\b/); if (m) fillCode(m[0]); } catch {}
+  try { const txt = await navigator.clipboard.readText(); const m = (txt || '').match(/\b\d{5}\b/); if (m && !triedCodes.has(m[0])) fillCode(m[0]); } catch {}
 });
 let verifying = false;
+// Bir xil kod ikki marta yuborilmaydi: aks holda eski/noto'g'ri kod buferdan qayta-qayta tekshirilib, urinishlar tugab "429" chiqardi
+const triedCodes = new Set();
 async function verifyCode(code) {
-  if (verifying) return; verifying = true;
+  if (verifying) return;
+  if (triedCodes.has(code)) { $('#code-err').textContent = t('err'); boxes.forEach((b) => (b.value = '')); boxes[0].focus(); return; }
+  verifying = true; triedCodes.add(code);
   $('#code-err').textContent = '';
   try {
     const r = await api('/api/auth/email/verify', { body: { email: auth.email, code } });
@@ -264,6 +268,7 @@ async function verifyCode(code) {
     loginDone(r);
   } catch (e) {
     $('#code-err').textContent = e.message;
+    if (e.status === 429) { clearInterval(auth.timer); auth.wait = 0; updateResend(); } // urinishlar tugadi — darrov yangi kod so'rash mumkin
     const cb = $('#code-boxes'); cb.classList.remove('shake'); void cb.offsetWidth; cb.classList.add('shake');
     boxes.forEach((b) => (b.value = '')); boxes[0].focus();
   } finally { verifying = false; }
@@ -7027,7 +7032,7 @@ sendCode = async function (isResend) {
   try {
     const r = await api('/api/auth/email/send', { body: { email } });
     auth.email = r.email; store.set('birga_email', r.email);
-    $('#code-target').textContent = r.email;
+    $('#code-target').textContent = r.email; triedCodes.clear();
     boxes.forEach((i) => (i.value = '')); $('#code-err').textContent = '';
     if (r.devCode) { $('#dev-code').innerHTML = `${esc(t('dev_code_email'))} <b>${r.devCode}</b>`; $('#dev-code').classList.remove('hidden'); }
     else $('#dev-code').classList.add('hidden');

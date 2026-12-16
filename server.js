@@ -207,14 +207,21 @@ app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d', immutable: true,
 
 // IP bo'yicha cheklov
 const hits = new Map();
-function rateLimit(key, max, windowMs) {
+function rateLimit(key, max, windowMs, by) {
+  // by(req) — qo'shimcha identifikator (masalan email): mobil operatorlarda ko'p foydalanuvchi bitta IP'dan chiqadi (CGNAT),
+  // shuning uchun faqat IP bo'yicha cheklov begona odamlarni ham bloklab "429" qaytarardi.
   return (req, res, next) => {
-    const k = key + ':' + req.ip; const t = now();
+    const k = key + ':' + req.ip + (by ? ':' + (by(req) || '') : ''); const t = now();
     const arr = (hits.get(k) || []).filter((x) => t - x < windowMs);
-    if (arr.length >= max) return res.status(429).json({ error: tr(req.body?.lang || req.query.lang, 'Juda ko‘p urinish. Birozdan keyin qayta urinib ko‘ring', 'Слишком много попыток. Попробуйте позже', 'Too many attempts. Please try again later') });
+    if (arr.length >= max) {
+      res.set('Retry-After', String(Math.ceil((windowMs - (t - arr[0])) / 1000)));
+      return res.status(429).json({ error: tr(req.body?.lang || req.query.lang, 'Juda ko‘p urinish. Birozdan keyin qayta urinib ko‘ring', 'Слишком много попыток. Попробуйте позже', 'Too many attempts. Please try again later') });
+    }
     arr.push(t); hits.set(k, arr); next();
   };
 }
+setInterval(() => { const t = now(); for (const [k, a] of hits) if (!a.length || t - a[a.length - 1] > 7200e3) hits.delete(k); }, 600e3).unref?.();
+const byEmail = (req) => String(req.body?.email || '').trim().toLowerCase();
 
 function rateOk(k, max, windowMs) { const t = now(); const arr = (hits.get(k) || []).filter((x) => t - x < windowMs); if (arr.length >= max) return false; arr.push(t); hits.set(k, arr); return true; }
 
@@ -492,8 +499,8 @@ app.post('/api/auth/send-email', rateLimit('email', 8, 3600e3), wrap(async (req,
 
 // ===== 1c) EMAIL + KOD bilan kirish (asosiy usul) =====
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
-const EMAIL_PER_DAY = Number(process.env.EMAIL_PER_DAY) || 10;
-const EMAIL_PER_IP_DAY = Number(process.env.EMAIL_PER_IP_DAY) || 30;
+const EMAIL_PER_DAY = Number(process.env.EMAIL_PER_DAY) || 40;
+const EMAIL_PER_IP_DAY = Number(process.env.EMAIL_PER_IP_DAY) || 300; // CGNAT: bitta IP ortida yuzlab foydalanuvchi bo'lishi mumkin
 const normEmail = (e) => String(e || '').trim().toLowerCase();
 async function mailCode(email, code, lang, extra = '') {
   const subj = tr(lang, 'Birga kirish kodi', 'Код входа Birga', 'Your Birga code');
@@ -504,7 +511,8 @@ async function mailCode(email, code, lang, extra = '') {
 async function issueEmailCode(req, res, key, email) {
   const lang = req.body.lang;
   const prev = await db.get('SELECT * FROM codes WHERE phone=?', [key]);
-  if (prev && now() - prev.sent_at < 60_000) return res.status(429).json({ email, error: tr(lang, 'Kod yuborilgan. Biroz kuting', 'Код уже отправлен. Подождите', 'Code already sent. Please wait'), wait: Math.ceil((60_000 - (now() - prev.sent_at)) / 1000) });
+  // urinishlar tugagan kod baribir yaroqsiz — yangisini kutmasdan berish mumkin
+  if (prev && prev.attempts < 10 && now() - prev.sent_at < 60_000) return res.status(429).json({ email, error: tr(lang, 'Kod yuborilgan. Biroz kuting', 'Код уже отправлен. Подождите', 'Code already sent. Please wait'), wait: Math.ceil((60_000 - (now() - prev.sent_at)) / 1000) });
   const day = now() - 24 * 3600e3;
   const byMail = (await db.get('SELECT COUNT(*) AS c FROM sms_log WHERE phone=? AND at>?', [key, day])).c;
   const byIp = (await db.get("SELECT COUNT(*) AS c FROM sms_log WHERE ip=? AND country='EMAIL' AND at>?", [req.ip, day])).c;
@@ -553,7 +561,7 @@ async function checkEmailCode(req, res, key) {
   const row = await db.get('SELECT * FROM codes WHERE phone=?', [key]);
   if (!row) { res.status(400).json({ error: tr(lang, 'Avval kod so‘rang', 'Сначала запросите код', 'Request a code first') }); return false; }
   if (row.expires < now()) { res.status(400).json({ error: tr(lang, 'Kod muddati tugagan. Yangi kod so‘rang', 'Срок кода истёк. Запросите новый', 'The code has expired. Request a new one') }); return false; }
-  if (row.attempts >= 5) { res.status(429).json({ error: tr(lang, 'Urinishlar ko‘p. Yangi kod so‘rang', 'Слишком много попыток. Запросите новый код', 'Too many attempts. Request a new code') }); return false; }
+  if (row.attempts >= 10) { res.status(429).json({ error: tr(lang, 'Urinishlar ko‘p. Yangi kod so‘rang', 'Слишком много попыток. Запросите новый код', 'Too many attempts. Request a new code') }); return false; }
   if (!crypto.timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(hash(key + code)))) {
     await db.run('UPDATE codes SET attempts=attempts+1 WHERE phone=?', [key]);
     res.status(400).json({ error: tr(lang, 'Kod noto‘g‘ri', 'Неверный код', 'Wrong code') }); return false;
@@ -561,12 +569,12 @@ async function checkEmailCode(req, res, key) {
   await db.run('DELETE FROM codes WHERE phone=?', [key]);
   return true;
 }
-app.post('/api/auth/email/send', rateLimit('email', 12, 3600e3), wrap(async (req, res) => {
+app.post('/api/auth/email/send', rateLimit('esendip', 120, 3600e3), rateLimit('esend', 12, 3600e3, byEmail), wrap(async (req, res) => {
   const email = normEmail(req.body.email);
   if (!EMAIL_RE.test(email)) return res.status(400).json({ error: tr(req.body.lang, 'Email manzil noto‘g‘ri', 'Неверный email', 'Invalid email address') });
   await issueEmailCode(req, res, 'mail:' + email, email);
 }));
-app.post('/api/auth/email/verify', rateLimit('verify', 30, 3600e3), wrap(async (req, res) => {
+app.post('/api/auth/email/verify', rateLimit('everifyip', 300, 3600e3), rateLimit('everify', 30, 3600e3, byEmail), wrap(async (req, res) => {
   const lang = req.body.lang;
   const email = normEmail(req.body.email);
   if (!EMAIL_RE.test(email)) return res.status(400).json({ error: tr(lang, 'Email manzil noto‘g‘ri', 'Неверный email', 'Invalid email address') });
@@ -604,7 +612,7 @@ app.post('/api/auth/verify', rateLimit('verify', 30, 3600e3), wrap(async (req, r
   const row = phone && await db.get('SELECT * FROM codes WHERE phone=?', [phone]);
   if (!row) return res.status(400).json({ error: tr(lang, 'Avval kod so‘rang', 'Сначала запросите код', 'Request a code first') });
   if (row.expires < now()) return res.status(400).json({ error: tr(lang, 'Kod muddati tugagan. Yangi kod so‘rang', 'Срок кода истёк. Запросите новый', 'The code has expired. Request a new one') });
-  if (row.attempts >= 5) return res.status(429).json({ error: tr(lang, 'Urinishlar ko‘p. Yangi kod so‘rang', 'Слишком много попыток. Запросите новый код', 'Too many attempts. Request a new code') });
+  if (row.attempts >= 10) return res.status(429).json({ error: tr(lang, 'Urinishlar ko‘p. Yangi kod so‘rang', 'Слишком много попыток. Запросите новый код', 'Too many attempts. Request a new code') });
   if (!crypto.timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(hash(phone + code)))) {
     await db.run('UPDATE codes SET attempts=attempts+1 WHERE phone=?', [phone]);
     return res.status(400).json({ error: tr(lang, 'Kod noto‘g‘ri', 'Неверный код', 'Wrong code') });

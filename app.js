@@ -7043,7 +7043,11 @@ sendCode = async function (isResend) {
     if (isResend) toast(t('code_resent'));
   } catch (e) {
     if (e.data?.wait) { auth.email = e.data.email || email; $('#code-target').textContent = auth.email; showStep('code'); startResendTimer(e.data.wait); }
-    else toast(e.message, 3500);
+    else if (e.status === 429) { // limit: foydalanuvchi boshqa email bilan darrov davom eta olsin
+      const hint = { uz: 'Boshqa email bilan kirib ko‘ring', ru: 'Попробуйте войти с другим email', en: 'Try another email address' }[LANG] || 'Try another email address';
+      toast(`${e.message} — ${hint}`, 5000);
+      showStep('email'); const em = $('#email'); if (em) { em.select?.(); em.focus?.(); }
+    } else toast(e.message, 3500);
   } finally { btn.disabled = false; btn.classList.remove('loading'); }
 };
 {

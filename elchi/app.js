@@ -74,7 +74,7 @@ iconize(document.body);
 
 /* ================= Katalog ================= */
 const CENTER = { lat: 41.3111, lng: 69.2797 }; // Toshkent
-const BRANDS = [
+const BASE_BRANDS = [
   { id: 'HydroPlast', name: 'HydroPlast', short: 'HydroPlast', color: '#1951fc' },
   { id: 'WaterPro', name: 'WaterPro', short: 'WaterPro', color: '#0ea5c6' },
   { id: 'Sanicore', name: 'Sanicore va boshqa kompaniyalar', short: 'Sanicore+', color: '#6d5dfc' },
@@ -144,7 +144,7 @@ function products() {
   if (_pver === _ver) return _products;
   const ov = C.docs.product || {}; const out = [];
   for (const b of BASE_PRODUCTS) { const o = ov[b.id]; if (o?.deleted) continue; out.push(o ? { ...b, ...o.data, id: b.id } : b); }
-  for (const [id, o] of Object.entries(ov)) if (!o.deleted && !BASE_PRODUCTS.some(b => b.id === id)) out.push({ ...o.data, id });
+  for (const [id, o] of Object.entries(ov)) if (!o.deleted && !BASE_PRODUCTS.some(b => b.id === id)) out.push({ ...o.data, id, _by: o.user_id });
   _products = out; _pver = _ver; return out;
 }
 const product = id => products().find(p => p.id === id);
@@ -153,14 +153,16 @@ const allOrders = () => docsOf('order');
 const orders = () => allOrders().filter(o => o.status !== 'draft');
 const draftOrders = () => allOrders().filter(o => o.status === 'draft' && o.items?.length);
 const userName = id => C.users.find(u => u.id === id)?.name || '—';
-const brandOf = id => BRANDS.find(b => b.id === id) || BRANDS[2];
+const BRAND_COLORS = ['#f59e0b', '#ef4444', '#10b981', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316'];
+const brands = () => [...BASE_BRANDS, ...docsOf('brand').sort((a, b) => (a.created || 0) - (b.created || 0)).map(b => ({ id: b.id, name: b.name, short: b.short || b.name, color: b.color || '#f59e0b', _by: b._by }))];
+const brandOf = id => brands().find(b => b.id === id) || brands()[2];
 const pIcon = p => { const c = p?.cat || ''; if (CAT_ICON[c]) return CAT_ICON[c]; const l = c.toLowerCase();
   return /труб|quvur/.test(l) ? '📏' : /кран|kran|вентил/.test(l) ? '🚰' : /канализ|pvc/.test(l) ? '🕳️' : /коллектор|безопас/.test(l) ? '🔥' : /ёмкост/.test(l) ? '🛢️' : /фитинг|fiting/.test(l) ? '🔩' : '📦'; };
 const mediaURL = k => '/api/media/' + k;
 function pImgHTML(p, cls = 'pimg') { return p.img ? `<img class="${cls}" data-pimg="${esc(p.img)}" alt="" loading="lazy">` : `<span class="${cls} pimg-ph">${pIcon(p)}</span>`; }
 async function hydrateImgs(root = document) {
   for (const im of $$('img[data-pimg]', root)) {
-    const v = im.dataset.pimg; im.removeAttribute('data-pimg');
+    const v = im.dataset.pimg; im.removeAttribute('data-pimg'); im.dataset.zoom = '1';
     im.onerror = () => im.replaceWith(Object.assign(document.createElement('span'), { className: im.className + ' pimg-ph', textContent: '📦' }));
     im.src = v.startsWith('idb:') ? (await blobURL(v.slice(4))) || mediaURL(v.slice(4)) : v.startsWith('media:') ? (await blobURL(v.slice(6))) || mediaURL(v.slice(6)) : v;
   }
@@ -504,10 +506,10 @@ function renderHome() {
   const a = L0.active;
   $('#view-home').innerHTML = (LIGHT ? premiumHomeHTML() : '') + `
     <div class="grid g4">
-      <div class="stat"><span class="em">📍</span><div class="lbl">Bugungi tashriflar</div><div class="val">${tv.length}</div><div class="sub">Marshrut: ${done}/${rids.length}</div></div>
-      <div class="stat"><span class="em">🧾</span><div class="lbl">Bugungi zakazlar</div><div class="val">${todayOrd.length}</div><div class="sub">${todayOrd.reduce((s, o) => s + o.items.length, 0)} pozitsiya</div></div>
-      <div class="stat"><span class="em">📦</span><div class="lbl">Topshirilmagan</div><div class="val">${newOrders.length}</div><div class="sub">korxonaga olib borish</div></div>
-      <div class="stat"><span class="em">🏪</span><div class="lbl">Mijozlar bazasi</div><div class="val">${clients().length}</div><div class="sub">umumiy</div></div>
+      <div class="stat" data-go="visits"><span class="em">📍</span><div class="lbl">Bugungi tashriflar</div><div class="val">${tv.length}</div><div class="sub">Marshrut: ${done}/${rids.length}</div></div>
+      <div class="stat" data-go="orders-today"><span class="em">🧾</span><div class="lbl">Bugungi zakazlar</div><div class="val">${todayOrd.length}</div><div class="sub">${todayOrd.reduce((s, o) => s + o.items.length, 0)} pozitsiya</div></div>
+      <div class="stat" data-go="orders-new"><span class="em">📦</span><div class="lbl">Topshirilmagan</div><div class="val">${newOrders.length}</div><div class="sub">korxonaga olib borish</div></div>
+      <div class="stat" data-go="clients"><span class="em">🏪</span><div class="lbl">Mijozlar bazasi</div><div class="val">${clients().length}</div><div class="sub">umumiy</div></div>
     </div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card">
@@ -700,11 +702,29 @@ const MAP_PROVIDERS = {
 const mapCfg = () => { const c = C.settings?.map; return c && MAP_PROVIDERS[c.provider] && (c.provider === 'osm' || c.key) ? c : { provider: 'osm', key: '' }; };
 const tileURL = (cfg, z = 12, x = 2701, y = 1529) => MAP_PROVIDERS[cfg.provider].url.replace('{k}', encodeURIComponent(cfg.key || '')).replace('{s}', 'a').replace('{r}', '').replace('{z}', z).replace('{x}', x).replace('{y}', y);
 const MAPS = new Set();
+// Xarita ko'rinishi (har telefonda o'zi saqlanadi): qorong'i | yorug' | sputnik
+const MAP_MODES = [['dark', '🌙', 'Qorong‘i'], ['light', '☀️', 'Yorug‘'], ['sat', '🛰️', 'Sputnik']];
+let mapMode = LS.get('elchi-mapmode', 'dark');
 function tiles(m) {
   const cfg = mapCfg(), p = MAP_PROVIDERS[cfg.provider];
   if (m._elTiles) m.removeLayer(m._elTiles);
-  m._elTiles = L.tileLayer(p.url.replace('{k}', encodeURIComponent(cfg.key || '')), { maxZoom: 19, ...p.opt }).addTo(m);
-  m.getContainer().classList.toggle('map-dim', !!p.dim);
+  if (m._elLabels) { m.removeLayer(m._elLabels); m._elLabels = null; }
+  if (mapMode === 'sat') {
+    m._elTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18 }).addTo(m);
+    m._elLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18 }).addTo(m);
+  } else if (mapMode === 'light') {
+    m._elTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, subdomains: 'abc' }).addTo(m);
+  } else m._elTiles = L.tileLayer(p.url.replace('{k}', encodeURIComponent(cfg.key || '')), { maxZoom: 19, ...p.opt }).addTo(m);
+  m.getContainer().classList.toggle('map-dim', mapMode === 'dark' && !!p.dim);
+  if (m.attributionControl) { m.removeControl(m.attributionControl); m.attributionControl = null; }   // pastdagi bayroq va yozuv
+  if (!m._elModeCtl) {
+    const Ctl = L.Control.extend({ onAdd() {
+      const box = L.DomUtil.create('div', 'map-modes'); L.DomEvent.disableClickPropagation(box);
+      box.innerHTML = MAP_MODES.map(([k, e, t]) => `<button data-mm="${k}" title="${t}" class="${k === mapMode ? 'on' : ''}">${e}</button>`).join('');
+      box.onclick = ev => { const b = ev.target.closest('[data-mm]'); if (!b) return; mapMode = b.dataset.mm; LS.set('elchi-mapmode', mapMode); refreshTiles(); };
+      return box; } });
+    m._elModeCtl = new Ctl({ position: 'topleft' }).addTo(m);
+  } else $$('.map-modes [data-mm]', m.getContainer()).forEach(b => b.classList.toggle('on', b.dataset.mm === mapMode));
   MAPS.add(m); m.on('unload', () => MAPS.delete(m));
 }
 function refreshTiles() { if (typeof L !== 'undefined') MAPS.forEach(m => { try { tiles(m); } catch { MAPS.delete(m); } }); }
@@ -730,7 +750,7 @@ function openMapSettings() {
     img.src = tileURL(cfg);
     if (typeof L !== 'undefined') {
       const p = MAP_PROVIDERS[cfg.provider];
-      if (!pm) pm = L.map('msPrev', { zoomControl: false }).setView([(pos || CENTER).lat, (pos || CENTER).lng], 13);
+      if (!pm) pm = L.map('msPrev', { zoomControl: false, attributionControl: false }).setView([(pos || CENTER).lat, (pos || CENTER).lng], 13);
       if (pm._t) pm.removeLayer(pm._t);
       pm._t = L.tileLayer(p.url.replace('{k}', encodeURIComponent(cfg.key || '')), { maxZoom: 19, ...p.opt }).addTo(pm);
       pm.getContainer().classList.toggle('map-dim', !!p.dim); setTimeout(() => pm.invalidateSize(), 100);
@@ -801,8 +821,28 @@ function optimizeRoute() {
 }
 
 /* ================= Shu yerdaman ================= */
-function openSheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').classList.remove('hidden'); $('#sheetBg').classList.remove('hidden'); }
-function closeSheet() { $('#sheet').classList.add('hidden'); $('#sheetBg').classList.add('hidden'); }
+/* «Orqaga» tugmasi (telefon): avval ochiq oyna/rasm yopiladi, keyin oldingi sahifa; ilovadan birdaniga chiqib ketmaydi */
+let popSkip = 0, navWhilePop = null, popFrom = '';   // oyna yopilayotganda boshqa sahifaga o'tilsa — orqaga qaytish uni bekor qilmasin
+const ovPush = name => { if (history.state?.ov !== name) history.pushState({ ov: name }, ''); };
+const ovPop = name => { if (history.state?.ov === name) { popSkip++; popFrom = location.hash; history.back(); } };
+function openSheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').classList.remove('hidden'); $('#sheetBg').classList.remove('hidden'); ovPush('sheet'); }
+function closeSheet(fromPop) {
+  const open = !$('#sheet').classList.contains('hidden');
+  $('#sheet').classList.add('hidden'); $('#sheetBg').classList.add('hidden');
+  if (open && fromPop !== true) ovPop('sheet');
+}
+function openLightbox(src, title) {
+  let lb = $('#lightbox');
+  if (!lb) { lb = document.createElement('div'); lb.id = 'lightbox'; lb.className = 'lightbox'; document.body.appendChild(lb);
+    lb.onclick = e => { if (!e.target.closest('.lb-img')) closeLightbox(); }; }
+  lb.innerHTML = `<button class="lb-x" aria-label="Yopish">✕</button><img class="lb-img" src="${esc(src)}" alt="">${title ? `<div class="lb-t">${esc(title)}</div>` : ''}`;
+  $('.lb-x', lb).onclick = () => closeLightbox();
+  lb.classList.add('on'); ovPush('lightbox');
+}
+function closeLightbox(fromPop) {
+  const lb = $('#lightbox'); if (!lb || !lb.classList.contains('on')) return false;
+  lb.classList.remove('on'); if (fromPop !== true) ovPop('lightbox'); return true;
+}
 async function openCheckin(presetId) {
   if (L0.active) { location.hash = '#visit'; return toast('Avval joriy tashrifni yakunlang'); }
   if (L0.ready && presetId === undefined && curView !== 'visit') { location.hash = '#visit'; return; }
@@ -861,7 +901,7 @@ function selectShop(clientId, p, d) {
 function startVisit() {
   const r = L0.ready; if (!r) return;
   L0.active = { id: 'v' + rid(), orderId: 'o' + rid(), clientId: r.clientId, start: Date.now(), lat: r.lat, lng: r.lng, acc: r.acc, distance: r.distance, real: r.real,
-    result: '', rating: 0, items: {}, competitors: [], competitorNote: '', complaint: '', note: '', photos: [], audios: [], payment: 0, catOpen: true };
+    result: '', rating: 0, items: {}, notes: {}, competitors: [], competitorNote: '', complaint: '', note: '', photos: [], audios: [], payment: 0, catOpen: true };
   L0.ready = null; saveLocal(); ping(true); renderVisit(); updateActiveUI();
   toast('Tashrif boshlandi — vaqt hisoblanmoqda ⏱️');
   setTimeout(() => $('#pickerCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
@@ -875,10 +915,39 @@ function saveDraft(now) {
     const a = L0.active; if (!a) return;
     const ids = Object.keys(a.items); const cl = client(a.clientId);
     if (ids.length) putDoc('order', a.orderId, { clientId: a.clientId, clientName: cl?.name || '', clientAddress: cl?.address || '', clientPhone: cl?.phone || '', visitId: a.id, agentName: me().name, date: Date.now(), status: 'draft',
-      items: ids.map(id => { const p = product(id); return { pid: id, brand: p?.brand || '', name: p?.name || id, sku: p?.sku || '', unit: p?.unit || 'dona', qty: a.items[id], price: p?.price || 0 }; }) });
+      items: ids.map(id => { const p = product(id); return { pid: id, brand: p?.brand || '', name: p?.name || id, sku: p?.sku || '', unit: p?.unit || 'dona', qty: a.items[id], price: p?.price || 0, note: (a.notes || {})[id] || '' }; }) });
     else if (C.docs.order?.[a.orderId] && !C.docs.order[a.orderId].deleted) putDoc('order', a.orderId, { status: 'draft', items: [] }, true);
   };
   if (now) run(); else draftTimer = setTimeout(run, 1200);
+}
+
+/* Oxirgi tashriflarni tahrirlash / o'chirish */
+function editVisit(id) {
+  const v = getDoc('visit', id); if (!v || v._by !== me().id) return toast('Faqat o‘z tashrifingizni tahrirlay olasiz');
+  const ds = t => { if (!t) return ''; const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const res = RESULTS.includes(v.result) || !v.result ? RESULTS : [v.result, ...RESULTS];
+  openSheet(`<h2>✏️ Tashrifni tahrirlash</h2><p><b>${esc(client(v.clientId)?.name || v.clientName)}</b><br><span class="small muted">${fmtDate(v.start)} · ${fmtTime(v.start)}</span></p>
+    <div class="field"><label>Natija</label><select class="input" id="veRes">${res.map(r => `<option ${r === v.result ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
+    <div class="field"><label>Izoh</label><textarea class="input" id="veNote" rows="3">${esc(v.note || '')}</textarea></div>
+    <div class="field"><label>Keyingi tashrif</label><input class="input" id="veNext" type="date" value="${ds(v.nextVisit)}"></div>
+    <div class="row" style="gap:8px"><button class="btn btn-primary grow" id="veSave">💾 Saqlash</button><button class="btn btn-ghost" data-close>Bekor</button></div>`);
+  $('#veSave').onclick = () => {
+    const nv = $('#veNext').value ? new Date($('#veNext').value + 'T09:00').getTime() : null;
+    putDoc('visit', id, { ...v, result: $('#veRes').value, note: $('#veNote').value.trim(), nextVisit: nv });
+    const cl = client(v.clientId);
+    const latest = myVisits().filter(x => x.clientId === v.clientId).sort((a, b) => b.start - a.start)[0];
+    if (cl && latest && latest.id === id) putDoc('client', cl.id, { ...cl, nextVisit: nv });
+    bump(); closeSheet(); route(true); toast('Tashrif yangilandi');
+  };
+}
+function deleteVisit(id) {
+  const v = getDoc('visit', id); if (!v || v._by !== me().id) return toast('Faqat o‘z tashrifingizni o‘chira olasiz');
+  const o = v.orderId && getDoc('order', v.orderId);
+  const withOrder = o && o.status === 'new';
+  if (!confirm(`“${client(v.clientId)?.name || v.clientName}” tashrifi o‘chirilsinmi?${withOrder ? '\nUnga bog‘liq yangi zakaz ham o‘chiriladi.' : ''}`)) return;
+  putDoc('visit', id, v, true);
+  if (withOrder) putDoc('order', o.id, o, true);
+  bump(); route(true); toast('Tashrif o‘chirildi');
 }
 
 /* ================= Tashrif ekrani ================= */
@@ -893,7 +962,9 @@ function renderVisit() {
         <p class="muted">Do‘konga kelganingizda “Shu yerdaman” tugmasini bosing va do‘konni tanlang.</p>
         <button class="btn btn-primary js-checkin" style="font-size:17px;padding:15px 26px">📍 Shu yerdaman</button></div>
       <div class="card"><div class="card-h"><h3>Oxirgi tashriflarim</h3></div>
-        ${last.length ? `<ul class="timeline">${last.map(v => `<li><span class="tm">${fmtTime(v.start)}</span><div class="grow"><a href="#client/${esc(v.clientId)}"><b>${esc(client(v.clientId)?.name || v.clientName)}</b></a> · ${fmtMin(v.durationSec)}<div class="small muted">${fmtDate(v.start)} · ${esc(v.result || '')}</div></div></li>`).join('')}</ul>` : '<div class="empty small">Hali tashrif yo‘q</div>'}</div>`;
+        ${last.length ? `<ul class="timeline">${last.map(v => `<li><span class="tm">${fmtTime(v.start)}</span><div class="grow"><a href="#client/${esc(v.clientId)}"><b>${esc(client(v.clientId)?.name || v.clientName)}</b></a> · ${fmtMin(v.durationSec)}<div class="small muted">${fmtDate(v.start)} · ${esc(v.result || '')}${v.note ? ' · ' + esc(v.note) : ''}</div></div><div class="v-act"><button class="btn btn-sm btn-ghost" data-vedit="${esc(v.id)}" title="Tahrirlash">✏️</button><button class="btn btn-sm btn-ghost" data-vdel="${esc(v.id)}" title="O‘chirish">🗑️</button></div></li>`).join('')}</ul>` : '<div class="empty small">Hali tashrif yo‘q</div>'}</div>`;
+    $$('[data-vedit]', el).forEach(b => b.onclick = () => editVisit(b.dataset.vedit));
+    $$('[data-vdel]', el).forEach(b => b.onclick = () => deleteVisit(b.dataset.vdel));
     return;
   }
   const cid = a ? a.clientId : r.clientId;
@@ -977,7 +1048,7 @@ function renderVisit() {
   $('#endVisit').onclick = $('#endVisit2').onclick = endVisit;
   $('#cancelVisit').onclick = cancelVisit;
   $('#payBtn').onclick = () => { A().payment = Math.max(0, +$('#payAmt').value || 0); saveLocal(); toast(A().payment ? 'To‘lov qayd etildi: ' + money(A().payment) : 'To‘lov olib tashlandi'); };
-  const rl = $('#repeatLast'); if (rl) rl.onclick = () => { lo.items.forEach(i => { if (product(i.pid)) A().items[i.pid] = i.qty; }); saveLocal(); saveDraft(); drawSelected(); drawPicker(); toast('Oxirgi zakaz qo‘shildi — miqdorlarni tekshiring'); };
+  const rl = $('#repeatLast'); if (rl) rl.onclick = () => { lo.items.forEach(i => { if (product(i.pid)) { A().items[i.pid] = i.qty; if (i.note) (A().notes ||= {})[i.pid] = i.note; } }); saveLocal(); saveDraft(); drawSelected(); drawPicker(); toast('Oxirgi zakaz qo‘shildi — miqdorlarni tekshiring'); };
   $('#pkQ').oninput = e => { pkQ = e.target.value.toLowerCase(); drawPicker(); };
   $('#pkSel').onclick = () => { pkShowSel = !pkShowSel; $('#pkSel').textContent = pkShowSel ? 'Hammasi' : 'Faqat tanlanganlar'; drawPicker(); };
   drawSelected(); if (a.catOpen) drawPicker();
@@ -986,7 +1057,8 @@ function pkRowHTML(p, q) {
   const br = brandOf(p.brand);
   return `<div class="pk-row ${q ? 'on' : ''}" data-p="${esc(p.id)}"><div class="pk-img">${pImgHTML(p)}</div>
     <div class="pk-t"><div class="nm">${esc(p.name)}</div><div class="small"><span class="brand-chip" style="background:${br.color}">${esc(br.short)}</span>${p.sku ? ` <span class="muted">Kod: ${esc(p.sku)}</span>` : ''}${p.price ? ` · <b>${money(p.price)}</b>` : ''}</div></div>
-    ${q ? `<div class="qty"><button data-d="-1" aria-label="Kamaytirish">−</button><input class="input" type="number" min="0" step="any" inputmode="decimal" value="${q}"><button data-d="1" aria-label="Ko‘paytirish">＋</button><span class="small muted pk-unit">${unitFmt(p.unit)}</span></div>`
+    ${q ? `<div class="qty"><button data-d="-1" aria-label="Kamaytirish">−</button><input class="input" type="number" min="0" step="any" inputmode="decimal" value="${q}"><button data-d="1" aria-label="Ko‘paytirish">＋</button><span class="small muted pk-unit">${unitFmt(p.unit)}</span></div>
+      <input class="input pk-note" placeholder="Izoh: masalan 2 pachka, 1 karobka" maxlength="200" value="${esc((L0.active?.notes || {})[p.id] || '')}">`
       : `<button class="btn btn-sm btn-primary pk-pick">＋ Tanlash</button>`}</div>`;
 }
 function bindPkRow(r) {
@@ -994,11 +1066,19 @@ function bindPkRow(r) {
   const pick = $('.pk-pick', r); if (pick) pick.onclick = () => setItem(id, 1, r);
   $$('.qty button', r).forEach(b => b.onclick = () => setItem(id, (a.items[id] || 0) + +b.dataset.d, r));
   const inp = $('.qty input', r); if (inp) inp.onchange = () => setItem(id, +inp.value, r);
+  const note = $('.pk-note', r); if (note) note.oninput = () => setNote(id, note.value);
+}
+function setNote(id, text) {
+  const a = L0.active; if (!a) return;
+  a.notes ||= {};
+  text = String(text || '').slice(0, 200);
+  if (text.trim()) a.notes[id] = text; else delete a.notes[id];
+  saveLocal(); saveDraft(); drawSelected();
 }
 function drawPicker() {
   const a = L0.active; if (!a || !$('#pkList')) return;
   const all = products();
-  $('#pkBrands').innerHTML = BRANDS.map(b => { const n = Object.keys(a.items).filter(id => product(id)?.brand === b.id).length;
+  $('#pkBrands').innerHTML = brands().map(b => { const n = Object.keys(a.items).filter(id => product(id)?.brand === b.id).length;
     return `<button data-b="${b.id}" class="${pkBrand === b.id ? 'on' : ''}" style="--bc:${b.color}"><b>${esc(b.name)}</b><span>${all.filter(p => p.brand === b.id).length} ta${n ? ` · <em class="sel-n">${n} tanlandi</em>` : ''}</span></button>`; }).join('');
   $$('#pkBrands button').forEach(b => b.onclick = () => { pkBrand = b.dataset.b; pkCat = ''; drawPicker(); });
   const inB = all.filter(p => p.brand === pkBrand);
@@ -1016,7 +1096,7 @@ function drawPicker() {
 function setItem(id, q, row) {
   const a = L0.active; if (!a) return;
   q = Math.max(0, Math.round((q || 0) * 100) / 100);
-  if (q) a.items[id] = q; else delete a.items[id];
+  if (q) a.items[id] = q; else { delete a.items[id]; if (a.notes) delete a.notes[id]; }
   saveLocal(); saveDraft();
   if (row && row.isConnected) { const p = product(id); const t = document.createElement('div'); t.innerHTML = pkRowHTML(p, q); const nr = t.firstElementChild; row.replaceWith(nr); bindPkRow(nr); hydrateImgs(nr); }
   drawSelected();
@@ -1029,10 +1109,10 @@ function drawSelected() {
   const ids = Object.keys(a.items);
   $('#selCount').textContent = ids.length ? ids.length + ' pozitsiya · saqlandi' : '';
   if (!ids.length) { box.innerHTML = '<div class="empty small">“📚 Kataloglar” tugmasini bosing va mahsulotlarni “＋ Tanlash” bilan belgilang. Tanlanganlar shu do‘kon nomiga darhol saqlanadi.</div>'; return; }
-  const by = BRANDS.map(b => ({ b, list: ids.map(product).filter(p => p && p.brand === b.id) })).filter(x => x.list.length);
+  const by = brands().map(b => ({ b, list: ids.map(product).filter(p => p && p.brand === b.id) })).filter(x => x.list.length);
   box.innerHTML = by.map(({ b, list }) => `<div class="sel-brand"><span class="brand-chip" style="background:${b.color}">${esc(b.name)}</span></div>` +
     list.map(p => `<div class="sel-row" data-sp="${esc(p.id)}"><div class="pk-img">${UI_IMG[p.id] && LIGHT ? `<img src="${UI_IMG[p.id]}" alt="">` : pImgHTML(p)}</div>
-      <div class="sel-t"><b>${esc(p.name)}</b><small>${p.sku ? 'Kod: ' + esc(p.sku) + ' · ' : ''}${unitFmt(p.unit)}</small></div>
+      <div class="sel-t"><b>${esc(p.name)}</b><small>${p.sku ? 'Kod: ' + esc(p.sku) + ' · ' : ''}${unitFmt(p.unit)}</small>${(a.notes || {})[p.id] ? `<div class="small item-note">💬 ${esc(a.notes[p.id])}</div>` : ''}</div>
       <div class="qty sel-q"><button data-sd="-1" aria-label="Kamaytirish">−</button><span>${qtyFmt(a.items[p.id])}</span><button data-sd="1" class="dk" aria-label="Ko‘paytirish">＋</button></div></div>`).join('')).join('');
   $$('.sel-row', box).forEach(r => $$('[data-sd]', r).forEach(bt => bt.onclick = () => { const id = r.dataset.sp; setItem(id, (a.items[id] || 0) + +bt.dataset.sd, $(`#pkList .pk-row[data-p="${CSS.escape(id)}"]`)); }));
   hydrateImgs(box);
@@ -1150,7 +1230,7 @@ function endVisit() {
       putDoc('order', orderId, {
         clientId: a.clientId, clientName: cl?.name || '', clientAddress: cl?.address || '', clientPhone: cl?.phone || '',
         visitId: a.id, agentName: me().name, date: end, status: 'new', note: $('#ordNote')?.value.trim() || '',
-        items: ids.map(id => { const p = product(id); return { pid: id, brand: p?.brand || '', name: p?.name || id, sku: p?.sku || '', unit: p?.unit || 'dona', qty: a.items[id], price: p?.price || 0 }; }),
+        items: ids.map(id => { const p = product(id); return { pid: id, brand: p?.brand || '', name: p?.name || id, sku: p?.sku || '', unit: p?.unit || 'dona', qty: a.items[id], price: p?.price || 0, note: (a.notes || {})[id] || '' }; }),
       });
     } else if (C.docs.order?.[a.orderId]) putDoc('order', a.orderId, { status: 'draft', items: [] }, true);
     const v = { clientId: a.clientId, clientName: cl?.name || '', start: a.start, end, durationSec: Math.round((end - a.start) / 1000), lat: a.lat, lng: a.lng, acc: a.acc, distance: a.distance, real: a.real,
@@ -1164,17 +1244,29 @@ function endVisit() {
 }
 
 /* ================= Zakazlar ================= */
-let ordF = 'new', ordAgent = '', ordQ = '';
+let ordF = 'new', ordAgent = '', ordQ = '', ordToday = false;
+// Bosh sahifa kartalari bosilganda tegishli bo'lim ochiladi
+function statGo(k) {
+  if (k === 'clients') { location.hash = '#clients'; return; }
+  if (k === 'orders-new') { ordF = 'new'; ordToday = false; location.hash = '#orders'; route(true); return; }
+  if (k === 'orders-today') { ordF = 'all'; ordToday = true; location.hash = '#orders'; route(true); return; }
+  const all = k === 'visits-all' && isMgr();
+  const tv = (all ? visits() : myVisits()).filter(v => isToday(v.start)).sort((a, b) => b.start - a.start);
+  openSheet(`<h2>📍 Bugungi tashriflar · ${tv.length}</h2>
+    ${tv.length ? `<ul class="timeline">${tv.map(v => { const o = v.orderId && getDoc('order', v.orderId); return `<li><span class="tm">${fmtTime(v.start)}</span><div class="grow"><a href="#client/${esc(v.clientId)}"><b>${esc(client(v.clientId)?.name || v.clientName)}</b></a> · ${fmtMin(v.durationSec)}${all ? ` · <span class="small">${esc(userName(v._by))}</span>` : ''}<div class="small muted">${esc(v.result || '')}${v.note ? ' · ' + esc(v.note) : ''}${o ? ' · 🧾 ' + o.items.length + ' pozitsiya' : ''}</div></div></li>`; }).join('')}</ul>` : '<div class="empty">Bugun hali tashrif yo‘q</div>'}
+    <button class="btn btn-ghost btn-block" data-close style="margin-top:10px">Yopish</button>`);
+}
+document.addEventListener('click', e => { const st = e.target.closest('.stat[data-go]'); if (st) statGo(st.dataset.go); });
 function orderCardHTML(o, compact) {
   const st = ORDER_ST[o.status] || ORDER_ST.new;
-  const groups = BRANDS.map(b => ({ b, items: o.items.filter(i => (i.brand || 'Sanicore') === b.id) })).filter(g => g.items.length);
+  const groups = brands().map(b => ({ b, items: o.items.filter(i => (i.brand || 'Sanicore') === b.id) })).filter(g => g.items.length);
   const canHand = o.status === 'new' && (o._by === me().id || isMgr());
   return `<div class="order-card" data-o="${esc(o.id)}">
     <div class="oc-h"><div class="grow"><b class="oc-shop">${esc(o.clientName || client(o.clientId)?.name || 'Do‘kon')}</b>
       <div class="small muted">${fmtDate(o.date)} ${fmtTime(o.date)} · ${esc(o.agentName || userName(o._by))}${o.clientAddress ? ' · ' + esc(o.clientAddress) : ''}</div></div>
       <span class="badge ${st.c}">${st.t}</span></div>
     ${groups.map(g => `<div class="sel-brand"><span class="brand-chip" style="background:${g.b.color}">${esc(g.b.name)}</span></div>` +
-      g.items.map(i => `<div class="cart-line"><span>${esc(i.name)}${i.sku ? `<span class="small muted"> · ${esc(i.sku)}</span>` : ''}</span><b style="white-space:nowrap">${qtyFmt(i.qty)} ${unitFmt(i.unit)}</b></div>`).join('')).join('')}
+      g.items.map(i => `<div class="cart-line"><span>${esc(i.name)}${i.sku ? `<span class="small muted"> · ${esc(i.sku)}</span>` : ''}${i.note ? `<div class="small item-note">💬 ${esc(i.note)}</div>` : ''}</span><b style="white-space:nowrap">${qtyFmt(i.qty)} ${unitFmt(i.unit)}</b></div>`).join('')).join('')}
     ${o.note ? `<div class="small" style="margin-top:6px">💬 ${esc(o.note)}</div>` : ''}
     ${o.handedAt ? `<div class="small muted" style="margin-top:6px">Topshirildi: ${fmtDate(o.handedAt)} ${fmtTime(o.handedAt)}${o.acceptedAt ? ` · Qabul: ${fmtDate(o.acceptedAt)} ${fmtTime(o.acceptedAt)} (${esc(o.acceptedBy || '')})` : ''}</div>` : ''}
     ${compact ? '' : `<div class="row" style="margin-top:10px">
@@ -1185,13 +1277,13 @@ function orderCardHTML(o, compact) {
       <a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent('Elchi zakaz')}&text=${encodeURIComponent(orderText(o))}">✈️ Telegram</a></div>`}
   </div>`;
 }
-const orderText = o => `${o.clientName} (${fmtDate(o.date)} ${fmtTime(o.date)})\n` + o.items.map(i => `- ${i.name}${i.sku ? ' [' + i.sku + ']' : ''} — ${qtyFmt(i.qty)} ${unitFmt(i.unit)} (${brandOf(i.brand).short})`).join('\n') + (o.note ? `\nIzoh: ${o.note}` : '');
+const orderText = o => `${o.clientName} (${fmtDate(o.date)} ${fmtTime(o.date)})\n` + o.items.map(i => `- ${i.name}${i.sku ? ' [' + i.sku + ']' : ''} — ${qtyFmt(i.qty)} ${unitFmt(i.unit)} (${brandOf(i.brand).short})${i.note ? ' — ' + i.note : ''}`).join('\n') + (o.note ? `\nIzoh: ${o.note}` : '');
 function renderOrders() {
   const el = $('#view-orders');
   let list = orders();
   if (!isMgr()) list = list.filter(o => o._by === me().id); else if (ordAgent) list = list.filter(o => o._by === ordAgent);
   const counts = { new: 0, handed: 0, accepted: 0 }; list.forEach(o => counts[o.status] = (counts[o.status] || 0) + 1);
-  let shown = ordF === 'all' ? list : list.filter(o => o.status === ordF);
+  let shown = (ordF === 'all' ? list : list.filter(o => o.status === ordF)).filter(o => !ordToday || isToday(o.date));
   if (ordQ) shown = shown.filter(o => (o.clientName + ' ' + o.items.map(i => i.name + ' ' + i.sku).join(' ')).toLowerCase().includes(ordQ));
   shown.sort((a, b) => b.date - a.date);
   // Yig'ma ro'yxat (ombor uchun)
@@ -1199,10 +1291,11 @@ function renderOrders() {
   const aggList = Object.values(agg).sort((a, b) => (a.brand + a.name).localeCompare(b.brand + b.name));
   const agents = C.users.filter(u => u.role === 'agent' || orders().some(o => o._by === u.id));
   el.innerHTML = `
-    <div class="row" style="margin-bottom:12px;justify-content:space-between">
-      <div class="chip-row" id="ordTabs">${[['new', 'Yangi'], ['handed', 'Topshirilgan'], ['accepted', 'Qabul qilingan'], ['all', 'Barchasi']].map(([k, t]) => `<span class="chip ${ordF === k ? 'on' : ''}" data-f="${k}">${t}${k !== 'all' && counts[k] ? ' · ' + counts[k] : ''}</span>`).join('')}</div>
-      <a href="#catalog" class="btn btn-sm btn-ghost">📚 Katalog</a>
+    <div class="ord-top">
+      <div class="chip-row" id="ordTabs">${[['new', 'Yangi'], ['handed', 'Topshirilgan'], ['accepted', 'Qabul'], ['all', 'Barchasi']].map(([k, t]) => `<span class="chip ${ordF === k ? 'on' : ''}" data-f="${k}">${t}${k !== 'all' && counts[k] ? ' · ' + counts[k] : ''}</span>`).join('')}</div>
+      <a href="#catalog" class="btn btn-sm btn-ghost ord-cat" title="Katalog">📚<span class="oc-t"> Katalog</span></a>
     </div>
+    ${ordToday ? '<div style="margin:-4px 0 10px"><span class="chip on" id="ordTodayX" style="cursor:pointer">📅 Faqat bugungi zakazlar ✕</span></div>' : ''}
     <div class="row" style="margin-bottom:12px">
       <div class="search grow" style="margin:0"><input class="input" id="ordQ" placeholder="Do‘kon yoki mahsulot bo‘yicha qidirish…" value="${esc(ordQ)}"></div>
       ${isMgr() ? `<select class="input" id="ordAgent" style="width:auto"><option value="">Barcha agentlar</option>${agents.map(u => `<option value="${esc(u.id)}" ${ordAgent === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : ''}
@@ -1214,22 +1307,23 @@ function renderOrders() {
       <div class="card cart">
         <div class="card-h"><h3>Yig‘ma ro‘yxat</h3>${aggList.length ? '<button class="btn btn-sm btn-ghost" id="aggCopy">📋 Nusxa</button>' : ''}</div>
         <div class="small muted" style="margin-bottom:8px">Ko‘rsatilgan zakazlardagi mahsulotlar jami (ombor uchun)</div>
-        ${aggList.length ? BRANDS.map(b => { const its = aggList.filter(i => (i.brand || 'Sanicore') === b.id); return its.length ? `<div class="sel-brand"><span class="brand-chip" style="background:${b.color}">${esc(b.name)}</span></div>` + its.map(i => `<div class="cart-line"><span>${esc(i.name)}<div class="small muted">${i.sku ? esc(i.sku) + ' · ' : ''}${i.shops.size} do‘kon</div></span><b style="white-space:nowrap">${qtyFmt(i.qty)} ${unitFmt(i.unit)}</b></div>`).join('') : ''; }).join('') : '<div class="empty small">Bo‘sh</div>'}
+        ${aggList.length ? brands().map(b => { const its = aggList.filter(i => (i.brand || 'Sanicore') === b.id); return its.length ? `<div class="sel-brand"><span class="brand-chip" style="background:${b.color}">${esc(b.name)}</span></div>` + its.map(i => `<div class="cart-line"><span>${esc(i.name)}<div class="small muted">${i.sku ? esc(i.sku) + ' · ' : ''}${i.shops.size} do‘kon</div></span><b style="white-space:nowrap">${qtyFmt(i.qty)} ${unitFmt(i.unit)}</b></div>`).join('') : ''; }).join('') : '<div class="empty small">Bo‘sh</div>'}
       </div>
     </div>`;
   $$('#ordTabs .chip').forEach(c => c.onclick = () => { ordF = c.dataset.f; renderOrders(); });
+  const otx = $('#ordTodayX'); if (otx) otx.onclick = () => { ordToday = false; renderOrders(); };
   $('#ordQ').oninput = e => { ordQ = e.target.value.toLowerCase(); clearTimeout(renderOrders._t); renderOrders._t = setTimeout(() => { renderOrders(); const i = $('#ordQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
   const ag = $('#ordAgent'); if (ag) ag.onchange = () => { ordAgent = ag.value; renderOrders(); };
   const ha = $('#handAll'); if (ha) ha.onclick = () => {
     const mine = shown.filter(o => o.status === 'new' && (o._by === me().id || isMgr()));
     if (!confirm(`${mine.length} ta zakaz korxonaga topshirildi deb belgilansinmi?`)) return;
-    mine.forEach(o => putDoc('order', o.id, { ...o, status: 'handed', handedAt: Date.now() })); bump(); renderOrders(); toast('Zakazlar topshirildi');
+    mine.forEach(o => putDoc('order', o.id, { ...o, status: 'handed', handedAt: Date.now() })); bump(); renderOrders(); toast(C.settings?.tgbot?.subs?.length ? 'Zakazlar topshirildi — Telegram orqali yuborildi' : 'Zakazlar topshirildi');
   };
   const ac = $('#aggCopy'); if (ac) ac.onclick = () => copyText(aggList.map(i => `${i.name}${i.sku ? ' [' + i.sku + ']' : ''} — ${qtyFmt(i.qty)} ${unitFmt(i.unit)} (${brandOf(i.brand).short})`).join('\n'));
   bindOrderButtons(el);
 }
 function bindOrderButtons(root) {
-  $$('[data-hand]', root).forEach(b => b.onclick = () => { const o = getDoc('order', b.dataset.hand); putDoc('order', o.id, { ...o, status: 'handed', handedAt: Date.now() }); bump(); route(true); toast('Topshirildi'); });
+  $$('[data-hand]', root).forEach(b => b.onclick = () => { const o = getDoc('order', b.dataset.hand); putDoc('order', o.id, { ...o, status: 'handed', handedAt: Date.now() }); bump(); route(true); toast(C.settings?.tgbot?.subs?.length ? 'Topshirildi — Telegram orqali yuborildi' : 'Topshirildi'); });
   $$('[data-accept]', root).forEach(b => b.onclick = () => { const o = getDoc('order', b.dataset.accept); putDoc('order', o.id, { ...o, status: 'accepted', handedAt: o.handedAt || Date.now(), acceptedAt: Date.now(), acceptedBy: me().name }); bump(); route(true); toast('Qabul qilindi'); });
   $$('[data-odel]', root).forEach(b => b.onclick = () => { const o = getDoc('order', b.dataset.odel); if (!confirm('Zakaz o‘chirilsinmi?')) return; putDoc('order', o.id, o, true); bump(); route(true); });
   $$('[data-ocopy]', root).forEach(b => b.onclick = () => copyText(orderText(getDoc('order', b.dataset.ocopy))));
@@ -1241,10 +1335,11 @@ let catBrand = 'HydroPlast', catCat = '', catQ = '', catKw = '';
 function renderCatalog() {
   const el = $('#view-catalog'); const all = products();
   el.innerHTML = `
-    <div class="brand-tabs" id="catBrands">${BRANDS.map(b => `<button data-b="${b.id}" class="${catBrand === b.id ? 'on' : ''}" style="--bc:${b.color}"><b>${esc(b.name)}</b><span>${all.filter(p => p.brand === b.id).length} ta mahsulot</span></button>`).join('')}</div>
-    <div class="row" style="margin-bottom:10px">
-      <div class="search grow" style="margin:0"><input class="input" id="catQ" placeholder="Nomi yoki kodi…" value="${esc(catQ)}"></div>
-      ${isMgr() ? '<button class="btn btn-navy" id="addProd">＋ Mahsulot</button>' : ''}
+    <div class="brand-tabs" id="catBrands"><button class="bt-add" id="addBrand" title="Yangi bo‘lim qo‘shish"><b>＋</b><span>Bo‘lim</span></button>${brands().map(b => `<button data-b="${esc(b.id)}" class="${catBrand === b.id ? 'on' : ''}" style="--bc:${b.color}"><b>${esc(b.name)}</b><span>${all.filter(p => p.brand === b.id).length} ta mahsulot</span></button>`).join('')}</div>
+    <div class="row" style="margin-bottom:10px;flex-wrap:nowrap">
+      <div class="search grow" style="margin:0;min-width:0"><input class="input" id="catQ" placeholder="Nomi yoki kodi…" value="${esc(catQ)}"></div>
+      <button class="btn btn-primary" id="addProd" style="white-space:nowrap">＋ Mahsulot</button>
+      ${canEditBrand(brandOf(catBrand)) && !BASE_BRANDS.some(b => b.id === catBrand) ? '<button class="btn btn-ghost" id="editBrand" title="Bo‘limni tahrirlash">✏️</button>' : ''}
     </div>
     <div class="cat-tabs" id="catCats"></div>
     <div class="prod-grid" id="pgrid"></div>
@@ -1252,6 +1347,9 @@ function renderCatalog() {
   $$('#catBrands button').forEach(b => b.onclick = () => { catBrand = b.dataset.b; catCat = ''; catKw = ''; renderCatalog(); });
   $('#catQ').oninput = e => { catQ = e.target.value.toLowerCase(); drawCatalog(); };
   const ap = $('#addProd'); if (ap) ap.onclick = () => openProductEditor(null);
+  $('#addBrand').onclick = () => openBrandEditor(null);
+  const eb = $('#editBrand'); if (eb) eb.onclick = () => openBrandEditor(catBrand);
+  const onB = $('#catBrands .on'); if (onB) onB.scrollIntoView({ inline: 'center', block: 'nearest' });
   drawCatalog();
 }
 function drawCatalog() {
@@ -1260,8 +1358,8 @@ function drawCatalog() {
   $('#catCats').innerHTML = [`<span class="chip ${!catCat ? 'on' : ''}" data-c="">Barchasi</span>`, ...cats.map(k => `<span class="chip ${k === catCat ? 'on' : ''}" data-c="${esc(k)}">${pIcon({ cat: k })} ${esc(k)}</span>`)].join('');
   $$('#catCats .chip').forEach(ch => ch.onclick = () => { catCat = ch.dataset.c; drawCatalog(); });
   const list = inB.filter(p => (!catCat || p.cat === catCat) && (!catQ || (p.name + ' ' + (p.sku || '')).toLowerCase().includes(catQ)));
-  $('#pgrid').innerHTML = (catKw ? `<div class="kw-bar">Filtr: <b>${esc(HOME_CATS.find(x => x[2] === catKw)?.[0] || catKw)}</b> · ${list.length} ta <button class="linkbtn" id="kwClear">✕ olib tashlash</button></div>` : '') + list.map(p => { const br = brandOf(p.brand); return `<div class="prod" data-pp="${esc(p.id)}">
-    <div class="pimg-wrap">${UI_IMG[p.id] && LIGHT ? `<img src="${UI_IMG[p.id]}" alt="">` : pImgHTML(p)}<span class="brand-tag" style="background:${br.color}">${esc(br.short)}</span>${isMgr() ? `<button class="edit-btn" data-edit="${esc(p.id)}" title="Tahrirlash">✏️</button>` : ''}</div>
+  $('#pgrid').innerHTML = (catKw ? `<div class="kw-bar">Filtr: <b>${esc(HOME_CATS.find(x => x[2] === catKw)?.[0] || catKw)}</b> · ${list.length} ta <button class="linkbtn" id="kwClear">✕ olib tashlash</button></div>` : '') + list.map(p => { const br = brandOf(p.brand); return `<div class="prod" data-pp="${esc(p.id)}" data-pid="${esc(p.id)}">
+    <div class="pimg-wrap">${UI_IMG[p.id] && LIGHT ? `<img src="${UI_IMG[p.id]}" alt="">` : pImgHTML(p)}<span class="brand-tag" style="background:${br.color}">${esc(br.short)}</span>${canEditProd(p) ? `<button class="edit-btn" data-edit="${esc(p.id)}" title="Tahrirlash">✏️</button>` : ''}</div>
     <div class="nm">${esc(p.name)}</div>${p.sku ? `<div class="small muted">Kod: ${esc(p.sku)}</div>` : ''}<div class="small muted">${esc(p.cat)}</div>
     <div class="pr">${p.price ? money(p.price) + ' <span class="small muted">/ ' + unitFmt(p.unit) + '</span>' : '<span class="muted small">Narx kiritilmagan</span>'}</div></div>`; }).join('') || '<div class="empty">Topilmadi</div>';
   $$('#pgrid [data-edit]').forEach(b => b.onclick = e => { e.stopPropagation(); openProductEditor(b.dataset.edit); });
@@ -1269,13 +1367,40 @@ function drawCatalog() {
   const kc = $('#kwClear'); if (kc) kc.onclick = () => { catKw = ''; drawCatalog(); };
   hydrateImgs($('#pgrid'));
 }
+const canEditProd = p => isMgr() || (!!p._by && p._by === me().id);
+const canEditBrand = b => isMgr() || (!!b._by && b._by === me().id);
+function openBrandEditor(id) {
+  const b = id ? brandOf(id) : { name: '', color: BRAND_COLORS[docsOf('brand').length % BRAND_COLORS.length] };
+  openSheet(`<h2>${id ? '✏️ Bo‘limni tahrirlash' : '＋ Yangi bo‘lim'}</h2>
+    <p class="small muted" style="margin-top:0">Bo‘lim — kompaniya yoki brend (masalan: Vesbo, Kalde). Ichiga mahsulotlar qo‘shasiz.</p>
+    <div class="field"><label>Bo‘lim nomi *</label><input class="input" id="brName" maxlength="40" value="${esc(b.name)}" placeholder="Masalan: Vesbo"></div>
+    <div class="field"><label>Rang</label><div class="row" id="brColors" style="gap:8px">${BRAND_COLORS.map(c => `<button type="button" data-col="${c}" style="width:34px;height:34px;border-radius:50%;background:${c};border:3px solid ${c === b.color ? '#fff' : 'transparent'};cursor:pointer"></button>`).join('')}</div></div>
+    <button class="btn btn-primary btn-block" id="brSave">✅ Saqlash</button>
+    ${id ? '<button class="btn btn-ghost btn-block" id="brDel" style="margin-top:8px;color:var(--bad)">🗑️ Bo‘limni o‘chirish</button>' : ''}
+    <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Bekor qilish</button>`);
+  let color = b.color;
+  $$('#brColors [data-col]').forEach(x => x.onclick = () => { color = x.dataset.col; $$('#brColors [data-col]').forEach(y => y.style.borderColor = y.dataset.col === color ? '#fff' : 'transparent'); });
+  $('#brSave').onclick = () => {
+    const name = $('#brName').value.trim(); if (!name) return toast('Bo‘lim nomini kiriting');
+    if (brands().some(x => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) return toast('Bunday bo‘lim bor');
+    const nid = id || 'b' + rid();
+    putDoc('brand', nid, { name, short: name.length > 14 ? name.slice(0, 13) + '…' : name, color, created: id ? (getDoc('brand', id)?.created || Date.now()) : Date.now() });
+    catBrand = nid; catCat = ''; bump(); closeSheet(); toast(id ? 'Bo‘lim yangilandi' : 'Bo‘lim qo‘shildi — endi «＋ Mahsulot» bilan mahsulot qo‘shing'); renderCatalog();
+  };
+  const del = $('#brDel'); if (del) del.onclick = () => {
+    const n = products().filter(p => p.brand === id).length;
+    if (n) return toast(`Bo‘limda ${n} ta mahsulot bor — avval ularni o‘chiring yoki boshqa bo‘limga o‘tkazing`, 5000);
+    if (!confirm(`“${b.name}” bo‘limi o‘chirilsinmi?`)) return;
+    putDoc('brand', id, getDoc('brand', id), true); catBrand = BASE_BRANDS[0].id; bump(); closeSheet(); renderCatalog();
+  };
+}
 function openProductEditor(id) {
   const p = id ? product(id) : { brand: catBrand, cat: catCat || '', name: '', price: '', unit: 'dona', img: '', sku: '' };
   let img = p.img, file = null;
   openSheet(`<h2>${id ? '✏️ Mahsulotni tahrirlash' : '＋ Yangi mahsulot'}</h2>
     <div class="pe-img" id="peImg">${pImgHTML(p, 'pe-pic')}</div>
     <div class="row" style="margin-bottom:12px"><label class="btn btn-sm btn-navy">📷 Rasm yuklash<input type="file" accept="image/*" id="peFile" hidden></label></div>
-    <div class="field"><label>Bo‘lim (brend)</label><select class="input" id="peBrand">${BRANDS.map(b => `<option value="${b.id}" ${b.id === p.brand ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>Bo‘lim (brend)</label><select class="input" id="peBrand">${brands().map(b => `<option value="${b.id}" ${b.id === p.brand ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
     <div class="field"><label>Mahsulot nomi *</label><input class="input" id="peName" value="${esc(p.name)}"></div>
     <div class="row"><div class="field grow"><label>Kategoriya</label><input class="input" id="peCat" list="catList" value="${esc(p.cat)}"><datalist id="catList">${[...new Set(products().map(x => x.cat))].map(k => `<option value="${esc(k)}">`).join('')}</datalist></div>
       <div class="field grow"><label>Kod / artikul</label><input class="input" id="peSku" value="${esc(p.sku || '')}"></div></div>
@@ -1297,6 +1422,31 @@ function openProductEditor(id) {
 }
 
 /* ================= Rahbar nazorati ================= */
+function tgSubsHTML(t) {
+  return t.subs?.length ? `Qabul qiluvchilar: ${t.subs.map(x => `<b style="color:#fff">${esc(x)}</b>`).join(', ')}`
+    : `<span style="color:#fcd34d">Hali hech kim ulanmagan — zakaz oladigan odam Telegramda <b>@${esc(t.bot || 'bot')}</b> ni ochib <b>/start</b> bossin.</span>`;
+}
+function openTgBot() {
+  const t = C.settings?.tgbot || {};
+  openSheet(`<h2>✈️ Zakazlar — Telegram bot</h2>
+    <ol class="small" style="padding-left:18px;line-height:1.6">
+      <li>Telegramda <b>@BotFather</b> → <b>/newbot</b> → nom bering → bergan <b>tokenni</b> nusxalang va pastga qo‘ying.</li>
+      <li>Zakaz oladigan har bir odam Telegramda botni ochib <b>/start</b> bosadi — zakazlar shu profillarga keladi. <b>/stop</b> — to‘xtatish.</li></ol>
+    ${t.ulangan ? `<div class="debt-box ok">Ulangan: @${esc(t.bot)}<br>${tgSubsHTML(t)}</div>` : ''}
+    <div class="field"><label>Bot tokeni${t.bot ? ' (o‘zgartirmasangiz bo‘sh qoldiring)' : ''}</label><input class="input" id="tgTok" placeholder="123456789:AA…" autocomplete="off"></div>
+    <button class="btn btn-primary btn-block" id="tgSave">🔗 ${t.bot ? 'Yangilash' : 'Ulash'}</button>
+    ${t.bot ? '<button class="btn btn-ghost btn-block" id="tgDel" style="margin-top:8px">Botni uzish</button>' : ''}
+    <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Yopish</button>`);
+  $('#tgSave').onclick = async () => {
+    const b = $('#tgSave'); b.disabled = true; b.textContent = 'Tekshirilmoqda…';
+    try { const r = await api('/api/tgbot', { method: 'POST', json: { token: $('#tgTok').value.trim() } });
+      C.settings = { ...(C.settings || {}), tgbot: { ulangan: r.ulangan, bot: r.bot, subs: r.subs || [] } }; saveCache(); closeSheet(); renderManager();
+      toast(`Ulandi: @${r.bot}. ${r.subs?.length ? r.subs.length + ' ta qabul qiluvchi' : 'Endi botda /start bosing'}`, 5000);
+    } catch (e) { toast(e.message, 6000); b.disabled = false; b.textContent = '🔗 Ulash'; }
+  };
+  const d = $('#tgDel'); if (d) d.onclick = async () => { if (!confirm('Bot uzilsinmi? Zakazlar Telegramga yuborilmaydi.')) return;
+    try { await api('/api/tgbot', { method: 'POST', json: { remove: true } }); C.settings = { ...(C.settings || {}) }; delete C.settings.tgbot; saveCache(); closeSheet(); renderManager(); toast('Bot uzildi'); } catch (e) { toast(e.message); } };
+}
 function renderManager() {
   const el = $('#view-manager');
   const tv = todayVisits(), allOrd = orders();
@@ -1321,10 +1471,10 @@ function renderManager() {
       <p class="small muted" style="margin-top:0">Agent paneli (<b style="color:#fff">${esc(location.origin)}</b>) ishlashi uchun kamida bitta agent kerak. Agentning ismi va PIN-kodini kiriting — keyin unga havola va PIN yuborasiz.</p>
       <div class="row"><input class="input grow" id="qaName" placeholder="Agent ismi familiyasi"><input class="input" id="qaPin" inputmode="numeric" maxlength="8" placeholder="PIN (4–8)" style="width:130px"><button class="btn btn-primary" id="qaSave">＋ Qo‘shish</button></div></div>` : ''}
     <div class="grid g4">
-      <div class="stat"><span class="em">🚶</span><div class="lbl">Tashriflar (bugun)</div><div class="val">${tv.length}</div><div class="sub">o‘rtacha ${Math.round(avg / 60)} daq</div></div>
-      <div class="stat"><span class="em">🧾</span><div class="lbl">Zakazlar (bugun)</div><div class="val">${todayOrd.length}</div><div class="sub">konversiya ${tv.length ? Math.round(tv.filter(v => v.orderId).length / tv.length * 100) : 0}%</div></div>
-      <div class="stat"><span class="em">📦</span><div class="lbl">Topshirilmagan</div><div class="val">${allOrd.filter(o => o.status === 'new').length}</div><div class="sub">${allOrd.filter(o => o.status === 'handed').length} ta qabul kutmoqda</div></div>
-      <div class="stat"><span class="em">🏪</span><div class="lbl">Mijozlar</div><div class="val">${clients().length}</div><div class="sub">${clients().filter(c => isToday(c.createdAt)).length} ta bugun qo‘shildi</div></div>
+      <div class="stat" data-go="visits-all"><span class="em">🚶</span><div class="lbl">Tashriflar (bugun)</div><div class="val">${tv.length}</div><div class="sub">o‘rtacha ${Math.round(avg / 60)} daq</div></div>
+      <div class="stat" data-go="orders-today"><span class="em">🧾</span><div class="lbl">Zakazlar (bugun)</div><div class="val">${todayOrd.length}</div><div class="sub">konversiya ${tv.length ? Math.round(tv.filter(v => v.orderId).length / tv.length * 100) : 0}%</div></div>
+      <div class="stat" data-go="orders-new"><span class="em">📦</span><div class="lbl">Topshirilmagan</div><div class="val">${allOrd.filter(o => o.status === 'new').length}</div><div class="sub">${allOrd.filter(o => o.status === 'handed').length} ta qabul kutmoqda</div></div>
+      <div class="stat" data-go="clients"><span class="em">🏪</span><div class="lbl">Mijozlar</div><div class="val">${clients().length}</div><div class="sub">${clients().filter(c => isToday(c.createdAt)).length} ta bugun qo‘shildi</div></div>
     </div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><div class="card-h"><h3>📍 Agentlar qayerda?</h3><span class="small muted">har daqiqada yangilanadi</span></div>
@@ -1338,7 +1488,7 @@ function renderManager() {
         <div class="bar-chart">${days.map(d => `<div class="b"><em>${d.v || ''}</em><i style="height:${d.v / mx * 100}%"></i><span>${d.lbl} · ${d.o}🧾</span></div>`).join('')}</div>
         <div class="small muted" style="margin-top:8px">Ustun — tashriflar soni, ostida — zakazlar soni</div>
         <h3 style="font-size:15px;color:var(--navy);margin:18px 0 10px">Bo‘limlar bo‘yicha zakaz pozitsiyalari</h3>
-        ${BRANDS.map(b => `<div style="margin-bottom:8px"><div class="row small" style="justify-content:space-between"><span><i class="dot" style="background:${b.color}"></i>${esc(b.name)}</span><b>${brandQty[b.id] || 0}</b></div><div class="prog"><i style="width:${(brandQty[b.id] || 0) / bMax * 100}%;background:${b.color}"></i></div></div>`).join('')}
+        ${brands().map(b => `<div style="margin-bottom:8px"><div class="row small" style="justify-content:space-between"><span><i class="dot" style="background:${b.color}"></i>${esc(b.name)}</span><b>${brandQty[b.id] || 0}</b></div><div class="prog"><i style="width:${(brandQty[b.id] || 0) / bMax * 100}%;background:${b.color}"></i></div></div>`).join('')}
         <h3 style="font-size:15px;color:var(--navy);margin:18px 0 10px">Eng ko‘p so‘ralgan mahsulotlar</h3>
         ${topP.map(t => `<div style="margin-bottom:8px"><div class="row small" style="justify-content:space-between"><span>${esc(t.name)} <span class="muted">(${esc(brandOf(t.brand).short)})</span></span><b>${t.n} zakaz · ${qtyFmt(t.qty)} ${unitFmt(t.unit)}</b></div><div class="prog"><i style="width:${t.n / topMax * 100}%"></i></div></div>`).join('') || '<div class="small muted">Hali zakaz yo‘q</div>'}
       </div>
@@ -1358,6 +1508,8 @@ function renderManager() {
     </div>
     <div class="card"><div class="card-h"><h3>🗺️ Xarita</h3><button class="btn btn-sm btn-navy" id="mapKeyBtn">🔑 API kalit kiritish</button></div>
       <div class="small muted">Hozir: <b style="color:#fff">${esc(MAP_PROVIDERS[mapCfg().provider].name)}</b>${mapCfg().provider === 'osm' ? ' — tiniq qorong‘i xarita uchun API kalit kiriting' : ''}</div></div>
+    <div class="card"><div class="card-h"><h3>✈️ Zakazlar Telegramga (bot)</h3><button class="btn btn-sm btn-navy" id="tgBotBtn">${C.settings?.tgbot?.ulangan ? '⚙️ Sozlash' : '🔗 Botni ulash'}</button></div>
+      <div class="small muted">${C.settings?.tgbot?.ulangan ? `Bot: <b style="color:#fff">@${esc(C.settings.tgbot.bot)}</b>. ${tgSubsHTML(C.settings.tgbot)}<br>Agent «Korxonaga topshirdim» bosganda zakaz (do‘kon, mahsulotlar, miqdor, izoh) botga /start bosgan har bir profilga keladi.` : 'Agent zakazni korxonaga topshirganda do‘kon nomi, mahsulotlar va miqdorlari botga /start bosgan Telegram profillarga avtomatik yuboriladi.'}</div></div>
     <div class="card"><div class="card-h"><h3>👥 Xodimlar</h3><button class="btn btn-sm btn-primary" id="addUser">＋ Agent qo‘shish</button></div>
       <div class="tbl-wrap"><table class="tbl"><tr><th>Ism</th><th>Rol</th><th>Holat</th><th></th></tr>
       ${C.users.filter(u => !u.pending).map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === me().id ? ' <span class="small muted">(siz)</span>' : ''}${u.phone ? `<div class="small muted">${esc(u.phone)}</div>` : ''}</td><td>${u.role === 'manager' ? 'Boshliq' : 'Agent'}</td><td>${u.active === 0 ? '<span class="badge b-bad">O‘chirilgan</span>' : '<span class="badge b-ok">Faol</span>'}</td>
@@ -1376,6 +1528,7 @@ function renderManager() {
   $$('[data-appr]').forEach(b => b.onclick = async () => { try { await api('/api/users/' + b.dataset.appr, { method: 'PUT', json: { approve: true } }); toast('Agent tasdiqlandi'); await sync(); renderManager(); } catch (e) { toast(e.message); } });
   $$('[data-rej]').forEach(b => b.onclick = async () => { if (!confirm('So‘rov rad etilsinmi?')) return; try { await api('/api/users/' + b.dataset.rej, { method: 'PUT', json: { approve: false } }); await sync(); renderManager(); } catch (e) { toast(e.message); } });
   $('#mapKeyBtn').onclick = openMapSettings;
+  $('#tgBotBtn').onclick = openTgBot;
   $('#addUser').onclick = () => {
     openSheet(`<h2>＋ Yangi xodim</h2>
       <div class="field"><label>Ism familiya</label><input class="input" id="nuName"></div>
@@ -1437,8 +1590,32 @@ document.addEventListener('click', e => {
 $('#fab').onclick = () => L0.active ? (curView === 'visit' ? endVisit() : (location.hash = '#visit')) : L0.ready ? (location.hash = '#visit') : openCheckin();
 $('#sheetBg').onclick = closeSheet;
 $('#optRoute').onclick = optimizeRoute;
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
-window.addEventListener('hashchange', () => { closeSheet(); route(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!closeLightbox()) closeSheet(); } });
+window.addEventListener('hashchange', () => { if (popSkip) navWhilePop = location.hash; closeLightbox(true); closeSheet(true); route(); });
+// Mahsulot rasmi bosilsa — butun ekranda kattalashadi
+document.addEventListener('click', e => {
+  const img = e.target.closest('img[data-zoom]');
+  if (!img || !img.src || img.closest('#lightbox') || img.closest('#peImg')) return;
+  e.preventDefault(); e.stopPropagation();
+  const row = img.closest('[data-p],[data-pid]'); const p = row && product(row.dataset.p || row.dataset.pid);
+  openLightbox(img.src, p ? p.name : '');
+}, true);
+let exitAt = 0;
+window.addEventListener('popstate', e => {
+  if (popSkip) {
+    if (location.hash !== popFrom && !e.state?.ov) { navWhilePop = location.hash; return; }   // bu yangi sahifaga o'tish, oyna yopilishi emas
+    popSkip--;
+    if (!popSkip && navWhilePop) { const h = navWhilePop; navWhilePop = null; if (location.hash !== h) location.hash = h; }
+    return;
+  }
+  if (closeLightbox(true)) return;
+  if (!$('#sheet').classList.contains('hidden')) { closeSheet(true); return; }
+  if (e.state?.root) {                                       // eng boshiga yetdi — ilovadan chiqib ketmasin
+    if (Date.now() - exitAt < 2000) { history.back(); return; }
+    exitAt = Date.now(); history.pushState({ guard: 1 }, ''); toast('Chiqish uchun «Orqaga» ni yana bir marta bosing');
+  }
+});
+if (!history.state) { history.replaceState({ root: 1 }, ''); history.pushState({ guard: 1 }, ''); }
 window.addEventListener('online', () => { online = true; sync(); });
 window.addEventListener('offline', () => { online = false; updateSyncPill(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });

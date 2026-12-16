@@ -12,7 +12,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS fails (ip TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS media (key TEXT NOT NULL, idx INTEGER NOT NULL, mime TEXT, data BLOB NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (key, idx))`,
 ];
-const KINDS = new Set(['client', 'visit', 'order', 'route', 'product']);
+const KINDS = new Set(['client', 'visit', 'order', 'route', 'product', 'brand']);
 const CHUNK = 900 * 1024;
 const MAX_MEDIA = 12 * 1024 * 1024;
 
@@ -49,6 +49,89 @@ async function newSession(db, id) {
   return token;
 }
 const cleanName = n => String(n || '').trim().slice(0, 60);
+
+// --- Telegram bot: zakaz korxonaga topshirilganda botga /start bosgan profillarga yuboriladi ---
+async function tg(token, method, body) {
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+    return await r.json();
+  } catch (e) { return { ok: false, description: 'Telegramga ulanib bo‘lmadi' }; }
+}
+async function tgCfg(db) {
+  const r = await db.prepare("SELECT v FROM settings WHERE k = 'tgbot'").first();
+  return r ? JSON.parse(r.v) : null;
+}
+const fmtQ = q => (Math.round(q * 100) / 100).toLocaleString('ru-RU');
+const UNIT = { dona: 'dona', m: 'm', metr: 'm', pachka: 'pachka', karobka: 'karobka', kg: 'kg', to_plam: 'to‘plam' };
+const tgEsc = s => String(s ?? '').replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+function orderMsg(o, agent) {
+  const d = new Date((o.handedAt || o.date || Date.now()) + 5 * 3600e3);   // Toshkent vaqti
+  const dt = d.toISOString().slice(0, 16).replace('T', ' ');
+  const lines = (o.items || []).map((i, n) => `${n + 1}. ${tgEsc(i.name)}${i.sku ? ` <i>[${tgEsc(i.sku)}]</i>` : ''} — <b>${fmtQ(i.qty)} ${tgEsc(UNIT[i.unit] || i.unit || 'dona')}</b>` + (i.note ? `\n    💬 ${tgEsc(i.note)}` : ''));
+  return `🧾 <b>Yangi zakaz</b> — ${tgEsc(dt)}\n🏪 <b>${tgEsc(o.clientName || 'Do‘kon')}</b>` +
+    (o.clientAddress ? `\n📍 ${tgEsc(o.clientAddress)}` : '') + (o.clientPhone ? `\n📞 ${tgEsc(o.clientPhone)}` : '') +
+    `\n🚶 Agent: ${tgEsc(o.agentName || agent || '')}\n\n${lines.join('\n')}\n\nJami: ${(o.items || []).length} pozitsiya` +
+    (o.note ? `\n💬 Izoh: ${tgEsc(o.note)}` : '');
+}
+// Qabul qiluvchilar: botga /start bosgan shaxsiy profillar (cfg.subs). /stop — chiqish.
+const saveCfg = (db, cfg) => db.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('tgbot', JSON.stringify(cfg)).run();
+async function hookSecret(token) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('elchi-hook:' + token));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 48);
+}
+// Bitta Telegram xabarini qayta ishlaydi; o'zgarsa true
+async function tgHandle(cfg, msg) {
+  const c = msg?.chat; if (!c || c.type !== 'private' || typeof msg.text !== 'string') return false;
+  cfg.subs ||= [];
+  const name = [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || String(c.id);
+  if (/^\/start\b/.test(msg.text)) {
+    const had = cfg.subs.find(x => x.id === c.id);
+    if (!had) cfg.subs.push({ id: c.id, name, user: c.username || '' }); else had.name = name;
+    await tg(cfg.token, 'sendMessage', { chat_id: c.id, text: '✅ Siz ulandingiz. Agentlar zakazni «Korxonaga topshirish» qilganda zakaz shu yerga keladi.\n\nTo‘xtatish: /stop' });
+    return true;
+  }
+  if (/^\/stop\b/.test(msg.text)) {
+    cfg.subs = cfg.subs.filter(x => x.id !== c.id);
+    await tg(cfg.token, 'sendMessage', { chat_id: c.id, text: '⏹ Zakazlar endi sizga yuborilmaydi. Qayta ulanish: /start' });
+    return true;
+  }
+  return false;
+}
+// Botni tayyorlaydi: bot nomi, avval bosilgan /start lar (getUpdates) va webhook (/api/tghook)
+async function tgSetup(db, cfg, origin) {
+  if (!cfg.bot) { const r = await tg(cfg.token, 'getMe'); if (r.ok) cfg.bot = r.result.username; else return { error: r.description || 'token xato' }; }
+  const url = origin + '/api/tghook';
+  if (cfg.hook !== url) {
+    await tg(cfg.token, 'deleteWebhook', {});
+    const up = await tg(cfg.token, 'getUpdates', { limit: 100, allowed_updates: ['message'] });
+    for (const u of up.result || []) await tgHandle(cfg, u.message);
+    const w = await tg(cfg.token, 'setWebhook', { url, secret_token: await hookSecret(cfg.token), allowed_updates: ['message'], drop_pending_updates: true });
+    if (w.ok) cfg.hook = url;
+  }
+  await saveCfg(db, cfg);
+  return { ok: true };
+}
+
+const tgPublic = c => ({ ulangan: !!c.token, bot: c.bot || '', subs: (c.subs || []).map(x => x.name + (x.user ? ' (@' + x.user + ')' : '')) });
+
+async function sendOrders(db, list, agent) {
+  const cfg = await tgCfg(db);
+  const to = (cfg?.token && cfg.subs) || [];
+  if (!to.length) return 0;
+  let n = 0;
+  for (const o of list) {
+    const parts = [''];                                    // Telegram: bitta xabar 4096 belgigacha — qatorlab bo'linadi
+    for (const line of orderMsg(o, agent).split('\n')) {
+      if ((parts[parts.length - 1] + line).length > 3800) parts.push('');
+      parts[parts.length - 1] += (parts[parts.length - 1] ? '\n' : '') + line;
+    }
+    for (const s of to) for (const part of parts) {
+      const r = await tg(cfg.token, 'sendMessage', { chat_id: s.id, text: part, parse_mode: 'HTML', disable_web_page_preview: true });
+      if (r.ok) n++;
+    }
+  }
+  return n;
+}
 
 async function auth(req, db) {
   const h = req.headers.get('authorization') || '';
@@ -125,6 +208,13 @@ async function handleApi(req, env, path) {
     return new Response(out, { headers: { 'content-type': results[0].mime || 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });
   }
 
+  if (path === '/api/tghook' && m === 'POST') {
+    const cfg = await tgCfg(db);
+    if (!cfg?.token || req.headers.get('x-telegram-bot-api-secret-token') !== (await hookSecret(cfg.token))) return err('Ruxsat yo‘q', 403);
+    const u = await req.json().catch(() => ({}));
+    if (await tgHandle(cfg, u.message)) await saveCfg(db, cfg);
+    return json({ ok: true });
+  }
   const me = await auth(req, db);
   if (!me) return err('Kirish talab qilinadi', 401);
 
@@ -150,6 +240,19 @@ async function handleApi(req, env, path) {
     await db.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('map', JSON.stringify({ provider: prov, key: prov === 'osm' ? '' : key, at: Date.now() })).run();
     return json({ ok: true });
   }
+  if (path === '/api/tgbot' && m === 'POST') {
+    // Boshliq: @BotFather tokeni. Zakazlar botga /start bosgan shaxsiy profillarga yuboriladi.
+    if (me.role !== 'manager') return err('Faqat boshliq', 403);
+    const b = await req.json();
+    const cur = (await tgCfg(db)) || {};
+    if (b.remove) { if (cur.token) await tg(cur.token, 'deleteWebhook', {}); await db.prepare("DELETE FROM settings WHERE k = 'tgbot'").run(); return json({ ok: true }); }
+    const token = String(b.token || cur.token || '').trim();
+    if (!/^\d{6,12}:[A-Za-z0-9_-]{30,50}$/.test(token)) return err('Bot tokeni noto‘g‘ri (@BotFather bergan: 123456:ABC…)');
+    const cfg = token === cur.token ? { ...cur, bot: '', hook: '' } : { token, subs: [] };
+    const r = await tgSetup(db, cfg, new URL(req.url).origin);
+    if (r.error) return err('Telegram tokenni qabul qilmadi: ' + r.error);
+    return json({ ok: true, ...tgPublic(cfg) });
+  }
   if (path === '/api/logout' && m === 'POST') {
     await db.prepare('DELETE FROM sessions WHERE token = ?').bind((req.headers.get('authorization') || '').slice(7)).run();
     return json({ ok: true });
@@ -164,22 +267,34 @@ async function handleApi(req, env, path) {
     const { results: pings } = await db.prepare('SELECT * FROM pings').all();
     const { results: st } = await db.prepare('SELECT k, v FROM settings').all();
     const settings = Object.fromEntries(st.map(r => [r.k, JSON.parse(r.v)]));
+    if (settings.tgbot?.token && (!settings.tgbot.hook || !settings.tgbot.bot) && !(settings.tgbot.tried > now - 60000)) {
+      // Token bazaga qo'yilgan, bot hali sozlanmagan — ilova sinxronlanganda bir urinish (daqiqada 1)
+      settings.tgbot.tried = now;
+      await tgSetup(db, settings.tgbot, new URL(req.url).origin);
+    }
+    if (settings.tgbot) settings.tgbot = tgPublic(settings.tgbot);
     const more = docs.length === 5000;
     return json({ docs: docs.map(d => ({ ...d, data: JSON.parse(d.data) })), users, pings, now: more ? docs[docs.length - 1].updated : now, more, me, settings });
   }
   if (path === '/api/docs' && m === 'POST') {
     const list = await req.json();
     if (!Array.isArray(list) || list.length > 200) return err('Noto‘g‘ri so‘rov');
-    const now = Date.now(); const st = []; const out = [];
+    const now = Date.now(); const st = []; const out = []; const handed = [];
     for (const d of list) {
       if (!d || !KINDS.has(d.kind) || typeof d.id !== 'string' || d.id.length > 80) return err('Noto‘g‘ri hujjat');
-      if (d.kind === 'product' && me.role !== 'manager') return err('Katalogni faqat rahbar o‘zgartiradi', 403);
+      // Agent yangi mahsulot/bo'lim qo'sha oladi (o'zi qo'shganini o'zgartiradi); asosiy katalogni faqat rahbar
+      if ((d.kind === 'product' || d.kind === 'brand') && me.role !== 'manager' && !new RegExp('^' + d.kind[0] + '[0-9a-f]{24}$').test(d.id)) return err('Katalogni faqat rahbar o‘zgartiradi', 403);
       const data = JSON.stringify(d.data || {});
       if (data.length > 200000) return err('Hujjat juda katta');
       // Agent faqat o'z hujjatini o'zgartiradi (mijozlar umumiy); rahbar hammasini
       if (me.role !== 'manager' && d.kind !== 'client') {
         const ex = await db.prepare('SELECT user_id FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
         if (ex && ex.user_id && ex.user_id !== me.id) return err('Bu hujjat boshqa agentniki', 403);
+      }
+      if (d.kind === 'order' && !d.deleted && d.data && d.data.status === 'handed') {
+        const ex = await db.prepare('SELECT data FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
+        const prev = ex ? JSON.parse(ex.data).status : null;
+        if (prev !== 'handed' && prev !== 'accepted') handed.push(d.data);
       }
       if (d.deleted && d.kind === 'client' && me.role !== 'manager') {
         const ex = await db.prepare('SELECT user_id FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
@@ -190,7 +305,9 @@ async function handleApi(req, env, path) {
       out.push({ kind: d.kind, id: d.id, updated: now });
     }
     if (st.length) await db.batch(st);
-    return json({ ok: true, saved: out, now });
+    let tgSent = 0;
+    if (handed.length) { try { tgSent = await sendOrders(db, handed, me.name); } catch (e) {} }
+    return json({ ok: true, saved: out, now, tgSent });
   }
   if (path === '/api/ping' && m === 'POST') {
     const b = await req.json();

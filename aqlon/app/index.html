@@ -1943,7 +1943,8 @@ async function pKameralar() {
     return;
   }
   const cams = c.kameralar || [];
-  el.innerHTML = `<div class="card"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+  S.cctvOfis = c.ofis_ip || '';
+  el.innerHTML = `<div id="cciBan"></div><div class="card"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
       <b style="flex:1;min-width:120px">📹 ${cams.length} ta kamera — jonli</b><span class="small dim" id="cciFps">ulanmoqda…</span>
       <select class="input" id="cciQ" style="width:auto;padding:5px 8px"><option value="360">Tez</option><option value="480" selected>O'rtacha</option><option value="720">Aniq</option></select></div>
     <div class="ccgrid">${cams.map(k => `<div class="cct" data-ch="${k.kanal}"><img id="cciI${k.kanal}" alt=""><div class="ccx" id="cciE${k.kanal}">ulanmoqda…</div><span>${esc(k.nom)}</span></div>`).join('')}</div>
@@ -1985,13 +1986,21 @@ async function ccInlineLoop(L, urls) {
       const r = await api('/api/cctv/grid', { body: { w: +($('#cciQ') || { value: 480 }).value, q: 50 } });
       if (!L.on || S.page !== 'kameralar') break;
       if (!r.ok) { $('#cciFps').textContent = '⚠️ ' + (r.error || 'xato'); await new Promise(z => setTimeout(z, 3000)); continue; }
+      const okN = r.kameralar.filter(k => k.b64).length;
+      const ban = $('#cciBan');
+      if (ban) ban.innerHTML = okN ? '' : `<div class="card" style="border-color:var(--bad);margin-bottom:8px"><b>⚠️ Kameralar hozir ko'rinmayapti</b><div class="small" style="margin-top:6px">
+        ${(r.kameralar[0] || {}).xato?.includes('kompyuteri') || (r.kameralar[0] || {}).xato?.includes('internet') ? '' : esc((r.kameralar[0] || {}).xato || '') + '<br>'}
+        Ikki yo'ldan biri kerak:<br>1) <b>Ofis kompyuterida MUDIR ishlab tursin</b> — hozir u serverga ulanmagan (Ctrl+Shift+Esc → MUDIR → «Vazifani tugatish», keyin MUDIR yorlig'ini oching).<br>
+        2) <b>Internet orqali</b> — routerda portlar ochilib, Sozlamalar → CCTV → «🌍 Internet orqali ko'rish» da tashqi IP (${esc(S.cctvOfis || "ofis tashqi IP si")}) bilan saqlansin.</div>
+        <button class="btn sm" style="margin-top:8px" onclick="go('sozlama')">⚙️ Sozlamalarga o'tish</button></div>`;
       for (const k of r.kameralar) {
         const im = $('#cciI' + k.kanal), er = $('#cciE' + k.kanal); if (!im) continue;
         if (k.b64) { const u = URL.createObjectURL(b64blob(k.b64, 'image/jpeg')); im.src = u; if (urls[k.kanal]) URL.revokeObjectURL(urls[k.kanal]); urls[k.kanal] = u; er.style.display = 'none'; }
         else { er.style.display = ''; er.textContent = '⚠️ ' + (k.xato || "kadr yo'q"); }
       }
-      L.n++; const sec = (Date.now() - L.t0) / 1000; $('#cciFps').textContent = '🔴 jonli · ' + (L.n / sec).toFixed(1) + '/s';
+      L.n++; const sec = (Date.now() - L.t0) / 1000; $('#cciFps').textContent = okN ? '🔴 jonli · ' + (L.n / sec).toFixed(1) + '/s' : '⏳ kutilmoqda';
       if (sec > 20) { L.t0 = Date.now(); L.n = 0; }
+      if (!okN) { await new Promise(z => setTimeout(z, 5000)); continue; }   // hech biri ishlamasa — serverni bosmaymiz
     } catch (e) { if (!L.on) break; const f = $('#cciFps'); if (f) f.textContent = '⚠️ ' + e.message; await new Promise(z => setTimeout(z, 3000)); }
     const left = 250 - (Date.now() - t); if (left > 0) await new Promise(z => setTimeout(z, left));
   }
@@ -2106,6 +2115,7 @@ async function cctvGrid(cams) {
         if (k.b64) { const u = URL.createObjectURL(b64blob(k.b64, 'image/jpeg')); im.src = u; if (urls[k.kanal]) URL.revokeObjectURL(urls[k.kanal]); urls[k.kanal] = u; er.style.display = 'none'; }
         else { er.style.display = ''; er.textContent = '⚠️ ' + (k.xato || 'kadr yo\'q'); }
       }
+      if (!r.kameralar.some(k => k.b64)) { $('#ccFps').textContent = '⚠️ kamera kadr bermayapti'; await new Promise(z => setTimeout(z, 5000)); continue; }
       L.n++; const sec = (Date.now() - L.t0) / 1000; $('#ccFps').textContent = (L.n / sec).toFixed(1) + ' yangilanish/s';
       if (sec > 20) { L.t0 = Date.now(); L.n = 0; }
     } catch (e) { if (!L.on) break; const f = $('#ccFps'); if (f) f.textContent = '⚠️ ' + e.message; await new Promise(z => setTimeout(z, 3000)); }
@@ -2587,6 +2597,7 @@ function ccNetSection(box, c) {
     if (!body.host) return toast('Ofis tashqi IP sini yozing');
     b.disabled = true; o.textContent = 'Saqlanmoqda va kameralar tekshirilmoqda (1–2 daqiqa)…';
     try { const r = await api('/api/cctv/tashqi', { body });
+      if (!r.ok) { o.innerHTML = '⚠️ ' + esc(r.error || 'Saqlanmadi'); b.disabled = false; return; }
       const ich = r.ichki || {};
       o.innerHTML = (r.ishladi.length ? `✅ Internet orqali ishladi: ${r.ishladi.map(x => x + '-kamera').join(', ')}<br>` : '') +
         (Object.keys(r.xato || {}).length ? `⚠️ Ishlamadi: ${Object.keys(r.xato).map(x => x + '-kamera').join(', ')} — routerda port ochilmagan yoki IP «oq» emas.<br>` : '') +

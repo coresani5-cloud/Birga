@@ -1052,6 +1052,30 @@ async def cctv_snapshot(body: dict = Body(default={})):
     return await cctv.snapshot(body.get("kamera"))
 
 
+@app.post("/api/cctv/live", dependencies=[Depends(auth)])
+async def cctv_live(body: dict = Body(default={})):
+    from . import cctv
+    return await cctv.live(body.get("kamera"), int(body.get("w") or 960), int(body.get("q") or 60), body.get("sifat") or "sub")
+
+
+@app.post("/api/cctv/grid", dependencies=[Depends(auth)])
+async def cctv_grid(body: dict = Body(default={})):
+    from . import cctv
+    return await cctv.grid(int(body.get("w") or 480), int(body.get("q") or 50))
+
+
+@app.post("/api/cctv/record", dependencies=[Depends(auth)])
+async def cctv_record(body: dict = Body(...)):
+    from . import cctv
+    return await cctv.record(body.get("kamera"), int(body.get("sekund") or 15))
+
+
+@app.post("/api/cctv/off", dependencies=[Depends(auth)])
+async def cctv_off():
+    from . import cctv
+    return await cctv.off()
+
+
 @app.post("/api/cctv/kadrlar", dependencies=[Depends(auth)])
 async def cctv_kadrlar(body: dict = Body(...)):
     from . import cctv

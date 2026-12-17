@@ -29,7 +29,8 @@ import xml.etree.ElementTree as ET
 log = logging.getLogger("mudir.cctv")
 os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stimeout;5000000|timeout;5000000")
 
-ACTIONS = {"cctv_scan", "cctv_test", "cctv_snapshot", "cctv_frames", "cctv_status"}
+ACTIONS = {"cctv_scan", "cctv_test", "cctv_snapshot", "cctv_frames", "cctv_status", "cctv_live", "cctv_grid", "cctv_record",
+           "cctv_off"}
 _S = {"cfg": None, "save": None, "dir": None, "lock": threading.Lock(), "xato": {}}
 
 # Ma'lum RTSP yo'llari ({ch} — 1 dan; {ch0} — 0 dan; {u}/{p} — login/parol). Seetong/TOPSEE birinchi.
@@ -215,10 +216,12 @@ def _onvif_uris(c: dict) -> dict:
                     except Exception:  # noqa
                         pass
             profiles.append((el.get("token"), src, w))
-    by_src = {}
-    for tok, src, w in profiles:                       # har video manbadan eng katta (asosiy) oqim
+    by_src, small = {}, {}
+    for tok, src, w in profiles:                       # har video manbadan eng katta (asosiy) va eng kichik (sub) oqim
         if src not in by_src or w > by_src[src][1]:
             by_src[src] = (tok, w)
+        if src not in small or w < small[src][1]:
+            small[src] = (tok, w)
     out = {}
     for i, (src, (tok, _)) in enumerate(by_src.items(), 1):
         body = ('<GetStreamUri xmlns="http://www.onvif.org/ver10/media/wsdl"><StreamSetup><Stream xmlns="http://www.onvif.org/ver10/schema">'
@@ -232,6 +235,15 @@ def _onvif_uris(c: dict) -> dict:
                     break
         except Exception:  # noqa
             pass
+        if small.get(src) and small[src][0] != tok:          # yengil (sub) oqim — jonli panel uchun
+            body2 = body.replace(f"<ProfileToken>{tok}</ProfileToken>", f"<ProfileToken>{small[src][0]}</ProfileToken>")
+            try:
+                for el in _onvif(media, body2, user, pw).iter():
+                    if el.tag.endswith("}Uri") and el.text:
+                        _S.setdefault("sub_uris", {})[str(i)] = el.text.strip()
+                        break
+            except Exception:  # noqa
+                pass
     return out
 
 
@@ -335,6 +347,8 @@ def test(kanallar: int | None = None) -> dict:
         elif ch > 1 and not any(natija.values()):
             break                                     # 1-2 kanal ham ishlamasa — davom etmaymiz (login/parol xato bo'lishi mumkin)
     c["uris"] = {k: v for k, v in uris.items() if natija.get(k)}
+    c["sub_uris"] = {k: _with_auth(v, c) for k, v in (_S.get("sub_uris") or {}).items() if k in c["uris"]}
+    c.pop("sub_yoq", None)
     _S["cfg"]["cctv"] = c
     _S["save"]()
     ishladi = [k for k, v in natija.items() if v]
@@ -481,6 +495,180 @@ def frames(ch: int, dan: str, gacha: str, soni: int = 12, video_kadr: int = 0) -
     return out
 
 
+
+# ------------------------------------------------------------------ jonli kuzatish (har kamera — fon o'quvchisi)
+# Har kamera uchun RTSP oqimi bir marta ochiladi va fon oqimi doim eng so'nggi kadrni saqlaydi — so'rov kelganda darhol
+# beriladi (bufer to'planib kechikmaydi). Jonli ko'rish uchun yengil «sub» oqim (bo'lsa), video/rasm uchun asosiy oqim.
+# 30 soniya so'rov bo'lmasa oqim o'zi yopiladi (kompyuter va tarmoq yuklanmaydi).
+SUB_MAP = [("/mpeg4cif", "/mpeg4cif"), ("/mpeg4", "/mpeg4cif"), ("/main/av_stream", "/sub/av_stream"), ("subtype=0", "subtype=1"),
+           ("stream=0", "stream=1"), ("_0", "_1")]
+_LV = {}                     # (kanal, sifat) -> {"cap", "frame", "ts", "last", "err", "stop"}
+_LV_LOCK = threading.Lock()
+
+
+def _sub_uri(u: str) -> str | None:
+    c = cfg()
+    subs = c.get("sub_uris") or {}
+    for k, v in (c.get("uris") or {}).items():
+        if v == u and subs.get(k):
+            return subs[k]
+    for a, b in SUB_MAP:
+        if a in u and a != b:
+            return u.replace(a, b, 1)
+    import re as _re
+    m = _re.search(r"/Streaming/Channels/(\d+)01", u)
+    if m:
+        return u.replace(f"/Streaming/Channels/{m.group(1)}01", f"/Streaming/Channels/{m.group(1)}02")
+    m = _re.search(r"/ch(\d\d)/0$", u)
+    if m:
+        return u[:-1] + "1"
+    return None
+
+
+def _reader(key, url: str):
+    cv2 = _cv2()
+    st = _LV[key]
+    fails = 0
+    while not st["stop"]:
+        cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+        try:
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        except Exception:  # noqa
+            pass
+        if not cap.isOpened():
+            st["err"] = "oqim ochilmadi"
+            fails += 1
+            cap.release()
+            if fails >= 3:
+                st["dead"], st["dead_at"] = True, time.time()     # 20 s qayta urinilmaydi (jonli panel sekinlashmasin)
+                return
+            time.sleep(2)
+            continue
+        st["cap"] = cap
+        st.pop("err", None)
+        while not st["stop"]:
+            ok, f = cap.read()
+            if not ok or f is None:
+                st["err"] = "kadr kelmayapti"
+                break
+            st["frame"], st["ts"] = f, time.time()
+            fails = 0
+            if time.time() - st["last"] > 30:          # hech kim ko'rmayapti — yopamiz
+                st["stop"] = True
+        cap.release()
+        st["cap"] = None
+        if not st["stop"]:
+            time.sleep(1)
+    with _LV_LOCK:
+        if _LV.get(key) is st:
+            _LV.pop(key, None)
+
+
+def _live_state(ch: int, sifat: str):
+    """Kamera oqimini ochadi (yoki bor oqimni qaytaradi). sifat: 'sub' — yengil, 'main' — asosiy."""
+    key = (int(ch), sifat)
+    with _LV_LOCK:
+        st = _LV.get(key)
+        if st and (not st.get("dead") or time.time() - st.get("dead_at", 0) < 20):
+            st["last"] = time.time()
+            return st
+        url = main = _uri(int(ch))
+        if sifat == "sub" and str(ch) not in (cfg().get("sub_yoq") or []):
+            url = _sub_uri(main) or main
+        st = {"frame": None, "ts": 0, "last": time.time(), "stop": False, "url": url, "main": main}
+        _LV[key] = st
+        threading.Thread(target=_reader, args=(key, url), daemon=True).start()
+        return st
+
+
+def _no_sub(ch: int):
+    c = cfg()
+    c.setdefault("sub_yoq", [])
+    if str(ch) not in c["sub_yoq"]:
+        c["sub_yoq"].append(str(ch))
+        _S["cfg"]["cctv"] = c
+        _S["save"]()
+
+
+def _jpeg(frame, w: int, q: int) -> bytes:
+    cv2 = _cv2()
+    h, fw = frame.shape[:2]
+    if fw > w:
+        frame = cv2.resize(frame, (w, int(h * w / fw)), interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), q])
+    if not ok:
+        raise RuntimeError("Kadr kodlanmadi")
+    return buf.tobytes()
+
+
+def live(ch: int, w: int = 960, q: int = 60, sifat: str = "sub", kut: float = 8.0) -> dict:
+    st = _live_state(ch, "main" if sifat == "main" else "sub")
+    end = time.time() + kut
+    while st["frame"] is None and time.time() < end and not st.get("dead"):
+        time.sleep(0.05)
+    if st["frame"] is None:
+        if sifat != "main" and st.get("dead") and st["url"] != st["main"]:
+            _no_sub(ch)                                 # yengil oqim ishlamadi — bundan buyon asosiy oqim
+            with _LV_LOCK:
+                _LV.pop((int(ch), "sub"), None)
+            return live(ch, w, q, "sub", kut)
+        raise RuntimeError(f"{ch}-kameradan kadr kelmadi ({st.get('err') or 'kutish tugadi'})")
+    data = _jpeg(st["frame"], max(160, min(int(w), 1920)), max(20, min(int(q), 90)))
+    return {"image_b64": base64.b64encode(data).decode(), "mime": "image/jpeg", "kanal": int(ch),
+            "yoshi": round(time.time() - st["ts"], 1)}
+
+
+def grid(kanallar: list | None = None, w: int = 480, q: int = 50) -> dict:
+    """Bir nechta kameradan bir vaqtda eng so'nggi kadr (jonli panel uchun bitta so'rov)."""
+    c = cfg()
+    chs = [int(x) for x in (kanallar or range(1, int(c["kanallar"]) + 1))][:16]
+    for ch in chs:                                   # avval hammasini ochamiz — parallel ulanadi
+        try:
+            _live_state(ch, "sub")
+        except Exception:  # noqa
+            pass
+    out = []
+    for ch in chs:
+        try:
+            r = live(ch, w, q, "sub", kut=6.0)
+            out.append({"kanal": ch, "b64": r["image_b64"], "yoshi": r["yoshi"]})
+        except Exception as e:  # noqa
+            out.append({"kanal": ch, "xato": str(e)[:160]})
+    return {"kameralar": out}
+
+
+def record(ch: int, sekund: int = 15, fps: int = 8, w: int = 960) -> dict:
+    """Asosiy oqimdan N soniya video: kadrlar serverda MP4 ga yig'iladi."""
+    sekund = max(3, min(int(sekund), 120))
+    fps = max(2, min(int(fps), 12))
+    w = 854 if sekund > 60 else w
+    st = _live_state(ch, "main")
+    frames, last_ts = [], 0.0
+    end = time.time() + sekund + 8
+    t_start = None
+    while time.time() < end:
+        st["last"] = time.time()
+        if st["frame"] is not None and st["ts"] != last_ts:
+            t_start = t_start or time.time()
+            last_ts = st["ts"]
+            frames.append(base64.b64encode(_jpeg(st["frame"], w, 60)).decode())
+            if time.time() - t_start >= sekund:
+                break
+        time.sleep(1 / fps)
+        if st.get("dead"):
+            break
+    if len(frames) < 2:
+        raise RuntimeError(f"{ch}-kameradan video olinmadi ({st.get('err') or 'kadr kelmadi'})")
+    return {"kadrlar": frames, "sekund": round(time.time() - (t_start or time.time()), 1), "kanal": int(ch)}
+
+
+def live_off() -> dict:
+    with _LV_LOCK:
+        for st in _LV.values():
+            st["stop"] = True
+    return {"yopildi": True}
+
+
 def handle(action: str, p: dict):
     if action == "cctv_status":
         return status()
@@ -492,6 +680,14 @@ def handle(action: str, p: dict):
         return test(p.get("kanallar"))
     if action == "cctv_snapshot":
         return snapshot(p.get("kanal") or 1, p.get("max_width") or 1280, p.get("quality") or 80)
+    if action == "cctv_live":
+        return live(p.get("kanal") or 1, p.get("max_width") or 960, p.get("quality") or 60, p.get("sifat") or "sub")
+    if action == "cctv_grid":
+        return grid(p.get("kanallar"), p.get("max_width") or 480, p.get("quality") or 50)
+    if action == "cctv_record":
+        return record(p.get("kanal") or 1, p.get("sekund") or 15, p.get("fps") or 8)
+    if action == "cctv_off":
+        return live_off()
     if action == "cctv_frames":
         return frames(p.get("kanal") or 1, p["dan"], p["gacha"], p.get("soni") or 12, p.get("video_kadr") or 0)
     raise ValueError(f"Noma'lum amal: {action}")

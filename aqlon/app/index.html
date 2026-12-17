@@ -434,6 +434,11 @@ details summary{list-style:none} details summary::-webkit-details-marker{display
 .avhero.compact .av-rings,.avhero.compact .av-bubble,.avhero.compact .av-ctrl{display:none}
 .avhero.compact.talking .av-stage{box-shadow:0 0 34px rgba(56,189,248,.7);border-color:#38bdf8}
 @media (max-width:640px){.av-stage,.av-stage #avCv{width:300px;height:288px}.av-rings{width:236px;height:236px}}
+.ccgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
+.cct{position:relative;border-radius:10px;overflow:hidden;background:#000;border:1px solid var(--line2);aspect-ratio:16/9;cursor:pointer}
+.cct img{width:100%;height:100%;object-fit:contain;display:block}
+.cct span{position:absolute;left:6px;bottom:6px;background:rgba(2,6,23,.75);padding:2px 8px;border-radius:8px;font-size:12px}
+.cct .ccx{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--dim);padding:8px;text-align:center}
 </style>
 </head>
 <body>
@@ -1923,8 +1928,152 @@ function liveControl(name, L) {
   };
   document.addEventListener('keydown', L.keyH);
 }
+
+// ---------- CCTV: jonli kuzatish (hamma kamera bir ekranda), rasm, video, arxiv
+let CC = null;
+async function loadCctvCard() {
+  const box = $('#cctvList'); if (!box) return;
+  let c; try { c = await api('/api/cctv'); } catch (e) { box.textContent = '⚠️ ' + e.message; return; }
+  if (!c.sozlangan) { box.innerHTML = `CCTV hali ulanmagan. <b>Sozlamalar → Ulanishlar markazi → 📹 CCTV kameralar</b> da DVR ni ulang.`; return; }
+  const cams = c.kameralar || [];
+  box.classList.remove('dim');
+  box.innerHTML = `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <button class="btn sm primary" id="ccGridBtn">▶ ${cams.length} ta kamerani jonli ko'rish</button>
+      <button class="btn sm ghost" id="ccAllShot">📸 Hammasidan rasm</button></div>
+    <div class="list">${cams.map(k => `<div class="li"><span class="dot on"></span><div class="t"><b>${esc(k.nom)}</b><div class="dim">${k.kanal}-kanal</div></div>
+      <div class="row" style="gap:4px;flex-wrap:wrap"><button class="btn sm ghost" data-cc="live" data-ch="${k.kanal}">▶ Jonli</button>
+      <button class="btn sm ghost" data-cc="shot" data-ch="${k.kanal}">📸 Rasm</button><button class="btn sm ghost" data-cc="video" data-ch="${k.kanal}">🎥 Video</button>
+      <button class="btn sm ghost" data-cc="arxiv" data-ch="${k.kanal}">🎞 Arxiv</button></div></div>`).join('')}</div>`;
+  $('#ccGridBtn').onclick = () => cctvGrid(cams);
+  $('#ccAllShot').onclick = () => cctvAllShot($('#cctvRes'));
+  $$('[data-cc]').forEach(b => b.onclick = () => {
+    const ch = +b.dataset.ch, nom = (cams.find(k => k.kanal === ch) || {}).nom || ch + '-kamera', out = $('#cctvRes');
+    if (b.dataset.cc === 'live') return cctvOne(ch, nom, cams);
+    if (b.dataset.cc === 'shot') return cctvShot(ch, nom, out);
+    if (b.dataset.cc === 'video') return cctvVideo(ch, nom, out);
+    if (b.dataset.cc === 'arxiv') return cctvArxiv(ch, nom, out);
+  });
+}
+async function ccShowFile(out, id, mime, title) {
+  try { const url = await fileLink(id);
+    const el = document.createElement('div'); el.style.cssText = 'margin:6px 0';
+    el.innerHTML = `<div class="small" style="margin-bottom:4px">${esc(title)} · <a href="${url}" download="${esc(title.replace(/[^\w.-]+/g, '_'))}${mime.startsWith('video') ? '.mp4' : '.jpg'}">⬇️ Yuklab olish</a></div>` +
+      (mime.startsWith('video') ? `<video src="${url}" controls playsinline style="max-width:100%;border-radius:10px"></video>` : `<img src="${url}" style="max-width:100%;border-radius:10px">`);
+    out.prepend(el);
+  } catch (e) { out.insertAdjacentHTML('afterbegin', `<div class="small down">⚠️ ${esc(e.message)}</div>`); }
+}
+async function cctvShot(ch, nom, out) {
+  const st = document.createElement('div'); st.className = 'small dim'; st.textContent = `📸 ${nom}: rasmga olinmoqda…`; out.prepend(st);
+  try { const r = await api('/api/cctv/snapshot', { body: { kamera: String(ch) } }); st.remove();
+    if (!r.ok) return out.insertAdjacentHTML('afterbegin', `<div class="small down">⚠️ ${esc(r.error || 'Rasm olinmadi')}</div>`);
+    await ccShowFile(out, r.fayl_id, 'image/jpeg', `${nom} ${new Date().toLocaleString('uz')}`);
+  } catch (e) { st.textContent = '⚠️ ' + e.message; }
+}
+async function cctvVideo(ch, nom, out, sek) {
+  sek = sek || parseInt(prompt(`${nom}: necha soniya video olinsin? (3–120)`, '15'));
+  if (!sek) return;
+  const st = document.createElement('div'); st.className = 'small dim'; st.textContent = `🎥 ${nom}: ${sek} soniya video yozilmoqda…`; out.prepend(st);
+  try { const r = await api('/api/cctv/record', { body: { kamera: String(ch), sekund: sek } }); st.remove();
+    if (!r.ok) return out.insertAdjacentHTML('afterbegin', `<div class="small down">⚠️ ${esc(r.error || 'Video olinmadi')}</div>`);
+    await ccShowFile(out, r.fayl_id, 'video/mp4', `${nom} video ${new Date().toLocaleString('uz')}`);
+  } catch (e) { st.textContent = '⚠️ ' + e.message; }
+}
+async function cctvAllShot(out) {
+  const st = document.createElement('div'); st.className = 'small dim'; st.textContent = '📸 Barcha kameralardan rasm olinmoqda…'; out.prepend(st);
+  try { const r = await api('/api/cctv/grid', { body: { w: 1280, q: 80 } }); st.remove();
+    if (!r.ok) return out.insertAdjacentHTML('afterbegin', `<div class="small down">⚠️ ${esc(r.error)}</div>`);
+    const g = document.createElement('div'); g.className = 'ccgrid'; g.style.margin = '6px 0';
+    g.innerHTML = r.kameralar.map(k => k.b64 ? `<div class="cct"><img src="data:image/jpeg;base64,${k.b64}"><span>${esc(k.nom)}</span></div>` : `<div class="cct"><div class="ccx">⚠️ ${esc(k.xato || '')}</div><span>${esc(k.nom)}</span></div>`).join('');
+    out.prepend(g);
+  } catch (e) { st.textContent = '⚠️ ' + e.message; }
+}
+async function cctvArxiv(ch, nom, out) {
+  const sana = prompt(`${nom}: qaysi kun? (YYYY-MM-DD)`, iso(new Date())); if (!sana) return;
+  const dan = prompt('Soat nechadan? (HH:MM)', '09:00'); if (!dan) return;
+  const gacha = prompt('Soat nechagacha? (HH:MM)', '10:00'); if (!gacha) return;
+  const st = document.createElement('div'); st.className = 'small dim'; st.textContent = `🎞 ${nom}: ${sana} ${dan}–${gacha} kadrlari olinmoqda…`; out.prepend(st);
+  try { const r = await api('/api/cctv/kadrlar', { body: { kamera: String(ch), sana, dan, gacha, soni: 8 } }); st.remove();
+    if (!r.ok) return out.insertAdjacentHTML('afterbegin', `<div class="small down">⚠️ ${esc(r.error || 'Kadr topilmadi')}</div>`);
+    const ids = r.fayl_idlar || [];
+    for (let i = ids.length - 1; i >= 0; i--) {
+      const isVid = ids[i] === r.video_fayl_id;
+      const t = isVid ? `${nom} ${sana} ${dan}–${gacha} (tezlashtirilgan)` : `${nom} ${(r.rasm_vaqtlari || [])[r.video_fayl_id ? i - 1 : i] || ''}`;
+      await ccShowFile(out, ids[i], isVid ? 'video/mp4' : 'image/jpeg', t);
+    }
+  } catch (e) { st.textContent = '⚠️ ' + e.message; }
+}
+function cctvStop() {
+  if (CC) { CC.on = false; CC = null; api('/api/cctv/off', { body: {} }).catch(() => {}); }
+  const m = $('#cctvM'); if (m) m.remove();
+}
+function ccModal(title, extra) {
+  cctvStop(); liveStop();
+  const m = document.createElement('div'); m.id = 'cctvM';
+  m.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.96);display:flex;flex-direction:column;padding:10px;gap:8px;overflow:auto';
+  m.innerHTML = `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1;min-width:140px">${title}</b>
+    <span class="small dim" id="ccFps">ulanmoqda…</span>${extra}<button class="btn sm primary" id="ccX">✕ Yopish</button></div>
+    <div id="ccBody" style="flex:1;min-height:0"></div><div id="ccOut" style="max-height:40vh;overflow:auto"></div>`;
+  document.body.appendChild(m);
+  $('#ccX').onclick = cctvStop;
+  return m;
+}
+async function cctvGrid(cams) {
+  ccModal(`📹 Jonli: ${cams.length} ta kamera`, `<select class="input" id="ccQ" style="width:auto;padding:5px 8px"><option value="360">Tez</option><option value="480" selected>O'rtacha</option><option value="720">Aniq</option></select>
+    <button class="btn sm ghost" id="ccAll">📸 Hammasi</button>`);
+  $('#ccBody').innerHTML = `<div class="ccgrid">${cams.map(k => `<div class="cct" data-ch="${k.kanal}" title="Kattalashtirish"><img id="ccI${k.kanal}" alt=""><div class="ccx" id="ccE${k.kanal}">ulanmoqda…</div><span>${esc(k.nom)}</span></div>`).join('')}</div>`;
+  $$('#ccBody .cct').forEach(t => t.onclick = () => { const ch = +t.dataset.ch; cctvOne(ch, (cams.find(k => k.kanal === ch) || {}).nom, cams); });
+  $('#ccAll').onclick = () => cctvAllShot($('#ccOut'));
+  const L = CC = { on: true, n: 0, t0: Date.now() };
+  const urls = {};
+  while (L.on) {
+    const t = Date.now();
+    try {
+      const r = await api('/api/cctv/grid', { body: { w: +($('#ccQ') || { value: 480 }).value, q: 50 } });
+      if (!L.on) break;
+      if (!r.ok) { $('#ccFps').textContent = '⚠️ ' + (r.error || 'xato'); await new Promise(z => setTimeout(z, 3000)); continue; }
+      for (const k of r.kameralar) {
+        const im = $('#ccI' + k.kanal), er = $('#ccE' + k.kanal); if (!im) continue;
+        if (k.b64) { const u = URL.createObjectURL(b64blob(k.b64, 'image/jpeg')); im.src = u; if (urls[k.kanal]) URL.revokeObjectURL(urls[k.kanal]); urls[k.kanal] = u; er.style.display = 'none'; }
+        else { er.style.display = ''; er.textContent = '⚠️ ' + (k.xato || 'kadr yo\'q'); }
+      }
+      L.n++; const sec = (Date.now() - L.t0) / 1000; $('#ccFps').textContent = (L.n / sec).toFixed(1) + ' yangilanish/s';
+      if (sec > 20) { L.t0 = Date.now(); L.n = 0; }
+    } catch (e) { if (!L.on) break; const f = $('#ccFps'); if (f) f.textContent = '⚠️ ' + e.message; await new Promise(z => setTimeout(z, 3000)); }
+    const left = 250 - (Date.now() - t); if (left > 0) await new Promise(z => setTimeout(z, left));
+  }
+  Object.values(urls).forEach(u => URL.revokeObjectURL(u));
+}
+async function cctvOne(ch, nom, cams) {
+  ccModal(`📹 ${esc(nom || ch + '-kamera')} — jonli`, `<select class="input" id="ccQ" style="width:auto;padding:5px 8px"><option value="sub:960">Tez</option><option value="main:1280" selected>Aniq</option><option value="main:1920">To'liq HD</option></select>
+    <button class="btn sm ghost" id="ccShot">📸 Rasm</button><button class="btn sm ghost" id="ccVid">🎥 Video</button>${cams && cams.length > 1 ? '<button class="btn sm ghost" id="ccBack">⊞ Hammasi</button>' : ''}`);
+  $('#ccBody').innerHTML = `<img id="ccBig" style="max-width:100%;max-height:calc(100vh - 140px);display:block;margin:0 auto;border-radius:10px;background:#000" alt="">`;
+  $('#ccShot').onclick = () => cctvShot(ch, nom, $('#ccOut'));
+  $('#ccVid').onclick = () => cctvVideo(ch, nom, $('#ccOut'));
+  if ($('#ccBack')) $('#ccBack').onclick = () => cctvGrid(cams);
+  const L = CC = { on: true, n: 0, t0: Date.now() };
+  let prev = null, seq = 0, shown = 0;
+  const worker = async () => {
+    while (L.on) {
+      const my = ++seq;
+      try {
+        const [sifat, w] = ($('#ccQ') || { value: 'main:1280' }).value.split(':');
+        const r = await api('/api/cctv/live', { body: { kamera: String(ch), w: +w, q: +w > 1300 ? 70 : 60, sifat } });
+        if (!L.on) break;
+        if (!r.ok) { $('#ccFps').textContent = '⚠️ ' + (r.error || 'xato'); await new Promise(z => setTimeout(z, 2000)); continue; }
+        if (my < shown) continue;
+        shown = my;
+        const u = URL.createObjectURL(b64blob(r.image_b64, 'image/jpeg')); $('#ccBig').src = u; if (prev) URL.revokeObjectURL(prev); prev = u;
+        L.n++; const sec = (Date.now() - L.t0) / 1000; $('#ccFps').textContent = (L.n / sec).toFixed(1) + ' kadr/s';
+        if (sec > 20) { L.t0 = Date.now(); L.n = 0; }
+      } catch (e) { if (!L.on) break; const f = $('#ccFps'); if (f) f.textContent = '⚠️ ' + e.message; await new Promise(z => setTimeout(z, 2000)); }
+    }
+  };
+  await Promise.all([worker(), new Promise(z => setTimeout(z, 200)).then(worker)]);
+  if (prev) URL.revokeObjectURL(prev);
+}
+
 async function devLive(name, manba = 'ekran') {
-  liveStop();
+  liveStop(); cctvStop();
   const m = document.createElement('div'); m.id = 'liveM';
   m.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;gap:10px';
   m.innerHTML = `<div class="row" style="gap:10px;align-items:center;width:100%;max-width:1200px"><b style="flex:1">${manba === 'kamera' ? '📹 Kamera' : '🔴 Ekran'} jonli: ${esc(name)}</b>
@@ -2100,6 +2249,8 @@ async function pKompyuter() {
           : d.turi !== 'telefon' ? `<div class="row devbar" style="gap:6px;margin:2px 0 8px 22px"><button class="btn sm ghost" data-dact="wake" data-dn="${esc(d.name)}" title="O'chiq kompyuterni yoqish (Wake-on-LAN)">⚡ Yoqish</button></div>` : ''}`).join('') || '<div class="small dim">Hali qurilma ulanmagan. Pastdagi «O\'rnatish» dan telefon yoki kompyuterga MUDIR ilovasini o\'rnating.</div>'}</div>
       <div id="pcOut" style="margin-top:12px"></div>
       <div class="small dim" style="margin-top:8px">Ulangan qurilmani chatda yoki ovoz bilan boshqaring: «telefonimda Telegramni och», «kompyuterda 1C ni och», «ekranni ko'rsat», «MUDIR, ...».</div></div>
+    <div class="card" style="grid-column:1/-1" id="cctvCard"><h3>📹 Kuzatuv kameralari (CCTV)</h3>
+      <div id="cctvList" class="small dim">Yuklanmoqda…</div><div id="cctvRes" style="margin-top:8px"></div></div>
     <div class="card" style="grid-column:1/-1"><h3>🕒 Kuzatuv tarixi <span class="small dim">— internet bo'lmasa ham yoziladi</span></h3>
       <div class="small dim">Kompyuter har N daqiqada ekran (xohlasangiz kamera) rasmini, ochiq oyna nomini va necha daqiqa harakatsiz turganini o'zida saqlaydi;
         internet qaytgach hammasi shu yerga keladi. Faqat yangi MUDIR.exe da ishlaydi (eskilari o'zi yangilanadi).</div>
@@ -2144,6 +2295,7 @@ async function pKompyuter() {
     try { const r = await api('/api/pc/' + a + (dev ? '?pc=' + encodeURIComponent(dev) : ''), { body: {} }); if (!r.ok) { o.innerHTML = `<div class="small down">⚠️ ${esc(r.error)}</div>`; return; } out(o, r.data || {}); }
     catch (e) { o.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; } };
   $$('[data-dact]').forEach(b => b.onclick = () => devAct(b.dataset.dact, b.dataset.dn));
+  loadCctvCard();
   kuzInit();
   $('#infoBtn').onclick = () => pc('system_info', (o, d) => o.innerHTML = `<div class="small">${kv({ Kompyuter: d.host, Tizim: d.os, 'CPU %': d['cpu_%'], 'RAM %': d['ram_%'], 'Bo\'sh disk (GB)': d.disk_free_gb, '1C ochiq': d.onec_running ? 'ha' : "yo'q" })}</div>`, office && office.name);
   $$('[data-ddel]').forEach(b => b.onclick = async () => { if (!confirm(b.dataset.ddel + ' uzilsinmi? Qayta ulash uchun yangi kod kerak bo\'ladi.')) return;

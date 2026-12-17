@@ -137,6 +137,7 @@ async def test(parol: str = "") -> dict:
         return r
     d = r.get("data") or {}
     out = {"ok": bool(d.get("ishladi")), **{k: v for k, v in d.items() if k != "image_b64"}}
+    log.info("CCTV tekshiruv: ishladi=%s ishlamadi=%s usul=%s", d.get("ishladi"), d.get("ishlamadi"), d.get("usul"))
     if d.get("image_b64"):
         rid = media.save(base64.b64decode(d["image_b64"]), "image/jpeg", "cctv-sinov", "cctv")
         out.update(fayl_id=rid, url=f"/api/file/{rid}")
@@ -225,6 +226,78 @@ async def frames(kamera, sana: str, dan: str, gacha: str, soni: int = 8, video: 
     out["fayl_id"] = out["fayl_idlar"][0]
     db.audit("boshliq", "cctv_kadrlar", {"kanal": ch, "dan": t1, "gacha": t2, "soni": len(ids)})
     return out
+
+
+def _nom(ch: int) -> str:
+    return next((c["nom"] for c in cameras() if c["kanal"] == ch), f"{ch}-kamera")
+
+
+async def live(kamera, w: int = 960, q: int = 60, sifat: str = "sub") -> dict:
+    """Jonli kuzatish uchun bitta kadr (saqlanmaydi). Agent kamera oqimini ochiq ushlab turadi — tez."""
+    ch, _ = resolve(kamera)
+    if not ch:
+        return {"ok": False, "error": "Kamera topilmadi"}
+    r = await call("cctv_live", {"kanal": ch, "max_width": max(160, min(int(w), 1920)), "quality": max(20, min(int(q), 90)),
+                                 "sifat": "main" if sifat == "main" else "sub"}, timeout=25)
+    if not r.get("ok"):
+        return {"ok": False, "error": r.get("error")}
+    return {"ok": True, "kanal": ch, "nom": _nom(ch), **(r.get("data") or {})}
+
+
+async def grid(w: int = 480, q: int = 50) -> dict:
+    """Barcha kameralardan bir vaqtda eng so'nggi kadr — jonli panel (bitta so'rov)."""
+    if not cfg().get("ip"):
+        return {"ok": False, "error": "CCTV ulanmagan: Sozlamalar → Ulanishlar → 📹 CCTV kameralar"}
+    r = await call("cctv_grid", {"max_width": max(160, min(int(w), 1280)), "quality": max(20, min(int(q), 85))}, timeout=40)
+    if not r.get("ok"):
+        return {"ok": False, "error": r.get("error")}
+    out = [{**k, "nom": _nom(int(k.get("kanal") or 0))} for k in (r.get("data") or {}).get("kameralar") or []]
+    return {"ok": True, "kameralar": out}
+
+
+async def record(kamera, sekund: int = 15) -> dict:
+    """Kameradan N soniyalik video (asosiy oqim) -> MP4 fayl."""
+    if not cfg().get("ip"):
+        return {"ok": False, "error": "CCTV ulanmagan: Sozlamalar → Ulanishlar → 📹 CCTV kameralar"}
+    ch, cams = resolve(kamera)
+    if not ch:
+        return {"ok": False, "qaysi_kamera": True, "kameralar": cams,
+                "korsatma": "Boshliqdan qaysi kameradan video kerakligini so'rang (raqami yoki nomi)."}
+    sekund = max(3, min(int(sekund or 15), 120))
+    r = await call("cctv_record", {"kanal": ch, "sekund": sekund, "fps": 8}, timeout=sekund + 90)
+    d = r.get("data") or {}
+    if not r.get("ok") or not d.get("kadrlar"):
+        return {"ok": False, "error": r.get("error") or "Video olinmadi"}
+    from .ekran import encode_mp4
+    fr = [base64.b64decode(x) for x in d["kadrlar"]]
+    mp4 = encode_mp4(fr, float(d.get("sekund") or sekund))
+    nom = _nom(ch)
+    rid = media.save(mp4, "video/mp4", f"cctv-{nom}-{db.now()[:16].replace(':', '-')}.mp4", "cctv")
+    db.audit("boshliq", "cctv_video", {"kanal": ch, "sekund": sekund})
+    return {"ok": True, "kamera": nom, "kanal": ch, "sekund": d.get("sekund"), "fayl_id": rid, "url": f"/api/file/{rid}"}
+
+
+async def snapshot_all() -> dict:
+    """Barcha kameralardan bittadan rasm (saqlanadi) — «hamma kameralardan rasm yubor»."""
+    g = await grid(1280, 80)
+    if not g.get("ok"):
+        return g
+    ids, xato = [], []
+    for k in g["kameralar"]:
+        if k.get("b64"):
+            ids.append(media.save(base64.b64decode(k["b64"]), "image/jpeg",
+                                  f"cctv-{k['nom']}-{db.now()[:16].replace(':', '-')}.jpg", "cctv"))
+        else:
+            xato.append(f"{k['nom']}: {k.get('xato')}")
+    if not ids:
+        return {"ok": False, "error": "; ".join(xato) or "Kadr olinmadi"}
+    return {"ok": True, "fayl_idlar": ids, "fayl_id": ids[0], "kameralar": [k["nom"] for k in g["kameralar"] if k.get("b64")],
+            **({"ishlamadi": xato} if xato else {})}
+
+
+async def off() -> dict:
+    r = await call("cctv_off", timeout=10)
+    return {"ok": bool(r.get("ok"))}
 
 
 async def status() -> dict:

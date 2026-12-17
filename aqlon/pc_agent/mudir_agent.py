@@ -1179,6 +1179,18 @@ def keep_awake():
         log.warning("Uyqusiz rejim yoqilmadi: %s", e)
 
 
+async def _run_call(ws, msg: dict):
+    try:
+        data = await asyncio.to_thread(handle, msg["action"], msg.get("params") or {})
+        res = {"type": "result", "id": msg["id"], "ok": True, "data": data}
+    except Exception as e:  # noqa
+        res = {"type": "result", "id": msg["id"], "ok": False, "error": f"{type(e).__name__}: {e}"}
+    try:
+        await ws.send(json.dumps(res, ensure_ascii=False, default=str))
+    except Exception as e:  # noqa
+        log.info("Natija yuborilmadi: %s", e)
+
+
 async def main():
     setup_server_url()
     keep_awake()
@@ -1224,12 +1236,7 @@ async def main():
                     if msg.get("type") != "call":
                         continue
                     log.info("Buyruq: %s", msg["action"])
-                    try:
-                        data = await asyncio.to_thread(handle, msg["action"], msg.get("params") or {})
-                        res = {"type": "result", "id": msg["id"], "ok": True, "data": data}
-                    except Exception as e:  # noqa
-                        res = {"type": "result", "id": msg["id"], "ok": False, "error": f"{type(e).__name__}: {e}"}
-                    await ws.send(json.dumps(res, ensure_ascii=False, default=str))
+                    asyncio.create_task(_run_call(ws, msg))   # parallel: uzoq video yozish jonli kadrlarni to'xtatmaydi
         except Exception as e:  # noqa
             if _rejected(e):                      # kalit bekor qilingan / yaroqsiz — qayta ulash kodi chiqadi
                 log.warning("Server bu qurilma kalitini qabul qilmadi — yangi ulash kodi ko'rsatiladi")

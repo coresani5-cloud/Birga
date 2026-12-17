@@ -31,6 +31,12 @@ class Dev:
                     "video": [JPG] * 2}
         elif m["action"] == "cctv_snapshot":
             data = {"image_b64": JPG, "kanal": p["kanal"]}
+        elif m["action"] == "cctv_grid":
+            data = {"kameralar": [{"kanal": 1, "b64": JPG, "yoshi": 0.1}, {"kanal": 2, "xato": "oqim ochilmadi"}]}
+        elif m["action"] == "cctv_live":
+            data = {"image_b64": JPG, "kanal": p["kanal"], "yoshi": 0.2}
+        elif m["action"] == "cctv_record":
+            data = {"kadrlar": [JPG] * 3, "sekund": p["sekund"], "kanal": p["kanal"]}
         elif m["action"] == "cctv_test":
             data = {"ishladi": ["1", "2"], "ishlamadi": [], "usul": "ONVIF", "image_b64": JPG}
         else:
@@ -104,3 +110,26 @@ def test_sozlanmagan():
     db.kv_del(cctv.KEY)
     r = asyncio.run(cctv.snapshot("1"))
     assert not r["ok"] and "CCTV" in r["error"]
+
+
+def test_jonli_grid_video(monkeypatch):
+    pc = _setup()
+    asyncio.run(cctv.save({"ip": "10.0.0.5", "kanallar": 2, "nomlar": {"1": "Kassa"}}))
+    from aqlon import ekran
+    monkeypatch.setattr(ekran, "encode_mp4", lambda fr, sec: b"MP4" + bytes(len(fr)))
+    c = TestClient(app)
+    try:
+        g = c.post("/api/cctv/grid", headers=H, json={"w": 400}).json()
+        assert g["ok"] and g["kameralar"][0]["nom"] == "Kassa" and g["kameralar"][1]["xato"]
+        lv = c.post("/api/cctv/live", headers=H, json={"kamera": "kassa", "w": 900}).json()
+        assert lv["ok"] and lv["kanal"] == 1 and lv["image_b64"]
+        v = c.post("/api/cctv/record", headers=H, json={"kamera": "2", "sekund": 10}).json()
+        assert v["ok"] and media.get(v["fayl_id"])[1] == "video/mp4"
+        act, p = pc.calls[-1]
+        assert act == "cctv_record" and p["sekund"] == 10 and p["kanal"] == 2
+        r = asyncio.run(tools.run_tool("cctv", {"amal": "hammasi"}))
+        assert r["ok"] and len(r["fayl_idlar"]) == 1 and r["ishlamadi"]
+        r = asyncio.run(tools.run_tool("cctv", {"amal": "video"}))
+        assert r.get("qaysi_kamera")
+    finally:
+        hub.agents.clear()

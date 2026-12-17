@@ -196,6 +196,12 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   `GET/POST /api/cctv`, `/api/cctv/scan|test|snapshot|kadrlar`; asbob `cctv` (kameralar|rasm|kadrlar|holat): kamera aytilmasa va
   bir nechta bo'lsa `qaysi_kamera` qaytadi — agent so'raydi; kadrlar = N rasm + timelapse MP4 (`ekran.encode_mp4`), `_deliver` bilan.
   Ilova: Sozlamalar → Ulanishlar markazi → «📹 CCTV kameralar». EXE: `--hidden-import mudir_cctv`, selftest cv2 FFMPEG backend.
+  **Jonli kuzatish**: agent har kamera uchun RTSP oqimini fon o'quvchisida ochiq ushlaydi (eng so'nggi kadr darhol; 30 s so'rovsiz
+  yopiladi; ochilmasa 20 s qayta urinmaydi), jonli panelga yengil «sub» oqim (ONVIF eng kichik profil yoki `/mpeg4cif`, `…02`,
+  `subtype=1` …; ishlamasa `sub_yoq` -> asosiy), rasm/video — asosiy oqim. Agent amallari `cctv_live`, `cctv_grid` (hamma kamera
+  bitta so'rovda), `cctv_record` (sekund 3–120, 8 kadr/s -> server `encode_mp4`), `cctv_off`. Agent buyruqlarni parallel bajaradi
+  (`_run_call` task). `POST /api/cctv/live|grid|record|off`; asbob `cctv` amallari `hammasi`, `video` ham.
+  Ilova: Qurilmalar → «📹 Kuzatuv kameralari» — hammasi bitta ekranda (`cctvGrid`), bosilsa katta jonli (`cctvOne`), 📸/🎥/🎞 Arxiv.
 - `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,
@@ -231,7 +237,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (168 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (169 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

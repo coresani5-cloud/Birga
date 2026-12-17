@@ -696,7 +696,7 @@ def self_update(url: str = ""):
 UPDATE_BAT = """@echo off
 set MUDIRYDIR=__DIR__
 echo boshlandi > "%MUDIRYDIR%\\yangilash.log"
-curl.exe -fsSL --retry 3 -o "%MUDIRYDIR%\\MUDIR.new.exe" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+curl.exe -fsSL --retry 3 --connect-timeout 30 --max-time 900 -o "%MUDIRYDIR%\\MUDIR.new.exe" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 if errorlevel 1 goto xato
 echo yuklandi >> "%MUDIRYDIR%\\yangilash.log"
 schtasks /change /tn "MUDIR nazorat" /disable > nul 2>&1
@@ -710,6 +710,9 @@ schtasks /delete /tn "MUDIR yangilash" /f > nul 2>&1
 exit
 :xato
 echo yuklab bolmadi >> "%MUDIRYDIR%\\yangilash.log"
+del /f /q "%MUDIRYDIR%\\MUDIR.new.exe" > nul 2>&1
+schtasks /change /tn "MUDIR nazorat" /enable > nul 2>&1
+schtasks /delete /tn "MUDIR yangilash" /f > nul 2>&1
 """
 
 

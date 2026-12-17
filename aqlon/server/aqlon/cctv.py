@@ -132,12 +132,13 @@ async def test(parol: str = "") -> dict:
     c = cfg()
     if not c.get("ip"):
         return {"ok": False, "error": "Avval DVR IP manzilini kiriting"}
-    r = await call("cctv_test", {"cctv": _agent_cfg(c, parol), "kanallar": c.get("kanallar")}, timeout=300)
+    r = await call("cctv_test", {"cctv": _agent_cfg(c, parol), "kanallar": c.get("kanallar")}, timeout=480)
     if not r.get("ok"):
         return r
     d = r.get("data") or {}
     out = {"ok": bool(d.get("ishladi")), **{k: v for k, v in d.items() if k != "image_b64"}}
-    log.info("CCTV tekshiruv: ishladi=%s ishlamadi=%s usul=%s", d.get("ishladi"), d.get("ishlamadi"), d.get("usul"))
+    log.info("CCTV tekshiruv: ishladi=%s ishlamadi=%s usul=%s yollar=%s onvif=%s/%s %ss", d.get("ishladi"), d.get("ishlamadi"),
+             d.get("usul"), d.get("yollar"), d.get("onvif_port"), d.get("onvif_xato"), d.get("soniya"))
     if d.get("image_b64"):
         rid = media.save(base64.b64decode(d["image_b64"]), "image/jpeg", "cctv-sinov", "cctv")
         out.update(fayl_id=rid, url=f"/api/file/{rid}")
@@ -302,5 +303,9 @@ async def off() -> dict:
 
 async def status() -> dict:
     r = await call("cctv_status", timeout=20)
+    if r.get("ok"):
+        d = r.get("data") or {}
+        log.info("CCTV holat: aniqlangan=%s yollar=%s sub=%s jonli=%s xatolar=%s", d.get("aniqlangan"), d.get("yollar"), d.get("sub"),
+                 d.get("jonli"), d.get("xatolar"))
     return {"sozlama": public(), "kompyuter": r.get("pc") or _dev(), "holat": r.get("data") if r.get("ok") else None,
             **({"xato": r.get("error")} if not r.get("ok") else {})}

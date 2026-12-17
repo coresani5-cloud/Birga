@@ -12,6 +12,7 @@ va ko'pincha ONVIF beradi. MUDIR agenti DVR bilan bitta tarmoqdagi kompyuterda i
 DVR paroli faqat shu kompyuterdagi config.json da saqlanadi (serverga yozilmaydi).
 """
 import base64
+import re
 import hashlib
 import logging
 import os
@@ -39,8 +40,30 @@ RTSP_PATHS = [
     "/h264/ch{ch}/main/av_stream", "/Streaming/Channels/{ch}01",                  # Hikvision va o'xshashlar
     "/cam/realmonitor?channel={ch}&subtype=0",                                      # Dahua va o'xshashlar
     "/user={u}&password={p}&channel={ch}&stream=0.sdp?",                            # XMeye / Sofia
-    "/live/main?channel={ch}", "/{ch}", "/stream{ch}", "/h264_stream", "/11", "/live/ch{ch}",
+    "/live/main?channel={ch}", "/{ch}", "/stream{ch}", "/live/ch{ch}", "/ch{ch}/main", "/h264/ch{ch}/sub/av_stream",
+    "/mpeg4/ch{ch2}/main/av_stream", "/Streaming/Channels/{ch}", "/media/video{ch}", "/channel{ch}", "/live{ch0}.264",
+    "/av0_{ch0}", "/{ch}/1", "/cam{ch}/h264", "/live/{ch}/main",
+    "/h264_stream", "/11", "/live", "/main", "/video1",
 ]
+NO_CH = {"/mpeg4", "/mpeg4cif", "/h264_stream", "/11", "/live", "/main", "/video1"}   # kanal raqamisiz — faqat 1-kanal uchun
+
+
+def _mask(u: str) -> str:
+    """Logga: parolsiz manzil."""
+    return re.sub(r"//[^@/]*@", "//***@", u or "")
+
+
+def _derive(u: str, ch: int) -> list[str]:
+    """1-kanalda ishlagan manzildan boshqa kanal manzillari (raqamni almashtirib)."""
+    out = []
+    for a, b in ((r"channel=1(?!\d)", f"channel={ch}"), (r"/ch01/", f"/ch{ch:02d}/"), (r"/ch1/", f"/ch{ch}/"),
+                 (r"ch00_", f"ch{ch - 1:02d}_"), (r"ch0_", f"ch{ch - 1}_"), (r"/Channels/101", f"/Channels/{ch}01"),
+                 (r"/Channels/1(?!\d)", f"/Channels/{ch}"), (r"/1/", f"/{ch}/"), (r"video1", f"video{ch}"), (r"stream1", f"stream{ch}"),
+                 (r"av0_0", f"av0_{ch - 1}"), (r"cam1/", f"cam{ch}/"), (r"/live1", f"/live{ch}")):
+        v = re.sub(a, b, u, count=1)
+        if v != u and v not in out:
+            out.append(v)
+    return out
 
 
 def init(cfg: dict, save_fn, base: Path):
@@ -85,7 +108,11 @@ def status() -> dict:
             size += f.stat().st_size
         days = sorted(p.name for p in d.glob("*/*") if p.is_dir())
         oldest = days[0] if days else None
+    jonli = {f"{k[0]}-{k[1]}": {"kadr": v.get("frame") is not None, "xato": v.get("err"), "olik": bool(v.get("dead")),
+                                 "yosh": round(time.time() - v["ts"], 1) if v.get("ts") else None} for k, v in list(_LV.items())}
     return {"ip": c.get("ip", ""), "kanallar": c["kanallar"], "oraliq": c["oraliq"], "aniqlangan": sorted((c.get("uris") or {}).keys(), key=int),
+            "yollar": {k: _mask(v) for k, v in (c.get("uris") or {}).items()}, "sub": sorted((c.get("sub_uris") or {}).keys()),
+            "sub_yoq": c.get("sub_yoq") or [], "jonli": jonli,
             "arxiv_kadr": n, "arxiv_mb": round(size / 1048576, 1), "arxiv_boshi": oldest, "xatolar": _S["xato"]}
 
 
@@ -181,13 +208,30 @@ def _onvif(url: str, body: str, user: str, pw: str) -> ET.Element:
 <Created xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">{created}</Created></UsernameToken></Security></s:Header>
 <s:Body>{body}</s:Body></s:Envelope>"""
     req = urllib.request.Request(url, env.encode(), {"Content-Type": "application/soap+xml; charset=utf-8"})
-    with urllib.request.urlopen(req, timeout=6) as r:
+    with urllib.request.urlopen(req, timeout=4) as r:
         return ET.fromstring(r.read())
 
 
 def _onvif_uris(c: dict) -> dict:
-    """ONVIF orqali har kanalning asosiy oqim manzili: {"1": "rtsp://...", ...}."""
-    base = f"http://{c['ip']}:{c.get('http_port') or 80}/onvif/device_service"
+    """ONVIF: bir nechta odatiy portdan birinchi javob berganida har kanalning manzili."""
+    last = None
+    for port in dict.fromkeys([int(c.get("http_port") or 80), 80, 8000, 8080, 8899, 2000, 5000]):
+        if not _port_open(c["ip"], port, 0.8):
+            continue
+        try:
+            r = _onvif_uris_port(c, port)
+            if r:
+                _S["onvif_port"] = port
+                return r
+        except Exception as e:  # noqa
+            last = e
+    if last:
+        raise last
+    return {}
+
+
+def _onvif_uris_port(c: dict, port: int) -> dict:
+    base = f"http://{c['ip']}:{port}/onvif/device_service"
     user, pw = c.get("login") or "admin", c.get("parol") or ""
     media = base
     try:
@@ -302,44 +346,56 @@ def _uri(ch: int, c: dict | None = None) -> str:
         return u
     if c.get("url"):                                  # qo'lda berilgan shablon: rtsp://{u}:{p}@ip:554/...{ch}...
         return _fill(c["url"], ch, c)
-    raise RuntimeError(f"{ch}-kanal manzili hali aniqlanmagan — Sozlamalar → CCTV → «Tekshirish» ni bosing")
+    raise RuntimeError(f"{ch}-kanal topilmadi — Sozlamalar → CCTV → «Saqlash va tekshirish» ni bosing")
 
 
 def test(kanallar: int | None = None) -> dict:
-    """Har kanalga ulanib ko'radi va ishlagan manzilni eslab qoladi."""
+    """Har kanalga ulanib ko'radi va ishlagan manzilni eslab qoladi (jonli oqimlar yopiladi — DVR ulanishlari bo'shasin)."""
+    live_off()
     c = cfg()
     if not c.get("ip"):
         raise RuntimeError("DVR IP manzili kiritilmagan")
     n = max(1, min(int(kanallar or c["kanallar"]), 64))
-    uris, usul = {}, ""
+    t0 = time.time()
+    uris, usul, onvif_xato = {}, "", ""
+    _S["sub_uris"] = {}
     try:
         uris = {k: _with_auth(v, c) for k, v in _onvif_uris(c).items()}
         usul = "ONVIF" if uris else ""
     except Exception as e:  # noqa
+        onvif_xato = f"{type(e).__name__}: {e}"[:120]
         log.info("ONVIF ishlamadi: %s", e)
-    natija, rasm1 = {}, None
-    good_path = None
+    natija, rasm1, good_path, first_ok = {}, None, None, None
+    auth = f"{quote(c.get('login') or 'admin', safe='')}:{quote(c.get('parol') or '', safe='')}@{c['ip']}"
+    ports = [int(c["port"])] + ([554] if int(c["port"]) != 554 else [2001])
     for ch in range(1, n + 1):
         tried = []
         if str(ch) in uris:
             tried.append(uris[str(ch)])
         if c.get("url"):
             tried.append(_fill(c["url"], ch, c))
-        paths = [good_path] if good_path else []
-        paths += [p for p in RTSP_PATHS if p != good_path]
-        for port in ([int(c["port"])] + ([554] if int(c["port"]) != 554 else [2001])):
-            for p in paths:
-                tried.append(f"rtsp://{quote(c.get('login') or 'admin', safe='')}:{quote(c.get('parol') or '', safe='')}@{c['ip']}:{port}"
-                             + _fill(p, ch, c))
+        if first_ok and ch > 1:
+            tried += _derive(first_ok, ch)
+        paths = ([good_path] if good_path else []) + [p for p in RTSP_PATHS if p != good_path]
+        for port in ports:
+            for pth in paths:
+                if ch > 1 and pth in NO_CH:
+                    continue
+                tried.append(f"rtsp://{auth}:{port}" + _fill(pth, ch, c))
+        tried = list(dict.fromkeys(tried))
         ok_url = None
-        for u in tried[:30]:
+        for u in tried[:28]:
+            if time.time() - t0 > 400:
+                break
             img = _grab(u, 640, 60, tries=3)
             if img:
                 ok_url = u
                 rasm1 = rasm1 or img
-                for p in RTSP_PATHS:                  # keyingi kanallar uchun shu yo'l birinchi sinaladi
-                    if u.endswith(_fill(p, ch, c)):
-                        good_path = p
+                if ch == 1:
+                    first_ok = u
+                for pth in RTSP_PATHS:                # keyingi kanallar uchun shu yo'l birinchi sinaladi
+                    if pth not in NO_CH and u.endswith(_fill(pth, ch, c)):
+                        good_path = pth
                 break
         natija[str(ch)] = bool(ok_url)
         if ok_url:
@@ -352,22 +408,25 @@ def test(kanallar: int | None = None) -> dict:
     _S["cfg"]["cctv"] = c
     _S["save"]()
     ishladi = [k for k, v in natija.items() if v]
-    out = {"ishladi": ishladi, "ishlamadi": [k for k, v in natija.items() if not v], "usul": usul or ("RTSP" if ishladi else "")}
+    out = {"ishladi": ishladi, "ishlamadi": [k for k, v in natija.items() if not v], "usul": usul or ("RTSP" if ishladi else ""),
+           "yollar": {k: _mask(v) for k, v in c["uris"].items()}, "sub": sorted(c["sub_uris"]), "onvif_xato": onvif_xato,
+           "onvif_port": _S.get("onvif_port"), "soniya": round(time.time() - t0)}
     if rasm1:
         out["image_b64"] = base64.b64encode(rasm1).decode()
     if not ishladi:
         out["maslahat"] = ("Ulanib bo'lmadi. Tekshiring: 1) IP to'g'ri va kompyuter DVR bilan bitta tarmoqda; 2) login/parol (DVR "
                            "ekranidagi admin paroli); 3) DVR menyusida RTSP/ONVIF yoqilgan (Network → RTSP / Platform → ONVIF); "
                            "4) port (odatda 554, ba'zan 2001).")
+    elif out["ishlamadi"]:
+        out["maslahat"] = ("Ba'zi kanallar topilmadi. DVR menyusida o'sha kanalga kamera ulanganini va ONVIF yoqilganini tekshiring "
+                           "(Main Menu → Network → ONVIF / Platform).")
     return out
 
 
 def snapshot(ch: int, max_width: int = 1280, quality: int = 80) -> dict:
-    c = cfg()
-    img = _grab(_uri(int(ch), c), max(320, min(int(max_width), 1920)), quality)
-    if not img:
-        raise RuntimeError(f"{ch}-kameradan kadr olinmadi (kamera o'chiq yoki DVR band)")
-    return {"image_b64": base64.b64encode(img).decode(), "mime": "image/jpeg", "kanal": int(ch)}
+    """Rasm — jonli oqim ochiq bo'lsa undan (DVR ga qo'shimcha ulanish yo'q), bo'lmasa asosiy oqimdan."""
+    r = live(int(ch), max(320, min(int(max_width), 1920)), quality, "main", kut=12)
+    return {"image_b64": r["image_b64"], "mime": "image/jpeg", "kanal": int(ch)}
 
 
 # ------------------------------------------------------------------ arxiv
@@ -404,7 +463,11 @@ def archive_loop():
             if c.get("uris") and str(ch) not in c["uris"] and not c.get("url"):
                 continue
             try:
-                img = _grab(_uri(ch, c), 640, 55, tries=3)
+                st = _LV.get((ch, "main")) or _LV.get((ch, "sub"))
+                if st and st.get("frame") is not None and time.time() - st.get("ts", 0) < 5:
+                    img = _jpeg(st["frame"], 640, 55)
+                else:
+                    img = _grab(_uri(ch, c), 640, 55, tries=3)
             except Exception as e:  # noqa
                 img, err = None, str(e)
             else:
@@ -573,8 +636,18 @@ def _live_state(ch: int, sifat: str):
             st["last"] = time.time()
             return st
         url = main = _uri(int(ch))
-        if sifat == "sub" and str(ch) not in (cfg().get("sub_yoq") or []):
-            url = _sub_uri(main) or main
+        if sifat == "sub":
+            other = _LV.get((int(ch), "main"))
+            if other and not other.get("dead"):          # asosiy oqim allaqachon ochiq — o'shandan
+                other["last"] = time.time()
+                return other
+            if str(ch) not in (cfg().get("sub_yoq") or []):
+                url = (cfg().get("sub_uris") or {}).get(str(ch)) or main
+        else:
+            other = _LV.get((int(ch), "sub"))
+            if other and not other.get("dead") and other["url"] == main:   # sub o'rnida asosiy oqim ochilgan
+                other["last"] = time.time()
+                return other
         st = {"frame": None, "ts": 0, "last": time.time(), "stop": False, "url": url, "main": main}
         _LV[key] = st
         threading.Thread(target=_reader, args=(key, url), daemon=True).start()

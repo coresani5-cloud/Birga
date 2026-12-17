@@ -1953,6 +1953,7 @@ async function pKameralar() {
       <button class="btn sm ghost" data-ci="shot" data-ch="${k.kanal}">📸 Rasm</button><button class="btn sm ghost" data-ci="video" data-ch="${k.kanal}">🎥 Video</button>
       <button class="btn sm ghost" data-ci="arxiv" data-ch="${k.kanal}">🎞 Arxiv</button></div></div>`).join('')}</div>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="cciAll">📸 Hammasidan rasm</button>
+      <button class="btn sm ghost" id="cciFind">🔄 Kameralarni qayta qidirish</button>
       <button class="btn sm ghost" onclick="go('sozlama')">⚙️ Sozlash</button></div>
       <div id="cciRes" style="margin-top:8px"></div></div>`;
   const nomOf = ch => (cams.find(k => k.kanal === ch) || {}).nom || ch + '-kamera';
@@ -1963,6 +1964,15 @@ async function pKameralar() {
        arxiv: () => cctvArxiv(ch, nomOf(ch), out) })[b.dataset.ci]();
   });
   $('#cciAll').onclick = () => cctvAllShot($('#cciRes'));
+  $('#cciFind').onclick = async e => {
+    const b = e.target, out = $('#cciRes'); b.disabled = true;
+    out.innerHTML = '<div class="small dim">🔄 DVR dagi har bir kanal qidirilmoqda (1–6 daqiqa)… sahifani yopmang.</div>';
+    try { const t = await api('/api/cctv/test', { body: {} });
+      out.innerHTML = t.ok ? `<div class="small">✅ Topildi: ${t.ishladi.map(x => x + '-kamera').join(', ')}${t.ishlamadi?.length ? `<br>⚠️ Topilmadi: ${t.ishlamadi.map(x => x + '-kamera').join(', ')}` : ''}${t.maslahat ? '<br>' + esc(t.maslahat) : ''}</div>`
+        : `<div class="small down">⚠️ ${esc(t.error || t.maslahat || 'Topilmadi')}</div>`;
+      if (t.ok) setTimeout(() => S.page === 'kameralar' && pKameralar(), 1500);
+    } catch (x) { out.innerHTML = `<div class="small down">⚠️ ${esc(x.message)}</div>`; }
+    b.disabled = false; };
   if (CCI) CCI.on = false;
   const L = CCI = { on: true, n: 0, t0: Date.now() }, urls = {};
   ccInlineLoop(L, urls);   // kutilmaydi — sahifa darhol tayyor, jonli oqim fonda

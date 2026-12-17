@@ -50,7 +50,8 @@ NO_CH = {"/mpeg4", "/mpeg4cif", "/h264_stream", "/11", "/live", "/main", "/video
 
 def _mask(u: str) -> str:
     """Logga: parolsiz manzil."""
-    return re.sub(r"//[^@/]*@", "//***@", u or "")
+    u = re.sub(r"//[^@/]*@", "//***@", u or "")
+    return re.sub(r"(?i)(password|passwd|pwd|pass)=[^&]*", r"\1=***", u)
 
 
 def _derive(u: str, ch: int) -> list[str]:
@@ -91,8 +92,11 @@ def update_cfg(new: dict) -> dict:
         new["parol"] = cur.get("parol", "")
     if any(str(new.get(k, "")) != str(cur.get(k, "")) for k in ("ip", "port", "login", "parol", "http_port", "url")):
         new["uris"] = {}
+        live_off()
     else:
-        new["uris"] = cur.get("uris") or {}
+        for k in ("uris", "sub_uris", "sub_yoq", "kamera_ip"):     # topilgan manzillar saqlanadi
+            if cur.get(k):
+                new[k] = cur[k]
     _S["cfg"]["cctv"] = new
     _S["save"]()
     return status()
@@ -112,7 +116,7 @@ def status() -> dict:
                                  "yosh": round(time.time() - v["ts"], 1) if v.get("ts") else None} for k, v in list(_LV.items())}
     return {"ip": c.get("ip", ""), "kanallar": c["kanallar"], "oraliq": c["oraliq"], "aniqlangan": sorted((c.get("uris") or {}).keys(), key=int),
             "yollar": {k: _mask(v) for k, v in (c.get("uris") or {}).items()}, "sub": sorted((c.get("sub_uris") or {}).keys()),
-            "sub_yoq": c.get("sub_yoq") or [], "jonli": jonli, "qidiruv": {str(k): dict(v) for k, v in _FIND.items()},
+            "sub_yoq": c.get("sub_yoq") or [], "kamera_ip": c.get("kamera_ip") or {}, "jonli": jonli, "qidiruv": {str(k): dict(v) for k, v in _FIND.items()},
             "arxiv_kadr": n, "arxiv_mb": round(size / 1048576, 1), "arxiv_boshi": oldest, "xatolar": _S["xato"]}
 
 
@@ -403,10 +407,42 @@ def _find_worker(ch: int):
                 log.info("CCTV: %s-kanal topildi: %s", ch, _mask(u))
                 st["topildi"] = _mask(u)
                 return
+        _assign_other_ips()
+        if str(ch) in (cfg().get("uris") or {}):
+            st["topildi"] = "tarmoqdagi alohida kamera"
+            return
         log.info("CCTV: %s-kanal topilmadi (%s ta manzil)", ch, st.get("sinaldi"))
     finally:
         st["running"] = False
         st["at"] = time.time()
+
+
+_IPS = {"at": 0.0, "lock": threading.Lock()}
+
+
+def _assign_other_ips():
+    """Yetishmayotgan kanallarga tarmoqdagi boshqa kameralarni biriktiradi (15 daqiqada bir marta)."""
+    with _IPS["lock"]:
+        if time.time() - _IPS["at"] < 900:
+            return
+        _IPS["at"] = time.time()
+        c = cfg()
+        n = int(c.get("kanallar") or 0)
+        missing = [str(k) for k in range(1, n + 1) if str(k) not in (c.get("uris") or {})]
+        if not missing or not (c.get("uris") or {}):
+            return
+        used = set((c.get("kamera_ip") or {}).values()) | {c.get("ip")}
+        got = _other_cameras(c, len(missing), used)
+        if not got:
+            return
+        c = cfg()
+        c.setdefault("uris", {})
+        c.setdefault("kamera_ip", {"1": c.get("ip")})
+        for k, (ip, u) in zip(missing, got):
+            c["uris"][k] = u
+            c["kamera_ip"][k] = ip
+        _S["cfg"]["cctv"] = c
+        _S["save"]()
 
 
 def _auto_find(ch: int):
@@ -419,6 +455,41 @@ def _auto_find(ch: int):
             return
         _FIND[ch] = {"running": True, "at": time.time(), "sinaldi": 0}
     threading.Thread(target=_find_worker, args=(ch,), daemon=True).start()
+
+
+def _other_cameras(c: dict, need: int, skip: set) -> list[tuple[str, str]]:
+    """Bitta IP da bitta kamera bo'lsa (Seetong IP kameralar): tarmoqdagi boshqa kameralarni topib, ONVIF manzilini oladi.
+    Qaytaradi: [(ip, rtsp_manzil)], IP tartibida, faqat kadr bergani."""
+    found = []
+    try:
+        devs = scan().get("topildi") or []
+    except Exception as e:  # noqa
+        log.info("Tarmoq qidiruvi: %s", e)
+        return found
+    for d in devs:
+        ip = d.get("ip")
+        if not ip or ip in skip or ip == c.get("ip"):
+            continue
+        cc = {**c, "ip": ip}
+        u = None
+        try:
+            ou = _onvif_uris(cc)
+            if ou:
+                u = _with_auth(ou.get("1") or next(iter(ou.values())), cc)
+        except Exception:  # noqa
+            pass
+        cands = [u] if u else []
+        auth = f"{quote(c.get('login') or 'admin', safe='')}:{quote(c.get('parol') or '', safe='')}@{ip}"
+        if not u and 554 in (d.get("portlar") or []):
+            cands += [f"rtsp://{auth}:554/mpeg4", f"rtsp://{auth}:554/11", f"rtsp://{auth}:554/live/ch00_0"]
+        for cu in cands:
+            if _grab(cu, 320, 40, tries=2):
+                found.append((ip, cu))
+                log.info("CCTV: tarmoqda kamera topildi %s", _mask(cu))
+                break
+        if len(found) >= need:
+            break
+    return found
 
 
 def test(kanallar: int | None = None) -> dict:
@@ -440,7 +511,11 @@ def test(kanallar: int | None = None) -> dict:
     natija, rasm1, good_path, first_ok = {}, None, None, None
     auth = f"{quote(c.get('login') or 'admin', safe='')}:{quote(c.get('parol') or '', safe='')}@{c['ip']}"
     ports = [int(c["port"])] + ([554] if int(c["port"]) != 554 else [2001])
+    single = usul == "ONVIF" and len(uris) == 1 and n > 1     # bu IP da bitta kamera — qolganlari boshqa IP larda
     for ch in range(1, n + 1):
+        if single and ch > 1:
+            natija[str(ch)] = False
+            continue
         tried = []
         if str(ch) in uris:
             tried.append(uris[str(ch)])
@@ -472,15 +547,21 @@ def test(kanallar: int | None = None) -> dict:
         natija[str(ch)] = bool(ok_url)
         if ok_url:
             uris[str(ch)] = ok_url
-        elif ch > 1 and not any(natija.values()):
+        elif ch > 1 and not any(natija.values()) and not single:
             break                                     # 1-2 kanal ham ishlamasa — davom etmaymiz (login/parol xato bo'lishi mumkin)
+    missing = [k for k, v in natija.items() if not v] + [str(x) for x in range(len(natija) + 1, n + 1)]
+    ips = {}
+    if missing and natija.get("1"):                   # 1-kanal bor, qolganlari yo'q — ehtimol har kamera o'z IP sida
+        for k, (ip, u) in zip(missing, _other_cameras(c, len(missing), set())):
+            uris[k], natija[k], ips[k] = u, True, ip
     c["uris"] = {k: v for k, v in uris.items() if natija.get(k)}
+    c["kamera_ip"] = {**(c.get("kamera_ip") or {}), "1": c["ip"], **ips}
     c["sub_uris"] = {k: _with_auth(v, c) for k, v in (_S.get("sub_uris") or {}).items() if k in c["uris"]}
     c.pop("sub_yoq", None)
     _S["cfg"]["cctv"] = c
     _S["save"]()
-    ishladi = [k for k, v in natija.items() if v]
-    out = {"ishladi": ishladi, "ishlamadi": [k for k, v in natija.items() if not v], "usul": usul or ("RTSP" if ishladi else ""),
+    ishladi = sorted([k for k, v in natija.items() if v], key=int)
+    out = {"kamera_ip": c.get("kamera_ip"), "ishladi": ishladi, "ishlamadi": [k for k in map(str, range(1, n + 1)) if not natija.get(k)], "usul": usul or ("RTSP" if ishladi else ""),
            "yollar": {k: _mask(v) for k, v in c["uris"].items()}, "sub": sorted(c["sub_uris"]), "onvif_xato": onvif_xato,
            "onvif_port": _S.get("onvif_port"), "soniya": round(time.time() - t0)}
     if rasm1:

@@ -112,7 +112,7 @@ def status() -> dict:
                                  "yosh": round(time.time() - v["ts"], 1) if v.get("ts") else None} for k, v in list(_LV.items())}
     return {"ip": c.get("ip", ""), "kanallar": c["kanallar"], "oraliq": c["oraliq"], "aniqlangan": sorted((c.get("uris") or {}).keys(), key=int),
             "yollar": {k: _mask(v) for k, v in (c.get("uris") or {}).items()}, "sub": sorted((c.get("sub_uris") or {}).keys()),
-            "sub_yoq": c.get("sub_yoq") or [], "jonli": jonli,
+            "sub_yoq": c.get("sub_yoq") or [], "jonli": jonli, "qidiruv": {str(k): dict(v) for k, v in _FIND.items()},
             "arxiv_kadr": n, "arxiv_mb": round(size / 1048576, 1), "arxiv_boshi": oldest, "xatolar": _S["xato"]}
 
 
@@ -346,7 +346,74 @@ def _uri(ch: int, c: dict | None = None) -> str:
         return u
     if c.get("url"):                                  # qo'lda berilgan shablon: rtsp://{u}:{p}@ip:554/...{ch}...
         return _fill(c["url"], ch, c)
-    raise RuntimeError(f"{ch}-kanal topilmadi — Sozlamalar → CCTV → «Saqlash va tekshirish» ni bosing")
+    _auto_find(int(ch))
+    st = _FIND.get(int(ch)) or {}
+    if st.get("running"):
+        raise RuntimeError(f"{ch}-kanal manzili qidirilmoqda… (bir necha daqiqa)")
+    raise RuntimeError(f"{ch}-kanal topilmadi ({st.get('sinaldi', 0)} ta manzil sinaldi) — DVR da shu kanalga kamera ulanganini tekshiring")
+
+
+# Topilmagan kanalni fonda o'zi qidirish: ishlagan kanal manzilidan (raqamni almashtirib), ONVIF va ma'lum yo'llardan.
+_FIND = {}                      # kanal -> {"running", "at", "sinaldi"}
+_FIND_LOCK = threading.Lock()
+
+
+def _candidates(ch: int, c: dict) -> list[str]:
+    out = []
+    for k, u in sorted((c.get("uris") or {}).items(), key=lambda kv: int(kv[0])):   # ishlagan kanal(lar)dan hosil qilish
+        out += _derive(u, ch)
+        try:                                                                          # boshqa raqamli kanal -> shu kanal
+            k = int(k)
+            for a, b in ((f"channel={k}", f"channel={ch}"), (f"/ch{k:02d}/", f"/ch{ch:02d}/"), (f"/Channels/{k}01", f"/Channels/{ch}01"),
+                         (f"ch{k - 1:02d}_", f"ch{ch - 1:02d}_"), (f"/{k}/", f"/{ch}/"), (f"video{k}", f"video{ch}")):
+                if a in u:
+                    out.append(u.replace(a, b, 1))
+        except Exception:  # noqa
+            pass
+    auth = f"{quote(c.get('login') or 'admin', safe='')}:{quote(c.get('parol') or '', safe='')}@{c['ip']}"
+    for port in dict.fromkeys([int(c.get("port") or 554), 554, 2001]):
+        for pth in RTSP_PATHS:
+            if pth not in NO_CH:
+                out.append(f"rtsp://{auth}:{port}" + _fill(pth, ch, c))
+    known = set((c.get("uris") or {}).values())
+    return [u for u in dict.fromkeys(out) if u not in known]          # boshqa kanalning aynan o'zi bo'lmasin
+
+
+def _find_worker(ch: int):
+    st = _FIND[ch]
+    try:
+        c = cfg()
+        try:                                                         # ONVIF bu kanalni bersa — birinchi
+            ou = _onvif_uris(c).get(str(ch))
+            cands = ([_with_auth(ou, c)] if ou else []) + _candidates(ch, c)
+        except Exception:  # noqa
+            cands = _candidates(ch, c)
+        for u in cands[:45]:
+            st["sinaldi"] = st.get("sinaldi", 0) + 1
+            if _grab(u, 320, 40, tries=3):
+                c = cfg()
+                c.setdefault("uris", {})[str(ch)] = u
+                _S["cfg"]["cctv"] = c
+                _S["save"]()
+                log.info("CCTV: %s-kanal topildi: %s", ch, _mask(u))
+                st["topildi"] = _mask(u)
+                return
+        log.info("CCTV: %s-kanal topilmadi (%s ta manzil)", ch, st.get("sinaldi"))
+    finally:
+        st["running"] = False
+        st["at"] = time.time()
+
+
+def _auto_find(ch: int):
+    c = cfg()
+    if not c.get("ip") or ch > int(c.get("kanallar") or 0):
+        return
+    with _FIND_LOCK:
+        st = _FIND.get(ch)
+        if st and (st.get("running") or time.time() - st.get("at", 0) < 600):    # 10 daqiqada bir marta
+            return
+        _FIND[ch] = {"running": True, "at": time.time(), "sinaldi": 0}
+    threading.Thread(target=_find_worker, args=(ch,), daemon=True).start()
 
 
 def test(kanallar: int | None = None) -> dict:

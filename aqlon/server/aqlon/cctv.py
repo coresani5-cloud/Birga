@@ -18,6 +18,7 @@ from .pc_hub import hub
 
 log = logging.getLogger("aqlon.cctv")
 KEY = "conn:cctv"
+_GLOG = [0.0]
 FIELDS = ("qurilma", "ip", "port", "http_port", "login", "kanallar", "oraliq", "hajm_gb", "url", "ijro_url", "utc")
 
 
@@ -253,6 +254,10 @@ async def grid(w: int = 480, q: int = 50) -> dict:
     if not r.get("ok"):
         return {"ok": False, "error": r.get("error")}
     out = [{**k, "nom": _nom(int(k.get("kanal") or 0))} for k in (r.get("data") or {}).get("kameralar") or []]
+    import time as _t
+    if _t.time() - _GLOG[0] > 120:                     # diagnostika: 2 daqiqada bir marta qaysi kamera ishlayapti
+        _GLOG[0] = _t.time()
+        log.info("CCTV jonli: %s", "; ".join(f"{k['kanal']}:{'ok' if k.get('b64') else k.get('xato')}" for k in out))
     return {"ok": True, "kameralar": out}
 
 

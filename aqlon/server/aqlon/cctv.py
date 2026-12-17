@@ -274,7 +274,15 @@ async def tashqi_save(body: dict) -> dict:
     c = cfg()
     t = dict(c.get("tashqi") or {})
     if "host" in body:
-        t["host"] = str(body.get("host") or "").strip().replace("http://", "").replace("https://", "").strip("/")
+        h = str(body.get("host") or "").strip().replace("http://", "").replace("https://", "").strip("/")
+        import ipaddress as _ip
+        try:
+            if _ip.ip_address(h.split(":")[0]).is_private:
+                return {"ok": False, "error": f"{h} — bu ofis ichidagi manzil, internetdan ko'rinmaydi. Ofisning TASHQI IP sini yozing "
+                                              f"(hozirgisi: {db.kv_get('ofis_ip') or 'kompyuter ulanganda aniqlanadi'}) yoki DDNS nomini."}
+        except ValueError:
+            pass
+        t["host"] = h
     if isinstance(body.get("portlar"), dict):
         t["portlar"] = {str(k): int(v) for k, v in body["portlar"].items() if str(v).strip().isdigit() and 0 < int(v) < 65536}
     if body.get("login"):

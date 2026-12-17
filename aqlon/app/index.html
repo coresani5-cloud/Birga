@@ -2511,6 +2511,7 @@ async function loadCctv() {
       ${c.sozlangan ? `<button class="btn sm ghost" id="ccShot">📸 Kameradan rasm</button><button class="btn sm ghost" id="ccStat">📊 Arxiv holati</button>
         <button class="btn sm ghost" data-askq="Kechagi kun soat 13:00 dan 14:00 gacha kameradan kadrlarni yubor">🎞 Kadrlarni so'rash</button>` : ''}</div>
     <div id="ccOut" style="margin-top:6px"></div></${c.sozlangan ? 'details' : 'div'}>`;
+  ccNetSection(box, c);
   const out = $('#ccOut');
   const busy = (b, t) => { b.disabled = true; out.textContent = t; };
   $('#ccSave').onclick = async e => {
@@ -2548,6 +2549,53 @@ async function loadCctv() {
     } catch (x) { out.textContent = '⚠️ ' + x.message; } e.target.disabled = false; };
 }
 function ccImgs() { $$('img[data-ccimg]').forEach(async im => { try { im.src = await fileLink(im.dataset.ccimg); im.removeAttribute('data-ccimg'); } catch {} }); }
+
+// Kameralarni internet orqali (kompyutersiz) ko'rish — routerda port ochiladi, server kameradan rasmni o'zi oladi
+function ccNetSection(box, c) {
+  const t = c.tashqi || {}, cams = c.kameralar || [], ok = (t.ishladi || []).length;
+  const sec = document.createElement('details');
+  sec.className = 'ubox'; sec.style.marginTop = '10px'; if (!ok) sec.open = !!c.sozlangan;
+  sec.innerHTML = `<summary>🌍 Internet orqali ko'rish (kompyutersiz) <span class="badge ${ok ? 'b-ok' : ''}">${ok ? ok + ' ta kamera' : "sozlanmagan"}</span></summary>
+    <div class="small" style="margin-top:6px">Kompyuter o'chiq bo'lsa ham kameralarni istalgan joydan ko'rish uchun <b>routerda har kamera uchun bitta port</b> ochiladi
+      (port forwarding). Server kameradan rasmni to'g'ridan-to'g'ri oladi. Kompyuter yoqiq bo'lsa — hozirgidek kompyuter orqali (tezroq, arxiv bilan).</div>
+    <input class="input" id="cnHost" placeholder="Ofis tashqi IP yoki DDNS" value="${esc(t.host || c.ofis_ip || '')}" style="margin-top:8px;width:100%;padding:7px 10px">
+    <div class="row" style="margin-top:6px;gap:8px"><input class="input" id="cnUser" placeholder="login" value="${esc(t.login || 'admin')}" style="flex:1;min-width:0;padding:7px 10px">
+      <input class="input" id="cnPass" type="password" autocomplete="new-password" placeholder="${t.parol_bor ? "parol (o'zgarmasa bo'sh)" : 'kamera paroli'}" style="flex:1;min-width:0;padding:7px 10px"></div>
+    ${c.ofis_ip ? `<div class="small dim" style="margin-top:4px">Ofisning hozirgi tashqi IP si: <b>${esc(c.ofis_ip)}</b> (kompyuter ulanganda aniqlandi)</div>` : ''}
+    <div style="margin-top:8px"><b class="small">Har kamera uchun tashqi port:</b></div>
+    <div id="cnPorts">${cams.map(k => `<div class="row" style="gap:8px;align-items:center;margin-top:4px"><span class="small" style="flex:1;min-width:0">${esc(k.nom)}${(t.ichki || {})[k.kanal] ? ` <span class="dim">(ichki: ${esc(t.ichki[k.kanal])})</span>` : ''}</span>
+      <input class="input" data-cnp="${k.kanal}" type="number" placeholder="${8080 + k.kanal}" value="${esc(String((t.portlar || {})[k.kanal] || ''))}" style="width:100px;padding:6px 8px"></div>`).join('')}</div>
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="cnSave">💾 Saqlash va tekshirish</button>
+      <button class="btn sm ghost" id="cnFill">↻ Portlarni avtomatik to'ldirish (8081…)</button></div>
+    <div id="cnOut" class="small" style="margin-top:6px"></div>
+    <details style="margin-top:8px"><summary class="small">📖 Routerda port ochish (ustaga ko'rsating)</summary><div class="small" style="margin-top:6px">
+      1) Routerga kiring (odatda <b>192.168.1.1</b>, login/parol router tagida yozilgan).<br>
+      2) <b>Port Forwarding</b> / <b>Virtual Server</b> / <b>NAT</b> bo'limini oching.<br>
+      3) Har kamera uchun qoida qo'shing: <i>Tashqi port</i> = yuqoridagi port (masalan 8081), <i>Ichki IP</i> = kameraning ichki IP si,
+         <i>Ichki port</i> = 80 (yoki yuqorida «ichki» da ko'rsatilgan port), <i>Protokol</i> = TCP.<br>
+      4) Saqlang va shu yerda «Saqlash va tekshirish» ni bosing.<br>
+      ⚠️ Provayder «oq» (public) IP bermagan bo'lsa port ochilmaydi — provayderdan statik IP so'rang (oyiga arzon).
+      IP o'zgarib tursa — routerda DDNS yoqib, yuqoriga DDNS nomini yozing.<br>
+      🔐 Kamera parolini standart 123456 dan albatta almashtiring — port ochilgach kamera internetga ko'rinadi.</div></details>`;
+  box.appendChild(sec);
+  $('#cnFill').onclick = () => $$('[data-cnp]').forEach(i => { if (!i.value) i.value = 8080 + +i.dataset.cnp; });
+  $('#cnSave').onclick = async e => {
+    const b = e.target, o = $('#cnOut'), portlar = {};
+    $$('[data-cnp]').forEach(i => { if (i.value) portlar[i.dataset.cnp] = +i.value; });
+    const body = { host: $('#cnHost').value.trim(), login: $('#cnUser').value.trim() || 'admin', portlar };
+    if ($('#cnPass').value) body.parol = $('#cnPass').value;
+    if (!body.host) return toast('Ofis tashqi IP sini yozing');
+    b.disabled = true; o.textContent = 'Saqlanmoqda va kameralar tekshirilmoqda (1–2 daqiqa)…';
+    try { const r = await api('/api/cctv/tashqi', { body });
+      const ich = r.ichki || {};
+      o.innerHTML = (r.ishladi.length ? `✅ Internet orqali ishladi: ${r.ishladi.map(x => x + '-kamera').join(', ')}<br>` : '') +
+        (Object.keys(r.xato || {}).length ? `⚠️ Ishlamadi: ${Object.keys(r.xato).map(x => x + '-kamera').join(', ')} — routerda port ochilmagan yoki IP «oq» emas.<br>` : '') +
+        (Object.keys(ich).length ? `<b>Routerda ochiladigan portlar:</b><br>${Object.entries(ich).map(([k, v]) => `${k}-kamera: tashqi <b>${esc(String(portlar[k] || 8080 + +k))}</b> → ichki <b>${esc(v)}</b>`).join('<br>')}`
+          : (r.kompyuter ? '' : "ℹ️ Kameralarning ichki IP sini aniqlash uchun ofis kompyuteri bir marta yoqiq bo'lishi kerak."));
+      $('#cnPass').value = '';
+    } catch (x) { o.textContent = '⚠️ ' + x.message; }
+    b.disabled = false; };
+}
 async function loadCctvBadge() { try { const c = await api('/api/cctv'); const b = $('#cctvBadge'); if (b) { b.textContent = c.sozlangan ? c.kameralar.length + ' kamera' : 'ulanmagan'; b.classList.toggle('b-ok', !!c.sozlangan); } } catch {} }
 
 async function pSozlama() {

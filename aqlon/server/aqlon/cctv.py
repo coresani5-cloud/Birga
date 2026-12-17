@@ -33,8 +33,12 @@ def cfg() -> dict:
 
 def public() -> dict:
     c = cfg()
+    t = c.get("tashqi") or {}
     return {**{k: c.get(k) for k in FIELDS}, "nomlar": c.get("nomlar") or {}, "sozlangan": bool(c.get("ip")),
-            "kameralar": cameras()}
+            "kameralar": cameras(), "ofis_ip": db.kv_get("ofis_ip") or "",
+            "tashqi": {"host": t.get("host", ""), "portlar": t.get("portlar") or {}, "login": t.get("login", "admin"),
+                       "parol_bor": bool(t.get("parol")), "ichki": t.get("ichki") or {}, "yollar_bor": sorted((t.get("yollar") or {}).keys()),
+                       "ishladi": t.get("ishladi") or []}}
 
 
 def cameras() -> list[dict]:
@@ -163,13 +167,17 @@ def resolve(kamera) -> tuple[int | None, list[dict]]:
 
 async def snapshot(kamera) -> dict:
     ch, cams = resolve(kamera)
-    if not cfg().get("ip"):
+    if not cfg().get("ip") and not _tashqi():
         return {"ok": False, "error": "CCTV ulanmagan: Sozlamalar → Ulanishlar → 📹 CCTV kameralar"}
     if not ch:
         return {"ok": False, "qaysi_kamera": True, "kameralar": cams,
                 "korsatma": "Boshliqdan qaysi kamera ekanini so'rang (raqami yoki nomi)."}
-    r = await call("cctv_snapshot", {"kanal": ch}, timeout=60)
+    r = await call("cctv_snapshot", {"kanal": ch}, timeout=60) if _agent_on() else {}
     d = r.get("data") or {}
+    if (not r.get("ok") or not d.get("image_b64")) and _tashqi():
+        img = await _direct(ch)
+        if img:
+            r, d = {"ok": True}, {"image_b64": base64.b64encode(img).decode()}
     if not r.get("ok") or not d.get("image_b64"):
         return {"ok": False, "error": r.get("error") or "Kadr olinmadi"}
     nom = next((c["nom"] for c in cams if c["kanal"] == ch), f"{ch}-kamera")
@@ -230,6 +238,73 @@ async def frames(kamera, sana: str, dan: str, gacha: str, soni: int = 8, video: 
     return out
 
 
+# ---------------------------------------------------------------- internet orqali (kompyutersiz) ko'rish
+# Routerda har kameraning HTTP porti tashqariga ochiladi (port forwarding). Server kameradan JPEG rasmini to'g'ridan-to'g'ri
+# oladi — kompyuter o'chiq bo'lsa ham. Kamera paroli shu rejim uchun serverda (shifrlangan doimiy omborda) saqlanadi.
+def _tashqi() -> dict:
+    t = cfg().get("tashqi") or {}
+    return t if t.get("host") and t.get("portlar") else {}
+
+
+async def _direct(ch: int, timeout: float = 8) -> bytes | None:
+    import httpx
+    t = _tashqi()
+    port, yol = (t.get("portlar") or {}).get(str(ch)), (t.get("yollar") or {}).get(str(ch)) or "/img/snapshot.cgi?size=2"
+    if not port:
+        return None
+    url = f"http://{t['host']}:{int(port)}{yol}"
+    user, pw = t.get("login") or "admin", t.get("parol") or ""
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as cl:
+        for auth in (httpx.DigestAuth(user, pw), httpx.BasicAuth(user, pw)):
+            try:
+                r = await cl.get(url, auth=auth)
+                if r.status_code == 200 and r.content[:2] == b"\xff\xd8":
+                    return r.content
+            except Exception:  # noqa
+                return None
+    return None
+
+
+def _agent_on() -> bool:
+    return bool(_dev())
+
+
+async def tashqi_save(body: dict) -> dict:
+    """Internet orqali ko'rish sozlamasi: tashqi manzil, har kamera porti, login/parol; kompyuterdan rasm yo'llari olinadi."""
+    c = cfg()
+    t = dict(c.get("tashqi") or {})
+    if "host" in body:
+        t["host"] = str(body.get("host") or "").strip().replace("http://", "").replace("https://", "").strip("/")
+    if isinstance(body.get("portlar"), dict):
+        t["portlar"] = {str(k): int(v) for k, v in body["portlar"].items() if str(v).strip().isdigit() and 0 < int(v) < 65536}
+    if body.get("login"):
+        t["login"] = str(body["login"]).strip()
+    if body.get("parol"):
+        t["parol"] = str(body["parol"])
+    info = None
+    if _agent_on():                                     # kompyuter yoqiq — kameralarning ichki IP si va rasm yo'llari
+        r = await call("cctv_snapinfo", timeout=120)
+        if r.get("ok"):
+            info = r.get("data") or {}
+            t["yollar"] = {k: v.get("yol") for k, v in (info.get("kameralar") or {}).items()}
+            t["ichki"] = {k: f"{v.get('ip')}:{v.get('port')}" for k, v in (info.get("kameralar") or {}).items()}
+            t["login"] = t.get("login") or info.get("login") or "admin"
+    c["tashqi"] = t
+    db.kv_set(KEY, c)
+    ishladi, xato = [], {}
+    if t.get("host") and t.get("portlar"):
+        import asyncio as _a
+        res = await _a.gather(*[_direct(int(ch)) for ch in t["portlar"]])
+        for ch, img in zip(t["portlar"], res):
+            (ishladi.append(ch) if img else xato.__setitem__(ch, "rasm kelmadi"))
+    t["ishladi"] = sorted(ishladi, key=int)
+    c["tashqi"] = t
+    db.kv_set(KEY, c)
+    log.info("CCTV internet: host=%s portlar=%s ishladi=%s ichki=%s", t.get("host"), t.get("portlar"), ishladi, t.get("ichki"))
+    return {"ok": True, "ishladi": t["ishladi"], "xato": xato, "ichki": t.get("ichki") or {}, "kompyuter": _agent_on(),
+            "sozlama": public()}
+
+
 def _nom(ch: int) -> str:
     return next((c["nom"] for c in cameras() if c["kanal"] == ch), f"{ch}-kamera")
 
@@ -239,25 +314,45 @@ async def live(kamera, w: int = 960, q: int = 60, sifat: str = "sub") -> dict:
     ch, _ = resolve(kamera)
     if not ch:
         return {"ok": False, "error": "Kamera topilmadi"}
+    if not _agent_on() and _tashqi():
+        img = await _direct(ch)
+        if img:
+            return {"ok": True, "kanal": ch, "nom": _nom(ch), "image_b64": base64.b64encode(img).decode(), "manba": "internet"}
+        return {"ok": False, "error": f"{_nom(ch)}: internet orqali rasm kelmadi (router porti ochiqmi?)"}
     r = await call("cctv_live", {"kanal": ch, "max_width": max(160, min(int(w), 1920)), "quality": max(20, min(int(q), 90)),
                                  "sifat": "main" if sifat == "main" else "sub"}, timeout=25)
     if not r.get("ok"):
+        img = await _direct(ch) if _tashqi() else None
+        if img:
+            return {"ok": True, "kanal": ch, "nom": _nom(ch), "image_b64": base64.b64encode(img).decode(), "manba": "internet"}
         return {"ok": False, "error": r.get("error")}
     return {"ok": True, "kanal": ch, "nom": _nom(ch), **(r.get("data") or {})}
 
 
 async def grid(w: int = 480, q: int = 50) -> dict:
     """Barcha kameralardan bir vaqtda eng so'nggi kadr — jonli panel (bitta so'rov)."""
-    if not cfg().get("ip"):
+    if not cfg().get("ip") and not _tashqi():
         return {"ok": False, "error": "CCTV ulanmagan: Sozlamalar → Ulanishlar → 📹 CCTV kameralar"}
+    if not _agent_on() and _tashqi():
+        return await _direct_grid()
     r = await call("cctv_grid", {"max_width": max(160, min(int(w), 1280)), "quality": max(20, min(int(q), 85))}, timeout=40)
     if not r.get("ok"):
         import time as _t
         if _t.time() - _GLOG[0] > 60:
             _GLOG[0] = _t.time()
             log.warning("CCTV jonli xato: %s", str(r.get("error"))[:300])
+        if _tashqi():
+            return await _direct_grid()
         return {"ok": False, "error": r.get("error")}
     out = [{**k, "nom": _nom(int(k.get("kanal") or 0))} for k in (r.get("data") or {}).get("kameralar") or []]
+    if _tashqi() and any(not k.get("b64") for k in out):      # kompyuter bergan xato kameralarni internetdan to'ldiramiz
+        import asyncio as _a
+        miss = [k for k in out if not k.get("b64")]
+        res = await _a.gather(*[_direct(int(k["kanal"]), 6) for k in miss])
+        for k, img in zip(miss, res):
+            if img:
+                k.pop("xato", None)
+                k["b64"], k["manba"] = base64.b64encode(img).decode(), "internet"
     import time as _t
     if _t.time() - _GLOG[0] > 120:                     # diagnostika: 2 daqiqada bir marta qaysi kamera ishlayapti
         _GLOG[0] = _t.time()
@@ -265,21 +360,50 @@ async def grid(w: int = 480, q: int = 50) -> dict:
     return {"ok": True, "kameralar": out}
 
 
+async def _direct_grid() -> dict:
+    import asyncio as _a
+    cams = cameras()
+    res = await _a.gather(*[_direct(k["kanal"], 6) for k in cams])
+    out = [{"kanal": k["kanal"], "nom": k["nom"], **({"b64": base64.b64encode(img).decode(), "manba": "internet"} if img else
+                                                      {"xato": "internet orqali rasm kelmadi (kompyuter o'chiq, router porti tekshirilsin)"})}
+           for k, img in zip(cams, res)]
+    return {"ok": True, "kameralar": out, "manba": "internet"}
+
+
+async def _direct_record(ch: int, sekund: int) -> list[bytes]:
+    import asyncio as _a
+    import time as _t
+    frames, end = [], _t.time() + sekund
+    while _t.time() < end:
+        t0 = _t.time()
+        img = await _direct(ch, 5)
+        if img:
+            frames.append(img)
+        await _a.sleep(max(0.0, 0.5 - (_t.time() - t0)))
+    return frames
+
+
 async def record(kamera, sekund: int = 15) -> dict:
     """Kameradan N soniyalik video (asosiy oqim) -> MP4 fayl."""
-    if not cfg().get("ip"):
+    if not cfg().get("ip") and not _tashqi():
         return {"ok": False, "error": "CCTV ulanmagan: Sozlamalar → Ulanishlar → 📹 CCTV kameralar"}
     ch, cams = resolve(kamera)
     if not ch:
         return {"ok": False, "qaysi_kamera": True, "kameralar": cams,
                 "korsatma": "Boshliqdan qaysi kameradan video kerakligini so'rang (raqami yoki nomi)."}
     sekund = max(3, min(int(sekund or 15), 120))
-    r = await call("cctv_record", {"kanal": ch, "sekund": sekund, "fps": 8}, timeout=sekund + 90)
-    d = r.get("data") or {}
-    if not r.get("ok") or not d.get("kadrlar"):
-        return {"ok": False, "error": r.get("error") or "Video olinmadi"}
     from .ekran import encode_mp4
-    fr = [base64.b64decode(x) for x in d["kadrlar"]]
+    if _agent_on():
+        r = await call("cctv_record", {"kanal": ch, "sekund": sekund, "fps": 8}, timeout=sekund + 90)
+        d = r.get("data") or {}
+        fr = [base64.b64decode(x) for x in d.get("kadrlar") or []] if r.get("ok") else []
+    else:
+        r, d, fr = {}, {"sekund": sekund}, []
+    if len(fr) < 2 and _tashqi():                       # kompyuter yo'q — internet orqali kadrlar (~2 kadr/s)
+        fr = await _direct_record(ch, sekund)
+        d = {"sekund": sekund}
+    if len(fr) < 2:
+        return {"ok": False, "error": r.get("error") or "Video olinmadi"}
     mp4 = encode_mp4(fr, float(d.get("sekund") or sekund))
     nom = _nom(ch)
     rid = media.save(mp4, "video/mp4", f"cctv-{nom}-{db.now()[:16].replace(':', '-')}.mp4", "cctv")

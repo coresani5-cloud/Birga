@@ -150,6 +150,12 @@ class PCHub:
             self.info[name] = first.get("info", {})
         old = self.agents.get(name)
         self.agents[name] = ws
+        try:                                            # ofisning tashqi IP si (CCTV ni internet orqali ko'rish uchun)
+            ip = (ws.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (ws.client.host if ws.client else "")
+            if ip and self.kind(name) != "telefon":
+                db.kv_set("ofis_ip", ip)
+        except Exception:  # noqa
+            pass
         db.audit("pc:" + name, "connect", "")
         if old is not None and old is not ws:          # qayta ulandi — eski (o'lik) ulanishni yopamiz
             try:

@@ -1070,6 +1070,13 @@ async def cctv_record(body: dict = Body(...)):
     return await cctv.record(body.get("kamera"), int(body.get("sekund") or 15))
 
 
+@app.post("/api/cctv/tashqi", dependencies=[Depends(auth)])
+async def cctv_tashqi(body: dict = Body(...)):
+    """Kameralarni internet orqali (kompyutersiz) ko'rish: tashqi manzil, har kamera porti, login/parol."""
+    from . import cctv
+    return await cctv.tashqi_save(body)
+
+
 @app.post("/api/cctv/off", dependencies=[Depends(auth)])
 async def cctv_off():
     from . import cctv

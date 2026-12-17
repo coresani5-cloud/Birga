@@ -30,7 +30,7 @@ import xml.etree.ElementTree as ET
 log = logging.getLogger("mudir.cctv")
 os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stimeout;5000000|timeout;5000000")
 
-ACTIONS = {"cctv_scan", "cctv_test", "cctv_snapshot", "cctv_frames", "cctv_status", "cctv_live", "cctv_grid", "cctv_record",
+ACTIONS = {"cctv_snapinfo", "cctv_scan", "cctv_test", "cctv_snapshot", "cctv_frames", "cctv_status", "cctv_live", "cctv_grid", "cctv_record",
            "cctv_off"}
 _S = {"cfg": None, "save": None, "dir": None, "lock": threading.Lock(), "xato": {}}
 
@@ -94,7 +94,7 @@ def update_cfg(new: dict) -> dict:
         new["uris"] = {}
         live_off()
     else:
-        for k in ("uris", "sub_uris", "sub_yoq", "kamera_ip"):     # topilgan manzillar saqlanadi
+        for k in ("uris", "sub_uris", "sub_yoq", "kamera_ip", "snap"):     # topilgan manzillar saqlanadi
             if cur.get(k):
                 new[k] = cur[k]
     _S["cfg"]["cctv"] = new
@@ -272,6 +272,15 @@ def _onvif_uris_port(c: dict, port: int) -> dict:
             small[src] = (tok, w)
     out = {}
     for i, (src, (tok, _)) in enumerate(by_src.items(), 1):
+        try:                                               # kamera tayyorlab beradigan JPEG (internet orqali ko'rish uchun)
+            sr = _onvif(media, f'<GetSnapshotUri xmlns="http://www.onvif.org/ver10/media/wsdl"><ProfileToken>{tok}</ProfileToken></GetSnapshotUri>',
+                        user, pw)
+            for el in sr.iter():
+                if el.tag.endswith("}Uri") and el.text:
+                    _S.setdefault("snap_onvif", {}).setdefault(c["ip"], {})[str(i)] = el.text.strip()
+                    break
+        except Exception:  # noqa
+            pass
         body = ('<GetStreamUri xmlns="http://www.onvif.org/ver10/media/wsdl"><StreamSetup><Stream xmlns="http://www.onvif.org/ver10/schema">'
                 'RTP-Unicast</Stream><Transport xmlns="http://www.onvif.org/ver10/schema"><Protocol>RTSP</Protocol></Transport></StreamSetup>'
                 f'<ProfileToken>{tok}</ProfileToken></GetStreamUri>')
@@ -902,9 +911,73 @@ def live_off() -> dict:
     return {"yopildi": True}
 
 
+
+# ------------------------------------------------------------------ kamera rasmi HTTP orqali (internetdan, kompyutersiz ko'rish uchun)
+SNAP_PATHS = ["/cgi-bin/snapshot.cgi?loginuse={u}&loginpas={p}", "/img/snapshot.cgi?size=2", "/snapshot.jpg",
+              "/cgi-bin/snapshot.cgi", "/tmpfs/auto.jpg", "/ISAPI/Streaming/channels/101/picture", "/webcapture.jpg?command=snap&channel=1",
+              "/snap.jpg", "/image.jpg"]
+
+
+def _http_jpeg(url: str, user: str, pw: str, timeout: float = 6) -> bytes | None:
+    """HTTP orqali JPEG (Basic yoki Digest parol bilan)."""
+    pm = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+    pm.add_password(None, url, user, pw)
+    op = urllib.request.build_opener(urllib.request.HTTPDigestAuthHandler(pm), urllib.request.HTTPBasicAuthHandler(pm))
+    try:
+        with op.open(urllib.request.Request(url, headers={"User-Agent": "MUDIR"}), timeout=timeout) as r:
+            data = r.read(6 * 1024 * 1024)
+        return data if data[:2] == b"\xff\xd8" else None
+    except Exception:  # noqa
+        return None
+
+
+def snapinfo() -> dict:
+    """Har kamera uchun HTTP rasm manzili (IP, port, yo'l) — server internet orqali o'zi olishi uchun."""
+    c = cfg()
+    user, pw = c.get("login") or "admin", c.get("parol") or ""
+    ips = dict(c.get("kamera_ip") or {})
+    if not ips and c.get("ip"):
+        ips = {"1": c["ip"]}
+    known = c.get("snap") or {}
+    out = {}
+    for ch, ip in sorted(ips.items(), key=lambda kv: int(kv[0])):
+        k = known.get(ch)
+        if k and k.get("ip") == ip and _http_jpeg(f"http://{ip}:{k['port']}{k['yol']}", user, pw):
+            out[ch] = k
+            continue
+        cands = []
+        for u in (_S.get("snap_onvif", {}).get(ip) or {}).values():
+            sp = urlsplit(u)
+            cands.append((sp.port or 80, (sp.path or "/") + (f"?{sp.query}" if sp.query else "")))
+        if not cands:
+            try:                                            # ONVIF dan so'rab ko'ramiz (GetSnapshotUri)
+                _onvif_uris({**c, "ip": ip})
+                for u in (_S.get("snap_onvif", {}).get(ip) or {}).values():
+                    sp = urlsplit(u)
+                    cands.append((sp.port or 80, (sp.path or "/") + (f"?{sp.query}" if sp.query else "")))
+            except Exception:  # noqa
+                pass
+        for port in dict.fromkeys([80, int(c.get("http_port") or 80), 2001, 8080]):
+            for pth in SNAP_PATHS:
+                cands.append((port, pth.replace("{u}", quote(user, safe="")).replace("{p}", quote(pw, safe=""))))
+        for port, pth in list(dict.fromkeys(cands))[:30]:
+            if not _port_open(ip, port, 0.6):
+                continue
+            if _http_jpeg(f"http://{ip}:{port}{pth}", user, pw):
+                out[ch] = {"ip": ip, "port": port, "yol": pth}
+                break
+    c = cfg()
+    c["snap"] = out
+    _S["cfg"]["cctv"] = c
+    _S["save"]()
+    return {"kameralar": out, "login": user, "kamera_ip": ips}
+
+
 def handle(action: str, p: dict):
     if action == "cctv_status":
         return status()
+    if action == "cctv_snapinfo":
+        return snapinfo()
     if action == "cctv_scan":
         return scan()
     if action == "cctv_test":

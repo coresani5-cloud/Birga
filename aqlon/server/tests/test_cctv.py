@@ -133,3 +133,25 @@ def test_jonli_grid_video(monkeypatch):
         assert r.get("qaysi_kamera")
     finally:
         hub.agents.clear()
+
+
+def test_internet_orqali_kompyutersiz(monkeypatch):
+    hub.agents.clear()
+    db.kv_del(cctv.KEY)
+    asyncio.run(cctv.save({"ip": "192.168.1.210", "kanallar": 3, "nomlar": {"1": "Kassa"}}))
+
+    async def fake_direct(ch, timeout=8):
+        return base64.b64decode(JPG) if ch != 3 else None
+    monkeypatch.setattr(cctv, "_direct", fake_direct)
+    c = TestClient(app)
+    r = c.post("/api/cctv/tashqi", headers=H, json={"host": "84.54.73.56", "portlar": {"1": 8081, "2": 8082, "3": 8083},
+                                                    "login": "admin", "parol": "123456"}).json()
+    assert r["ok"] and r["ishladi"] == ["1", "2"] and r["xato"] == {"3": "rasm kelmadi"} and not r["kompyuter"]
+    pub = c.get("/api/cctv", headers=H).json()
+    assert pub["tashqi"]["parol_bor"] and "parol" not in pub["tashqi"]
+    g = c.post("/api/cctv/grid", headers=H, json={}).json()
+    assert g["ok"] and g["kameralar"][0]["b64"] and g["kameralar"][0]["manba"] == "internet" and g["kameralar"][2].get("xato")
+    s = c.post("/api/cctv/snapshot", headers=H, json={"kamera": "kassa"}).json()
+    assert s["ok"] and s["fayl_id"]
+    lv = c.post("/api/cctv/live", headers=H, json={"kamera": "2"}).json()
+    assert lv["ok"] and lv["manba"] == "internet"

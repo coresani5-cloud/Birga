@@ -202,6 +202,13 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   bitta so'rovda), `cctv_record` (sekund 3–120, 8 kadr/s -> server `encode_mp4`), `cctv_off`. Agent buyruqlarni parallel bajaradi
   (`_run_call` task). `POST /api/cctv/live|grid|record|off`; asbob `cctv` amallari `hammasi`, `video` ham.
   Ilova: Qurilmalar → «📹 Kuzatuv kameralari» — hammasi bitta ekranda (`cctvGrid`), bosilsa katta jonli (`cctvOne`), 📸/🎥/🎞 Arxiv.
+  **Alohida IP kameralar** (Seetong: har kamera o'z IP sida, ONVIF bitta profil): agent `_other_cameras` tarmoqdan topib 2..N kanallarga
+  biriktiradi (`kamera_ip`); topilmagan kanalni jonli panelda fonda o'zi qidiradi (`_auto_find`, 10 daq bir marta). DVR boshida bo'sh kadr
+  beradi — o'qish 8–12 s kutadi. Sahifa: «Kameralar (jonli)» (`pKameralar`, ochilishi bilan jonli).
+  **Internet orqali (kompyutersiz)**: routerda har kameraning HTTP porti ochiladi; `kv conn:cctv.tashqi {host, portlar, login, parol, yollar, ichki}`
+  (bu rejim uchun parol serverda — shifrlangan omborda). Agent `cctv_snapinfo` ONVIF GetSnapshotUri/`snapshot.cgi` yo'llarini topadi.
+  Server `_direct` (httpx Digest/Basic JPEG): kompyuter o'chiq yoki xato bersa live/grid/snapshot/record (~2 kadr/s) shu yo'l bilan;
+  arxiv faqat kompyuterda. `POST /api/cctv/tashqi`; Sozlamalar → CCTV → «🌍 Internet orqali ko'rish». `kv ofis_ip` — kompyuter ulangan tashqi IP.
 - `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,
@@ -237,7 +244,7 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   eval tarixi tozalanadi). Natija `kv.last_eval` va `/api/evals`. Prompt yoki asboblarni o'zgartirgandan keyin ishga tushiring.
 - **Pilot rejimi** (`AQLON_PILOT_MODE=true`, standart): vazifa, buyruq, xabar, post yuborilmaydi — `ops.pilot_blocked()`
   nima yuborilishini qaytaradi. `onec.reconcile()` / `solishtirish_1c` 1C bilan kunlik summani solishtiradi.
-- `server/tests/` — pytest (169 test): `cd server && python -m pytest`.
+- `server/tests/` — pytest (170 test): `cd server && python -m pytest`.
 - `server/aqlon/api.py` — REST API (Bearer `AQLON_BOSS_TOKEN`), `/ws/pc`, `/` -> `app/index.html`.
 - **Jonli yuz** (bosh va chat sahifasi tepasida): zarrachali robot-odam yuzi — `app/face_data.js` (zarrachalar, manba
   `brand/face/make_face_particles.py`) + `app/face_portrait.js` (`FacePortrait(canvas)`, `setState(idle|thinking|speaking|listening)`,

@@ -19,6 +19,7 @@ from .pc_hub import hub
 log = logging.getLogger("aqlon.cctv")
 KEY = "conn:cctv"
 _GLOG = [0.0]
+_DOWN: dict = {}
 FIELDS = ("qurilma", "ip", "port", "http_port", "login", "kanallar", "oraliq", "hajm_gb", "url", "ijro_url", "utc")
 
 
@@ -246,22 +247,63 @@ def _tashqi() -> dict:
     return t if t.get("host") and t.get("portlar") else {}
 
 
-async def _direct(ch: int, timeout: float = 8) -> bytes | None:
+SNAP_PATHS = ["/img/snapshot.cgi?size=2", "/cgi-bin/snapshot.cgi?loginuse={u}&loginpas={p}", "/snapshot.jpg", "/cgi-bin/snapshot.cgi",
+              "/tmpfs/auto.jpg", "/ISAPI/Streaming/channels/101/picture", "/webcapture.jpg?command=snap&channel=1", "/snap.jpg",
+              "/image.jpg", "/onvif/snapshot", "/cgi-bin/api.cgi?cmd=Snap&channel=0&user={u}&password={p}"]
+
+
+async def _get_jpeg(cl, url: str, user: str, pw: str) -> bytes | None:
     import httpx
+    for auth in (httpx.DigestAuth(user, pw), httpx.BasicAuth(user, pw)):
+        try:
+            r = await cl.get(url, auth=auth)
+        except Exception:  # noqa — port yopiq / javob yo'q
+            return None
+        if r.status_code == 200 and r.content[:2] == b"\xff\xd8":
+            return r.content
+        if r.status_code == 404:
+            return None
+    return None
+
+
+async def _direct(ch: int, timeout: float = 8) -> bytes | None:
+    """Kamera rasmini internet orqali olish. Yo'l noma'lum bo'lsa — odatiy yo'llar sinab ko'riladi va topilgani eslab qolinadi."""
+    import httpx
+    from urllib.parse import quote
     t = _tashqi()
-    port, yol = (t.get("portlar") or {}).get(str(ch)), (t.get("yollar") or {}).get(str(ch)) or "/img/snapshot.cgi?size=2"
+    port = (t.get("portlar") or {}).get(str(ch))
     if not port:
         return None
-    url = f"http://{t['host']}:{int(port)}{yol}"
     user, pw = t.get("login") or "admin", t.get("parol") or ""
+    base = f"http://{t['host']}:{int(port)}"
+    yol = (t.get("yollar") or {}).get(str(ch))
+    import asyncio as _a
+    import time as _t
+    key = f"{t['host']}:{port}"
+    if _DOWN.get(key, 0) > _t.time():                   # yaqinda yopiq chiqdi — har so'rovda kutib o'tirmaymiz
+        return None
+    try:                                                # avval port ochiqmi (yopiq bo'lsa 11 ta yo'lni kutmaymiz)
+        _r, w = await _a.wait_for(_a.open_connection(t["host"], int(port)), 4)
+        w.close()
+    except Exception:  # noqa
+        _DOWN[key] = _t.time() + 30
+        return None
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as cl:
-        for auth in (httpx.DigestAuth(user, pw), httpx.BasicAuth(user, pw)):
-            try:
-                r = await cl.get(url, auth=auth)
-                if r.status_code == 200 and r.content[:2] == b"\xff\xd8":
-                    return r.content
-            except Exception:  # noqa
-                return None
+        if yol:
+            img = await _get_jpeg(cl, base + yol, user, pw)
+            if img:
+                return img
+        for pth in SNAP_PATHS:                          # yo'lni topish (bir marta), keyin eslab qolinadi
+            pth = pth.replace("{u}", quote(user, safe="")).replace("{p}", quote(pw, safe=""))
+            if pth == yol:
+                continue
+            img = await _get_jpeg(cl, base + pth, user, pw)
+            if img:
+                c = cfg()
+                c.setdefault("tashqi", {}).setdefault("yollar", {})[str(ch)] = pth
+                db.kv_set(KEY, c)
+                log.info("CCTV internet: %s-kamera rasm yo'li topildi", ch)
+                return img
     return None
 
 

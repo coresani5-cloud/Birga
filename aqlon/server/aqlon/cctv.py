@@ -252,6 +252,10 @@ async def grid(w: int = 480, q: int = 50) -> dict:
         return {"ok": False, "error": "CCTV ulanmagan: Sozlamalar → Ulanishlar → 📹 CCTV kameralar"}
     r = await call("cctv_grid", {"max_width": max(160, min(int(w), 1280)), "quality": max(20, min(int(q), 85))}, timeout=40)
     if not r.get("ok"):
+        import time as _t
+        if _t.time() - _GLOG[0] > 60:
+            _GLOG[0] = _t.time()
+            log.warning("CCTV jonli xato: %s", str(r.get("error"))[:300])
         return {"ok": False, "error": r.get("error")}
     out = [{**k, "nom": _nom(int(k.get("kanal") or 0))} for k in (r.get("data") or {}).get("kameralar") or []]
     import time as _t

@@ -321,11 +321,16 @@ def _grab(url: str, max_width: int = 960, quality: int = 70, tries: int = 6) -> 
     try:
         if not cap.isOpened():
             return None
-        frame = None
-        for _ in range(tries):                 # birinchi kadrlar ba'zan buzuq/kulrang bo'ladi
+        frame, good, t0 = None, 0, time.time()
+        for _ in range(80):                    # DVR boshida bo'sh kadrlar beradi — 8 s gacha kutamiz
             ok, f = cap.read()
             if ok and f is not None:
                 frame = f
+                good += 1
+                if good >= max(1, min(tries, 3)):   # bir-ikkita to'g'ri kadrdan keyin (birinchisi ko'pincha kulrang)
+                    break
+            elif time.time() - t0 > 8:
+                break
         if frame is None:
             return None
         h, w = frame.shape[:2]
@@ -676,11 +681,18 @@ def _reader(key, url: str):
             continue
         st["cap"] = cap
         st.pop("err", None)
+        bad, t_ok = 0, time.time()
         while not st["stop"]:
             ok, f = cap.read()
             if not ok or f is None:
-                st["err"] = "kadr kelmayapti"
-                break
+                # ko'p DVR boshida va kalit-kadrgacha bo'sh kadr beradi — darhol yopmaymiz
+                bad += 1
+                if bad >= 60 or time.time() - t_ok > 12:
+                    st["err"] = "kadr kelmayapti"
+                    break
+                time.sleep(0.05)
+                continue
+            bad, t_ok = 0, time.time()
             st["frame"], st["ts"] = f, time.time()
             fails = 0
             if time.time() - st["last"] > 30:          # hech kim ko'rmayapti — yopamiz
@@ -741,7 +753,7 @@ def _jpeg(frame, w: int, q: int) -> bytes:
     return buf.tobytes()
 
 
-def live(ch: int, w: int = 960, q: int = 60, sifat: str = "sub", kut: float = 8.0) -> dict:
+def live(ch: int, w: int = 960, q: int = 60, sifat: str = "sub", kut: float = 14.0) -> dict:
     st = _live_state(ch, "main" if sifat == "main" else "sub")
     end = time.time() + kut
     while st["frame"] is None and time.time() < end and not st.get("dead"):
@@ -770,7 +782,7 @@ def grid(kanallar: list | None = None, w: int = 480, q: int = 50) -> dict:
     out = []
     for ch in chs:
         try:
-            r = live(ch, w, q, "sub", kut=6.0)
+            r = live(ch, w, q, "sub", kut=10.0)
             out.append({"kanal": ch, "b64": r["image_b64"], "yoshi": r["yoshi"]})
         except Exception as e:  # noqa
             out.append({"kanal": ch, "xato": str(e)[:160]})

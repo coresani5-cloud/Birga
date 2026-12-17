@@ -328,9 +328,18 @@ def _cv2():
         raise RuntimeError("Bu MUDIR versiyasida video moduli yo'q — MUDIR o'zi yangilanadi")
 
 
+def _open(url: str):
+    """RTSP/fayl ochish — ulanish va o'qishga 8 s chegara (javobsiz kamera oqimni abadiy osib qo'ymasin)."""
+    cv2 = _cv2()
+    try:
+        return cv2.VideoCapture(url, cv2.CAP_FFMPEG, [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 8000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 8000])
+    except Exception:  # noqa — eski OpenCV
+        return cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+
+
 def _grab(url: str, max_width: int = 960, quality: int = 70, tries: int = 6) -> bytes | None:
     cv2 = _cv2()
-    cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+    cap = _open(url)
     try:
         if not cap.isOpened():
             return None
@@ -755,7 +764,7 @@ def _reader(key, url: str):
     st = _LV[key]
     fails = 0
     while not st["stop"]:
-        cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+        cap = _open(url)
         try:
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         except Exception:  # noqa

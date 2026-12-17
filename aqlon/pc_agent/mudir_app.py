@@ -197,9 +197,30 @@ def _gui():
     root.mainloop()
 
 
+def _stale_other() -> bool:
+    """Boshqa nusxa ishlayaptimi-yu, lekin 3 daqiqadan beri «tirikman» demayaptimi (osilgan)? Bo'lsa — to'xtatiladi."""
+    import time
+    try:
+        pid, ts, loop_ts = (ag.BASE / "alive.txt").read_text(encoding="utf-8").split()[:3]
+        now = time.time()
+        if now - int(ts) < 180 and now - int(loop_ts) < 300:
+            return False
+        if int(pid) != os.getpid():
+            import subprocess
+            subprocess.run(["taskkill", "/f", "/pid", pid], capture_output=True, timeout=20,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            ag.log.warning("Osilib qolgan MUDIR (pid %s) to'xtatildi — qayta ishga tushirilmoqda", pid)
+            time.sleep(3)
+            return True
+    except Exception:  # noqa
+        return False
+    return False
+
+
 def main():
     if not _single_instance():
-        sys.exit(0)
+        if not (_stale_other() and _single_instance()):
+            sys.exit(0)
     _install_self()
     threading.Thread(target=_run_agent, daemon=True).start()
     _gui()

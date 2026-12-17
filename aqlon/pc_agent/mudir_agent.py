@@ -1179,9 +1179,36 @@ def keep_awake():
         log.warning("Uyqusiz rejim yoqilmadi: %s", e)
 
 
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+CALL_POOL = ThreadPoolExecutor(max_workers=48, thread_name_prefix="mudir-call")   # buyruqlar uchun (asyncio ning o'zi band bo'lmasin)
+ALIVE = BASE / "alive.txt"
+
+
+def heartbeat_loop():
+    """Har 20 s «tirikman» belgisi: nazorat vazifasi osilib qolgan nusxani taniydi va qayta ishga tushiradi."""
+    import time
+    while True:
+        try:
+            ALIVE.write_text(f"{os.getpid()} {int(time.time())} {int(_HB['loop'])}", encoding="utf-8")
+        except Exception:  # noqa
+            pass
+        time.sleep(20)
+
+
+_HB = {"loop": 0.0}
+
+
+async def _loop_beat():
+    """asyncio sikli ishlayotganini belgilaydi (sikl osilsa — bu qiymat yangilanmaydi)."""
+    import time
+    while True:
+        _HB["loop"] = time.time()
+        await asyncio.sleep(10)
+
+
 async def _run_call(ws, msg: dict):
     try:
-        data = await asyncio.to_thread(handle, msg["action"], msg.get("params") or {})
+        data = await asyncio.get_running_loop().run_in_executor(CALL_POOL, handle, msg["action"], msg.get("params") or {})
         res = {"type": "result", "id": msg["id"], "ok": True, "data": data}
     except Exception as e:  # noqa
         res = {"type": "result", "id": msg["id"], "ok": False, "error": f"{type(e).__name__}: {e}"}
@@ -1192,6 +1219,9 @@ async def _run_call(ws, msg: dict):
 
 
 async def main():
+    threading.Thread(target=heartbeat_loop, daemon=True).start()          # osilib qolsa nazorat qayta ishga tushiradi
+    asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=16, thread_name_prefix="mudir-io"))
+    asyncio.create_task(_loop_beat())
     setup_server_url()
     keep_awake()
     await pair_loop()
@@ -1204,6 +1234,7 @@ async def main():
     mudir_cctv.init(CFG, _save_cfg, BASE)
     threading.Thread(target=auto_update_loop, daemon=True).start()
     threading.Thread(target=server_url_loop, daemon=True).start()
+    rejects = 0
     while True:
         sender = events = kuz = None
         url = _agent_url()                 # har ulanishda — server manzili o'zgargan bo'lishi mumkin
@@ -1238,6 +1269,14 @@ async def main():
                     log.info("Buyruq: %s", msg["action"])
                     asyncio.create_task(_run_call(ws, msg))   # parallel: uzoq video yozish jonli kadrlarni to'xtatmaydi
         except Exception as e:  # noqa
+            if _rejected(e):
+                rejects += 1
+                if rejects < 4:                   # server endi ishga tushayotgan bo'lishi mumkin — darhol kalitni o'chirmaymiz
+                    log.warning("Server kalitni qabul qilmadi (%s/4) — 20 s dan keyin qayta urinish", rejects)
+                    await asyncio.sleep(20)
+                    continue
+            else:
+                rejects = 0
             if _rejected(e):                      # kalit bekor qilingan / yaroqsiz — qayta ulash kodi chiqadi
                 log.warning("Server bu qurilma kalitini qabul qilmadi — yangi ulash kodi ko'rsatiladi")
                 CFG["secret"] = ""

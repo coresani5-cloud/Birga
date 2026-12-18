@@ -117,10 +117,10 @@ def _grow(n) -> None:
     except (TypeError, ValueError):
         return
     c = cfg()
-    if n > int(c.get("kanallar") or 0):
+    if n > 0 and n != int(c.get("kanallar") or 0):      # kompyuter haqiqatda nechta kamera borligini biladi
         c["kanallar"] = n
         db.kv_set(KEY, c)
-        log.info("CCTV: kameralar soni %s ga oshirildi (tarmoqdan topildi)", n)
+        log.info("CCTV: kameralar soni %s (kompyuter topgani)", n)
 
 
 def _no_pc() -> dict:

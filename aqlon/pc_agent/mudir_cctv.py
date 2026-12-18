@@ -98,8 +98,7 @@ def update_cfg(new: dict) -> dict:
             if cur.get(k):
                 new[k] = cur[k]
         if len(set((cur.get("kamera_ip") or {}).values())) > 1:          # tarmoqdan topilgan kameralar kamaytirilmaydi
-            top = max([int(k) for k in (cur.get("uris") or {})] or [0])
-            new["kanallar"] = max(int(new.get("kanallar") or 0), top)
+            new["kanallar"] = max([int(k) for k in (cur.get("uris") or {})] or [int(new.get("kanallar") or 1)])
     _S["cfg"]["cctv"] = new
     _S["save"]()
     return status()
@@ -471,11 +470,12 @@ def _add_cameras(got: list, missing: list) -> int:
     c = cfg()
     c.setdefault("uris", {})
     c.setdefault("kamera_ip", {"1": c.get("ip")})
-    known = set(c["kamera_ip"].values())
-    slots = list(missing)
+    _dedupe(c)
+    known = {_key(u) for u in c["uris"].values()}
+    slots = [k for k in missing if k not in c["uris"] and int(k) <= int(c.get("kanallar") or 0)]
     n = int(c.get("kanallar") or 0)
     for ip, u in got:
-        if ip in known:
+        if _key(u) in known:
             continue
         if slots:
             k = slots.pop(0)
@@ -484,7 +484,7 @@ def _add_cameras(got: list, missing: list) -> int:
             k = str(n)
         c["uris"][k] = u
         c["kamera_ip"][k] = ip
-        known.add(ip)
+        known.add(_key(u))
     c["kanallar"] = max(n, int(c.get("kanallar") or 0))
     _S["cfg"]["cctv"] = c
     _S["save"]()
@@ -520,6 +520,13 @@ def _other_cameras(c: dict, need: int, skip: set) -> list[tuple[str, str]]:
             continue
         rec = {"ip": ip, "portlar": d.get("portlar"), "onvif": d.get("onvif"), "kamera": False}
         diag.append(rec)
+        dvr = _dvr_channels(ip, d, c, rec)
+        if dvr:
+            found += dvr
+            rec["kamera"] = len(dvr)
+            if len(found) >= need:
+                break
+            continue
         cc = {**c, "ip": ip}
         u = None
         try:
@@ -542,6 +549,73 @@ def _other_cameras(c: dict, need: int, skip: set) -> list[tuple[str, str]]:
         if len(found) >= need:
             break
     return found
+
+
+XM_RTSP = "rtsp://{ip}:554/user={u}&password={p}&channel={ch}&stream=0.sdp?"
+
+
+def _dvr_channels(ip: str, d: dict, c: dict, rec: dict) -> list[tuple[str, str]]:
+    """Ko'p kanalli registrator (DVR/NVR, XMeye 34567, Dahua 37777, Hikvision 8000) — hamma kanallari.
+    Parol boshqacha bo'lishi mumkin: sozlangan, bo'sh (XMeye standarti), 123456, admin, 12345 sinaladi."""
+    ports = d.get("portlar") or []
+    if not any(p in ports for p in (34567, 37777, 8000)):
+        return []
+    user = c.get("login") or "admin"
+    for pw in dict.fromkeys([c.get("parol") or "", "", "123456", "admin", "12345"]):
+        cc = {**c, "ip": ip, "parol": pw}
+        try:
+            ou = _onvif_uris(cc)
+        except Exception:  # noqa
+            ou = {}
+        if ou:
+            urls = [_with_auth(ou[k], cc) for k in sorted(ou, key=int)]
+            if _grab(urls[0], 320, 40, tries=2):
+                rec.update(usul="ONVIF", kanallar=len(urls))
+                log.info("CCTV: registrator %s — %s ta kanal (ONVIF)", ip, len(urls))
+                return [(ip, u) for u in urls]
+        if 34567 in ports:                                   # XMeye
+            tm = lambda ch: XM_RTSP.format(ip=ip, u=quote(user, safe=""), p=quote(pw, safe=""), ch=ch)   # noqa: E731
+            if _grab(tm(1), 320, 40, tries=2):
+                out, miss = [(ip, tm(1))], 0
+                for ch in range(2, 33):
+                    if _grab(tm(ch), 320, 40, tries=2):
+                        out.append((ip, tm(ch)))
+                        miss = 0
+                    else:
+                        miss += 1
+                        if miss >= 2:
+                            break
+                rec.update(usul="XMeye", kanallar=len(out))
+                log.info("CCTV: registrator %s — %s ta kanal (XMeye)", ip, len(out))
+                return out
+    rec["xato"] = "registratorga ulanib bo'lmadi (login/parol boshqa bo'lishi mumkin)"
+    return []
+
+
+def _key(u: str) -> str:
+    """Manzil kaliti (login/parolsiz) — bir kamerani ikki marta qo'shmaslik uchun."""
+    p = urlsplit(u)
+    return f"{p.hostname}:{p.port or 554}{p.path}?{p.query}".lower()
+
+
+def _dedupe(c: dict) -> bool:
+    """Takror qo'shilgan kameralarni olib tashlab, kanallarni ketma-ket qayta raqamlaydi."""
+    uris, ips = c.get("uris") or {}, c.get("kamera_ip") or {}
+    seen, keep = set(), []
+    for k in sorted(uris, key=int):
+        kk = _key(uris[k])
+        if kk in seen:
+            continue
+        seen.add(kk)
+        keep.append(k)
+    if len(keep) == len(uris):
+        return False
+    c["uris"] = {str(i): uris[k] for i, k in enumerate(keep, 1)}
+    c["kamera_ip"] = {str(i): ips.get(k) for i, k in enumerate(keep, 1) if ips.get(k)}
+    c["sub_uris"] = {}
+    c["kanallar"] = len(keep)
+    log.info("CCTV: takror kameralar olib tashlandi, %s ta qoldi", len(keep))
+    return True
 
 
 def test(kanallar: int | None = None) -> dict:
@@ -927,6 +1001,10 @@ def live(ch: int, w: int = 960, q: int = 60, sifat: str = "sub", kut: float = 14
 def grid(kanallar: list | None = None, w: int = 480, q: int = 50) -> dict:
     """Bir nechta kameradan bir vaqtda eng so'nggi kadr (jonli panel uchun bitta so'rov)."""
     c = cfg()
+    if _dedupe(c):
+        live_off()
+        _S["cfg"]["cctv"] = c
+        _S["save"]()
     chs = [int(x) for x in (kanallar or range(1, int(c["kanallar"]) + 1))][:64]
     if len(set((c.get("kamera_ip") or {}).values())) > 1 and time.time() - _IPS["at"] > 900:
         threading.Thread(target=_assign_other_ips, daemon=True).start()     # tarmoqqa yangi kamera qo'shilgan bo'lsa

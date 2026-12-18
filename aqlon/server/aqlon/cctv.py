@@ -110,6 +110,19 @@ async def save(body: dict) -> dict:
             **({} if sent else {"eslatma": "Ofis kompyuteri hozir ulanmagan — sozlama u ulanganda yuboriladi (parolni o'shanda qayta kiriting)."})}
 
 
+def _grow(n) -> None:
+    """Kompyuter tarmoqdan ko'proq kamera topgan bo'lsa — kameralar sonini oshiramiz (ilova hammasini ko'rsatsin)."""
+    try:
+        n = min(int(n or 0), 64)
+    except (TypeError, ValueError):
+        return
+    c = cfg()
+    if n > int(c.get("kanallar") or 0):
+        c["kanallar"] = n
+        db.kv_set(KEY, c)
+        log.info("CCTV: kameralar soni %s ga oshirildi (tarmoqdan topildi)", n)
+
+
 def _no_pc() -> dict:
     return {"ok": False, "error": "DVR bilan bitta tarmoqdagi ofis kompyuteri MUDIR ga ulanmagan. Kompyuterda MUDIR ishlab turganini "
                                   "tekshiring (Qurilmalar)."}
@@ -142,6 +155,7 @@ async def test(parol: str = "") -> dict:
     if not r.get("ok"):
         return r
     d = r.get("data") or {}
+    _grow(d.get("kanallar"))
     out = {"ok": bool(d.get("ishladi")), **{k: v for k, v in d.items() if k != "image_b64"}}
     log.info("CCTV tekshiruv: ishladi=%s ishlamadi=%s usul=%s yollar=%s onvif=%s/%s %ss", d.get("ishladi"), d.get("ishlamadi"),
              d.get("usul"), d.get("yollar"), d.get("onvif_port"), d.get("onvif_xato"), d.get("soniya"))
@@ -385,7 +399,7 @@ async def grid(w: int = 480, q: int = 50) -> dict:
         return {"ok": False, "error": "CCTV ulanmagan: Sozlamalar → Ulanishlar → 📹 CCTV kameralar"}
     if not _agent_on() and _tashqi():
         return await _direct_grid()
-    r = await call("cctv_grid", {"max_width": max(160, min(int(w), 1280)), "quality": max(20, min(int(q), 85))}, timeout=40)
+    r = await call("cctv_grid", {"max_width": max(160, min(int(w), 1280)), "quality": max(20, min(int(q), 85))}, timeout=45)
     if not r.get("ok"):
         import time as _t
         if _t.time() - _GLOG[0] > 60:
@@ -394,6 +408,7 @@ async def grid(w: int = 480, q: int = 50) -> dict:
         if _tashqi():
             return await _direct_grid()
         return {"ok": False, "error": r.get("error")}
+    _grow((r.get("data") or {}).get("kanallar"))
     out = [{**k, "nom": _nom(int(k.get("kanal") or 0))} for k in (r.get("data") or {}).get("kameralar") or []]
     if _tashqi() and any(not k.get("b64") for k in out):      # kompyuter bergan xato kameralarni internetdan to'ldiramiz
         import asyncio as _a

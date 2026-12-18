@@ -2504,7 +2504,7 @@ async function loadCctv() {
       «13-dekabr soat 1 dan 4 gacha 2-kameradan kadrlarni yubor» kabi buyruqlarni bajaradi.</div>
     <ol style="margin:6px 0 0 18px;padding:0"><li>IP manzil: DVR ga ulangan monitorda <b>sichqoncha o'ng tugmasi → Main Menu → Network</b> (yoki routerning «ulangan qurilmalar» ro'yxati). Yoki pastdagi «🔎 Tarmoqdan qidirish».</li>
       <li>Login/parol — Seetong ilovasiga DVR qo'shilgandagi <b>qurilma paroli</b> (Seetong akkaunt paroli emas!). Standart: <b>admin / 123456</b>.</li>
-      <li>Kameralar sonini kiriting va «Saqlash va tekshirish» — MUDIR RTSP (554 yoki 2001-port, <code>/mpeg4</code>) va ONVIF ni o'zi sinaydi.</li></ol>
+      <li>Kameralar sonini kiriting (bilmasangiz taxminiy son — tarmoqdagi hamma kamerani MUDIR o'zi topib qo'shadi) va «Saqlash va tekshirish» — MUDIR RTSP (554 yoki 2001-port, <code>/mpeg4</code>) va ONVIF ni o'zi sinaydi.</li></ol>
     <div class="row" style="margin-top:8px;gap:8px">${inp('ccIp', 'DVR IP (192.168.1.108)', c.ip)}${inp('ccPort', 'RTSP port', c.port || 554, 'number', 'max-width:110px')}</div>
     <div class="row" style="margin-top:6px;gap:8px">${inp('ccUser', 'login (admin)', c.login || 'admin')}${inp('ccPass', c.sozlangan ? 'parol (o\'zgarmasa bo\'sh)' : 'DVR paroli (Seetong standart: 123456)', '', 'password')}</div>
     <div class="row" style="margin-top:6px;gap:8px;align-items:center"><span>Kameralar soni</span>${inp('ccN', '4', c.kanallar || 4, 'number', 'max-width:80px')}

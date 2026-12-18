@@ -97,6 +97,9 @@ def update_cfg(new: dict) -> dict:
         for k in ("uris", "sub_uris", "sub_yoq", "kamera_ip", "snap"):     # topilgan manzillar saqlanadi
             if cur.get(k):
                 new[k] = cur[k]
+        if len(set((cur.get("kamera_ip") or {}).values())) > 1:          # tarmoqdan topilgan kameralar kamaytirilmaydi
+            top = max([int(k) for k in (cur.get("uris") or {})] or [0])
+            new["kanallar"] = max(int(new.get("kanallar") or 0), top)
     _S["cfg"]["cctv"] = new
     _S["save"]()
     return status()
@@ -447,20 +450,39 @@ def _assign_other_ips():
         c = cfg()
         n = int(c.get("kanallar") or 0)
         missing = [str(k) for k in range(1, n + 1) if str(k) not in (c.get("uris") or {})]
-        if not missing or not (c.get("uris") or {}):
+        multi = len(set((c.get("kamera_ip") or {}).values())) > 1
+        if not (c.get("uris") or {}) or not (missing or multi):
             return
         used = set((c.get("kamera_ip") or {}).values()) | {c.get("ip")}
-        got = _other_cameras(c, len(missing), used)
+        got = _other_cameras(c, 64, used)                 # tarmoqdagi HAMMA kamera (yangi qo'shilganlari ham)
         if not got:
             return
-        c = cfg()
-        c.setdefault("uris", {})
-        c.setdefault("kamera_ip", {"1": c.get("ip")})
-        for k, (ip, u) in zip(missing, got):
-            c["uris"][k] = u
-            c["kamera_ip"][k] = ip
-        _S["cfg"]["cctv"] = c
-        _S["save"]()
+        _add_cameras(got, missing)
+
+
+def _add_cameras(got: list, missing: list) -> int:
+    """Topilgan (ip, url) larni avval bo'sh kanallarga, qolganini yangi kanal sifatida qo'shadi. Yangi kanallar soni."""
+    c = cfg()
+    c.setdefault("uris", {})
+    c.setdefault("kamera_ip", {"1": c.get("ip")})
+    known = set(c["kamera_ip"].values())
+    slots = list(missing)
+    n = int(c.get("kanallar") or 0)
+    for ip, u in got:
+        if ip in known:
+            continue
+        if slots:
+            k = slots.pop(0)
+        else:
+            n += 1
+            k = str(n)
+        c["uris"][k] = u
+        c["kamera_ip"][k] = ip
+        known.add(ip)
+    c["kanallar"] = max(n, int(c.get("kanallar") or 0))
+    _S["cfg"]["cctv"] = c
+    _S["save"]()
+    return c["kanallar"]
 
 
 def _auto_find(ch: int):
@@ -569,9 +591,17 @@ def test(kanallar: int | None = None) -> dict:
             break                                     # 1-2 kanal ham ishlamasa — davom etmaymiz (login/parol xato bo'lishi mumkin)
     missing = [k for k, v in natija.items() if not v] + [str(x) for x in range(len(natija) + 1, n + 1)]
     ips = {}
-    if missing and natija.get("1"):                   # 1-kanal bor, qolganlari yo'q — ehtimol har kamera o'z IP sida
-        for k, (ip, u) in zip(missing, _other_cameras(c, len(missing), set())):
+    if (missing or single) and natija.get("1"):       # har kamera o'z IP sida — tarmoqdagi HAMMASI olinadi
+        extra = n
+        for ip, u in _other_cameras(c, 64, {c["ip"]}):
+            if missing:
+                k = missing.pop(0)
+            else:
+                extra += 1
+                k = str(extra)
             uris[k], natija[k], ips[k] = u, True, ip
+        n = max(n, extra)
+        c["kanallar"] = n
     c["uris"] = {k: v for k, v in uris.items() if natija.get(k)}
     c["kamera_ip"] = {**(c.get("kamera_ip") or {}), "1": c["ip"], **ips}
     c["sub_uris"] = {k: _with_auth(v, c) for k, v in (_S.get("sub_uris") or {}).items() if k in c["uris"]}
@@ -579,7 +609,7 @@ def test(kanallar: int | None = None) -> dict:
     _S["cfg"]["cctv"] = c
     _S["save"]()
     ishladi = sorted([k for k, v in natija.items() if v], key=int)
-    out = {"kamera_ip": c.get("kamera_ip"), "ishladi": ishladi, "ishlamadi": [k for k in map(str, range(1, n + 1)) if not natija.get(k)], "usul": usul or ("RTSP" if ishladi else ""),
+    out = {"kanallar": n, "kamera_ip": c.get("kamera_ip"), "ishladi": ishladi, "ishlamadi": [k for k in map(str, range(1, n + 1)) if not natija.get(k)], "usul": usul or ("RTSP" if ishladi else ""),
            "yollar": {k: _mask(v) for k, v in c["uris"].items()}, "sub": sorted(c["sub_uris"]), "onvif_xato": onvif_xato,
            "onvif_port": _S.get("onvif_port"), "soniya": round(time.time() - t0)}
     if rasm1:
@@ -872,20 +902,23 @@ def live(ch: int, w: int = 960, q: int = 60, sifat: str = "sub", kut: float = 14
 def grid(kanallar: list | None = None, w: int = 480, q: int = 50) -> dict:
     """Bir nechta kameradan bir vaqtda eng so'nggi kadr (jonli panel uchun bitta so'rov)."""
     c = cfg()
-    chs = [int(x) for x in (kanallar or range(1, int(c["kanallar"]) + 1))][:16]
+    chs = [int(x) for x in (kanallar or range(1, int(c["kanallar"]) + 1))][:64]
+    if len(set((c.get("kamera_ip") or {}).values())) > 1 and time.time() - _IPS["at"] > 900:
+        threading.Thread(target=_assign_other_ips, daemon=True).start()     # tarmoqqa yangi kamera qo'shilgan bo'lsa
     for ch in chs:                                   # avval hammasini ochamiz — parallel ulanadi
         try:
             _live_state(ch, "sub")
         except Exception:  # noqa
             pass
     out = []
+    end = time.time() + 12                           # hammasi uchun umumiy kutish (ketma-ket emas)
     for ch in chs:
         try:
-            r = live(ch, w, q, "sub", kut=10.0)
+            r = live(ch, w, q, "sub", kut=max(0.5, end - time.time()))
             out.append({"kanal": ch, "b64": r["image_b64"], "yoshi": r["yoshi"]})
         except Exception as e:  # noqa
             out.append({"kanal": ch, "xato": str(e)[:160]})
-    return {"kameralar": out}
+    return {"kameralar": out, "kanallar": int(cfg().get("kanallar") or len(chs))}
 
 
 def record(ch: int, sekund: int = 15, fps: int = 8, w: int = 960) -> dict:

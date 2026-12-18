@@ -422,6 +422,8 @@ async def grid(w: int = 480, q: int = 50) -> dict:
     if _t.time() - _GLOG[0] > 120:                     # diagnostika: 2 daqiqada bir marta qaysi kamera ishlayapti
         _GLOG[0] = _t.time()
         log.info("CCTV jonli: %s", "; ".join(f"{k['kanal']}:{'ok' if k.get('b64') else k.get('xato')}" for k in out))
+        if (r.get("data") or {}).get("tarmoq"):
+            log.info("CCTV tarmoq: %s", r["data"]["tarmoq"])
     return {"ok": True, "kameralar": out}
 
 

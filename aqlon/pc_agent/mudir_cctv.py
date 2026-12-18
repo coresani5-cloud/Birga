@@ -413,6 +413,12 @@ def _find_worker(ch: int):
     st = _FIND[ch]
     try:
         c = cfg()
+        if c.get("bitta") or ch > 1 or len(set((c.get("kamera_ip") or {}).values())) > 1:   # avval tarmoqdagi boshqa kameralar
+            _IPS["at"] = min(_IPS["at"], time.time() - 600)          # 5 daqiqadan keyin qayta qidirishga ruxsat
+            _assign_other_ips()
+            if str(ch) in (cfg().get("uris") or {}):
+                st["topildi"] = "tarmoqdagi alohida kamera"
+                return
         try:                                                         # ONVIF bu kanalni bersa — birinchi
             ou = _onvif_uris(c).get(str(ch))
             cands = ([_with_auth(ou, c)] if ou else []) + _candidates(ch, c)
@@ -444,7 +450,7 @@ _IPS = {"at": 0.0, "lock": threading.Lock()}
 def _assign_other_ips():
     """Yetishmayotgan kanallarga tarmoqdagi boshqa kameralarni biriktiradi (15 daqiqada bir marta)."""
     with _IPS["lock"]:
-        if time.time() - _IPS["at"] < 900:
+        if time.time() - _IPS["at"] < 300:
             return
         _IPS["at"] = time.time()
         c = cfg()
@@ -500,16 +506,20 @@ def _auto_find(ch: int):
 def _other_cameras(c: dict, need: int, skip: set) -> list[tuple[str, str]]:
     """Bitta IP da bitta kamera bo'lsa (Seetong IP kameralar): tarmoqdagi boshqa kameralarni topib, ONVIF manzilini oladi.
     Qaytaradi: [(ip, rtsp_manzil)], IP tartibida, faqat kadr bergani."""
-    found = []
+    found, diag = [], []
+    _S["tarmoq"] = diag
     try:
         devs = scan().get("topildi") or []
     except Exception as e:  # noqa
         log.info("Tarmoq qidiruvi: %s", e)
+        diag.append({"xato": str(e)[:100]})
         return found
     for d in devs:
         ip = d.get("ip")
         if not ip or ip in skip or ip == c.get("ip"):
             continue
+        rec = {"ip": ip, "portlar": d.get("portlar"), "onvif": d.get("onvif"), "kamera": False}
+        diag.append(rec)
         cc = {**c, "ip": ip}
         u = None
         try:
@@ -522,8 +532,10 @@ def _other_cameras(c: dict, need: int, skip: set) -> list[tuple[str, str]]:
         auth = f"{quote(c.get('login') or 'admin', safe='')}:{quote(c.get('parol') or '', safe='')}@{ip}"
         if not u and 554 in (d.get("portlar") or []):
             cands += [f"rtsp://{auth}:554/mpeg4", f"rtsp://{auth}:554/11", f"rtsp://{auth}:554/live/ch00_0"]
+        rec["sinaldi"] = len(cands)
         for cu in cands:
             if _grab(cu, 320, 40, tries=2):
+                rec["kamera"] = True
                 found.append((ip, cu))
                 log.info("CCTV: tarmoqda kamera topildi %s", _mask(cu))
                 break
@@ -618,6 +630,7 @@ def test(kanallar: int | None = None) -> dict:
     c["kamera_ip"] = {**({} if ips.get("1") else (c.get("kamera_ip") or {})), "1": c["ip"], **ips}
     c["sub_uris"] = {k: _with_auth(v, c) for k, v in (_S.get("sub_uris") or {}).items() if k in c["uris"]}
     c.pop("sub_yoq", None)
+    c["bitta"] = bool(single)
     _S["cfg"]["cctv"] = c
     _S["save"]()
     ishladi = sorted([k for k, v in natija.items() if v], key=int)
@@ -930,7 +943,7 @@ def grid(kanallar: list | None = None, w: int = 480, q: int = 50) -> dict:
             out.append({"kanal": ch, "b64": r["image_b64"], "yoshi": r["yoshi"]})
         except Exception as e:  # noqa
             out.append({"kanal": ch, "xato": str(e)[:160]})
-    return {"kameralar": out, "kanallar": int(cfg().get("kanallar") or len(chs))}
+    return {"kameralar": out, "kanallar": int(cfg().get("kanallar") or len(chs)), "tarmoq": (_S.get("tarmoq") or [])[:40]}
 
 
 def record(ch: int, sekund: int = 15, fps: int = 8, w: int = 960) -> dict:

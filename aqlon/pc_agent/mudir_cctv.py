@@ -451,7 +451,7 @@ def _assign_other_ips():
         n = int(c.get("kanallar") or 0)
         missing = [str(k) for k in range(1, n + 1) if str(k) not in (c.get("uris") or {})]
         multi = len(set((c.get("kamera_ip") or {}).values())) > 1
-        if not (c.get("uris") or {}) or not (missing or multi):
+        if not (missing or multi):
             return
         used = set((c.get("kamera_ip") or {}).values()) | {c.get("ip")}
         got = _other_cameras(c, 64, used)                 # tarmoqdagi HAMMA kamera (yangi qo'shilganlari ham)
@@ -552,7 +552,11 @@ def test(kanallar: int | None = None) -> dict:
     auth = f"{quote(c.get('login') or 'admin', safe='')}:{quote(c.get('parol') or '', safe='')}@{c['ip']}"
     ports = [int(c["port"])] + ([554] if int(c["port"]) != 554 else [2001])
     single = usul == "ONVIF" and len(uris) == 1 and n > 1     # bu IP da bitta kamera — qolganlari boshqa IP larda
+    alive = bool(uris) or any(_port_open(c["ip"], p, 1.5) for p in dict.fromkeys([int(c["port"]), 554, 80, 2001]))
     for ch in range(1, n + 1):
+        if not alive:                                 # IP o'chiq — vaqt yo'qotmay tarmoqdan qidiramiz
+            natija[str(ch)] = False
+            continue
         if single and ch > 1:
             natija[str(ch)] = False
             continue
@@ -602,8 +606,16 @@ def test(kanallar: int | None = None) -> dict:
             uris[k], natija[k], ips[k] = u, True, ip
         n = max(n, extra)
         c["kanallar"] = n
+    elif not any(natija.values()):                    # sozlangan IP javob bermadi (IP o'zgargan bo'lishi mumkin) —
+        found = _other_cameras(c, 64, set())          # tarmoqdagi hamma kamerani topib 1-kanaldan boshlab qo'yamiz
+        for i, (ip, u) in enumerate(found, 1):
+            uris[str(i)], natija[str(i)], ips[str(i)] = u, True, ip
+        if found:
+            n = max(n, len(found))
+            c["kanallar"] = n
+            log.info("CCTV: sozlangan IP javob bermadi, tarmoqdan %s ta kamera topildi", len(found))
     c["uris"] = {k: v for k, v in uris.items() if natija.get(k)}
-    c["kamera_ip"] = {**(c.get("kamera_ip") or {}), "1": c["ip"], **ips}
+    c["kamera_ip"] = {**({} if ips.get("1") else (c.get("kamera_ip") or {})), "1": c["ip"], **ips}
     c["sub_uris"] = {k: _with_auth(v, c) for k, v in (_S.get("sub_uris") or {}).items() if k in c["uris"]}
     c.pop("sub_yoq", None)
     _S["cfg"]["cctv"] = c

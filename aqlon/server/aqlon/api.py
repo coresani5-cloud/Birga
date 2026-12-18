@@ -1034,6 +1034,18 @@ async def cctv_save(body: dict = Body(...)):
     return await cctv.save(body)
 
 
+@app.get("/api/tarmoq", dependencies=[Depends(auth)])
+async def tarmoq_get():
+    from . import tarmoq
+    return tarmoq.last()
+
+
+@app.post("/api/tarmoq/skan", dependencies=[Depends(auth)])
+async def tarmoq_skan():
+    from . import tarmoq
+    return await tarmoq.skan()
+
+
 @app.post("/api/cctv/scan", dependencies=[Depends(auth)])
 async def cctv_scan():
     from . import cctv

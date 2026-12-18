@@ -31,7 +31,7 @@ log = logging.getLogger("mudir.cctv")
 os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stimeout;5000000|timeout;5000000")
 
 ACTIONS = {"cctv_snapinfo", "cctv_scan", "cctv_test", "cctv_snapshot", "cctv_frames", "cctv_status", "cctv_live", "cctv_grid", "cctv_record",
-           "cctv_off"}
+           "cctv_off", "tarmoq_qurilmalar"}
 _S = {"cfg": None, "save": None, "dir": None, "lock": threading.Lock(), "xato": {}}
 
 # Ma'lum RTSP yo'llari ({ch} — 1 dan; {ch0} — 0 dan; {u}/{p} — login/parol). Seetong/TOPSEE birinchi.
@@ -1118,7 +1118,185 @@ def snapinfo() -> dict:
     return {"kameralar": out, "login": user, "kamera_ip": ips}
 
 
+# ------------------------------------------------------------------ atrofdagi qurilmalar (tarmoq va Wi-Fi)
+OUI = {  # MAC boshi -> ishlab chiqaruvchi (eng ko'p uchraydiganlari)
+    "BC:AD:28": "Hikvision", "C0:56:E3": "Hikvision", "44:19:B6": "Hikvision", "4C:BD:8F": "Hikvision", "54:C4:15": "Hikvision",
+    "3C:EF:8C": "Dahua", "90:02:A9": "Dahua", "E0:50:8B": "Dahua", "4C:11:BF": "Dahua", "00:12:12": "XMeye/Xiongmai",
+    "00:12:16": "XMeye/Xiongmai", "00:12:41": "XMeye/Xiongmai", "00:40:48": "Topsee/Seetong", "E4:24:6C": "Topsee/Seetong",
+    "50:C7:BF": "TP-Link", "C0:4A:00": "TP-Link", "98:DA:C4": "TP-Link", "F4:F2:6D": "TP-Link", "60:32:B1": "TP-Link",
+    "B0:4E:26": "TP-Link", "14:EB:B6": "TP-Link", "00:E0:4C": "Realtek", "54:E1:AD": "LCFC (Lenovo)", "00:1A:79": "Huawei",
+    "48:46:FB": "Huawei", "E8:CD:2D": "Huawei", "28:6E:D4": "Huawei", "64:09:80": "Xiaomi", "28:6C:07": "Xiaomi",
+    "78:11:DC": "Xiaomi", "F8:A2:D6": "Xiaomi", "8C:79:F5": "Samsung", "5C:0A:5B": "Samsung", "A8:9C:ED": "Xiaomi",
+    "3C:5A:B4": "Google", "F4:F5:D8": "Google", "AC:BC:32": "Apple", "F0:18:98": "Apple", "3C:22:FB": "Apple",
+    "00:1B:21": "Intel", "3C:A9:F4": "Intel", "A4:C3:F0": "Intel", "00:15:5D": "Microsoft Hyper-V", "00:50:56": "VMware",
+    "00:80:77": "Brother", "30:05:5C": "Brother", "00:1E:0B": "HP", "3C:D9:2B": "HP", "00:00:48": "Epson", "64:EB:8C": "Epson",
+    "00:00:85": "Canon", "00:1E:8F": "Canon", "D8:0D:17": "TP-Link", "00:0C:29": "VMware", "B8:27:EB": "Raspberry Pi",
+    "DC:A6:32": "Raspberry Pi", "18:FE:34": "Espressif (IoT)", "24:0A:C4": "Espressif (IoT)", "84:F3:EB": "Espressif (IoT)",
+    "00:1D:0F": "TP-Link", "E8:48:B8": "TP-Link", "CC:2D:21": "Tenda", "C8:3A:35": "Tenda", "04:95:E6": "Tenda",
+    "00:0F:E2": "H3C", "00:E0:FC": "Huawei", "70:4F:57": "TP-Link", "9C:A2:F4": "TP-Link", "D4:6E:0E": "TP-Link",
+    "00:26:5A": "D-Link", "1C:7E:E5": "D-Link", "C8:D3:A3": "D-Link", "F0:B4:29": "Xiaomi", "00:23:24": "Mikrotik",
+    "4C:5E:0C": "MikroTik", "6C:3B:6B": "MikroTik", "B8:69:F4": "MikroTik", "E4:8D:8C": "MikroTik",
+}
+SCAN_PORTS = [80, 443, 22, 23, 53, 139, 445, 3389, 554, 8000, 8080, 34567, 37777, 9100, 631, 515, 62078, 5555, 8008, 8009, 1900, 7000]
+
+
+def _arp() -> dict:
+    """Kompyuterning ARP jadvali: {ip: mac} (tarmoqdagi har qurilma yuborgan javobdan)."""
+    import subprocess
+    out = {}
+    try:
+        txt = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=10,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except Exception:  # noqa
+        return out
+    for m in re.finditer(r"(\d+\.\d+\.\d+\.\d+)\s+([0-9a-fA-F]{2}(?:[-:][0-9a-fA-F]{2}){5})", txt):
+        mac = m.group(2).upper().replace("-", ":")
+        if mac not in ("FF:FF:FF:FF:FF:FF",) and not mac.startswith("01:00:5E"):
+            out[m.group(1)] = mac
+    return out
+
+
+def _ssdp(timeout: float = 3.0) -> dict:
+    """UPnP/SSDP — televizor, router, media qurilmalar o'zlarini e'lon qiladi: {ip: server matni}."""
+    msg = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n").encode()
+    res = {}
+    try:
+        sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+        sk.settimeout(0.5)
+        sk.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+        for _ in range(2):
+            sk.sendto(msg, ("239.255.255.250", 1900))
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                data, addr = sk.recvfrom(4096)
+            except socket.timeout:
+                continue
+            t = data.decode(errors="ignore")
+            m = re.search(r"(?im)^server:\s*(.+)$", t)
+            if m and addr[0] not in res:
+                res[addr[0]] = m.group(1).strip()[:80]
+            else:
+                res.setdefault(addr[0], "UPnP qurilma")
+        sk.close()
+    except Exception:  # noqa
+        pass
+    return res
+
+
+def _wifi() -> list[dict]:
+    """Atrofdagi Wi-Fi tarmoqlari (kompyuterda Wi-Fi adapter bo'lsa): nomi, signal kuchi, kanal, himoya."""
+    import subprocess
+    try:
+        txt = subprocess.run(["netsh", "wlan", "show", "networks", "mode=bssid"], capture_output=True, timeout=15,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("cp866", errors="ignore")
+    except Exception:  # noqa
+        return []
+    nets, cur = [], None
+    for line in txt.splitlines():
+        line = line.strip()
+        m = re.match(r"^SSID \d+\s*:\s*(.*)$", line)
+        if m:
+            cur = {"nomi": m.group(1) or "(yashirin)", "nuqtalar": []}
+            nets.append(cur)
+            continue
+        if cur is None or ":" not in line:
+            continue
+        k, v = [x.strip() for x in line.split(":", 1)]
+        kl = k.lower()
+        if kl.startswith("bssid"):
+            cur["nuqtalar"].append({"mac": v.upper()})
+        elif ("signal" in kl or "сигнал" in kl) and cur["nuqtalar"]:
+            cur["nuqtalar"][-1]["signal"] = int(re.sub(r"\D", "", v) or 0)
+        elif ("channel" in kl or "канал" in kl) and "band" not in kl and cur["nuqtalar"]:
+            cur["nuqtalar"][-1]["kanal"] = v
+        elif "authentication" in kl or "проверка подлинности" in kl:
+            cur["himoya"] = v
+    for n in nets:
+        n["signal"] = max([p.get("signal", 0) for p in n["nuqtalar"]] or [0])
+    return sorted(nets, key=lambda n: -n["signal"])
+
+
+def _guess(ip: str, ports: list, vendor: str, mac: str, gw: set, upnp: str) -> str:
+    v, ps = (vendor or "").lower(), set(ports)
+    if ip in gw:
+        return "router"
+    if ps & {34567, 37777} or (ps & {554} and ps & {8000}):
+        return "registrator"
+    if 554 in ps or any(x in v for x in ("hikvision", "dahua", "xmeye", "topsee")):
+        return "kamera"
+    if ps & {9100, 631, 515} or any(x in v for x in ("epson", "canon", "brother")):
+        return "printer"
+    if 62078 in ps or "apple" in v:
+        return "iphone/apple"
+    if ps & {8008, 8009} or "google" in v or "tv" in (upnp or "").lower():
+        return "televizor/media"
+    if ps & {3389, 445, 139}:
+        return "kompyuter"
+    if 5555 in ps:
+        return "android"
+    if mac and len(mac) > 1 and mac[1] in "26AE":
+        return "telefon (tasodifiy MAC)"
+    if "espressif" in v:
+        return "aqlli qurilma (IoT)"
+    if ps & {22}:
+        return "server/linux"
+    if ps & {80, 443, 8080}:
+        return "veb qurilma"
+    return "noma'lum"
+
+
+def nearby() -> dict:
+    """Atrofdagi qurilmalar: ofis tarmog'idagi har IP (MAC, ishlab chiqaruvchi, nomi, ochiq portlar, turi) + Wi-Fi tarmoqlari."""
+    t0 = time.time()
+    mine = _local_ips()
+    nets = {".".join(ip.split(".")[:3]) for ip in mine}
+    cand = [f"{n}.{i}" for n in nets for i in range(1, 255)]
+    found = {}
+
+    def probe(ip):
+        op = [p for p in SCAN_PORTS if _port_open(ip, p, 0.3)]
+        if op:
+            found[ip] = op
+    with ThreadPoolExecutor(96) as ex:
+        list(ex.map(probe, cand))
+    upnp, onvif = _ssdp(), {}
+    try:
+        onvif = _ws_discovery()
+    except Exception:  # noqa
+        pass
+    arp = _arp()                                  # skan paytida javob bergan hamma qurilma ARP ga tushadi
+    ips = {ip for ip in set(found) | set(arp) | set(upnp) | set(onvif) if ".".join(ip.split(".")[:3]) in nets}
+    gw = {f"{n}.1" for n in nets} | {f"{n}.254" for n in nets}
+
+    def name(ip):
+        try:
+            socket.setdefaulttimeout(1.5)
+            return socket.gethostbyaddr(ip)[0]
+        except Exception:  # noqa
+            return ""
+        finally:
+            socket.setdefaulttimeout(None)
+    with ThreadPoolExecutor(32) as ex:
+        names = dict(zip(sorted(ips), ex.map(name, sorted(ips))))
+    cams = set((cfg().get("kamera_ip") or {}).values()) | {cfg().get("ip")}
+    out = []
+    for ip in sorted(ips, key=lambda x: tuple(int(p) for p in x.split("."))):
+        mac = arp.get(ip, "")
+        ven = OUI.get(mac[:8], "") if mac else ""
+        ports = found.get(ip, [])
+        d = {"ip": ip, "mac": mac, "ishlab_chiqaruvchi": ven, "nomi": names.get(ip, ""), "portlar": ports,
+             "turi": "shu kompyuter" if ip in mine else _guess(ip, ports, ven, mac, gw, upnp.get(ip, "")),
+             "upnp": upnp.get(ip, ""), "onvif": ip in onvif, "mudir_kamera": ip in cams}
+        if d["onvif"] and d["turi"] in ("noma'lum", "veb qurilma"):
+            d["turi"] = "kamera"
+        out.append(d)
+    return {"tarmoq": sorted(nets), "kompyuter_ip": mine, "qurilmalar": out, "wifi": _wifi(), "soniya": round(time.time() - t0)}
+
+
 def handle(action: str, p: dict):
+    if action == "tarmoq_qurilmalar":
+        return nearby()
     if action == "cctv_status":
         return status()
     if action == "cctv_snapinfo":

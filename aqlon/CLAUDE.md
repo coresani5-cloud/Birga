@@ -209,6 +209,11 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   (bu rejim uchun parol serverda — shifrlangan omborda). Agent `cctv_snapinfo` ONVIF GetSnapshotUri/`snapshot.cgi` yo'llarini topadi.
   Server `_direct` (httpx Digest/Basic JPEG): kompyuter o'chiq yoki xato bersa live/grid/snapshot/record (~2 kadr/s) shu yo'l bilan;
   arxiv faqat kompyuterda. `POST /api/cctv/tashqi`; Sozlamalar → CCTV → «🌍 Internet orqali ko'rish». `kv ofis_ip` — kompyuter ulangan tashqi IP.
+- **Atrofdagi qurilmalar** (`aqlon/tarmoq.py` + agent `mudir_cctv.nearby`, amal `tarmoq_qurilmalar`): ofis kompyuteri o'z /24 tarmog'ini
+  port skan (`SCAN_PORTS`) + ARP (`arp -a`, MAC -> `OUI` ishlab chiqaruvchi) + SSDP/UPnP + WS-Discovery bilan ko'radi, nomi (rDNS), turi
+  (`_guess`: router/kamera/registrator/printer/kompyuter/telefon…) va `netsh wlan` dan atrofdagi Wi-Fi (SSID, signal, kanal). Faqat o'qiydi.
+  `GET /api/tarmoq` (oxirgi natija, `kv tarmoq_oxirgi`), `POST /api/tarmoq/skan`; `kv tarmoq_tanish` — yangi qurilmaga «yangi» belgisi.
+  Sozlamalar → «📡 Atrofdagi qurilmalar». CCTV: takror kameralar `_dedupe`, registrator kanallari `_dvr_channels` (ONVIF/XMeye, bir nechta parol).
 - `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,

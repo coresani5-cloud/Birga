@@ -34,6 +34,26 @@ def test_new_endpoints():
 def test_login_rate_limit():
     api._fails.clear()          # oldingi testlardagi urinishlar hisobga olinmasin
     c = TestClient(app)
-    for _ in range(5):
+    for _ in range(api.LOGIN_MAX):
         assert c.post("/api/login", json={"token": "xato"}).status_code == 401
     assert c.post("/api/login", json={"token": "xato"}).status_code == 429
+
+
+def test_stale_token_requests_do_not_block_login():
+    """Ilovaning fon so'rovlaridagi eski token xatolari login'ni 429 bilan bloklamasligi kerak."""
+    api._fails.clear()
+    c = TestClient(app)
+    for _ in range(30):
+        assert c.get("/api/usage", headers={"Authorization": "Bearer eski-token"}).status_code == 401
+    assert c.post("/api/login", json={"token": "xato"}).status_code == 401      # 429 emas
+
+
+def test_login_success_clears_failures():
+    api._fails.clear()
+    c = TestClient(app)
+    for _ in range(api.LOGIN_MAX - 1):
+        assert c.post("/api/login", json={"token": "xato"}).status_code == 401
+    ok = c.post("/api/login", json={"token": api.settings.boss_token})
+    assert ok.status_code == 200
+    for _ in range(api.LOGIN_MAX):                  # muvaffaqiyatdan keyin hisob nolga tushadi
+        assert c.post("/api/login", json={"token": "xato"}).status_code == 401

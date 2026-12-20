@@ -323,7 +323,8 @@ def pc_device(secret: str) -> dict | None:
 
 def pc_make(name: str, turi: str) -> dict:
     """Ichki kod bilan ulangan qurilma uchun kalit (nom band bo'lsa raqam qo'shiladi)."""
-    base = re.sub(r"[^A-Za-z0-9_-]", "-", (name or turi).strip())[:26] or turi
+    from .qurilma_nomi import pretty
+    base = re.sub(r"[^A-Za-z0-9_-]", "-", pretty((name or turi).strip()))[:26].strip("-") or turi
     names = {d["name"] for d in pc_keys()}
     nm, i = base, 2
     while nm in names:

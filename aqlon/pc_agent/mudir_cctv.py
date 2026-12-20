@@ -1277,6 +1277,9 @@ def _ssdp(timeout: float = 3.0) -> dict:
                 res[addr[0]] = m.group(1).strip()[:80]
             else:
                 res.setdefault(addr[0], "UPnP qurilma")
+            lm = re.search(r"(?im)^location:\s*(\S+)$", t)
+            if lm:
+                _S.setdefault("upnp_loc", {}).setdefault(addr[0], lm.group(1).strip())
         sk.close()
     except Exception:  # noqa
         pass
@@ -1314,6 +1317,127 @@ def _wifi() -> list[dict]:
     for n in nets:
         n["signal"] = max([p.get("signal", 0) for p in n["nuqtalar"]] or [0])
     return sorted(nets, key=lambda n: -n["signal"])
+
+
+# ---- qurilma firmasi va modeli
+_OUI_DB = {"d": None, "loading": False}
+_BRANDS = {  # uzun rasmiy nom -> qisqa firma nomi
+    "samsung": "Samsung", "asustek": "Asus", "asus": "Asus", "lenovo": "Lenovo", "hewlett": "HP", "hp inc": "HP", "dell": "Dell",
+    "acer": "Acer", "apple": "Apple", "xiaomi": "Xiaomi", "huawei": "Huawei", "honor": "Honor", "oppo": "Oppo", "vivo": "Vivo",
+    "realme": "Realme", "oneplus": "OnePlus", "tecno": "Tecno", "infinix": "Infinix", "itel": "itel", "transsion": "Tecno/Infinix",
+    "motorola": "Motorola", "nokia": "Nokia", "sony": "Sony", "lg electronics": "LG", "google": "Google", "microsoft": "Microsoft",
+    "intel": "Intel", "realtek": "Realtek", "tp-link": "TP-Link", "tp link": "TP-Link", "d-link": "D-Link", "tenda": "Tenda",
+    "mikrotik": "MikroTik", "routerboard": "MikroTik", "zte": "ZTE", "hikvision": "Hikvision", "dahua": "Dahua",
+    "xiongmai": "XMeye", "epson": "Epson", "canon": "Canon", "brother": "Brother", "kyocera": "Kyocera", "xerox": "Xerox",
+    "msi": "MSI", "micro-star": "MSI", "gigabyte": "Gigabyte", "toshiba": "Toshiba", "fujitsu": "Fujitsu", "panasonic": "Panasonic",
+    "hisense": "Hisense", "tcl": "TCL", "artel": "Artel", "shenzhen": "", "espressif": "Espressif (IoT)", "amazon": "Amazon",
+    "liteon": "Lite-On", "azurewave": "AzureWave", "hon hai": "Foxconn", "foxconn": "Foxconn", "murata": "Murata",
+}
+# Samsung model kodlari -> sotuvdagi nomi (eng ko'p uchraydiganlari)
+_SM = {"A525": "Galaxy A52", "A526": "Galaxy A52 5G", "A528": "Galaxy A52s", "A536": "Galaxy A53", "A546": "Galaxy A54", "A556": "Galaxy A55",
+       "A515": "Galaxy A51", "A505": "Galaxy A50", "A325": "Galaxy A32", "A336": "Galaxy A33", "A346": "Galaxy A34", "A356": "Galaxy A35",
+       "A225": "Galaxy A22", "A235": "Galaxy A23", "A245": "Galaxy A24", "A255": "Galaxy A25", "A125": "Galaxy A12", "A135": "Galaxy A13",
+       "A145": "Galaxy A14", "A155": "Galaxy A15", "A057": "Galaxy A05s", "A055": "Galaxy A05", "A045": "Galaxy A04", "A035": "Galaxy A03",
+       "A715": "Galaxy A71", "A725": "Galaxy A72", "A736": "Galaxy A73", "M325": "Galaxy M32", "M336": "Galaxy M33", "M346": "Galaxy M34",
+       "S901": "Galaxy S22", "S906": "Galaxy S22+", "S908": "Galaxy S22 Ultra", "S911": "Galaxy S23", "S918": "Galaxy S23 Ultra",
+       "S921": "Galaxy S24", "S928": "Galaxy S24 Ultra", "S711": "Galaxy S23 FE", "G991": "Galaxy S21", "G998": "Galaxy S21 Ultra",
+       "G990": "Galaxy S21 FE", "N986": "Galaxy Note20 Ultra", "F936": "Galaxy Z Fold4", "F721": "Galaxy Z Flip4", "X205": "Galaxy Tab A8"}
+
+
+def _brand(name: str) -> str:
+    n = (name or "").lower()
+    for k, v in _BRANDS.items():
+        if k in n:
+            return v
+    w = re.sub(r"[,.].*$", "", name or "").strip()
+    return " ".join(w.split()[:2])[:24]
+
+
+def _oui_load():
+    """IEEE ning to'liq MAC ro'yxati (30 000+ firma) — bir marta yuklab olinib, kompyuterda saqlanadi."""
+    import json as _j
+    f = _S["dir"].parent / "oui.json"
+    try:
+        if f.exists():
+            _OUI_DB["d"] = _j.loads(f.read_text(encoding="utf-8"))
+            return
+    except Exception:  # noqa
+        pass
+    if _OUI_DB["loading"]:
+        return
+    _OUI_DB["loading"] = True
+
+    def dl():
+        try:
+            req = urllib.request.Request("https://standards-oui.ieee.org/oui/oui.txt", headers={"User-Agent": "Mozilla/5.0 MUDIR"})
+            with urllib.request.urlopen(req, timeout=90) as r:
+                txt = r.read().decode("utf-8", errors="ignore")
+            d = {}
+            for m in re.finditer(r"^([0-9A-F]{2})-([0-9A-F]{2})-([0-9A-F]{2})\s+\(hex\)\s+(.+)$", txt, re.M):
+                b = _brand(m.group(4).strip())
+                if b:
+                    d[f"{m.group(1)}:{m.group(2)}:{m.group(3)}"] = b
+            if len(d) > 1000:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(_j.dumps(d), encoding="utf-8")
+                _OUI_DB["d"] = d
+                log.info("MAC firmalari ro'yxati yuklandi: %s ta", len(d))
+        except Exception as e:  # noqa
+            log.info("MAC ro'yxati yuklanmadi: %s", e)
+        finally:
+            _OUI_DB["loading"] = False
+    threading.Thread(target=dl, daemon=True).start()
+
+
+def _vendor(mac: str) -> str:
+    if not mac:
+        return ""
+    if mac[1] in "26AE":
+        return ""                                   # tasodifiy (shaxsiy) MAC — firma yashirilgan
+    if _OUI_DB["d"] is None:
+        _oui_load()
+    return (_OUI_DB["d"] or {}).get(mac[:8]) or OUI.get(mac[:8], "")
+
+
+def _netbios(ip: str, t: float = 0.8) -> str:
+    """Windows kompyuter nomi (NetBIOS NBSTAT so'rovi, UDP 137)."""
+    q = (b"\x81\x23\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x20" + b"CKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" + b"\x00\x00\x21\x00\x01")
+    sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sk.settimeout(t)
+        sk.sendto(q, (ip, 137))
+        data, _ = sk.recvfrom(1024)
+        n = data[56]
+        for i in range(n):
+            off = 57 + i * 18
+            name = data[off:off + 15].decode("ascii", errors="ignore").strip()
+            typ, flags = data[off + 15], data[off + 16]
+            if typ == 0 and not (flags & 0x80) and name:
+                return name
+    except Exception:  # noqa
+        return ""
+    finally:
+        sk.close()
+    return ""
+
+
+def _upnp_desc(loc: str) -> dict:
+    """UPnP qurilma tavsifi: friendlyName, manufacturer, modelName (televizor, printer, router...)."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(loc, headers={"User-Agent": "MUDIR"}), timeout=3) as r:
+            x = r.read(60000).decode("utf-8", errors="ignore")
+        g = lambda tag: (re.search(rf"<{tag}>([^<]{{1,80}})</{tag}>", x) or [None, ""])[1].strip()  # noqa: E731
+        return {"nomi": g("friendlyName"), "firma": g("manufacturer"), "model": g("modelName")}
+    except Exception:  # noqa
+        return {}
+
+
+def _model_name(model: str) -> str:
+    """'samsung SM-A525F' -> 'Galaxy A52'."""
+    m = re.search(r"SM-([A-Z]\d{3})", model or "", re.I)
+    if m and m.group(1).upper() in _SM:
+        return _SM[m.group(1).upper()]
+    return re.sub(r"^(samsung|xiaomi|redmi|huawei|honor|oppo|vivo|realme|tecno|infinix)\s+", "", (model or "").strip(), flags=re.I)
 
 
 def _guess(ip: str, ports: list, vendor: str, mac: str, gw: set, upnp: str) -> str:
@@ -1379,14 +1503,38 @@ def nearby() -> dict:
     with ThreadPoolExecutor(32) as ex:
         names = dict(zip(sorted(ips), ex.map(name, sorted(ips))))
     cams = set((cfg().get("kamera_ip") or {}).values()) | {cfg().get("ip")}
+    locs = {ip: u for ip, u in (_S.get("upnp_loc") or {}).items() if ip in ips}
+    with ThreadPoolExecutor(32) as ex:
+        nb = dict(zip(sorted(ips), ex.map(_netbios, sorted(ips))))
+        ud = dict(zip(list(locs), ex.map(_upnp_desc, list(locs.values()))))
+    try:
+        app = {x["ip"]: x for x in ask_devices(None, 2.5).get("javob_berdi") or []}   # MUDIR ilovasi bor qurilmalar o'z modelini aytadi
+    except Exception:  # noqa
+        app = {}
     out = []
     for ip in sorted(ips, key=lambda x: tuple(int(p) for p in x.split("."))):
         mac = arp.get(ip, "")
-        ven = OUI.get(mac[:8], "") if mac else ""
+        ven = _vendor(mac)
         ports = found.get(ip, [])
-        d = {"ip": ip, "mac": mac, "ishlab_chiqaruvchi": ven, "nomi": names.get(ip, ""), "portlar": ports,
-             "turi": "shu kompyuter" if ip in mine else _guess(ip, ports, ven, mac, gw, upnp.get(ip, "")),
-             "upnp": upnp.get(ip, ""), "onvif": ip in onvif, "mudir_kamera": ip in cams}
+        u = ud.get(ip) or {}
+        a = app.get(ip) or {}
+        if a.get("model"):
+            ven = _brand(a["model"]) or ven
+        elif u.get("firma"):
+            ven = _brand(u["firma"]) or ven
+        model = _model_name(a.get("model", "")) or u.get("model") or ""
+        host = (nb.get(ip) or names.get(ip, "")).split(".")[0]
+        d = {"ip": ip, "mac": mac, "ishlab_chiqaruvchi": ven, "model": model, "nomi": u.get("nomi") or a.get("nomi") or host,
+             "kompyuter_nomi": host, "portlar": ports,
+             "turi": "shu kompyuter" if ip in mine else ("telefon" if a else _guess(ip, ports, ven, mac, gw, upnp.get(ip, ""))),
+             "upnp": upnp.get(ip, ""), "onvif": ip in onvif, "mudir_kamera": ip in cams,
+             "mudir_ilova": a.get("holat") or ""}
+        if d["turi"] == "kompyuter" and re.search(r"(?i)laptop|notebook|book|noutbuk", host + model):
+            d["turi"] = "noutbuk"
+        if not d["turi"].startswith("shu") and d["turi"] in ("noma'lum", "veb qurilma") and ven in ("Samsung", "Xiaomi", "Huawei", "Honor", "Oppo",
+                                                                                               "Vivo", "Realme", "Tecno", "Infinix", "OnePlus"):
+            d["turi"] = "telefon"
+        d["sarlavha"] = " ".join(x for x in [ven, model if model and model.lower() not in ven.lower() else ""] if x).strip()
         if d["onvif"] and d["turi"] in ("noma'lum", "veb qurilma"):
             d["turi"] = "kamera"
         out.append(d)

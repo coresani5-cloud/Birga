@@ -2491,7 +2491,7 @@ async function loadAccount() {
    11. Sozlamalar / Holat
    ===================================================================== */
 // ---------- Atrofdagi qurilmalar — ofis kompyuteri tarmoqni va Wi-Fi ni ko'radi
-const TQ_ICON = { 'router': '📶', 'kamera': '📹', 'registrator': '🎞', 'printer': '🖨', 'kompyuter': '💻', 'shu kompyuter': '🖥',
+const TQ_ICON = { 'noutbuk': '💻', 'telefon': '📱', 'router': '📶', 'kamera': '📹', 'registrator': '🎞', 'printer': '🖨', 'kompyuter': '💻', 'shu kompyuter': '🖥',
   'iphone/apple': '🍏', 'televizor/media': '📺', 'android': '🤖', 'telefon (tasodifiy MAC)': '📱', 'aqlli qurilma (IoT)': '💡',
   'server/linux': '🗄', 'veb qurilma': '🌐', "noma'lum": '❔' };
 function tqRender(d) {
@@ -2509,10 +2509,11 @@ function tqRender(d) {
     <div id="tqOut" class="small" style="margin-top:6px"></div>
     ${qs.length ? `<div style="margin-top:8px"><b>${qs.length} ta qurilma</b>${yangi ? ` · <span class="badge b-warn">${yangi} ta yangi</span>` : ''} ·
       ${Object.entries(groups).sort((a, b) => b[1].length - a[1].length).map(([t, l]) => `${TQ_ICON[t] || '❔'} ${esc(t)}: ${l.length}`).join(' · ')}</div>
-    <div class="list" id="tqList" style="margin-top:6px">${qs.map(q => `<div class="li" data-tq="${esc([q.ip, q.nomi, q.turi, q.mac, q.ishlab_chiqaruvchi, q.upnp].join(' ').toLowerCase())}">
+    <div class="list" id="tqList" style="margin-top:6px">${qs.map(q => `<div class="li" data-tq="${esc([q.ip, q.nomi, q.turi, q.mac, q.ishlab_chiqaruvchi, q.model, q.upnp].join(' ').toLowerCase())}">
       <div style="font-size:20px;width:28px;text-align:center">${TQ_ICON[q.turi] || '❔'}</div>
-      <div style="flex:1;min-width:0"><div class="t"><b>${esc(q.ip)}</b> · ${esc(q.turi)}${q.yangi ? ' <span class="badge b-warn">yangi</span>' : ''}${q.mudir_kamera ? ' <span class="badge b-ok">MUDIR kamerasi</span>' : ''}</div>
-        <div class="dim ellip">${esc([q.nomi, q.ishlab_chiqaruvchi, q.upnp].filter(Boolean).join(' · ') || 'nomi aniqlanmadi')}</div>
+      <div style="flex:1;min-width:0"><div class="t"><b>${esc([q.sarlavha || q.ishlab_chiqaruvchi, q.turi].filter(Boolean).join(' '))}</b>
+        ${q.yangi ? ' <span class="badge b-warn">yangi</span>' : ''}${q.mudir_kamera ? ' <span class="badge b-ok">MUDIR kamerasi</span>' : ''}${q.mudir_ilova ? ' <span class="badge b-ok">MUDIR ilovasi</span>' : ''}</div>
+        <div class="dim ellip">${esc(q.ip)}${q.nomi ? ' · «' + esc(q.nomi) + '»' : ''}${q.upnp && !q.sarlavha ? ' · ' + esc(q.upnp) : ''}${!q.sarlavha && !q.nomi && q.mac && /^.[26AE]/.test(q.mac) ? ' · firma yashirin (tasodifiy MAC)' : ''}</div>
         <div class="dim" style="font-size:11px">${q.mac ? 'MAC ' + esc(q.mac) : ''}${(q.portlar || []).length ? ' · portlar: ' + esc(q.portlar.join(', ')) : ''}${q.onvif ? ' · ONVIF' : ''}</div></div>
       ${!/router|kamera|registrator|printer|shu kompyuter/.test(q.turi) ? `<button class="btn sm ghost" data-tqask="${esc(q.ip)}">📨 So'rov</button>` : ''}</div>`).join('')}</div>` : ''}
     ${wf.length ? `<div style="margin-top:10px"><b>📶 Atrofdagi Wi-Fi tarmoqlari (${wf.length})</b></div><div class="list" style="margin-top:4px">${wf.map(w => `<div class="li"><div style="flex:1;min-width:0">

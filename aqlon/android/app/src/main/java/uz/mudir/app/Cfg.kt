@@ -37,7 +37,8 @@ object Cfg {
     private fun defaultName(): String {
         val m = Build.MANUFACTURER.orEmpty().lowercase()
         val brand = if (m.isEmpty()) "Android" else m.replaceFirstChar { it.uppercase() }
-        return "$brand telefon"
+        val model = Build.MODEL.orEmpty().replace(Regex("(?i)^" + Regex.escape(m) + "\\s*"), "").trim()
+        return if (model.isEmpty()) "$brand telefon" else "$brand $model"
     }
 
     /** https://… -> wss://… */

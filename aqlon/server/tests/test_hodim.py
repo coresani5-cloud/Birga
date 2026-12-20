@@ -155,3 +155,22 @@ def test_keys_api_endpoint(api):
     assert [x for x in lst if x["app"] == "hodim"][0]["ulangan"] and CO_KEY not in str(lst)
     assert CO_KEY not in c.get("/api/status", headers=h).text
     assert c.delete("/api/keys/hodim", headers=h).json()["ok"]
+
+
+def test_kpi_hodim_oylik_statistikadan(monkeypatch):
+    """Xodimlar sahifasidagi kechikish/kelmagan — HODIM ilovasining shu oylik raqamlari bilan bir xil bo'lishi kerak."""
+    import asyncio
+    from aqlon.analytics import reports
+    emp = db.q1("SELECT id, name FROM employees WHERE active=1 LIMIT 1")
+    db.ex("UPDATE employees SET hodim_id='hx1' WHERE id=?", (emp["id"],))
+
+    async def fake(action, params=None, data=None, **kw):
+        assert action == "month"
+        return {"ok": True, "employees": [{"id": "hx1", "name": emp["name"], "workdays": 15, "came": 14, "lateCount": 3,
+                                           "lateMin": 47, "absent": 1}], "total": {}}
+    monkeypatch.setattr(hodim, "call", fake)
+    asyncio.run(hodim.month_cache())
+    k = [x for x in reports.employee_kpi()["xodimlar"] if x["id"] == emp["id"]][0]
+    assert k["davomat"]["late_days"] == 3 and k["davomat"]["absent"] == 1 and k["davomat"]["manba"] == "hodim_oy"
+    db.ex("UPDATE employees SET hodim_id=NULL WHERE id=?", (emp["id"],))
+    db.kv_set("hodim_oy", {}, sync=False)

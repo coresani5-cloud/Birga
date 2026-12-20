@@ -184,9 +184,11 @@ async def sync(days: int = 1) -> dict:
     got = []
     for i in range(0, len(dates), 6):                     # 6 tadan parallel — 30 kun bir necha soniyada
         got += await asyncio.gather(*(call("day", {"date": x}) for x in dates[i:i + 6]))
+    bad = 0
     for date, d in zip(dates, got):
         if not d.get("ok"):
-            return d
+            bad += 1                                      # bitta kun xato — qolganlari baribir yoziladi
+            continue
         with db.tx() as c:
             for r in d.get("employees") or []:
                 st = r.get("status")
@@ -202,5 +204,37 @@ async def sync(days: int = 1) -> dict:
                              late_minutes=excluded.late_minutes, status=excluded.status""",
                           (emp[0], date, r.get("in"), r.get("out"), late, status))
                 n += 1
-    db.kv_set("last_sync_hodim", {"at": db.now(), "rows": n})
-    return {"ok": True, "employees": len(emps.get("employees") or []), "attendance_rows": n}
+    db.kv_set("last_sync_hodim", {"at": db.now(), "rows": n, "kunlar": len(dates), "xato_kunlar": bad}, sync=False)
+    oy = await month_cache()
+    return {"ok": True, "employees": len(emps.get("employees") or []), "attendance_rows": n, "xato_kunlar": bad,
+            "oy_statistika": bool(oy)}
+
+
+async def month_cache() -> dict | None:
+    """HODIM ilovasining shu oylik statistikasi (aynan ilovadagi raqamlar) — `kv hodim_oy`; xodimlar sahifasi va KPI shundan oladi."""
+    ym = db.local_now().strftime("%Y-%m")
+    d = await call("month", {"ym": ym})
+    if not d.get("ok"):
+        return None
+    rows = {}
+    for e in d.get("employees") or []:
+        rec = {"days": e.get("workdays") or e.get("came") or 0, "came": e.get("came") or 0,
+               "late_days": e.get("lateCount") or 0, "late_minutes": e.get("lateMin") or 0,
+               "absent": e.get("absent") or 0, "on_time_pct": e.get("onTimePct"), "leave_days": e.get("leaveDays") or 0}
+        if e.get("id") is not None:
+            rows["id:" + str(e["id"])] = rec
+        if e.get("name"):
+            rows["nom:" + e["name"].strip().lower()] = rec
+    out = {"ym": ym, "at": db.now(), "ts": __import__("time").time(), "xodimlar": rows, "jami": d.get("total") or {}}
+    db.kv_set("hodim_oy", out, sync=False)
+    return out
+
+
+def month_stats(emp: dict) -> dict | None:
+    """Xodim uchun HODIM oylik statistikasi (kesh 3 soatdan eski bo'lmasa)."""
+    import time
+    m = db.kv_get("hodim_oy") or {}
+    if not m or time.time() - (m.get("ts") or 0) > 3 * 3600 or m.get("ym") != db.local_now().strftime("%Y-%m"):
+        return None
+    rows = m.get("xodimlar") or {}
+    return rows.get("id:" + str(emp.get("hodim_id"))) or rows.get("nom:" + str(emp.get("name") or "").strip().lower())

@@ -52,7 +52,7 @@ async def main():
     if restored:                         # Render bazasi tozalangan bo'lsa — kalitlar ombordan qaytadi
         if db.kv_get("conn:hodim"):
             from aqlon.integrations import hodim
-            asyncio.create_task(hodim.sync(1))
+            asyncio.create_task(hodim.sync(35))        # 35 kunlik tarix (server qayta ishga tushsa ham to'liq)
     from aqlon import ulanish
     ulanish.apply()                                   # ilovadan ulangan Instagram / 1C
     from aqlon import kalitlar

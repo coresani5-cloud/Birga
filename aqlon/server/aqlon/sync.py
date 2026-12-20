@@ -11,7 +11,12 @@ async def sync_all() -> dict:
         out["1c"] = await onec.sync()
         out["ksb"] = await ksb.sync()
     if hodim.enabled():
-        out["hodim"] = await hodim.sync()
+        import time
+        from . import db
+        deep = time.time() - float(db.kv_get("hodim_chuqur") or 0) > 3 * 3600
+        out["hodim"] = await hodim.sync(35 if deep else 2)
+        if deep and (out["hodim"] or {}).get("ok"):
+            db.kv_set("hodim_chuqur", time.time(), sync=False)
     if instagram.enabled():
         out["instagram"] = await instagram.sync()
     if settings.tg_token:

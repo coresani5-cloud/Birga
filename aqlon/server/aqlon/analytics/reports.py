@@ -180,7 +180,7 @@ def attendance_report(period="bugun", date_from=None, date_to=None, employee_id=
 def employee_kpi(period="30kun", employee_id=None) -> dict:
     """Har bir xodim uchun 0-100 ball: vazifalar (50%), davomat (30%), buyruqlarga rioya (20%)."""
     s, e, label = period_range(period)
-    emps = db.q("SELECT id, name, role FROM employees WHERE active=1" + (" AND id=?" if employee_id else ""),
+    emps = db.q("SELECT id, name, role, hodim_id FROM employees WHERE active=1" + (" AND id=?" if employee_id else ""),
                 (employee_id,) if employee_id else ())
     att = {r["id"]: r for r in attendance_report(period)["xodimlar"]}
     n_dir = db.q1("SELECT COUNT(*) n FROM directives WHERE active=1 AND requires_ack=1")["n"]
@@ -193,6 +193,12 @@ def employee_kpi(period="30kun", employee_id=None) -> dict:
                      SUM(CASE WHEN status IN ('yangi','qabul','jarayonda') THEN 1 ELSE 0 END) open
                      FROM tasks WHERE assignee_id=? AND created_at>=?""", (db.now(), emp["id"], _f(s)))
         a = att.get(emp["id"], {})
+        manba = "mudir"
+        if emp.get("hodim_id"):
+            from ..integrations import hodim as _h
+            hm = _h.month_stats(dict(emp))
+            if hm:                                        # HODIM ilovasidagi aynan shu oylik raqamlar
+                a, manba = hm, "hodim_oy"
         acks = db.q1("SELECT COUNT(*) n FROM directive_acks WHERE employee_id=?", (emp["id"],))["n"]
         judged = (t["done"] or 0) + (t["overdue"] or 0)  # ochiq vazifalar hali baholanmaydi
         task_score = 100 if not judged else max(0, (t["on_time"] or 0) / judged * 100 - (t["overdue"] or 0) * 5)
@@ -201,7 +207,7 @@ def employee_kpi(period="30kun", employee_id=None) -> dict:
         ack_score = 100 if not n_dir else acks / n_dir * 100
         score = round(task_score * .5 + att_score * .3 + ack_score * .2)
         result.append({"id": emp["id"], "ism": emp["name"], "lavozim": emp["role"], "ball": score,
-                       "vazifalar": t, "davomat": {k: a.get(k) for k in ("days", "late_days", "late_minutes", "absent")},
+                       "vazifalar": t, "davomat": {**{k: a.get(k) for k in ("days", "late_days", "late_minutes", "absent")}, "manba": manba},
                        "buyruqlar_tanishgan": f"{acks}/{n_dir}"})
     result.sort(key=lambda r: -r["ball"])
     return {"davr": label, "formula": "vazifalar 50% + davomat 30% + buyruqlarga rioya 20%", "xodimlar": result}

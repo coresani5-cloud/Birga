@@ -1438,7 +1438,7 @@ async function pXodimlar() {
   const d = await api('/api/employees');
   const kpi = Object.fromEntries((d.kpi || []).map(k => [k.id, k]));
   const tgCount = d.xodimlar.filter(x => x.telegram).length;
-  el.innerHTML = `<div class="row" style="margin-bottom:14px"><span class="muted">${d.xodimlar.length} ta faol xodim · Telegram'ga ulangan: ${tgCount}</span><span class="spacer"></span>
+  el.innerHTML = `<div class="row" style="margin-bottom:14px"><span class="muted">${d.xodimlar.length} ta faol xodim · Telegram'ga ulangan: ${tgCount}${(d.kpi || []).some(k => k.davomat?.manba === 'hodim_oy') ? ' · davomat: HODIM, shu oy' : ''}</span><span class="spacer"></span>
     <button class="btn primary" id="addEmp">${ic('plus')} Xodim qo'shish</button></div>
   <div class="grid g3">${d.xodimlar.map(x => { const k = kpi[x.id] || {}, dv = k.davomat || {}, vz = k.vazifalar || {};
     return `<div class="card"><div class="row">${ring(k.ball, 54)}<div style="flex:1;min-width:0"><b class="ellip" style="display:block">${esc(x.name)}</b><div class="small muted">${esc(x.role)}</div></div>

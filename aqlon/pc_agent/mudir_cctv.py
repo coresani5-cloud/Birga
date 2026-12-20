@@ -1112,6 +1112,11 @@ def grid(kanallar: list | None = None, w: int = 480, q: int = 50) -> dict:
             out.append({"kanal": ch, "b64": r["image_b64"], "yoshi": r["yoshi"]})
         except Exception as e:  # noqa
             out.append({"kanal": ch, "xato": str(e)[:160]})
+        try:                                          # diagnostika: kanal qaysi kamera (IP+kanal), parolsiz
+            u = (c.get("uris") or {}).get(str(ch))
+            out[-1]["qurilma"] = _dkey(u) if u else ""
+        except Exception:  # noqa
+            pass
     return {"kameralar": out, "kanallar": int(cfg().get("kanallar") or len(chs)), "tarmoq": (_S.get("tarmoq") or [])[:40]}
 
 

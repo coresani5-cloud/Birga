@@ -16,13 +16,15 @@ const fmtDate = t => { const d = new Date(t); return `${pad(d.getDate())}.${pad(
 const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const isToday = t => dayKey(t) === dayKey(Date.now());
 const initials = n => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const hasLoc = c => !!c && c.lat != null && c.lng != null && c.lat !== '' && isFinite(+c.lat) && isFinite(+c.lng);
 function distM(a, b) {
+  if (!hasLoc(a) || !hasLoc(b)) return Infinity;            // joylashuvi kiritilmagan do'kon — oxirida
   const R = 6371000, r = x => x * Math.PI / 180;
   const dLa = r(b.lat - a.lat), dLo = r(b.lng - a.lng);
   const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-const fmtDist = m => m == null ? '—' : m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
+const fmtDist = m => m == null || !isFinite(m) ? '—' : m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600); }
 
 /* ================= IndexedDB (rasm/audio) ================= */
@@ -552,15 +554,17 @@ function renderClients() {
         <div class="search grow" style="margin:0"><input class="input" id="cq" placeholder="Do‘kon, egasi, manzil yoki telefon…"></div>
         ${BOSS ? '' : '<button class="btn btn-primary" id="addClientBtn">＋ GPS bilan qo‘shish</button>'}
         <button class="btn btn-navy" id="addClientMap">🗺️ Xaritadan belgilash</button>
+        <button class="btn btn-ghost" id="addClientNoLoc">＋ Ma’lumot bilan (GPS keyin)</button>
       </div>
       <div class="chip-row" id="cf" style="margin-bottom:14px">
-        ${[['all', 'Barchasi'], ['debt', 'Qarzdorlar'], ['near', 'Yaqinlar'], ['route', 'Bugungi marshrut'], ['mine', 'Men qo‘shganlar']].map(([k, t]) => `<span class="chip ${k === clientF ? 'on' : ''}" data-f="${k}">${t}</span>`).join('')}
+        ${[['all', 'Barchasi'], ['debt', 'Qarzdorlar'], ['near', 'Yaqinlar'], ['route', 'Bugungi marshrut'], ['mine', 'Men qo‘shganlar'], ['noloc', '📍 Joylashuvsiz']].map(([k, t]) => `<span class="chip ${k === clientF ? 'on' : ''}" data-f="${k}">${t}${k === 'noloc' ? ` <b id="nolocN"></b>` : ''}</span>`).join('')}
       </div>
       <div class="client-grid" id="clist"></div>`;
     $('#cq').addEventListener('input', e => { clientQ = e.target.value.toLowerCase(); drawClients(); });
     $('#cf').addEventListener('click', e => { const c = e.target.closest('.chip'); if (!c) return; clientF = c.dataset.f; $$('#cf .chip').forEach(x => x.classList.toggle('on', x === c)); drawClients(); });
     const acb = $('#addClientBtn'); if (acb) acb.onclick = async () => openNewClient(await getFreshPos());
     $('#addClientMap').onclick = () => openMapPicker(p => openNewClient(p), 'Yangi do‘kon joyini belgilang');
+    $('#addClientNoLoc').onclick = () => openNewClient(null, false, true);
   }
   drawClients();
 }
@@ -569,6 +573,8 @@ function drawClients() {
   if (clientF === 'debt') list = list.filter(c => c.debt > 0);
   if (clientF === 'route') list = list.filter(c => routeIds().includes(c.id));
   if (clientF === 'mine') list = list.filter(c => c._by === me().id);
+  if (clientF === 'noloc') list = list.filter(c => !hasLoc(c));
+  const nN = clients().filter(c => !hasLoc(c)).length; const nb = $('#nolocN'); if (nb) nb.textContent = nN ? '· ' + nN : '';
   list = list.map(c => ({ c, d: pos ? distM(pos, c) : null }));
   if (pos) list.sort((a, b) => a.d - b.d); else list.sort((a, b) => a.c.name.localeCompare(b.c.name));
   if (clientF === 'near') list = list.slice(0, 8);
@@ -576,11 +582,12 @@ function drawClients() {
   $('#clist').innerHTML = list.length ? list.map(({ c, d }) => {
     const n = ord.filter(o => o.clientId === c.id).length;
     return `<div class="item" data-id="${esc(c.id)}"><div class="avatar">${esc(initials(c.name))}</div>
-      <div style="min-width:0"><div class="t">${esc(c.name)}</div><div class="s">📍 ${esc(c.address)}</div><div class="s">📞 ${esc(c.phone)} · ${n} zakaz</div></div>
+      <div style="min-width:0"><div class="t">${esc(c.name)}</div><div class="s">📍 ${esc(c.address || '—')}</div><div class="s">📞 ${esc(c.phone)} · ${n} zakaz</div>${hasLoc(c) ? '' : `<button class="btn btn-sm btn-ghost noloc-btn" data-cloc="${esc(c.id)}">📍 Joylashuv qo‘shish</button>`}</div>
       <div class="r">${c.debt > 0 ? `<span class="badge b-bad">${money(c.debt)}</span>` : ''}<div class="small muted" style="margin-top:6px">${fmtDist(d)}</div>${visitedToday(c.id) ? '<div class="small" style="color:var(--ok)">✓ bugun</div>' : ''}
         ${canDelClient(c) ? `<button class="icon-btn" data-cdel="${esc(c.id)}" title="O‘chirish" style="margin-top:6px">🗑️</button>` : ''}</div></div>`;
   }).join('') : `<div class="empty"><div class="big">🏪</div>${clients().length ? 'Mijoz topilmadi' : 'Hali mijoz yo‘q. Do‘konga borib “📍 Shu yerdaman” → “Shu joyga yangi do‘kon qo‘shish” orqali qo‘shing.'}</div>`;
-  $$('#clist .item').forEach(i => i.onclick = e => { if (e.target.closest('[data-cdel]')) return; location.hash = '#client/' + i.dataset.id; });
+  $$('#clist .item').forEach(i => i.onclick = e => { if (e.target.closest('[data-cdel],[data-cloc]')) return; location.hash = '#client/' + i.dataset.id; });
+  $$('#clist [data-cloc]').forEach(b => b.onclick = () => addLocation(client(b.dataset.cloc)));
   $$('#clist [data-cdel]').forEach(b => b.onclick = () => deleteClient(client(b.dataset.cdel)));
 }
 
@@ -596,11 +603,12 @@ function renderClient() {
     <div class="visit-hero">
       <div class="shop">${esc(c.name)}</div>
       <div class="addr">👤 ${esc(c.owner || '—')} · 📞 <a href="tel:${esc(c.phone)}" style="color:#fff">${esc(c.phone)}</a></div>
-      <div class="addr">📍 ${esc(c.address)} ${pos ? '· ' + fmtDist(distM(pos, c)) : ''}</div>
+      <div class="addr">📍 ${esc(c.address || '—')} ${pos && hasLoc(c) ? '· ' + fmtDist(distM(pos, c)) : ''}</div>
+      ${hasLoc(c) ? '' : '<div class="noloc-warn">📍 Joylashuv hali kiritilmagan — GPS yoki xaritadan qo‘shing</div>'}
       <div class="addr small">Qo‘shgan: ${esc(userName(c._by))} · ${c.createdAt ? fmtDate(c.createdAt) : ''}</div>
       <div class="row">
         ${BOSS ? '' : `<button class="btn btn-primary js-visit-this" data-id="${esc(c.id)}">📍 Shu yerdaman</button>`}
-        <a class="btn btn-light" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}">🧭 Yo‘l</a>
+        ${hasLoc(c) ? `<a class="btn btn-light" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}">🧭 Yo‘l</a>` : `<button class="btn btn-ok" id="addLocBtn">📍 Joylashuv qo‘shish</button>`}
         ${BOSS ? '' : `<button class="btn btn-light js-route-toggle" data-id="${esc(c.id)}">${inRoute ? '− Marshrutdan olish' : '＋ Marshrutga'}</button>`}
         <button class="btn btn-light" id="editClient">✏️ Tahrirlash</button>
       </div>
@@ -625,6 +633,7 @@ function renderClient() {
       </div>
     </div>`;
   $('#editClient').onclick = () => openEditClient(c);
+  const alb = $('#addLocBtn'); if (alb) alb.onclick = () => addLocation(c);
   hydrateImgs(el);
   vis.forEach(async v => {
     const box = $('.media-' + CSS.escape(v.id)); if (!box) return;
@@ -643,7 +652,7 @@ function openEditClient(c) {
     <div class="field"><label>Manzil</label><input class="input" id="ec_addr" value="${esc(c.address || '')}"></div>
     <div class="field"><label>Qarzdorlik (so‘m)</label><input class="input" id="ec_debt" type="number" inputmode="numeric" value="${c.debt || 0}"></div>
     <div class="row" style="margin-bottom:8px"><button class="btn btn-ghost grow" id="ec_here">📍 Hozirgi nuqtaga</button><button class="btn btn-ghost grow" id="ec_map">🗺️ Xaritadan</button></div>
-    <div class="small muted" id="ec_at" style="margin-bottom:8px">Joylashuv: ${(+c.lat).toFixed(5)}, ${(+c.lng).toFixed(5)}</div>
+    <div class="small muted" id="ec_at" style="margin-bottom:8px">Joylashuv: ${hasLoc(c) ? `${(+c.lat).toFixed(5)}, ${(+c.lng).toFixed(5)}` : 'kiritilmagan'}</div>
     <button class="btn btn-primary btn-block" id="ec_save">✅ Saqlash</button>
     ${canDelClient(c) ? '<button class="btn btn-ghost btn-block" id="ec_del" style="margin-top:8px;color:var(--bad)">🗑️ Do‘konni o‘chirish</button>' : ''}
     <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Bekor qilish</button>`);
@@ -651,7 +660,7 @@ function openEditClient(c) {
   const setAt = p => { at = { lat: p.lat, lng: p.lng }; const el = $('#ec_at'); if (el) el.textContent = 'Yangi joylashuv: ' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5); };
   $('#ec_here').onclick = async () => { const p = await getFreshPos(); if (p?.real) setAt(p); else toast('GPS topilmadi'); };
   $('#ec_map').onclick = () => { const vals = ['name', 'owner', 'phone', 'addr', 'debt'].map(k => $('#ec_' + k).value);
-    openMapPicker(p => { openEditClient(c); ['name', 'owner', 'phone', 'addr', 'debt'].forEach((k, i) => $('#ec_' + k).value = vals[i]); setAt(p); }, 'Do‘konning yangi joyini belgilang', at); };
+    openMapPicker(p => { openEditClient(c); ['name', 'owner', 'phone', 'addr', 'debt'].forEach((k, i) => $('#ec_' + k).value = vals[i]); setAt(p); }, 'Do‘konning yangi joyini belgilang', hasLoc(at) ? at : null); };
   $('#ec_save').onclick = () => {
     const name = $('#ec_name').value.trim(); if (!name) return toast('Nomini kiriting');
     putDoc('client', c.id, { ...c, name, owner: $('#ec_owner').value.trim(), phone: $('#ec_phone').value.trim(), address: $('#ec_addr').value.trim(), debt: Math.max(0, +$('#ec_debt').value || 0), ...at });
@@ -660,6 +669,29 @@ function openEditClient(c) {
   const d = $('#ec_del'); if (d) d.onclick = () => { closeSheet(); deleteClient(c, true); };
 }
 
+/* Avval ma'lumot bilan saqlangan do'konga keyin joylashuv qo'shish: hozirgi GPS yoki xarita */
+function addLocation(c) {
+  if (!c) return;
+  const save = (p, how) => {
+    const cur = client(c.id) || c;
+    putDoc('client', c.id, { ...cur, lat: p.lat, lng: p.lng, address: cur.address || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`, locAt: Date.now(), locBy: how });
+    bump(); closeSheet(); toast('📍 Joylashuv saqlandi: ' + cur.name); route(true);
+  };
+  openSheet(`<h2>📍 Joylashuv qo‘shish</h2>
+    <p style="margin:0 0 6px"><b>${esc(c.name)}</b></p><p class="small muted" style="margin-top:0">${esc(c.address || 'Manzil kiritilmagan')}</p>
+    <div class="gps-box" id="alBox"><span class="big">📡</span><div>Do‘kon ichida yoki eshigi oldida turgan bo‘lsangiz — <b>hozirgi GPS nuqtani</b> saqlang.<div class="small muted">Uzoqda bo‘lsangiz — xaritadan belgilang.</div></div></div>
+    <button class="btn btn-primary btn-block" id="alGps">🎯 Hozirgi GPS nuqtani saqlash</button>
+    <button class="btn btn-navy btn-block" id="alMap" style="margin-top:8px">🗺️ Xaritadan belgilash</button>
+    <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Bekor qilish</button>`);
+  $('#alGps').onclick = async () => {
+    const b = $('#alGps'); b.disabled = true; b.textContent = 'GPS aniqlanmoqda…';
+    const p = await getFreshPos();
+    if (!p || !p.real) { b.disabled = false; b.textContent = '🎯 Hozirgi GPS nuqtani saqlash'; return toast('GPS topilmadi — joylashuvga ruxsat bering yoki xaritadan belgilang'); }
+    if (p.acc > 150 && !confirm(`GPS aniqligi past (±${Math.round(p.acc)} m). Baribir saqlansinmi?`)) { b.disabled = false; b.textContent = '🎯 Hozirgi GPS nuqtani saqlash'; return; }
+    save(p, 'gps');
+  };
+  $('#alMap').onclick = () => openMapPicker(p => save(p, 'map'), c.name + ' — joyini belgilang');
+}
 const canDelClient = c => c && (isMgr() || c._by === me().id);
 function deleteClient(c, goBack) {
   if (!c) return;
@@ -679,7 +711,7 @@ function openMapPicker(cb, title, start) {
   if (typeof L === 'undefined') { $('#pickMap').innerHTML = '<div class="empty">Xarita yuklanmadi</div>'; return; }
   let at = { lat: +s0.lat, lng: +s0.lng };
   const pm = L.map('pickMap').setView([at.lat, at.lng], start ? 17 : 15); tiles(pm);
-  clients().forEach(c => L.circleMarker([c.lat, c.lng], { radius: 5, color: '#5fb0ff', weight: 1, fillOpacity: .7 }).addTo(pm).bindTooltip(c.name));
+  clients().filter(hasLoc).forEach(c => L.circleMarker([c.lat, c.lng], { radius: 5, color: '#5fb0ff', weight: 1, fillOpacity: .7 }).addTo(pm).bindTooltip(c.name));
   const mk = L.marker([at.lat, at.lng], { draggable: true, icon: pinIcon('#1951fc', '＋') }).addTo(pm);
   const set = ll => { at = { lat: ll.lat, lng: ll.lng }; mk.setLatLng(ll); $('#pickAt').textContent = at.lat.toFixed(5) + ', ' + at.lng.toFixed(5); };
   pm.on('click', e => set(e.latlng)); mk.on('dragend', () => set(mk.getLatLng()));
@@ -790,6 +822,7 @@ function renderMap() {
   clients().forEach(c => {
     const ri = rids.indexOf(c.id), done = visitedToday(c.id);
     const color = done ? '#22c55e' : ri >= 0 ? '#3781fc' : '#4b5d86';
+    if (!hasLoc(c)) return;
     const m = L.marker([c.lat, c.lng], { icon: pinIcon(color, done ? '✓' : ri >= 0 ? ri + 1 : '•') }).addTo(layer);
     m.bindPopup(`<b>${esc(c.name)}</b><br>${esc(c.address)}<br>📞 ${esc(c.phone)}${c.debt > 0 ? `<br>Qarz: <b style="color:var(--bad)">${money(c.debt)}</b>` : ''}${pos ? '<br>Masofa: ' + fmtDist(distM(pos, c)) : ''}
       <div style="display:flex;gap:6px;margin-top:8px">${BOSS ? '' : `<button class="btn btn-sm btn-primary js-visit-this" data-id="${esc(c.id)}">📍 Shu yerdaman</button>`}<a class="btn btn-sm btn-ghost" href="#client/${esc(c.id)}">Karta</a></div>`);
@@ -810,8 +843,11 @@ function renderRouteSide() {
 function renderNear() {
   const el = $('#nearList'); if (!el) return;
   if (!pos) { el.innerHTML = '<li class="muted">GPS aniqlanmoqda…</li>'; return; }
-  el.innerHTML = clients().map(c => ({ c, d: distM(pos, c) })).sort((a, b) => a.d - b.d).slice(0, 6)
+  const nl = clients().filter(c => !hasLoc(c)).length;
+  el.innerHTML = clients().filter(hasLoc).map(c => ({ c, d: distM(pos, c) })).sort((a, b) => a.d - b.d).slice(0, 6)
     .map(({ c, d }) => `<li data-fly="${esc(c.id)}"><span>${visitedToday(c.id) ? '✅' : '🏪'} ${esc(c.name)}</span><b>${fmtDist(d)}</b></li>`).join('') || '<li class="muted">Mijoz yo‘q</li>';
+  if (nl) el.insertAdjacentHTML('beforeend', `<li class="noloc-li" id="nolocLink"><span>📍 ${nl} ta do‘konning joylashuvi yo‘q</span><b>Qo‘shish ›</b></li>`);
+  const lk = $('#nolocLink'); if (lk) lk.onclick = () => { clientF = 'noloc'; const cv = $('#view-clients'); if (cv) delete cv.dataset.init; location.hash = '#clients'; };
 }
 function optimizeRoute() {
   if (!pos) return toast('GPS kerak');
@@ -870,11 +906,12 @@ async function openCheckin(presetId) {
   };
   $('#newHere').onclick = () => openNewClient(p, true);
 }
-function openNewClient(p, startAfter) {
-  p = p || pos;
+function openNewClient(p, startAfter, noLoc) {
+  if (!noLoc) p = p || pos;
   openSheet(`
     <h2>🏪 Yangi do‘kon / ishxona</h2>
-    <p class="small muted" style="margin-top:0">${p?.picked ? 'Xaritada belgilangan joy' : 'Joylashuv (GPS)'}: <b id="nc_at">${p ? `${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}` : 'yo‘q'}</b> · <a href="#" id="nc_pick">🗺️ xaritadan o‘zgartirish</a></p>
+    ${noLoc && !p ? `<div class="noloc-warn" style="margin-bottom:12px">📍 Joylashuv keyin qo‘shiladi. Hozir faqat ma’lumotlarni kiriting.<div class="row" style="margin-top:8px"><button class="btn btn-sm btn-ghost" id="nc_gps">🎯 Hozir GPS’dan olish</button><button class="btn btn-sm btn-ghost" id="nc_pick">🗺️ Xaritadan</button></div></div>`
+      : `<p class="small muted" style="margin-top:0">${p?.picked ? 'Xaritada belgilangan joy' : 'Joylashuv (GPS)'}: <b id="nc_at">${p ? `${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}` : 'yo‘q'}</b> · <a href="#" id="nc_pick">🗺️ xaritadan o‘zgartirish</a></p>`}
     <div class="field"><label>Do‘kon nomi *</label><input class="input" id="nc_name" placeholder="Masalan: Santexnika markazi"></div>
     <div class="field"><label>Egasi / mas’ul shaxs</label><input class="input" id="nc_owner" placeholder="Ism familiya"></div>
     <div class="field"><label>Telefon</label><input class="input" id="nc_phone" type="tel" placeholder="+998 __ ___ __ __"></div>
@@ -883,18 +920,23 @@ function openNewClient(p, startAfter) {
     <button class="btn btn-primary btn-block" id="nc_save">✅ Saqlash</button>
     <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Bekor qilish</button>`);
   setTimeout(() => $('#nc_name')?.focus(), 100);
-  $('#nc_pick').onclick = e => { e.preventDefault(); const keep = ['name', 'owner', 'phone', 'addr', 'type'].map(k => $('#nc_' + k).value);
-    openMapPicker(np => { openNewClient(np, startAfter); ['name', 'owner', 'phone', 'addr', 'type'].forEach((k, i) => $('#nc_' + k).value = keep[i]); }, 'Do‘kon joyini belgilang', p); };
+  const keepVals = () => ['name', 'owner', 'phone', 'addr', 'type'].map(k => $('#nc_' + k).value);
+  const reopen = (np, keep) => { openNewClient(np, startAfter); ['name', 'owner', 'phone', 'addr', 'type'].forEach((k, i) => $('#nc_' + k).value = keep[i]); };
+  $('#nc_pick').onclick = e => { e.preventDefault(); const keep = keepVals(); openMapPicker(np => reopen(np, keep), 'Do‘kon joyini belgilang', p); };
+  const ng = $('#nc_gps'); if (ng) ng.onclick = async () => { const keep = keepVals(); const np = await getFreshPos(); if (np?.real) reopen(np, keep); else toast('GPS topilmadi'); };
   $('#nc_save').onclick = () => {
     const name = $('#nc_name').value.trim(); if (!name) return toast('Do‘kon nomini kiriting');
-    const at = p || CENTER; const id = 'c' + rid();
-    putDoc('client', id, { name, owner: $('#nc_owner').value.trim(), phone: $('#nc_phone').value.trim() || '—', address: $('#nc_addr').value.trim() || `${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}`, type: $('#nc_type').value, lat: at.lat, lng: at.lng, debt: 0, createdAt: Date.now() });
-    bump(); toast('Yangi do‘kon qo‘shildi: ' + name);
+    const at = noLoc ? p : (p || CENTER); const id = 'c' + rid();
+    putDoc('client', id, { name, owner: $('#nc_owner').value.trim(), phone: $('#nc_phone').value.trim() || '—', address: $('#nc_addr').value.trim() || (at ? `${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}` : ''), type: $('#nc_type').value, lat: at ? at.lat : null, lng: at ? at.lng : null, debt: 0, createdAt: Date.now() });
+    bump(); toast(at ? 'Yangi do‘kon qo‘shildi: ' + name : 'Saqlandi: ' + name + ' — joylashuvni keyin qo‘shing');
     if (startAfter) selectShop(id, p, 0); else { closeSheet(); route(true); }
   };
 }
 /* ===== Do'konni tanlash → Boshlash → Kataloglar → Tugatish ===== */
 function selectShop(clientId, p, d) {
+  const sc = client(clientId);
+  if (sc && !hasLoc(sc) && p?.real) { putDoc('client', sc.id, { ...sc, lat: p.lat, lng: p.lng, address: sc.address || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`, locAt: Date.now(), locBy: 'checkin' }); bump(); d = 0; toast('📍 Do‘kon joylashuvi saqlandi'); }
+  if (d != null && !isFinite(d)) d = null;
   L0.ready = { clientId, lat: p?.lat, lng: p?.lng, acc: p?.acc, distance: d ?? null, real: !!p?.real, at: Date.now() };
   saveLocal(); closeSheet(); location.hash = '#visit'; if (curView === 'visit') renderVisit(); updateActiveUI();
 }
@@ -1551,8 +1593,8 @@ function renderManager() {
     pts.forEach(p => { const fresh = Date.now() - p.at < 15 * 60e3; const ac = p.active_client && client(p.active_client);
       L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: `<div class="agent-pin" style="${fresh ? '' : 'opacity:.55'}">${esc(initials(userName(p.user_id)))}</div>`, iconSize: [40, 40], iconAnchor: [20, 20] }) })
         .addTo(mgrMap).bindPopup(`<b>${esc(userName(p.user_id))}</b><br>${ac ? 'Tashrifda: ' + esc(ac.name) + '<br>' : ''}Oxirgi signal: ${fmtTime(p.at)}`); });
-    tv.forEach(v => { const c = client(v.clientId); if (c) L.marker([c.lat, c.lng], { icon: pinIcon('#22c55e', '✓') }).addTo(mgrMap).bindPopup(`<b>${esc(c.name)}</b><br>${esc(userName(v._by))} · ${fmtTime(v.start)} · ${fmtMin(v.durationSec)}`); });
-    const b = [...pts.map(p => [p.lat, p.lng]), ...tv.map(v => client(v.clientId)).filter(Boolean).map(c => [c.lat, c.lng])];
+    tv.forEach(v => { const c = client(v.clientId); if (hasLoc(c)) L.marker([c.lat, c.lng], { icon: pinIcon('#22c55e', '✓') }).addTo(mgrMap).bindPopup(`<b>${esc(c.name)}</b><br>${esc(userName(v._by))} · ${fmtTime(v.start)} · ${fmtMin(v.durationSec)}`); });
+    const b = [...pts.map(p => [p.lat, p.lng]), ...tv.map(v => client(v.clientId)).filter(hasLoc).map(c => [c.lat, c.lng])];
     if (b.length > 1) mgrMap.fitBounds(b, { padding: [30, 30], maxZoom: 15 });
     setTimeout(() => mgrMap.invalidateSize(), 60);
   }
@@ -1585,7 +1627,7 @@ document.addEventListener('click', e => {
   if (t.matches('.js-route-toggle')) { const ids = routeIds(), i = ids.indexOf(t.dataset.id); i >= 0 ? ids.splice(i, 1) : ids.push(t.dataset.id); setRoute(ids); toast(i >= 0 ? 'Marshrutdan olindi' : 'Marshrutga qo‘shildi'); return route(true); }
   if (t.matches('[data-up]')) { const i = +t.dataset.up, a = routeIds(); if (i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; setRoute(a); renderMap(); } return; }
   if (t.matches('[data-rm]')) { setRoute(routeIds().filter(x => x !== t.dataset.rm)); renderMap(); return; }
-  if (t.matches('[data-fly]')) { const c = client(t.dataset.fly); if (c && map) { map.setView([c.lat, c.lng], 16); layer.eachLayer(m => { const ll = m.getLatLng?.(); if (ll && ll.lat === c.lat && ll.lng === c.lng) m.openPopup(); }); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
+  if (t.matches('[data-fly]')) { const c = client(t.dataset.fly); if (c && !hasLoc(c)) { location.hash = '#client/' + c.id; return; } if (c && map) { map.setView([c.lat, c.lng], 16); layer.eachLayer(m => { const ll = m.getLatLng?.(); if (ll && ll.lat === c.lat && ll.lng === c.lng) m.openPopup(); }); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
 });
 $('#fab').onclick = () => L0.active ? (curView === 'visit' ? endVisit() : (location.hash = '#visit')) : L0.ready ? (location.hash = '#visit') : openCheckin();
 $('#sheetBg').onclick = closeSheet;

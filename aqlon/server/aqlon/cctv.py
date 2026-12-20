@@ -27,8 +27,10 @@ def cfg() -> dict:
     c = db.kv_get(KEY) or {}
     c.setdefault("nomlar", {})
     c.setdefault("kanallar", 4)
-    c.setdefault("oraliq", 60)
-    c.setdefault("hajm_gb", 3)
+    if c.get("oraliq") in (None, 60):        # eski standart 60 s juda siyrak edi — 10 s
+        c["oraliq"] = 10
+    if c.get("hajm_gb") in (None, 3):
+        c["hajm_gb"] = 25
     return c
 
 

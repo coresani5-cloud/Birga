@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, Body, File, Header, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -23,6 +23,12 @@ from .pc_hub import hub
 from .sync import sync_all
 
 log = logging.getLogger("aqlon.api")
+
+
+def _site() -> str:
+    """Serverning tashqi manzili (QR havolalari uchun)."""
+    return (os.getenv("RENDER_EXTERNAL_URL") or os.getenv("MUDIR_SITE") or "https://mudir-5sth.onrender.com").rstrip("/")
+
 
 APP_DIR = Path(__file__).resolve().parent.parent.parent / "app"
 
@@ -182,6 +188,63 @@ async def device_pair(b: PairIn):
     if not r.get("ok"):
         raise HTTPException(400, r["error"])
     return r
+
+
+@app.post("/api/devices/invite", dependencies=[Depends(auth)])
+async def device_invite(body: dict = Body(default={})):
+    """Telefonni kodsiz ulash: bir martalik taklif havolasi (QR). 48 soat amal qiladi."""
+    import secrets as _s
+    import time as _t
+    tok = _s.token_urlsafe(18)
+    inv = {k: v for k, v in (db.kv_get("qurilma_taklif") or {}).items() if _t.time() - v.get("ts", 0) < 48 * 3600}
+    inv[tok] = {"ts": _t.time(), "nomi": str(body.get("nomi") or "")[:30], "ip": str(body.get("ip") or "")[:20]}
+    db.kv_set("qurilma_taklif", inv)
+    return {"ok": True, "token": tok, "url": f"{_site()}/ulash/{tok}"}
+
+
+class ClaimIn(BaseModel):
+    t: str
+    name: str | None = None
+
+
+@app.post("/api/devices/claim")
+async def device_claim(b: ClaimIn):
+    """Telefondagi MUDIR ilovasi taklif havolasidan kelgan token evaziga doimiy qurilma kalitini oladi (bir marta)."""
+    import time as _t
+    from . import ulanish
+    inv = db.kv_get("qurilma_taklif") or {}
+    it = inv.pop(b.t, None)
+    if not it or _t.time() - it.get("ts", 0) > 48 * 3600:
+        raise HTTPException(400, "Taklif eskirgan yoki ishlatilgan — MUDIR da yangi QR kod oching")
+    db.kv_set("qurilma_taklif", inv)
+    dev = ulanish.pc_make(it.get("nomi") or b.name or "telefon", "telefon")
+    log.info("Telefon taklif orqali ulandi: %s", dev["name"])
+    return {"ok": True, "name": dev["name"], "secret": dev["key"], "server": _site()}
+
+
+@app.get("/ulash/{tok}", response_class=HTMLResponse)
+async def device_invite_page(tok: str):
+    """QR kod ochadigan sahifa: 1) ilovani o'rnatish, 2) bir bosishda ulash."""
+    import html as _h
+    import time as _t
+    it = (db.kv_get("qurilma_taklif") or {}).get(tok)
+    ok = bool(it) and _t.time() - it.get("ts", 0) < 48 * 3600
+    site = _site()
+    q = f"t={_h.escape(tok)}&s={_h.escape(site)}"
+    body = (f"""<h1>MUDIR</h1><p>Telefonni kompaniya MUDIR tizimiga ulash.</p>
+<div class=s><b>1.</b> Ilovani o'rnating (o'rnatilgan bo'lsa — o'tkazib yuboring)<br>
+<a class=b href="{site}/o/mudir.apk">⬇️ MUDIR ilovasini yuklab olish</a>
+<small>Yuklangan faylni oching → «O'rnatish». Telefon so'rasa «Noma'lum manbalar»ga ruxsat bering.</small></div>
+<div class=s><b>2.</b> O'rnatilgach, shu sahifaga qaytib bosing:<br>
+<a class="b p" href="intent://ulash?{q}#Intent;scheme=mudir;package=uz.mudir.app;end">🔗 MUDIR ga ulash</a>
+<small>Ochilmasa: <a href="mudir://ulash?{q}">bu havola</a>.</small></div>
+<p><small>Ilova ochilib «✅ MUDIR ga ulandi» chiqadi — rahbar ilovasida telefon darhol ko'rinadi.</small></p>""" if ok else
+            """<h1>MUDIR</h1><div class=s>⚠️ Bu taklif eskirgan yoki allaqachon ishlatilgan. Rahbardan yangi QR kod so'rang.</div>""")
+    return HTMLResponse(f"""<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUDIR — telefonni ulash</title><style>body{{font-family:system-ui,sans-serif;background:#05081a;color:#e2e8f0;max-width:520px;margin:auto;padding:22px}}
+h1{{color:#60a5fa;margin:0 0 4px}}.s{{background:#0b1430;border:1px solid #1e2b55;border-radius:14px;padding:14px;margin:14px 0;line-height:1.6}}
+.b{{display:block;text-align:center;background:#1e293b;color:#fff;text-decoration:none;padding:14px;border-radius:12px;margin:10px 0;font-weight:600}}
+.p{{background:linear-gradient(90deg,#3b82f6,#2563eb)}}small{{color:#94a3b8}}a{{color:#93c5fd}}</style></head><body>{body}</body></html>""")
 
 
 @app.get("/api/devices/waiting", dependencies=[Depends(auth)])

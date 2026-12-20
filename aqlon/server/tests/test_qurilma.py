@@ -135,3 +135,22 @@ def test_download_routes():
     assert c.get("/o/mudir.exe", follow_redirects=False).headers["location"].endswith("MUDIR.exe")
     bat = c.get("/o/windows.bat").text
     assert "MUDIR.exe" in bat and "\r\n" in bat
+
+
+def test_telefon_taklif_havolasi_kodsiz_ulaydi():
+    from fastapi.testclient import TestClient
+    from aqlon.api import app
+    from aqlon import ulanish
+    c = TestClient(app)
+    H = {"Authorization": "Bearer test-token"}
+    r = c.post("/api/devices/invite", json={"nomi": "Ombor telefon"}, headers=H).json()
+    tok = r["token"]
+    assert r["url"].endswith("/ulash/" + tok)
+    page = c.get("/ulash/" + tok).text
+    assert "mudir://ulash?t=" + tok in page and "/o/mudir.apk" in page
+    d = c.post("/api/devices/claim", json={"t": tok, "name": "Samsung telefon"}).json()
+    assert d["secret"].startswith("hs1.") and ulanish.pc_device(d["secret"])["turi"] == "telefon"
+    assert d["name"].startswith("Ombor-telefon")
+    assert c.post("/api/devices/claim", json={"t": tok}).status_code == 400        # bir marta
+    assert c.post("/api/devices/invite", json={}).status_code == 401               # taklifni faqat boshliq yaratadi
+    ulanish.pc_remove(d["name"])

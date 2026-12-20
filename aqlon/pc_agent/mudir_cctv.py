@@ -77,8 +77,10 @@ def cfg() -> dict:
     c.setdefault("port", 554)
     c.setdefault("http_port", 80)
     c.setdefault("kanallar", 4)
-    c.setdefault("oraliq", 60)            # arxiv: har necha soniyada bitta kadr (0 — o'chiq)
-    c.setdefault("hajm_gb", 3)
+    if c.get("oraliq") in (None, 60):    # arxiv: har necha soniyada bitta kadr (0 — o'chiq); eski 60 s — juda siyrak edi
+        c["oraliq"] = 10
+    if c.get("hajm_gb") in (None, 3):
+        c["hajm_gb"] = 25
     if not c.get("parol"):
         c["parol"] = "123456"             # Seetong DVR/NVR standart paroli (admin / 123456)
     return c
@@ -791,7 +793,10 @@ def test(kanallar: int | None = None) -> dict:
 
 def snapshot(ch: int, max_width: int = 1280, quality: int = 80) -> dict:
     """Rasm — jonli oqim ochiq bo'lsa undan (DVR ga qo'shimcha ulanish yo'q), bo'lmasa asosiy oqimdan."""
-    r = live(int(ch), max(320, min(int(max_width), 1920)), quality, "main", kut=12)
+    try:
+        r = live(int(ch), max(320, min(int(max_width), 1920)), quality, "main", kut=12)
+    except Exception:  # noqa — asosiy oqim band/ochilmasa: yengil oqimdagi so'nggi kadr
+        r = live(int(ch), max(320, min(int(max_width), 1920)), quality, "sub", kut=8)
     return {"image_b64": r["image_b64"], "mime": "image/jpeg", "kanal": int(ch)}
 
 
@@ -801,6 +806,13 @@ def _trim(limit_gb: float):
     days = sorted(d.glob("*/*"), key=lambda p: p.name)     # <kanal>/<YYYYMMDD>
     total = sum(f.stat().st_size for f in d.rglob("*.jpg"))
     lim = max(0.2, float(limit_gb)) * 1024 ** 3
+    try:
+        import shutil
+        free = shutil.disk_usage(str(d)).free
+        if free < 5 * 1024 ** 3:                   # diskda joy kam — arxiv kichrayadi
+            lim = min(lim, max(0.2 * 1024 ** 3, total - (5 * 1024 ** 3 - free)))
+    except Exception:  # noqa
+        pass
     by_day = sorted({p.name for p in days})
     while total > lim and by_day:
         day = by_day.pop(0)
@@ -812,6 +824,13 @@ def _trim(limit_gb: float):
                 p.rmdir()
             except OSError:
                 pass
+
+
+def _adir(ch: int, c: dict | None = None) -> str:
+    """Kamera arxivi papkasi: IP (+kanal) bo'yicha barqaror nom; manzil noma'lum bo'lsa kanal raqami."""
+    c = c or cfg()
+    u = (c.get("uris") or {}).get(str(ch))
+    return re.sub(r"[^0-9A-Za-z._-]", "_", _dkey(u)) if u else str(ch)
 
 
 def archive_loop():
@@ -828,18 +847,19 @@ def archive_loop():
         for ch in range(1, int(c["kanallar"]) + 1):
             if c.get("uris") and str(ch) not in c["uris"] and not c.get("url"):
                 continue
-            try:
-                st = _LV.get((ch, "main")) or _LV.get((ch, "sub"))
-                if st and st.get("frame") is not None and time.time() - st.get("ts", 0) < 5:
-                    img = _jpeg(st["frame"], 640, 55)
-                else:
-                    img = _grab(_uri(ch, c), 640, 55, tries=3)
+            img, err = None, "kadr hali kelmadi"
+            try:                                  # yengil oqim doim ochiq turadi: arxiv uchun ham, jonli ko'rish darhol ochilishi uchun ham
+                st = _live_state(ch, "sub")
+                st["last"] = time.time()
+                ms = _LV.get((ch, "main"))
+                for s2 in (ms, st):
+                    if s2 and s2.get("frame") is not None and time.time() - s2.get("ts", 0) < max(10, iv):
+                        img = _jpeg(s2["frame"], 640, 55)
+                        break
             except Exception as e:  # noqa
-                img, err = None, str(e)
-            else:
-                err = "kadr olinmadi"
+                err = str(e)
             if img:
-                p = _S["dir"] / str(ch) / now.strftime("%Y%m%d")
+                p = _S["dir"] / _adir(ch, c) / now.strftime("%Y%m%d")
                 p.mkdir(parents=True, exist_ok=True)
                 (p / (now.strftime("%H%M%S") + ".jpg")).write_bytes(img)
                 _S["xato"].pop(str(ch), None)
@@ -848,7 +868,7 @@ def archive_loop():
         n += 1
         if n % 30 == 1:
             try:
-                _trim(c.get("hajm_gb") or 3)
+                _trim(c.get("hajm_gb") or 25)
             except Exception as e:  # noqa
                 log.warning("CCTV arxivini tozalash: %s", e)
 
@@ -870,11 +890,13 @@ def frames(ch: int, dan: str, gacha: str, soni: int = 12, video_kadr: int = 0) -
     if t2 <= t1:
         raise ValueError("Tugash vaqti boshlanishdan keyin bo'lishi kerak")
     files = []
-    d = _S["dir"] / str(ch)
+    dirs = list(dict.fromkeys([_S["dir"] / _adir(ch), _S["dir"] / str(ch)]))
     day = t1.date()
     while day <= t2.date():
-        p = d / day.strftime("%Y%m%d")
-        if p.exists():
+        for d in dirs:
+            p = d / day.strftime("%Y%m%d")
+            if not p.exists():
+                continue
             for f in sorted(p.glob("*.jpg")):
                 try:
                     t = datetime.strptime(day.strftime("%Y%m%d") + f.stem[:6], "%Y%m%d%H%M%S")
@@ -882,7 +904,10 @@ def frames(ch: int, dan: str, gacha: str, soni: int = 12, video_kadr: int = 0) -
                     continue
                 if t1 <= t <= t2:
                     files.append((t, f))
+            if files and d == dirs[0]:
+                break
         day += timedelta(days=1)
+    files.sort(key=lambda x: x[0])
 
     def pick(lst, k):
         if k <= 0 or not lst:
@@ -917,7 +942,7 @@ def frames(ch: int, dan: str, gacha: str, soni: int = 12, video_kadr: int = 0) -
         if rasmlar:
             out.update(manba="dvr", rasmlar=rasmlar, jami=len(rasmlar))
             return out
-    have = sorted(p.name for p in d.glob("*") if p.is_dir()) if d.exists() else []
+    have = sorted({p.name for d in dirs if d.exists() for p in d.glob("*") if p.is_dir()})
     out["xato"] = ("Bu vaqt uchun yozuv yo'q. " + (f"MUDIR arxivi {have[0][:4]}-{have[0][4:6]}-{have[0][6:]} dan boshlab bor." if have
                    else "MUDIR arxivi hali bo'sh — kadrlar sozlangandan keyingi vaqtdan yig'iladi.")
                    + " Oldingi yozuvlar faqat DVR ning o'zida (Seetong ilovasi → Playback).")

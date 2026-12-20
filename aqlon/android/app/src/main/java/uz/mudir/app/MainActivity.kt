@@ -25,6 +25,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 /** Asosiy oyna: ulash kodi, holat va bir martalik sozlash qadamlari. */
 class MainActivity : Activity() {
@@ -119,6 +120,54 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(root) })
         MudirService.start(this)
         Bus.listener = Runnable { refresh() }
+        handleInvite(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleInvite(intent)
+    }
+
+    /** Taklif havolasi (QR): server bir martalik token evaziga qurilma kalitini beradi — kod kiritish shart emas. */
+    private fun handleInvite(i: Intent?) {
+        val u = i?.data ?: return
+        if (u.scheme != "mudir" || u.host != "ulash") return
+        val t = u.getQueryParameter("t").orEmpty()
+        val srv = u.getQueryParameter("s").orEmpty().trimEnd('/')
+        if (t.isEmpty()) return
+        Bus.set("Ulanmoqda…")
+        Thread {
+            val res = try {
+                val base = if (srv.startsWith("https://")) srv else Cfg.server
+                val c = (java.net.URL("$base/api/devices/claim").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"; doOutput = true; connectTimeout = 20000; readTimeout = 70000
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val body = org.json.JSONObject().put("t", t).put("name", Cfg.name).toString()
+                c.outputStream.use { it.write(body.toByteArray()) }
+                val code = c.responseCode
+                val txt = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
+                val j = try { org.json.JSONObject(txt) } catch (_: Exception) { org.json.JSONObject() }
+                if (code in 200..299 && j.optString("secret").isNotEmpty()) {
+                    Cfg.server = base
+                    Cfg.secret = j.optString("secret")
+                    if (j.optString("name").isNotEmpty()) Cfg.name = j.optString("name")
+                    Cfg.pairCode = ""
+                    "ok"
+                } else j.optString("detail", j.optString("error", "Taklif yaroqsiz ($code)"))
+            } catch (e: Exception) { "Server bilan aloqa yo'q: ${e.message}" }
+            runOnUiThread {
+                if (res == "ok") {
+                    Toast.makeText(this, "✅ MUDIR ga ulandi", Toast.LENGTH_LONG).show()
+                    restartService()
+                } else {
+                    Bus.set("Ulanmadi: $res")
+                    Toast.makeText(this, "Ulanmadi: $res", Toast.LENGTH_LONG).show()
+                }
+                refresh()
+            }
+        }.start()
     }
 
     private var serverTv: TextView? = null

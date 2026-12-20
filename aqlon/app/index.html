@@ -2331,8 +2331,6 @@ async function pKompyuter() {
           : d.turi !== 'telefon' ? `<div class="row devbar" style="gap:6px;margin:2px 0 8px 22px"><button class="btn sm ghost" data-dact="wake" data-dn="${esc(d.name)}" title="O'chiq kompyuterni yoqish (Wake-on-LAN)">⚡ Yoqish</button></div>` : ''}`).join('') || '<div class="small dim">Hali qurilma ulanmagan. Pastdagi «O\'rnatish» dan telefon yoki kompyuterga MUDIR ilovasini o\'rnating.</div>'}</div>
       <div id="pcOut" style="margin-top:12px"></div>
       <div class="small dim" style="margin-top:8px">Ulangan qurilmani chatda yoki ovoz bilan boshqaring: «telefonimda Telegramni och», «kompyuterda 1C ni och», «ekranni ko'rsat», «MUDIR, ...».</div></div>
-    <div class="card" style="grid-column:1/-1" id="cctvCard"><h3>📹 Kuzatuv kameralari (CCTV)</h3>
-      <div id="cctvList" class="small dim">Yuklanmoqda…</div><div id="cctvRes" style="margin-top:8px"></div></div>
     <div class="card" style="grid-column:1/-1"><h3>🕒 Kuzatuv tarixi <span class="small dim">— internet bo'lmasa ham yoziladi</span></h3>
       <div class="small dim">Kompyuter har N daqiqada ekran (xohlasangiz kamera) rasmini, ochiq oyna nomini va necha daqiqa harakatsiz turganini o'zida saqlaydi;
         internet qaytgach hammasi shu yerga keladi. Faqat yangi MUDIR.exe da ishlaydi (eskilari o'zi yangilanadi).</div>
@@ -2526,17 +2524,18 @@ function tqRender(d) {
   $$('[data-tqinv]').forEach(b => b.onclick = () => tqInvite(b.dataset.tqinv));
   $('#tqFind').oninput = e => { const v = e.target.value.trim().toLowerCase(); document.querySelectorAll('#tqList [data-tq]').forEach(el => el.style.display = !v || el.dataset.tq.includes(v) ? '' : 'none'); };
 }
-function tqInvite(ip) {
-  // Telefonga hech narsa majburan o'rnatilmaydi: egasi havolani ochib, o'zi rozilik beradi (o'rnatish + ichki kod).
-  const url = base() + '/o/mudir.apk';
-  const txt = `MUDIR ilovasini o'rnating va ulaning:\n1) Havolani oching: ${url}\n2) Ilovani o'rnating va oching\n3) Ekrandagi 6 belgili ichki kodni rahbarga yuboring`;
+async function tqInvite(ip) {
+  // Telefonga hech narsa majburan o'rnatilmaydi: egasi QR ni ochib, ilovani o'rnatadi va «MUDIR ga ulash» ni bosadi (kodsiz).
+  let url;
+  try { url = (await api('/api/devices/invite', { body: { ip: ip || '' } })).url; } catch (e) { toast('⚠️ ' + e.message); return; }
+  const txt = `MUDIR ga ulanish taklifi:\n${url}\n1) Havolani oching → ilovani o'rnating\n2) Shu sahifaga qaytib «MUDIR ga ulash» ni bosing`;
   modal(`<h3>📲 Telefonni MUDIR ga ulash${ip ? ' · ' + esc(ip) : ''}</h3>
     <div class="small dim" style="margin:6px 0 10px">Tarmoq orqali telefonga ruxsatsiz ulanib bo'lmaydi — telefon egasi taklifni ochib, o'zi rozilik beradi.
       Telefon kamerasi bilan QR kodni skanerlating yoki havolani Telegram orqali yuboring.</div>
     <div style="text-align:center"><img alt="QR" style="width:220px;height:220px;background:#fff;border-radius:12px;padding:8px"
       src="https://quickchart.io/qr?size=220&margin=1&text=${encodeURIComponent(url)}"></div>
-    <ol class="small" style="margin:10px 0 0 18px;line-height:1.6"><li>Telefon QR kodni ochadi → <b>MUDIR.apk</b> yuklanadi va o'rnatiladi.</li>
-      <li>Ilova ochilganda <b>6 belgili ichki kod</b> chiqadi.</li><li>Kodni <b>Qurilmalar → Qurilma ulash</b> ga yozing — telefon ulanadi.</li></ol>
+    <ol class="small" style="margin:10px 0 0 18px;line-height:1.6"><li>Telefon kamerasi QR ni ochadi → sahifada <b>«MUDIR ilovasini yuklab olish»</b> → o'rnatish.</li>
+      <li>Sahifaga qaytib <b>«🔗 MUDIR ga ulash»</b> ni bosadi — kod kiritish shart emas.</li><li>Telefon darhol <b>Qurilmalar</b> ro'yxatida paydo bo'ladi. Havola 48 soat, bir marta ishlaydi.</li></ol>
     <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sm primary" id="tqShare">📤 Taklifni yuborish</button>
       <button class="btn sm ghost" id="tqCopy">📋 Havolani nusxalash</button><button class="btn sm ghost" id="tqPair">🔗 Qurilma ulash</button>
       <button class="btn sm ghost" id="tqClose">Yopish</button></div>`);

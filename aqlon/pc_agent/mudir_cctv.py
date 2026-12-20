@@ -90,7 +90,18 @@ def update_cfg(new: dict) -> dict:
     new = dict(new or {})
     if not new.get("parol"):
         new["parol"] = cur.get("parol", "")
-    if any(str(new.get(k, "")) != str(cur.get(k, "")) for k in ("ip", "port", "login", "parol", "http_port", "url")):
+    multi = len(set((cur.get("kamera_ip") or {}).values())) > 1 and cur.get("uris")
+    changed = any(str(new.get(k, "")) != str(cur.get(k, "")) for k in ("ip", "port", "login", "parol", "http_port", "url"))
+    if changed and multi:                             # har kamera o'z IP sida — ro'yxat saqlanadi, faqat login/parol yangilanadi
+        for k in ("uris", "sub_uris", "kamera_ip", "snap"):
+            if cur.get(k):
+                new[k] = dict(cur[k])
+        if any(str(new.get(k, "")) != str(cur.get(k, "")) for k in ("login", "parol")):
+            for k in ("uris", "sub_uris"):
+                new[k] = {ch: _reauth(u, new) for ch, u in new[k].items()} if new.get(k) else {}
+        new["kanallar"] = max([int(k) for k in new.get("uris") or {}] or [int(new.get("kanallar") or 1)])
+        live_off()
+    elif changed:
         new["uris"] = {}
         live_off()
     else:
@@ -306,6 +317,15 @@ def _onvif_uris_port(c: dict, port: int) -> dict:
     return out
 
 
+def _reauth(uri: str, c: dict) -> str:
+    """Manzildagi login/parolni yangisiga almashtiradi (IP va yo'l o'zgarmaydi)."""
+    p = urlsplit(uri)
+    if not p.username:
+        return uri
+    net = f"{quote(c.get('login') or 'admin', safe='')}:{quote(c.get('parol') or '', safe='')}@{p.hostname}" + (f":{p.port}" if p.port else "")
+    return urlunsplit((p.scheme, net, p.path, p.query, p.fragment))
+
+
 def _with_auth(uri: str, c: dict) -> str:
     p = urlsplit(uri)
     if p.username:
@@ -471,11 +491,11 @@ def _add_cameras(got: list, missing: list) -> int:
     c.setdefault("uris", {})
     c.setdefault("kamera_ip", {"1": c.get("ip")})
     _dedupe(c)
-    known = {_key(u) for u in c["uris"].values()}
+    known = {_dkey(u) for u in c["uris"].values()}
     slots = [k for k in missing if k not in c["uris"] and int(k) <= int(c.get("kanallar") or 0)]
     n = int(c.get("kanallar") or 0)
     for ip, u in got:
-        if _key(u) in known:
+        if _dkey(u) in known:
             continue
         if slots:
             k = slots.pop(0)
@@ -484,7 +504,10 @@ def _add_cameras(got: list, missing: list) -> int:
             k = str(n)
         c["uris"][k] = u
         c["kamera_ip"][k] = ip
-        known.add(_key(u))
+        sub = (_S.get("found_sub") or {}).get(u) or _sub_guess(u)
+        if sub:
+            c.setdefault("sub_uris", {})[k] = sub
+        known.add(_dkey(u))
     c["kanallar"] = max(n, int(c.get("kanallar") or 0))
     _S["cfg"]["cctv"] = c
     _S["save"]()
@@ -530,9 +553,13 @@ def _other_cameras(c: dict, need: int, skip: set) -> list[tuple[str, str]]:
         cc = {**c, "ip": ip}
         u = None
         try:
+            _S["sub_uris"] = {}
             ou = _onvif_uris(cc)
             if ou:
                 u = _with_auth(ou.get("1") or next(iter(ou.values())), cc)
+                sb = (_S.get("sub_uris") or {}).get("1")
+                if sb:
+                    _S.setdefault("found_sub", {})[u] = _with_auth(sb, cc)
         except Exception:  # noqa
             pass
         cands = [u] if u else []
@@ -569,6 +596,10 @@ def _dvr_channels(ip: str, d: dict, c: dict, rec: dict) -> list[tuple[str, str]]
             ou = {}
         if ou:
             urls = [_with_auth(ou[k], cc) for k in sorted(ou, key=int)]
+            for k in sorted(ou, key=int):
+                sb = (_S.get("sub_uris") or {}).get(k)
+                if sb:
+                    _S.setdefault("found_sub", {})[_with_auth(ou[k], cc)] = _with_auth(sb, cc)
             if _grab(urls[0], 320, 40, tries=2):
                 rec.update(usul="ONVIF", kanallar=len(urls))
                 log.info("CCTV: registrator %s — %s ta kanal (ONVIF)", ip, len(urls))
@@ -598,12 +629,39 @@ def _key(u: str) -> str:
     return f"{p.hostname}:{p.port or 554}{p.path}?{p.query}".lower()
 
 
+_CHRE = re.compile(r"(?:channel=|/ch|/Channels/|chID=|/cam)(\d+)", re.I)
+
+
+def _dkey(u: str) -> str:
+    """Qurilma kaliti: IP + (bo'lsa) kanal raqami. Bitta kamera turli yo'l/parol ko'rinishida kelsa ham bir xil bo'ladi."""
+    p = urlsplit(u)
+    m = _CHRE.search((p.path or "") + "?" + (p.query or ""))
+    n = int(m.group(1)) if m else 1
+    if m and "/Channels/" in m.group(0) and n >= 100:
+        n //= 100
+    return f"{p.hostname}#{n}"
+
+
+def _sub_guess(u: str) -> str:
+    """Ma'lum kameralarda yengil (sub) oqim manzili."""
+    if "stream=0.sdp" in u:
+        return u.replace("stream=0.sdp", "stream=1.sdp")
+    p = urlsplit(u)
+    if p.path.rstrip("/").endswith("/mpeg4"):
+        return urlunsplit((p.scheme, p.netloc, p.path.rstrip("/") + "cif", p.query, p.fragment))
+    if "subtype=0" in u:
+        return u.replace("subtype=0", "subtype=1")
+    if re.search(r"/Channels/\d01$", p.path):
+        return u[:-1] + "2" if u.endswith("01") else u
+    return ""
+
+
 def _dedupe(c: dict) -> bool:
     """Takror qo'shilgan kameralarni olib tashlab, kanallarni ketma-ket qayta raqamlaydi."""
     uris, ips = c.get("uris") or {}, c.get("kamera_ip") or {}
     seen, keep = set(), []
     for k in sorted(uris, key=int):
-        kk = _key(uris[k])
+        kk = _dkey(uris[k])
         if kk in seen:
             continue
         seen.add(kk)
@@ -612,7 +670,9 @@ def _dedupe(c: dict) -> bool:
         return False
     c["uris"] = {str(i): uris[k] for i, k in enumerate(keep, 1)}
     c["kamera_ip"] = {str(i): ips.get(k) for i, k in enumerate(keep, 1) if ips.get(k)}
-    c["sub_uris"] = {}
+    subs = c.get("sub_uris") or {}
+    c["sub_uris"] = {str(i): subs[k] for i, k in enumerate(keep, 1) if subs.get(k)}
+    c["sub_yoq"] = []
     c["kanallar"] = len(keep)
     log.info("CCTV: takror kameralar olib tashlandi, %s ta qoldi", len(keep))
     return True
@@ -634,6 +694,7 @@ def test(kanallar: int | None = None) -> dict:
     except Exception as e:  # noqa
         onvif_xato = f"{type(e).__name__}: {e}"[:120]
         log.info("ONVIF ishlamadi: %s", e)
+    own_sub = dict(_S.get("sub_uris") or {})
     natija, rasm1, good_path, first_ok = {}, None, None, None
     auth = f"{quote(c.get('login') or 'admin', safe='')}:{quote(c.get('parol') or '', safe='')}@{c['ip']}"
     ports = [int(c["port"])] + ([554] if int(c["port"]) != 554 else [2001])
@@ -702,7 +763,12 @@ def test(kanallar: int | None = None) -> dict:
             log.info("CCTV: sozlangan IP javob bermadi, tarmoqdan %s ta kamera topildi", len(found))
     c["uris"] = {k: v for k, v in uris.items() if natija.get(k)}
     c["kamera_ip"] = {**({} if ips.get("1") else (c.get("kamera_ip") or {})), "1": c["ip"], **ips}
-    c["sub_uris"] = {k: _with_auth(v, c) for k, v in (_S.get("sub_uris") or {}).items() if k in c["uris"]}
+    c["sub_uris"] = {k: _with_auth(v, c) for k, v in own_sub.items() if k in c["uris"] and k not in ips}
+    for k in ips:
+        sb = (_S.get("found_sub") or {}).get(uris[k]) or _sub_guess(uris[k])
+        if sb:
+            c["sub_uris"][k] = sb
+    _dedupe(c)
     c.pop("sub_yoq", None)
     c["bitta"] = bool(single)
     _S["cfg"]["cctv"] = c
@@ -923,7 +989,7 @@ def _reader(key, url: str):
             bad, t_ok = 0, time.time()
             st["frame"], st["ts"] = f, time.time()
             fails = 0
-            if time.time() - st["last"] > 30:          # hech kim ko'rmayapti — yopamiz
+            if time.time() - st["last"] > (600 if key[1] == "sub" else 30):   # hech kim ko'rmayapti — yopamiz
                 st["stop"] = True
         cap.release()
         st["cap"] = None
@@ -1049,9 +1115,12 @@ def record(ch: int, sekund: int = 15, fps: int = 8, w: int = 960) -> dict:
     return {"kadrlar": frames, "sekund": round(time.time() - (t_start or time.time()), 1), "kanal": int(ch)}
 
 
-def live_off() -> dict:
+def live_off(faqat_asosiy: bool = False) -> dict:
+    """Jonli oqimlarni yopadi. faqat_asosiy — yengil (sub) oqimlar ochiq qoladi: keyingi ochilish darhol."""
     with _LV_LOCK:
-        for st in _LV.values():
+        for (ch, sifat), st in _LV.items():
+            if faqat_asosiy and sifat == "sub" and st.get("url") != st.get("main"):
+                continue
             st["stop"] = True
     return {"yopildi": True}
 
@@ -1316,7 +1385,7 @@ def handle(action: str, p: dict):
     if action == "cctv_record":
         return record(p.get("kanal") or 1, p.get("sekund") or 15, p.get("fps") or 8)
     if action == "cctv_off":
-        return live_off()
+        return live_off(faqat_asosiy=True)
     if action == "cctv_frames":
         return frames(p.get("kanal") or 1, p["dan"], p["gacha"], p.get("soni") or 12, p.get("video_kadr") or 0)
     raise ValueError(f"Noma'lum amal: {action}")

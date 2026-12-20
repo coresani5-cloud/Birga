@@ -25,3 +25,12 @@ def test_skan_kompyuter_yoq(monkeypatch):
     monkeypatch.setattr(cctv, "call", fake)
     r = asyncio.run(tarmoq.skan())
     assert r["ok"] is False and r["error"]
+
+
+def test_ulanish_sorovi(monkeypatch):
+    async def fake(action, params=None, timeout=90):
+        assert action == "tarmoq_sorov" and params["ips"] == ["192.168.1.50"]
+        return {"ok": True, "data": {"yuborildi": 1, "javob_berdi": [{"ip": "192.168.1.50", "holat": "kutmoqda", "nomi": "Samsung telefon"}]}}
+    monkeypatch.setattr(cctv, "call", fake)
+    r = asyncio.run(tarmoq.sorov(["192.168.1.50"]))
+    assert r["ok"] and r["javob_berdi"][0]["holat"] == "kutmoqda"

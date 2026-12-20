@@ -31,7 +31,7 @@ log = logging.getLogger("mudir.cctv")
 os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stimeout;5000000|timeout;5000000")
 
 ACTIONS = {"cctv_snapinfo", "cctv_scan", "cctv_test", "cctv_snapshot", "cctv_frames", "cctv_status", "cctv_live", "cctv_grid", "cctv_record",
-           "cctv_off", "tarmoq_qurilmalar"}
+           "cctv_off", "tarmoq_qurilmalar", "tarmoq_sorov"}
 _S = {"cfg": None, "save": None, "dir": None, "lock": threading.Lock(), "xato": {}}
 
 # Ma'lum RTSP yo'llari ({ch} — 1 dan; {ch0} — 0 dan; {u}/{p} — login/parol). Seetong/TOPSEE birinchi.
@@ -1393,7 +1393,57 @@ def nearby() -> dict:
     return {"tarmoq": sorted(nets), "kompyuter_ip": mine, "qurilmalar": out, "wifi": _wifi(), "soniya": round(time.time() - t0)}
 
 
+def ask_devices(ips: list | None = None, kut: float = 4.0) -> dict:
+    """Tarmoqdagi qurilmalarga MUDIR ulanish so'rovi (UDP 47800). MUDIR ilovasi bor telefon ekranida ulash kodi chiqadi.
+    Javob: qaysilari so'rovni qabul qildi (kod tarmoqdan qaytmaydi — faqat qurilma ekranida)."""
+    msg = b"MUDIR?ulash"
+    targets = [str(x) for x in (ips or []) if re.match(r"^\d+\.\d+\.\d+\.\d+$", str(x))]
+    nets = {".".join(ip.split(".")[:3]) for ip in _local_ips()}
+    if not targets:                                        # hammasi: tarmoqdagi har IP (+ keng tarqatish)
+        targets = [f"{n}.{i}" for n in nets for i in range(1, 255)]
+    got = {}
+    sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sk.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sk.settimeout(0.3)
+        for _ in range(2):
+            for ip in targets:
+                try:
+                    sk.sendto(msg, (ip, 47800))
+                except OSError:
+                    pass
+            if not ips:
+                for n in nets:
+                    try:
+                        sk.sendto(msg, (f"{n}.255", 47800))
+                    except OSError:
+                        pass
+            try:
+                sk.sendto(msg, ("255.255.255.255", 47800))
+            except OSError:
+                pass
+            end = time.time() + kut / 2
+            while time.time() < end:
+                try:
+                    data, addr = sk.recvfrom(512)
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+                t = data.decode(errors="ignore")
+                if t.startswith("MUDIR!"):
+                    holat, _, rest = t[6:].partition("|")
+                    nomi, _, model = rest.partition("|")
+                    got[addr[0]] = {"ip": addr[0], "holat": holat, "nomi": nomi[:40], "model": model[:40]}
+    finally:
+        sk.close()
+    return {"javob_berdi": sorted(got.values(), key=lambda x: tuple(int(p) for p in x["ip"].split("."))),
+            "yuborildi": len(targets)}
+
+
 def handle(action: str, p: dict):
+    if action == "tarmoq_sorov":
+        return ask_devices(p.get("ips"), float(p.get("kut") or 4))
     if action == "tarmoq_qurilmalar":
         return nearby()
     if action == "cctv_status":

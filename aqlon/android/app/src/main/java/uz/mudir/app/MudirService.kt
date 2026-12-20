@@ -75,6 +75,65 @@ class MudirService : Service() {
         connect()
         startVoice()
         Updater.start(this)                   // har 5 daqiqada yangi versiyani tekshiradi
+        startLan()
+    }
+
+    // ------------------------------------------------------------------ ofis tarmog'idan ulanish so'rovi
+    // Ofis kompyuteri («Atrofdagi qurilmalar» → «Ulanish so'rovi») UDP 47800 ga "MUDIR?ulash" yuboradi.
+    // Telefon ulanmagan bo'lsa — ekranda ulash kodi bilan bildirishnoma chiqadi; rahbar shu kodni MUDIR ga teradi.
+    // Kod tarmoq orqali qaytarilmaydi (faqat telefon ekranida) — begona odam ulay olmaydi.
+    @Volatile private var lanOn = false
+    private var mlock: android.net.wifi.WifiManager.MulticastLock? = null
+
+    private fun startLan() {
+        if (lanOn) return
+        lanOn = true
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+            mlock = wm.createMulticastLock("mudir:lan").apply { setReferenceCounted(false); acquire() }
+        } catch (_: Exception) {}
+        Thread {
+            var sock: java.net.DatagramSocket? = null
+            while (lanOn) {
+                try {
+                    val sk = sock ?: java.net.DatagramSocket(null).apply {
+                        reuseAddress = true; broadcast = true; bind(java.net.InetSocketAddress(47800))
+                    }.also { sock = it }
+                    val buf = ByteArray(512)
+                    val p = java.net.DatagramPacket(buf, buf.size)
+                    sk.receive(p)
+                    val msg = String(p.data, 0, p.length)
+                    if (!msg.startsWith("MUDIR?ulash")) continue
+                    val holat = if (Cfg.secret.isEmpty()) "kutmoqda" else "ulangan"
+                    val ans = "MUDIR!$holat|${Cfg.name}|${Build.MANUFACTURER} ${Build.MODEL}".toByteArray()
+                    sk.send(java.net.DatagramPacket(ans, ans.size, p.address, p.port))
+                    if (Cfg.secret.isEmpty()) main.post { showPairRequest() }
+                } catch (e: Exception) {
+                    Log.w(TAG, "LAN: $e")
+                    try { sock?.close() } catch (_: Exception) {}
+                    sock = null
+                    try { Thread.sleep(5000) } catch (_: Exception) {}
+                }
+            }
+            try { sock?.close() } catch (_: Exception) {}
+        }.apply { isDaemon = true; name = "mudir-lan" }.start()
+    }
+
+    private fun showPairRequest() {
+        if (Cfg.pairCode.isEmpty()) { Cfg.pairCode = newCode(); reconnect() }
+        val shown = Cfg.pairCode.take(3) + "-" + Cfg.pairCode.drop(3)
+        Bus.set(status = "MUDIR ulanish so'rovi keldi — kodni rahbarga ayting", code = shown)
+        try {
+            val nm = getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("mudir_sorov") == null)
+                nm.createNotificationChannel(NotificationChannel("mudir_sorov", "MUDIR ulanish so'rovi", NotificationManager.IMPORTANCE_HIGH))
+            val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "mudir_sorov") else Notification.Builder(this)
+            nm.notify(7, b.setContentTitle("MUDIR ulanish so'rovi").setContentText("Ulash kodi: $shown — rahbar MUDIR ga shu kodni teradi")
+                .setStyle(Notification.BigTextStyle().bigText("Ulash kodi: $shown\nRahbar MUDIR ilovasida shu kodni teradi va telefon ulanadi."))
+                .setSmallIcon(android.R.drawable.ic_dialog_info).setContentIntent(open).setAutoCancel(true).build())
+        } catch (_: Exception) {}
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -89,6 +148,8 @@ class MudirService : Service() {
         gen++
         ws?.close(1000, "bye")
         voice?.stop()
+        lanOn = false
+        try { mlock?.release() } catch (_: Exception) {}
         try { wake?.release() } catch (_: Exception) {}
         super.onDestroy()
         if (Cfg.secret.isNotEmpty()) main.postDelayed({ start(applicationContext) }, 3000)
@@ -221,6 +282,7 @@ class MudirService : Service() {
                     Cfg.name = m.optString("name", Cfg.name)
                     Cfg.pairCode = ""
                     Bus.set(status = "Ulandi: ${Cfg.name}", code = "")
+                    try { getSystemService(NotificationManager::class.java).cancel(7) } catch (_: Exception) {}
                     webSocket.close(1000, "ok")
                     retry(g, 500)
                 }

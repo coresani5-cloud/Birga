@@ -1103,6 +1103,13 @@ async def tarmoq_get():
     return tarmoq.last()
 
 
+@app.post("/api/tarmoq/sorov", dependencies=[Depends(auth)])
+async def tarmoq_sorov(body: dict = Body(default={})):
+    from . import tarmoq
+    ips = body.get("ips") or ([body["ip"]] if body.get("ip") else [])
+    return await tarmoq.sorov([str(x) for x in ips][:300])
+
+
 @app.post("/api/tarmoq/skan", dependencies=[Depends(auth)])
 async def tarmoq_skan():
     from . import tarmoq

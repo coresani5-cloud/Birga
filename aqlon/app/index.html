@@ -2504,7 +2504,7 @@ function tqRender(d) {
   box.innerHTML = `<div class="dim">Ofis kompyuteri o'z tarmog'idagi (${esc((d.tarmoq || []).map(n => n + '.x').join(', ') || '—')}) har bir qurilmani va atrofdagi Wi-Fi to'lqinlarini aniqlaydi.
       ${when ? `Oxirgi qidiruv: <b>${esc(when)}</b>${d.soniya ? ` (${d.soniya} s)` : ''}.` : ''}</div>
     <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="tqScan">🔍 Qurilmalarni qidirish</button>
-      <button class="btn sm ghost" data-tqinv="">📲 Telefonni ulash taklifi</button>
+      <button class="btn sm" data-tqask="">📨 Hammasiga ulanish so'rovi</button>
       <input class="input" id="tqFind" placeholder="Qidirish: IP, nom, turi…" style="flex:1;min-width:140px;padding:6px 10px"></div>
     <div id="tqOut" class="small" style="margin-top:6px"></div>
     ${qs.length ? `<div style="margin-top:8px"><b>${qs.length} ta qurilma</b>${yangi ? ` · <span class="badge b-warn">${yangi} ta yangi</span>` : ''} ·
@@ -2514,15 +2514,43 @@ function tqRender(d) {
       <div style="flex:1;min-width:0"><div class="t"><b>${esc(q.ip)}</b> · ${esc(q.turi)}${q.yangi ? ' <span class="badge b-warn">yangi</span>' : ''}${q.mudir_kamera ? ' <span class="badge b-ok">MUDIR kamerasi</span>' : ''}</div>
         <div class="dim ellip">${esc([q.nomi, q.ishlab_chiqaruvchi, q.upnp].filter(Boolean).join(' · ') || 'nomi aniqlanmadi')}</div>
         <div class="dim" style="font-size:11px">${q.mac ? 'MAC ' + esc(q.mac) : ''}${(q.portlar || []).length ? ' · portlar: ' + esc(q.portlar.join(', ')) : ''}${q.onvif ? ' · ONVIF' : ''}</div></div>
-      ${/telefon|android|iphone/.test(q.turi) ? `<button class="btn sm ghost" data-tqinv="${esc(q.ip)}">📲 Ulash</button>` : ''}</div>`).join('')}</div>` : ''}
+      ${!/router|kamera|registrator|printer|shu kompyuter/.test(q.turi) ? `<button class="btn sm ghost" data-tqask="${esc(q.ip)}">📨 So'rov</button>` : ''}</div>`).join('')}</div>` : ''}
     ${wf.length ? `<div style="margin-top:10px"><b>📶 Atrofdagi Wi-Fi tarmoqlari (${wf.length})</b></div><div class="list" style="margin-top:4px">${wf.map(w => `<div class="li"><div style="flex:1;min-width:0">
       <div class="t">${esc(w.nomi)} <span class="dim">· ${esc(w.himoya || '')}</span></div>
       <div class="bar" style="margin-top:4px"><i style="width:${Math.min(100, w.signal || 0)}%"></i></div>
       <div class="dim" style="font-size:11px">signal ${w.signal || 0}% · ${(w.nuqtalar || []).length} ta nuqta${(w.nuqtalar || [])[0]?.kanal ? ' · kanal ' + esc(w.nuqtalar[0].kanal) : ''}</div></div></div>`).join('')}</div>`
       : (d.vaqt ? `<div class="dim" style="margin-top:8px">Wi-Fi tarmoqlari ko'rinmadi (kompyuterda Wi-Fi adapter yo'q yoki o'chiq).</div>` : '')}`;
   $('#tqScan').onclick = tqScan;
-  $$('[data-tqinv]').forEach(b => b.onclick = () => tqInvite(b.dataset.tqinv));
+  $$('[data-tqask]').forEach(b => b.onclick = () => tqAsk(b.dataset.tqask));
   $('#tqFind').oninput = e => { const v = e.target.value.trim().toLowerCase(); document.querySelectorAll('#tqList [data-tq]').forEach(el => el.style.display = !v || el.dataset.tq.includes(v) ? '' : 'none'); };
+}
+// Ulanish so'rovi: kompyuter qurilmaga so'rov yuboradi -> MUDIR ilovasi bor qurilma ekranida kod chiqadi -> rahbar kodni teradi.
+async function tqAsk(ip) {
+  modal(`<h3>📨 Ulanish so'rovi${ip ? ' · ' + esc(ip) : ' · hamma qurilmalar'}</h3><div id="tqaOut" class="small" style="margin-top:8px">⏳ So'rov yuborilmoqda…</div>`);
+  let r;
+  try { r = await api('/api/tarmoq/sorov', { body: { ip: ip || '' } }); } catch (e) { $('#tqaOut').textContent = '⚠️ ' + e.message; return; }
+  const out = $('#tqaOut'); if (!out) return;
+  if (!r.ok) { out.innerHTML = '⚠️ ' + esc(r.error || 'Xato'); return; }
+  const kut = (r.javob_berdi || []).filter(x => x.holat === 'kutmoqda'), ul = (r.javob_berdi || []).filter(x => x.holat === 'ulangan');
+  out.innerHTML = (kut.length ? `<div>✅ So'rov yetib bordi: <b>${kut.map(x => esc(x.nomi || x.model || x.ip) + ' (' + esc(x.ip) + ')').join(', ')}</b>.<br>
+      Telefon ekranida <b>6 belgili kod</b> chiqdi. Kodni shu yerga tering:</div>
+      <div class="row" style="margin-top:10px;gap:8px"><input class="input" id="tqaCode" placeholder="ABC-123" maxlength="8" style="text-transform:uppercase;flex:1">
+        <button class="btn primary" id="tqaPair">Ulash</button></div><div id="tqaRes" style="margin-top:8px"></div>` : '')
+    + (ul.length ? `<div style="margin-top:8px">ℹ️ Allaqachon MUDIR ga ulangan: ${ul.map(x => esc(x.nomi || x.ip)).join(', ')}</div>` : '')
+    + (!kut.length && !ul.length ? `<div>Javob kelmadi. So'rov faqat <b>MUDIR ilovasi o'rnatilgan</b> va shu Wi-Fi ga ulangan qurilmaga yetadi
+        (ilovasiz telefonga tarmoq orqali hech narsa yuborib bo'lmaydi).</div>
+      <div class="dim" style="margin-top:6px">Ilovani bir marta o'rnating — keyin so'rov yuborsangiz kod chiqadi.</div>
+      <button class="btn sm" style="margin-top:8px" id="tqaInst">📲 Ilovani o'rnatish havolasi</button>` : '')
+    + `<div class="row" style="margin-top:12px"><button class="btn sm ghost" id="tqaClose">Yopish</button></div>`;
+  $('#tqaClose').onclick = closeModal;
+  if ($('#tqaInst')) $('#tqaInst').onclick = () => tqInvite(ip);
+  if ($('#tqaPair')) {
+    const go2 = async () => { const res = $('#tqaRes'), code = $('#tqaCode').value.trim(); if (!code) return;
+      res.textContent = '⏳ Ulanmoqda…';
+      try { const p = await api('/api/devices/pair', { body: { code } }); res.innerHTML = `✅ Ulandi: <b>${esc(p.name)}</b> — «Qurilmalar» da ko'rinadi.`; toast('Qurilma ulandi: ' + p.name); }
+      catch (e) { res.textContent = '⚠️ ' + e.message; } };
+    $('#tqaPair').onclick = go2; $('#tqaCode').onkeydown = e => { if (e.key === 'Enter') go2(); }; $('#tqaCode').focus();
+  }
 }
 async function tqInvite(ip) {
   // Telefonga hech narsa majburan o'rnatilmaydi: egasi QR ni ochib, ilovani o'rnatadi va «MUDIR ga ulash» ni bosadi (kodsiz).

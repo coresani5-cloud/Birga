@@ -608,7 +608,7 @@ function renderClient() {
       <div class="addr small">Qo‘shgan: ${esc(userName(c._by))} · ${c.createdAt ? fmtDate(c.createdAt) : ''}</div>
       <div class="row">
         ${BOSS ? '' : `<button class="btn btn-primary js-visit-this" data-id="${esc(c.id)}">📍 Shu yerdaman</button>`}
-        ${hasLoc(c) ? `<a class="btn btn-light" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}">🧭 Yo‘l</a>` : `<button class="btn btn-ok" id="addLocBtn">📍 Joylashuv qo‘shish</button>`}
+        ${hasLoc(c) ? `<a class="btn btn-light" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}">🧭 Yo‘l</a><button class="btn btn-ghost js-unloc" data-id="${esc(c.id)}" title="Belgilangan joyni o‘chirish">🗑️ Joyni o‘chirish</button>` : `<button class="btn btn-ok" id="addLocBtn">📍 Joylashuv qo‘shish</button>`}
         ${BOSS ? '' : `<button class="btn btn-light js-route-toggle" data-id="${esc(c.id)}">${inRoute ? '− Marshrutdan olish' : '＋ Marshrutga'}</button>`}
         <button class="btn btn-light" id="editClient">✏️ Tahrirlash</button>
       </div>
@@ -691,6 +691,36 @@ function addLocation(c) {
     save(p, 'gps');
   };
   $('#alMap').onclick = () => openMapPicker(p => save(p, 'map'), c.name + ' — joyini belgilang');
+}
+/* Joylashuvsiz do'konlar ro'yxati: tanlangan nuqtani shu do'konga ulash */
+function nolocListHTML(ll, limit = 50) {
+  const list = clients().filter(c => !hasLoc(c)).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  if (!list.length) return '';
+  return `<div class="noloc-attach"><div class="small muted" style="margin:10px 0 6px">yoki joylashuvi kiritilmagan do‘konga ulang (${list.length}):</div>
+    <div class="noloc-attach-list">${list.slice(0, limit).map(c => `<button class="na-item js-attach" data-id="${esc(c.id)}" data-lat="${ll.lat}" data-lng="${ll.lng}"><span><b>${esc(c.name)}</b><small>${esc(c.address || c.phone || '')}</small></span><i>📍 Ulash</i></button>`).join('')}</div></div>`;
+}
+function attachLocation(c, p) {
+  if (!c || !p || !isFinite(p.lat) || !isFinite(p.lng)) return;
+  openSheet(`<h2>📍 Joylashuvni ulash</h2><p><b>${esc(c.name)}</b><br><span class="small muted">${esc(c.address || '')}</span></p>
+    <div class="gps-box"><span class="big">📌</span><div><b>${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</b><div class="small muted">Shu nuqta do‘konning joylashuvi sifatida saqlanadi</div></div></div>
+    <button class="btn btn-primary btn-block" id="atOk">✅ Ha, ulash</button><button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Bekor qilish</button>`);
+  $('#atOk').onclick = () => {
+    const cur = client(c.id) || c;
+    putDoc('client', c.id, { ...cur, lat: p.lat, lng: p.lng, address: cur.address || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`, locAt: Date.now(), locBy: p.real ? 'gps' : 'map' });
+    bump(); closeSheet(); toast('📍 Joylashuv ulandi: ' + cur.name); route(true);
+  };
+}
+function removeLocation(c) {
+  if (!c) return;
+  openSheet(`<h2>🗑️ Belgilangan joyni o‘chirish</h2><p><b>${esc(c.name)}</b><br><span class="small muted">${esc(c.address || '')}</span></p>
+    <div class="debt-box warn">Do‘kon va uning tashrif/zakazlari o‘chmaydi — faqat xaritadagi belgisi olib tashlanadi. Keyin yangi joylashuv qo‘shish mumkin.</div>
+    <button class="btn btn-danger btn-block" id="ulOk">Ha, joyni o‘chirish</button><button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Bekor qilish</button>`);
+  $('#ulOk').onclick = () => {
+    const cur = client(c.id) || c;
+    const auto = `${(+cur.lat).toFixed(5)}, ${(+cur.lng).toFixed(5)}`;
+    putDoc('client', c.id, { ...cur, lat: null, lng: null, address: cur.address === auto ? '' : cur.address, locAt: Date.now(), locBy: 'removed' });
+    bump(); closeSheet(); toast('Belgilangan joy o‘chirildi: ' + cur.name); route(true);
+  };
 }
 const canDelClient = c => c && (isMgr() || c._by === me().id);
 function deleteClient(c, goBack) {
@@ -807,13 +837,14 @@ function renderMap() {
   if (typeof L === 'undefined') { $('#map').innerHTML = '<div class="empty">Xarita yuklanmadi</div>'; renderRouteSide(); return; }
   if (!map) {
     const p = pos || CENTER;
+    L.Popup.mergeOptions({ autoPanPaddingTopLeft: L.point(58, 62), autoPanPaddingBottomRight: L.point(10, 54) });   // chap/yuqori tugmalar ostida qolmasin
     map = L.map('map').setView([p.lat, p.lng], 12);
     tiles(map); layer = L.layerGroup().addTo(map);
     const LocCtl = L.Control.extend({ onAdd() { const b = L.DomUtil.create('button', 'btn btn-light btn-sm'); b.innerHTML = '🎯 Men'; b.style.boxShadow = 'var(--shadow)'; b.onclick = e => { e.stopPropagation(); if (pos) map.setView([pos.lat, pos.lng], 16); }; return b; } });
     new LocCtl({ position: 'topright' }).addTo(map);
     map.on('click', e => {
       const ll = e.latlng;
-      L.popup().setLatLng(ll).setContent(`<b>Shu yerga do‘kon qo‘shasizmi?</b><br><span class="small">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</span><div style="margin-top:8px"><button class="btn btn-sm btn-primary" id="mapAddHere">＋ Do‘kon qo‘shish</button></div>`).openOn(map);
+      L.popup({ maxWidth: Math.min(290, innerWidth - 110) }).setLatLng(ll).setContent(`<b>Shu yerga do‘kon qo‘shasizmi?</b><br><span class="small">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</span><div style="margin-top:8px"><button class="btn btn-sm btn-primary" id="mapAddHere">＋ Yangi do‘kon qo‘shish</button></div>${nolocListHTML(ll)}`).openOn(map);
       setTimeout(() => { const b = document.getElementById('mapAddHere'); if (b) b.onclick = () => { map.closePopup(); openNewClient({ lat: ll.lat, lng: ll.lng, real: false, picked: true }); }; }, 0);
     });
   }
@@ -825,7 +856,8 @@ function renderMap() {
     if (!hasLoc(c)) return;
     const m = L.marker([c.lat, c.lng], { icon: pinIcon(color, done ? '✓' : ri >= 0 ? ri + 1 : '•') }).addTo(layer);
     m.bindPopup(`<b>${esc(c.name)}</b><br>${esc(c.address)}<br>📞 ${esc(c.phone)}${c.debt > 0 ? `<br>Qarz: <b style="color:var(--bad)">${money(c.debt)}</b>` : ''}${pos ? '<br>Masofa: ' + fmtDist(distM(pos, c)) : ''}
-      <div style="display:flex;gap:6px;margin-top:8px">${BOSS ? '' : `<button class="btn btn-sm btn-primary js-visit-this" data-id="${esc(c.id)}">📍 Shu yerdaman</button>`}<a class="btn btn-sm btn-ghost" href="#client/${esc(c.id)}">Karta</a></div>`);
+      <div style="display:flex;gap:6px;margin-top:8px">${BOSS ? '' : `<button class="btn btn-sm btn-primary js-visit-this" data-id="${esc(c.id)}">📍 Shu yerdaman</button>`}<a class="btn btn-sm btn-ghost" href="#client/${esc(c.id)}">Karta</a></div>
+      <button class="btn btn-sm btn-ghost js-unloc map-unloc" data-id="${esc(c.id)}">🗑️ Belgilangan joyni o‘chirish</button>`);
     if (ri >= 0) routeLine[ri] = [c.lat, c.lng];
   });
   const pts = routeLine.filter(Boolean); if (pos) pts.unshift([pos.lat, pos.lng]);
@@ -912,6 +944,8 @@ function openNewClient(p, startAfter, noLoc) {
     <h2>🏪 Yangi do‘kon / ishxona</h2>
     ${noLoc && !p ? `<div class="noloc-warn" style="margin-bottom:12px">📍 Joylashuv keyin qo‘shiladi. Hozir faqat ma’lumotlarni kiriting.<div class="row" style="margin-top:8px"><button class="btn btn-sm btn-ghost" id="nc_gps">🎯 Hozir GPS’dan olish</button><button class="btn btn-sm btn-ghost" id="nc_pick">🗺️ Xaritadan</button></div></div>`
       : `<p class="small muted" style="margin-top:0">${p?.picked ? 'Xaritada belgilangan joy' : 'Joylashuv (GPS)'}: <b id="nc_at">${p ? `${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}` : 'yo‘q'}</b> · <a href="#" id="nc_pick">🗺️ xaritadan o‘zgartirish</a></p>`}
+    ${p && !noLoc ? nolocListHTML(p).replace('yoki joylashuvi kiritilmagan do‘konga ulang', 'Do‘kon bazada bor, lekin joylashuvi yo‘qmi? Shu nuqtani ulang') : ''}
+    ${p && !noLoc && clients().some(c => !hasLoc(c)) ? '<div class="divider">yoki yangi do‘kon</div>' : ''}
     <div class="field"><label>Do‘kon nomi *</label><input class="input" id="nc_name" placeholder="Masalan: Santexnika markazi"></div>
     <div class="field"><label>Egasi / mas’ul shaxs</label><input class="input" id="nc_owner" placeholder="Ism familiya"></div>
     <div class="field"><label>Telefon</label><input class="input" id="nc_phone" type="tel" placeholder="+998 __ ___ __ __"></div>
@@ -923,6 +957,12 @@ function openNewClient(p, startAfter, noLoc) {
   const keepVals = () => ['name', 'owner', 'phone', 'addr', 'type'].map(k => $('#nc_' + k).value);
   const reopen = (np, keep) => { openNewClient(np, startAfter); ['name', 'owner', 'phone', 'addr', 'type'].forEach((k, i) => $('#nc_' + k).value = keep[i]); };
   $('#nc_pick').onclick = e => { e.preventDefault(); const keep = keepVals(); openMapPicker(np => reopen(np, keep), 'Do‘kon joyini belgilang', p); };
+  $$('#sheet .js-attach').forEach(b => b.onclick = e => {
+    e.stopPropagation(); const c = client(b.dataset.id); if (!c || !p) return;
+    putDoc('client', c.id, { ...c, lat: +p.lat, lng: +p.lng, address: c.address || `${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}`, locAt: Date.now(), locBy: p.real ? 'checkin' : 'map' }); bump();
+    toast('📍 Joylashuv ulandi: ' + c.name);
+    if (startAfter) selectShop(c.id, { ...p, real: false }, 0); else { closeSheet(); route(true); }
+  });
   const ng = $('#nc_gps'); if (ng) ng.onclick = async () => { const keep = keepVals(); const np = await getFreshPos(); if (np?.real) reopen(np, keep); else toast('GPS topilmadi'); };
   $('#nc_save').onclick = () => {
     const name = $('#nc_name').value.trim(); if (!name) return toast('Do‘kon nomini kiriting');
@@ -1618,11 +1658,13 @@ function tick() {
 }
 
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-close],.js-checkin,.js-visit-this,.js-route-toggle,[data-fly],[data-up],[data-rm],#logoutBtn');
+  const t = e.target.closest('[data-close],.js-checkin,.js-visit-this,.js-unloc,.js-attach,.js-route-toggle,[data-fly],[data-up],[data-rm],#logoutBtn');
   if (!t) return;
   if (t.matches('#logoutBtn')) return logout();
   if (t.matches('[data-close]')) return closeSheet();
   if (t.matches('.js-checkin')) return openCheckin();
+  if (t.matches('.js-unloc')) { map?.closePopup(); return removeLocation(client(t.dataset.id)); }
+  if (t.matches('.js-attach')) { map?.closePopup(); return attachLocation(client(t.dataset.id), { lat: +t.dataset.lat, lng: +t.dataset.lng, real: false, picked: true }); }
   if (t.matches('.js-visit-this')) { if (BOSS) return; if (L0.active) { location.hash = '#visit'; return toast('Avval joriy tashrifni yakunlang'); } return getFreshPos().then(p => { const c = client(t.dataset.id); if (c) selectShop(c.id, p, p ? distM(p, c) : null); }); }
   if (t.matches('.js-route-toggle')) { const ids = routeIds(), i = ids.indexOf(t.dataset.id); i >= 0 ? ids.splice(i, 1) : ids.push(t.dataset.id); setRoute(ids); toast(i >= 0 ? 'Marshrutdan olindi' : 'Marshrutga qo‘shildi'); return route(true); }
   if (t.matches('[data-up]')) { const i = +t.dataset.up, a = routeIds(); if (i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; setRoute(a); renderMap(); } return; }

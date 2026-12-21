@@ -515,3 +515,13 @@ img[data-zoom]{cursor:zoom-in}
 .item .r{min-width:0}
 .noloc-btn{max-width:100%;white-space:normal;text-align:left}
 @media (max-width:780px){ .client-grid{grid-template-columns:minmax(0,1fr)} }
+
+/* Joylashuvsiz do'konga nuqtani ulash ro'yxati + xaritada joyni o'chirish */
+.noloc-attach-list{max-height:210px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding-right:2px}
+.na-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:9px 11px;border-radius:12px;border:1px solid rgba(95,176,255,.22);background:rgba(25,81,252,.10);color:#e8f1ff;cursor:pointer;font:inherit}
+.na-item:hover{background:rgba(25,81,252,.22)}
+.na-item span{min-width:0;display:flex;flex-direction:column}
+.na-item b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.na-item small{font-size:11.5px;color:#9fb3d9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.na-item i{font-style:normal;font-size:12px;font-weight:600;color:#7ec3ff;white-space:nowrap}
+.map-unloc{width:100%;margin-top:6px;color:#ff9b9b !important;border-color:rgba(255,107,107,.35) !important}

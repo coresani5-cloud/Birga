@@ -147,6 +147,62 @@ function visitMsg(v) {
   return L.join('\n');
 }
 
+// --- Audio: brauzer (Chrome/Android) yozgan WebM/Opus → Telegram ovozli xabari uchun OGG/Opus (qayta kodlamasdan, faqat konteyner) ---
+const CRC_T = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let r = i << 24; for (let j = 0; j < 8; j++) r = r & 0x80000000 ? (r << 1) ^ 0x04C11DB7 : r << 1; t[i] = r >>> 0; } return t; })();
+function oggCrc(b) { let c = 0; for (let i = 0; i < b.length; i++) c = ((c << 8) ^ CRC_T[((c >>> 24) ^ b[i]) & 255]) >>> 0; return c; }
+function opusSamples(p) {
+  if (!p.length) return 0;
+  const toc = p[0], cfg = toc >> 3, c = toc & 3;
+  const dur = cfg < 12 ? [480, 960, 1920, 2880][cfg & 3] : cfg < 16 ? [480, 960][cfg & 1] : [120, 240, 480, 960][cfg & 3];
+  const n = c === 0 ? 1 : c < 3 ? 2 : (p[1] || 0) & 63;
+  return n * dur;
+}
+function webmToOgg(buf) {
+  const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const MASTER = new Set([0x1A45DFA3, 0x18538067, 0x1F43B675, 0x1654AE6B, 0xAE, 0xA0, 0xE1]);
+  const vint = (i, keep) => { const b = u[i]; if (b === undefined || b === 0) return null; let len = 1, m = 0x80; while (!(b & m)) { m >>= 1; len++; } if (len > 8) return null;
+    let v = keep ? b : b & (m - 1), allOnes = (b & (m - 1)) === m - 1; for (let k = 1; k < len; k++) { v = v * 256 + u[i + k]; if (u[i + k] !== 255) allOnes = false; } return { v, len, unknown: !keep && allOnes }; };
+  let i = 0, head = null, channels = 1; const packets = [];
+  while (i < u.length) {
+    const id = vint(i, true); if (!id) break; const sz = vint(i + id.len, false); if (!sz) break;
+    const start = i + id.len + sz.len;
+    if (MASTER.has(id.v)) { i = start; continue; }
+    const end = sz.unknown ? u.length : Math.min(u.length, start + sz.v);
+    if (id.v === 0x63A2) head = u.slice(start, end);
+    else if (id.v === 0x9F) { let v = 0; for (let k = start; k < end; k++) v = v * 256 + u[k]; channels = v || 1; }
+    else if (id.v === 0xA3 || id.v === 0xA1) {
+      const tn = vint(start, false); if (tn) { const fl = u[start + tn.len + 2]; if (!(fl & 0x06)) packets.push(u.slice(start + tn.len + 3, end)); }
+    }
+    i = end;
+  }
+  if (!packets.length) return null;
+  if (!head || String.fromCharCode(...head.slice(0, 8)) !== 'OpusHead') {
+    head = new Uint8Array(19); head.set([79, 112, 117, 115, 72, 101, 97, 100, 1, channels]); new DataView(head.buffer).setUint32(12, 48000, true);
+  }
+  const tags = new Uint8Array([...'OpusTags'].map(c => c.charCodeAt(0)).concat([5, 0, 0, 0, 69, 108, 99, 104, 105, 0, 0, 0, 0]));
+  const serial = (Math.random() * 2 ** 32) >>> 0; const pages = []; let seq = 0;
+  const page = (pk, granule, type) => {
+    const lace = []; for (const p of pk) { let n = p.length; while (n >= 255) { lace.push(255); n -= 255; } lace.push(n); }
+    const data = pk.reduce((s, p) => s + p.length, 0), out = new Uint8Array(27 + lace.length + data), dv = new DataView(out.buffer);
+    out.set([79, 103, 103, 83, 0, type]); dv.setUint32(6, granule % 2 ** 32, true); dv.setUint32(10, Math.floor(granule / 2 ** 32), true);
+    dv.setUint32(14, serial, true); dv.setUint32(18, seq++, true); out[26] = lace.length; out.set(lace, 27);
+    let o = 27 + lace.length; for (const p of pk) { out.set(p, o); o += p.length; }
+    dv.setUint32(22, oggCrc(out), true); pages.push(out);
+  };
+  page([head], 0, 2); page([tags], 0, 0);
+  let gran = 0, cur = [], segs = 0;
+  packets.forEach((p, k) => {
+    const ls = Math.floor(p.length / 255) + 1;
+    if (cur.length && segs + ls > 255) { page(cur, gran, 0); cur = []; segs = 0; }
+    cur.push(p); segs += ls; gran += opusSamples(p);
+    if (k === packets.length - 1) page(cur, gran, 4);
+    else if (cur.length >= 50) { page(cur, gran, 0); cur = []; segs = 0; }
+  });
+  const tot = pages.reduce((s, p) => s + p.length, 0), res = new Uint8Array(tot); let o = 0;
+  for (const p of pages) { res.set(p, o); o += p.length; }
+  return res;
+}
+
 async function sendOrders(db, list, agent) {
   const cfg = await tgCfg(db);
   const to = (cfg?.token && cfg.subs) || [];
@@ -184,7 +240,8 @@ async function sendOrders(db, list, agent) {
     }
     // Audio izohlar: ovozli xabar sifatida, bo'lmasa fayl sifatida
     for (const [i, a] of (v.audios || []).slice(0, 5).entries()) {
-      const b = await mediaBlob(db, a.key); if (!b) continue;
+      let b = await mediaBlob(db, a.key); if (!b) continue;
+      if (/webm/.test(b.type)) { try { const ogg = webmToOgg(new Uint8Array(await b.arrayBuffer())); if (ogg) b = new Blob([ogg], { type: 'audio/ogg' }); } catch (e) {} }
       const capA = `🎙 ${o.clientName || 'Do‘kon'} — audio izoh${(v.audios.length > 1) ? ' ' + (i + 1) : ''}`;
       let fid = null, kind = null;
       for (const s of to) {

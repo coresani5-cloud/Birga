@@ -84,9 +84,15 @@ def _clear(ip: str, who: str = ""):
     _fails.pop(f"login:{ip}:{who.strip().lower()}", None)
 
 
+def _eq(a: str, b: str) -> bool:
+    """Doimiy vaqtli taqqoslash. Baytlarda solishtiriladi: hmac.compare_digest(str, str) ASCII bo'lmagan belgida
+    TypeError beradi (kalitda g'alati belgi bo'lsa 401 o'rniga 500 chiqardi)."""
+    return hmac.compare_digest(str(a).encode("utf-8"), str(b).encode("utf-8"))
+
+
 def _token_ok(tok: str) -> bool:
     from . import account
-    return bool(tok) and (hmac.compare_digest(tok, settings.boss_token) or account.session_ok(tok))
+    return bool(tok) and (_eq(tok, settings.boss_token) or account.session_ok(tok))
 
 
 def auth(request: Request, authorization: str = Header(default="")):
@@ -150,7 +156,7 @@ async def login(body: dict, request: Request):
         _clear(ip, who)
         tok = account.new_session(request.headers.get("user-agent", ""))
         return {"ok": True, "token": tok, "email": account.get()["email"], "owner": settings.owner}
-    if not body.get("token") or not hmac.compare_digest(str(body.get("token")), settings.boss_token):
+    if not body.get("token") or not _eq(str(body.get("token")), settings.boss_token):
         _fail(ip, who)
         raise HTTPException(401, "Kalit noto'g'ri")
     _clear(ip, who)

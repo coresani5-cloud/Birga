@@ -48,6 +48,13 @@ def test_stale_token_requests_do_not_block_login():
     assert c.post("/api/login", json={"token": "xato"}).status_code == 401      # 429 emas
 
 
+def test_login_non_ascii_token_is_401_not_500():
+    api._fails.clear()
+    c = TestClient(app)
+    assert c.post("/api/login", json={"token": "noto'g'ri-kalitʻ"}).status_code == 401
+    assert c.post("/api/login", json={"token": "парол"}).status_code == 401
+
+
 def test_login_success_clears_failures():
     api._fails.clear()
     c = TestClient(app)

@@ -525,3 +525,21 @@ img[data-zoom]{cursor:zoom-in}
 .na-item small{font-size:11.5px;color:#9fb3d9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .na-item i{font-style:normal;font-size:12px;font-weight:600;color:#7ec3ff;white-space:nowrap}
 .map-unloc{width:100%;margin-top:6px;color:#ff9b9b !important;border-color:rgba(255,107,107,.35) !important}
+
+/* Zakaz bosqichlari (Yuborildi → Qabul → Tayyorlanmoqda → Yo'lda → Yetib bordi) */
+.b-warn{background:rgba(245,158,11,.16);color:#fcd27b;border-color:rgba(245,158,11,.35)}
+.b-ship{background:rgba(56,189,248,.16);color:#8fdcff;border-color:rgba(56,189,248,.35)}
+.b-done{background:rgba(34,197,94,.22);color:#a6f4c5;border-color:rgba(34,197,94,.45)}
+.b-bad{background:rgba(239,68,68,.16);color:#ffb0b0;border-color:rgba(239,68,68,.4)}
+.stepper{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:12px;position:relative}
+.stepper::before{content:'';position:absolute;left:10%;right:10%;top:15px;height:2px;background:rgba(95,176,255,.18)}
+.stp{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;position:relative;min-width:0}
+.stp .dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:#0d1e4d;border:1.5px solid rgba(95,176,255,.25);color:#7f93bd;filter:grayscale(1);opacity:.75}
+.stp .lb{font-size:10.5px;line-height:1.15;color:#7f93bd;overflow-wrap:anywhere}
+.stp .tm{font-size:9.5px;color:#9fb3d9}
+.stp.done .dot{background:#16a34a;border-color:#22c55e;color:#fff;filter:none;opacity:1;font-weight:700}
+.stp.done .lb{color:#bfe9cf}
+.stp.cur .dot{background:linear-gradient(135deg,#1951fc,#3781fc);border-color:#7ec3ff;filter:none;opacity:1;box-shadow:0 0 0 4px rgba(55,129,252,.22),0 0 18px rgba(55,129,252,.55)}
+.stp.cur .lb{color:#fff;font-weight:700}
+.stepper.cx .stp .dot{background:#3a1420;border-color:rgba(239,68,68,.4)}
+.st-btns{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-bottom:6px}

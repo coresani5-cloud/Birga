@@ -97,7 +97,10 @@ const BASE_PRODUCTS = [
 ];
 const RESULTS = ['Buyurtma olindi', 'Qayta kelish kerak', 'Egasi yo‘q edi', 'Do‘kon yopiq', 'Rad etdi', 'Faqat to‘lov oldim'];
 const COMPETITORS = ['Narxi arzonroq', 'Yetkazib berish tezroq', 'Kreditga beradi', 'Aksiyalari ko‘p', 'Sifati yaxshiroq'];
-const ORDER_ST = { new: { t: 'Yangi', c: 'b-or' }, handed: { t: 'Korxonaga topshirildi', c: 'b-navy' }, accepted: { t: 'Qabul qilindi', c: 'b-ok' } };
+const ORDER_ST = { new: { t: 'Yangi', c: 'b-or' }, handed: { t: '📤 Yuborildi', c: 'b-navy' }, accepted: { t: '✅ Qabul qilindi', c: 'b-ok' }, processing: { t: '⚙️ Tayyorlanmoqda', c: 'b-warn' }, shipping: { t: '🚚 Yo‘lda', c: 'b-ship' }, delivered: { t: '🏁 Yetib bordi', c: 'b-done' }, cancelled: { t: '❌ Bekor qilindi', c: 'b-bad' } };
+// Zakaz bosqichlari (botdagi tugmalar bilan bir xil)
+const STAGES = [['handed', '📤', 'Yuborildi'], ['accepted', '✅', 'Qabul qilindi'], ['processing', '⚙️', 'Tayyorlanmoqda'], ['shipping', '🚚', 'Yo‘lda'], ['delivered', '🏁', 'Yetib bordi']];
+const IN_WORK = ['accepted', 'processing', 'shipping'];
 
 /* ================= Rejim: agent ilovasi yoki boshliq paneli (/boshliq) ================= */
 const BOSS = /^\/boshliq/.test(location.pathname);
@@ -249,6 +252,7 @@ async function sync() {
     let more = true, changed = false;
     while (more) {
       const r = await api('/api/sync?since=' + C.since);
+      for (const d of r.docs) if (d.kind === 'order' && !BOSS && d.user_id === me()?.id) { const prev = C.docs.order?.[d.id]?.data?.status; if (prev && prev !== d.data?.status && ORDER_ST[d.data?.status] && !['new', 'draft', 'handed'].includes(d.data.status)) toast(`🧾 ${d.data.clientName || 'Zakaz'}: ${ORDER_ST[d.data.status].t}`); }
       for (const d of r.docs) { (C.docs[d.kind] ||= {})[d.id] = { data: d.data, user_id: d.user_id, updated: d.updated, deleted: !!d.deleted }; changed = true; }
       C.users = r.users; C.pings = r.pings; C.since = r.now; more = r.more;
       if (r.settings && JSON.stringify(r.settings) !== JSON.stringify(C.settings || {})) { C.settings = r.settings; refreshTiles(); }
@@ -1340,6 +1344,15 @@ function statGo(k) {
     <button class="btn btn-ghost btn-block" data-close style="margin-top:10px">Yopish</button>`);
 }
 document.addEventListener('click', e => { const st = e.target.closest('.stat[data-go]'); if (st) statGo(st.dataset.go); });
+function stepperHTML(o) {
+  if (o.status === 'new' || o.status === 'draft') return '';
+  const H = o.history || [], ci = STAGES.findIndex(x => x[0] === o.status), cx = o.status === 'cancelled';
+  const at = k => { const h = [...H].reverse().find(x => x.s === k); return h ? h.at : k === 'handed' ? o.handedAt : k === 'accepted' ? o.acceptedAt : null; };
+  const lastBy = [...H].reverse().find(x => x.s === o.status)?.by || (o.status === 'accepted' ? o.acceptedBy : '');
+  return `<div class="stepper ${cx ? 'cx' : ''}">${STAGES.map(([k, e, t], i) => { const st = cx ? (at(k) ? 'done' : '') : i < ci ? 'done' : i === ci ? 'cur' : ''; const w = at(k);
+    return `<div class="stp ${st}"><span class="dot">${st === 'done' ? '✓' : e}</span><span class="lb">${t}</span>${w && st ? `<span class="tm">${fmtTime(w)}${isToday(w) ? '' : ' · ' + fmtDate(w)}</span>` : ''}</div>`; }).join('')}</div>
+    ${cx ? `<div class="small" style="color:var(--bad);margin-top:6px">❌ Zakaz bekor qilindi${lastBy ? ' · ' + esc(lastBy) : ''}</div>` : lastBy && o.status !== 'handed' ? `<div class="small muted" style="margin-top:4px">Oxirgi o‘zgartirgan: ${esc(lastBy)}</div>` : ''}`;
+}
 function orderCardHTML(o, compact) {
   const st = ORDER_ST[o.status] || ORDER_ST.new;
   const groups = brands().map(b => ({ b, items: o.items.filter(i => (i.brand || 'Sanicore') === b.id) })).filter(g => g.items.length);
@@ -1351,10 +1364,10 @@ function orderCardHTML(o, compact) {
     ${groups.map(g => `<div class="sel-brand"><span class="brand-chip" style="background:${g.b.color}">${esc(g.b.name)}</span></div>` +
       g.items.map(i => `<div class="cart-line"><span>${esc(i.name)}${i.sku ? `<span class="small muted"> · ${esc(i.sku)}</span>` : ''}${i.note ? `<div class="small item-note">💬 ${esc(i.note)}</div>` : ''}</span><b style="white-space:nowrap">${qtyFmt(i.qty)} ${unitFmt(i.unit)}</b></div>`).join('')).join('')}
     ${o.note ? `<div class="small" style="margin-top:6px">💬 ${esc(o.note)}</div>` : ''}
-    ${o.handedAt ? `<div class="small muted" style="margin-top:6px">Topshirildi: ${fmtDate(o.handedAt)} ${fmtTime(o.handedAt)}${o.acceptedAt ? ` · Qabul: ${fmtDate(o.acceptedAt)} ${fmtTime(o.acceptedAt)} (${esc(o.acceptedBy || '')})` : ''}</div>` : ''}
+    ${stepperHTML(o)}
     ${compact ? '' : `<div class="row" style="margin-top:10px">
       ${canHand ? `<button class="btn btn-sm btn-navy" data-hand="${esc(o.id)}">📦 Korxonaga topshirdim</button>` : ''}
-      ${isMgr() && o.status !== 'accepted' ? `<button class="btn btn-sm btn-ok" data-accept="${esc(o.id)}">✅ Qabul qilindi</button>` : ''}
+      ${isMgr() && o.status !== 'new' ? `<div class="st-btns">${STAGES.slice(1).map(([k, e, t]) => `<button class="btn btn-sm ${o.status === k ? 'btn-ok' : 'btn-ghost'}" data-ost="${k}" data-oid="${esc(o.id)}">${e} ${t}</button>`).join('')}<button class="btn btn-sm ${o.status === 'cancelled' ? 'btn-danger' : 'btn-ghost'}" data-ost="cancelled" data-oid="${esc(o.id)}">❌ Bekor</button></div>` : ''}
       ${o.status === 'new' && (o._by === me().id || isMgr()) ? `<button class="btn btn-sm btn-ghost" data-odel="${esc(o.id)}">🗑️</button>` : ''}
       <button class="btn btn-sm btn-ghost" data-ocopy="${esc(o.id)}">📋 Nusxa</button>
       <a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent('Elchi zakaz')}&text=${encodeURIComponent(orderText(o))}">✈️ Telegram</a></div>`}
@@ -1365,8 +1378,10 @@ function renderOrders() {
   const el = $('#view-orders');
   let list = orders();
   if (!isMgr()) list = list.filter(o => o._by === me().id); else if (ordAgent) list = list.filter(o => o._by === ordAgent);
-  const counts = { new: 0, handed: 0, accepted: 0 }; list.forEach(o => counts[o.status] = (counts[o.status] || 0) + 1);
-  let shown = (ordF === 'all' ? list : list.filter(o => o.status === ordF)).filter(o => !ordToday || isToday(o.date));
+  const grp = o => IN_WORK.includes(o.status) ? 'work' : o.status;
+  const counts = { new: 0, handed: 0, work: 0, delivered: 0 }; list.forEach(o => counts[grp(o)] = (counts[grp(o)] || 0) + 1);
+  if (ordF === 'accepted') ordF = 'work';
+  let shown = (ordF === 'all' ? list : list.filter(o => grp(o) === ordF)).filter(o => !ordToday || isToday(o.date));
   if (ordQ) shown = shown.filter(o => (o.clientName + ' ' + o.items.map(i => i.name + ' ' + i.sku).join(' ')).toLowerCase().includes(ordQ));
   shown.sort((a, b) => b.date - a.date);
   // Yig'ma ro'yxat (ombor uchun)
@@ -1375,7 +1390,7 @@ function renderOrders() {
   const agents = C.users.filter(u => u.role === 'agent' || orders().some(o => o._by === u.id));
   el.innerHTML = `
     <div class="ord-top">
-      <div class="chip-row" id="ordTabs">${[['new', 'Yangi'], ['handed', 'Topshirilgan'], ['accepted', 'Qabul'], ['all', 'Barchasi']].map(([k, t]) => `<span class="chip ${ordF === k ? 'on' : ''}" data-f="${k}">${t}${k !== 'all' && counts[k] ? ' · ' + counts[k] : ''}</span>`).join('')}</div>
+      <div class="chip-row" id="ordTabs">${[['new', 'Yangi'], ['handed', '📤 Yuborilgan'], ['work', '⚙️ Jarayonda'], ['delivered', '🏁 Yetib bordi'], ['all', 'Barchasi']].map(([k, t]) => `<span class="chip ${ordF === k ? 'on' : ''}" data-f="${k}">${t}${k !== 'all' && counts[k] ? ' · ' + counts[k] : ''}</span>`).join('')}</div>
       <a href="#catalog" class="btn btn-sm btn-ghost ord-cat" title="Katalog">📚<span class="oc-t"> Katalog</span></a>
     </div>
     ${ordToday ? '<div style="margin:-4px 0 10px"><span class="chip on" id="ordTodayX" style="cursor:pointer">📅 Faqat bugungi zakazlar ✕</span></div>' : ''}
@@ -1407,7 +1422,13 @@ function renderOrders() {
 }
 function bindOrderButtons(root) {
   $$('[data-hand]', root).forEach(b => b.onclick = () => { const o = getDoc('order', b.dataset.hand); putDoc('order', o.id, { ...o, status: 'handed', handedAt: Date.now() }); bump(); route(true); toast(C.settings?.tgbot?.subs?.length ? 'Topshirildi — Telegram orqali yuborildi' : 'Topshirildi'); });
-  $$('[data-accept]', root).forEach(b => b.onclick = () => { const o = getDoc('order', b.dataset.accept); putDoc('order', o.id, { ...o, status: 'accepted', handedAt: o.handedAt || Date.now(), acceptedAt: Date.now(), acceptedBy: me().name }); bump(); route(true); toast('Qabul qilindi'); });
+  $$('[data-ost]', root).forEach(b => b.onclick = () => {
+    const o = getDoc('order', b.dataset.oid), k = b.dataset.ost; if (!o || o.status === k) return;
+    if (k === 'cancelled' && !confirm('Zakaz bekor qilinsinmi?')) return;
+    const now = Date.now();
+    putDoc('order', o.id, { ...o, status: k, statusAt: now, handedAt: o.handedAt || now, ...(k === 'accepted' && !o.acceptedAt ? { acceptedAt: now, acceptedBy: me().name } : {}), history: [...(o.history || []), { s: k, at: now, by: me().name }] });
+    bump(); route(true); toast(ORDER_ST[k].t);
+  });
   $$('[data-odel]', root).forEach(b => b.onclick = () => { const o = getDoc('order', b.dataset.odel); if (!confirm('Zakaz o‘chirilsinmi?')) return; putDoc('order', o.id, o, true); bump(); route(true); });
   $$('[data-ocopy]', root).forEach(b => b.onclick = () => copyText(orderText(getDoc('order', b.dataset.ocopy))));
 }

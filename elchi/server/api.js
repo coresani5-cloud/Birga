@@ -101,12 +101,12 @@ async function tgHandle(cfg, msg) {
 async function tgSetup(db, cfg, origin) {
   if (!cfg.bot) { const r = await tg(cfg.token, 'getMe'); if (r.ok) cfg.bot = r.result.username; else return { error: r.description || 'token xato' }; }
   const url = origin + '/api/tghook';
-  if (cfg.hook !== url) {
+  if (cfg.hook !== url || cfg.hookv !== 2) {
     await tg(cfg.token, 'deleteWebhook', {});
-    const up = await tg(cfg.token, 'getUpdates', { limit: 100, allowed_updates: ['message'] });
+    const up = await tg(cfg.token, 'getUpdates', { limit: 100, allowed_updates: ['message', 'callback_query'] });
     for (const u of up.result || []) await tgHandle(cfg, u.message);
-    const w = await tg(cfg.token, 'setWebhook', { url, secret_token: await hookSecret(cfg.token), allowed_updates: ['message'], drop_pending_updates: true });
-    if (w.ok) cfg.hook = url;
+    const w = await tg(cfg.token, 'setWebhook', { url, secret_token: await hookSecret(cfg.token), allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
+    if (w.ok) { cfg.hook = url; cfg.hookv = 2; }
   }
   await saveCfg(db, cfg);
   return { ok: true };
@@ -262,6 +262,47 @@ async function tgVisitMedia(db, cfg, to, v, shop) {
 }
 const tgTo = cfg => (cfg?.token && cfg.subs) || [];
 
+// --- Zakaz bosqichlari: botdagi tugmalar va ilovada bir xil ---
+const STAGES = [['handed', '📤', 'Yuborildi'], ['accepted', '✅', 'Qabul qilindi'], ['processing', '⚙️', 'Tayyorlanmoqda'], ['shipping', '🚚', 'Yo‘lda'], ['delivered', '🏁', 'Yetib bordi']];
+const ST_ALL = new Set([...STAGES.map(x => x[0]), 'cancelled']);
+const stName = k => k === 'cancelled' ? '❌ Bekor qilindi' : (STAGES.find(x => x[0] === k) || ['', '', k]).slice(1).join(' ');
+const tme = t => { const d = new Date(t + 5 * 3600e3).toISOString(); return d.slice(8, 10) + '.' + d.slice(5, 7) + ' ' + d.slice(11, 16); };
+function statusMsg(o) {
+  const cur = o.status, ci = STAGES.findIndex(x => x[0] === cur), H = o.history || [];
+  const when = k => { const h = [...H].reverse().find(x => x.s === k); return h ? ` — ${tme(h.at)}${h.by ? ' · ' + tgEsc(h.by) : ''}` : ''; };
+  const lines = STAGES.map(([k, e, t], i) => cur === 'cancelled' ? `▫️ ${t}${when(k)}` : i < ci ? `✔️ ${t}${when(k)}` : i === ci ? `${e} <b>${t}</b>${when(k)}` : `▫️ ${t}`);
+  if (cur === 'cancelled') lines.push(`❌ <b>Bekor qilindi</b>${when('cancelled')}`);
+  return `📦 <b>Zakaz holati</b> — ${tgEsc(o.clientName || 'Do‘kon')}\n🚶 ${tgEsc(o.agentName || '')}\n\n${lines.join('\n')}\n\n<i>Holatni o‘zgartirish uchun tugmani bosing</i>`;
+}
+function statusKb(id, cur) {
+  const b = (k, t) => ({ text: (k === cur ? '● ' : '') + t, callback_data: `os:${id}:${k}` });
+  const s = STAGES.slice(1);
+  return { inline_keyboard: [[b(s[0][0], s[0][1] + ' ' + s[0][2]), b(s[1][0], s[1][1] + ' ' + s[1][2])], [b(s[2][0], s[2][1] + ' ' + s[2][2]), b(s[3][0], s[3][1] + ' ' + s[3][2])], [b('cancelled', '❌ Bekor qilish')]] };
+}
+// Bot xabarlaridagi holat kartasini yangilaydi (barcha qabul qiluvchilarda)
+async function tgRefreshStatus(cfg, id, o) {
+  if (!cfg?.token) return;
+  for (const [chat, mid] of o.tgMsgs || []) await tg(cfg.token, 'editMessageText', { chat_id: chat, message_id: mid, text: statusMsg(o), parse_mode: 'HTML', reply_markup: statusKb(id, o.status) });
+}
+// Botdagi tugma bosildi: zakaz holatini o'zgartiradi
+async function tgCallback(db, cfg, q) {
+  const ans = text => tg(cfg.token, 'answerCallbackQuery', { callback_query_id: q.id, text });
+  const m = /^os:([A-Za-z0-9_-]{1,60}):([a-z]+)$/.exec(q.data || '');
+  if (!m || !ST_ALL.has(m[2])) return ans('Noma’lum tugma');
+  const sub = (cfg.subs || []).find(x => x.id === q.from?.id);
+  if (!sub) return ans('Sizga ruxsat yo‘q. Avval botga /start yuboring');
+  const r = await db.prepare("SELECT data FROM docs WHERE kind = 'order' AND id = ? AND deleted = 0").bind(m[1]).first();
+  if (!r) return ans('Zakaz topilmadi (o‘chirilgan bo‘lishi mumkin)');
+  const o = JSON.parse(r.data);
+  if (o.status === m[2]) { await tgRefreshStatus(cfg, m[1], o); return ans('Holat allaqachon: ' + stName(m[2])); }
+  const now = Date.now(), by = [q.from.first_name, q.from.last_name].filter(Boolean).join(' ') || sub.name || 'Telegram';
+  o.status = m[2]; o.statusAt = now; o.history = [...(o.history || []), { s: m[2], at: now, by }];
+  if (m[2] === 'accepted' && !o.acceptedAt) { o.acceptedAt = now; o.acceptedBy = by; }
+  await db.prepare("UPDATE docs SET data = ?, updated = ? WHERE kind = 'order' AND id = ?").bind(JSON.stringify(o), now, m[1]).run();
+  await tgRefreshStatus(cfg, m[1], o);
+  return ans(stName(m[2]));
+}
+
 async function sendOrders(db, list, agent) {
   const cfg = await tgCfg(db), to = tgTo(cfg);
   if (!to.length) return 0;
@@ -270,6 +311,17 @@ async function sendOrders(db, list, agent) {
     const v = await getDoc(db, 'visit', o.visitId), cl = await getDoc(db, 'client', o.clientId);
     n += await tgText(cfg, to, orderMsg(o, agent) + visitMsg(v, cl));
     if (v) await tgVisitMedia(db, cfg, to, v, o.clientName);
+    if (!o.id) continue;
+    // Eng pastida: holat kartasi va bosqich tugmalari
+    const msgs = [];
+    for (const s of to) {
+      const r = await tg(cfg.token, 'sendMessage', { chat_id: s.id, text: statusMsg(o), parse_mode: 'HTML', reply_markup: statusKb(o.id, o.status) });
+      if (r.ok) msgs.push([s.id, r.result.message_id]);
+    }
+    if (msgs.length) {
+      const cur = await db.prepare("SELECT data FROM docs WHERE kind = 'order' AND id = ?").bind(o.id).first();
+      if (cur) { const d = JSON.parse(cur.data); d.tgMsgs = msgs; await db.prepare("UPDATE docs SET data = ? WHERE kind = 'order' AND id = ?").bind(JSON.stringify(d), o.id).run(); }
+    }
   }
   return n;
 }
@@ -368,6 +420,7 @@ async function handleApi(req, env, path) {
     const cfg = await tgCfg(db);
     if (!cfg?.token || req.headers.get('x-telegram-bot-api-secret-token') !== (await hookSecret(cfg.token))) return err('Ruxsat yo‘q', 403);
     const u = await req.json().catch(() => ({}));
+    if (u.callback_query) { try { await tgCallback(db, cfg, u.callback_query); } catch (e) {} return json({ ok: true }); }
     if (await tgHandle(cfg, u.message)) await saveCfg(db, cfg);
     return json({ ok: true });
   }
@@ -423,7 +476,7 @@ async function handleApi(req, env, path) {
     const { results: pings } = await db.prepare('SELECT * FROM pings').all();
     const { results: st } = await db.prepare('SELECT k, v FROM settings').all();
     const settings = Object.fromEntries(st.map(r => [r.k, JSON.parse(r.v)]));
-    if (settings.tgbot?.token && (!settings.tgbot.hook || !settings.tgbot.bot) && !(settings.tgbot.tried > now - 60000)) {
+    if (settings.tgbot?.token && (!settings.tgbot.hook || !settings.tgbot.bot || settings.tgbot.hookv !== 2) && !(settings.tgbot.tried > now - 60000)) {
       // Token bazaga qo'yilgan, bot hali sozlanmagan — ilova sinxronlanganda bir urinish (daqiqada 1)
       settings.tgbot.tried = now;
       await tgSetup(db, settings.tgbot, new URL(req.url).origin);
@@ -435,22 +488,33 @@ async function handleApi(req, env, path) {
   if (path === '/api/docs' && m === 'POST') {
     const list = await req.json();
     if (!Array.isArray(list) || list.length > 200) return err('Noto‘g‘ri so‘rov');
-    const now = Date.now(); const st = []; const out = []; const handed = []; const visitsNew = [];
+    const now = Date.now(); const st = []; const out = []; const handed = []; const visitsNew = []; const stChanged = [];
     for (const d of list) {
       if (!d || !KINDS.has(d.kind) || typeof d.id !== 'string' || d.id.length > 80) return err('Noto‘g‘ri hujjat');
       // Agent yangi mahsulot/bo'lim qo'sha oladi (o'zi qo'shganini o'zgartiradi); asosiy katalogni faqat rahbar
       if ((d.kind === 'product' || d.kind === 'brand') && me.role !== 'manager' && !new RegExp('^' + d.kind[0] + '[0-9a-f]{24}$').test(d.id)) return err('Katalogni faqat rahbar o‘zgartiradi', 403);
-      const data = JSON.stringify(d.data || {});
+      let obj = d.data || {};
+      if (d.kind === 'order' && !d.deleted) {
+        const ex = await db.prepare('SELECT data FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
+        const old = ex ? JSON.parse(ex.data) : {};
+        // Holat tarixi va bot xabarlari serverda yuritiladi (eski nusxa ustidan yozib yubormasin)
+        obj = { ...obj, history: old.history || [] };
+        if (old.tgMsgs) obj.tgMsgs = old.tgMsgs;
+        // Agent faqat «Yuborildi» qila oladi; keyingi bosqichlar — boshliq yoki bot. Yuborilgan zakaz holatini agent nusxasi qaytarmaydi.
+        if (me.role !== 'manager' && (ST_ALL.has(old.status) || (obj.status !== 'handed' && ST_ALL.has(obj.status))))
+          obj = { ...obj, status: old.status || 'new', statusAt: old.statusAt, acceptedAt: old.acceptedAt, acceptedBy: old.acceptedBy, handedAt: old.handedAt || obj.handedAt };
+        if (old.status !== obj.status && obj.status !== 'draft' && obj.status !== 'new') {
+          obj.history = [...obj.history, { s: obj.status, at: now, by: me.name }]; obj.statusAt = now;
+          if (obj.status === 'handed' && !ST_ALL.has(old.status)) handed.push({ ...obj, id: d.id });
+          else if (obj.tgMsgs) stChanged.push([d.id, obj]);
+        }
+      }
+      const data = JSON.stringify(obj);
       if (data.length > 200000) return err('Hujjat juda katta');
       // Agent faqat o'z hujjatini o'zgartiradi (mijozlar umumiy); rahbar hammasini
       if (me.role !== 'manager' && d.kind !== 'client') {
         const ex = await db.prepare('SELECT user_id FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
         if (ex && ex.user_id && ex.user_id !== me.id) return err('Bu hujjat boshqa agentniki', 403);
-      }
-      if (d.kind === 'order' && !d.deleted && d.data && d.data.status === 'handed') {
-        const ex = await db.prepare('SELECT data FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
-        const prev = ex ? JSON.parse(ex.data).status : null;
-        if (prev !== 'handed' && prev !== 'accepted') handed.push(d.data);
       }
       if (d.kind === 'visit' && !d.deleted && d.data && d.data.end && !d.data.orderId) {
         const ex = await db.prepare('SELECT 1 FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
@@ -468,6 +532,7 @@ async function handleApi(req, env, path) {
     let tgSent = 0;
     if (handed.length) { try { tgSent = await sendOrders(db, handed, me.name); } catch (e) {} }
     if (visitsNew.length) { try { tgSent += await sendVisits(db, visitsNew, me.name); } catch (e) {} }
+    if (stChanged.length) { try { const cfg = await tgCfg(db); for (const [id, o] of stChanged) await tgRefreshStatus(cfg, id, o); } catch (e) {} }
     return json({ ok: true, saved: out, now, tgSent });
   }
   if (path === '/api/ping' && m === 'POST') {

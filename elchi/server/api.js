@@ -132,9 +132,12 @@ const extOf = t => (/png/.test(t) ? 'png' : /webp/.test(t) ? 'webp' : /mp4|m4a|a
 const fmtMinSec = s => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h} soat ${m} daq` : `${m} daq ${s % 60} s`; };
 const hm = t => new Date(t + 5 * 3600e3).toISOString().slice(11, 16);
 // Tashrif hisoboti: vaqt, natija, izoh, raqobatchilar, keyingi tashrif
-function visitMsg(v) {
+const som = n => Math.round(+n || 0).toLocaleString('ru-RU').replace(/\u00a0/g, ' ') + ' so‘m';
+function visitMsg(v, cl, noTitle) {
   if (!v) return '';
-  const L = ['', '📋 <b>Tashrif hisoboti</b>'];
+  const L = noTitle ? [''] : ['', '📋 <b>Tashrif hisoboti</b>'];
+  if (+v.payment > 0) L.push(`💵 <b>Olingan to‘lov: ${som(v.payment)}</b>`);
+  if (cl && +cl.debt > 0) L.push(`⚠️ Qolgan qarz: ${som(cl.debt)}`);
   if (v.start && v.end) L.push(`⏱ ${hm(v.start)}–${hm(v.end)} (${fmtMinSec(v.durationSec ?? (v.end - v.start) / 1000)})`);
   if (v.result) L.push(`✅ Natija: ${tgEsc(v.result)}`);
   if (v.rating) L.push(`⭐ Baho: ${'★'.repeat(Math.min(5, v.rating))}${'☆'.repeat(Math.max(0, 5 - v.rating))}`);
@@ -142,6 +145,7 @@ function visitMsg(v) {
   if (Array.isArray(v.competitors) && v.competitors.length) L.push(`🏷 Raqobatchilar: ${tgEsc(v.competitors.join(', '))}`);
   if (v.competitorNote) L.push(`   ${tgEsc(v.competitorNote)}`);
   if (v.complaint) L.push(`⚠️ Shikoyat: ${tgEsc(v.complaint)}`);
+  if (v.distance != null && isFinite(v.distance)) L.push(`📍 Do‘kondan masofa: ${v.distance < 1000 ? Math.round(v.distance) + ' m' : (v.distance / 1000).toFixed(1) + ' km'}${v.real === false ? ' (GPS aniq emas)' : ''}`);
   if (v.nextVisit) L.push(`📅 Keyingi tashrif: ${typeof v.nextVisit === 'number' ? new Date(v.nextVisit + 5 * 3600e3).toISOString().slice(0, 10).split('-').reverse().join('.') : tgEsc(v.nextVisit)}`);
   L.push(`📷 Rasm: ${(v.photos || []).length} ta · 🎙 Audio izoh: ${(v.audios || []).length} ta`);
   return L.join('\n');
@@ -203,57 +207,84 @@ function webmToOgg(buf) {
   return res;
 }
 
+async function getDoc(db, kind, id) {
+  if (!id) return null;
+  const r = await db.prepare('SELECT data FROM docs WHERE kind = ? AND id = ? AND deleted = 0').bind(kind, String(id)).first();
+  return r ? JSON.parse(r.data) : null;
+}
+// Matnni 4096 belgi chegarasiga qarab bo'lib, hamma qabul qiluvchiga yuboradi
+async function tgText(cfg, to, text) {
+  const parts = [''];
+  for (const line of text.split('\n')) {
+    if ((parts[parts.length - 1] + line).length > 3800) parts.push('');
+    parts[parts.length - 1] += (parts[parts.length - 1] ? '\n' : '') + line;
+  }
+  let n = 0;
+  for (const s of to) for (const part of parts) {
+    const r = await tg(cfg.token, 'sendMessage', { chat_id: s.id, text: part, parse_mode: 'HTML', disable_web_page_preview: true });
+    if (r.ok) n++;
+  }
+  return n;
+}
+// Tashrif rasmlari (albom) va audio izohlari (ovozli xabar)
+async function tgVisitMedia(db, cfg, to, v, shop) {
+  const cap = `🏪 ${shop || 'Do‘kon'} — tashrif`;
+  const photos = (v.photos || []).slice(0, 10);
+  let ids = null;
+  for (const s of to) {
+    if (!photos.length) break;
+    if (ids) { await tg(cfg.token, 'sendMediaGroup', { chat_id: s.id, media: ids.map((id, i) => ({ type: 'photo', media: id, ...(i ? {} : { caption: cap }) })) }); continue; }
+    const fd = {}; const media = [];
+    for (const [i, k] of photos.entries()) { const b = await mediaBlob(db, k); if (b) { media.push({ type: 'photo', media: 'attach://p' + i, ...(media.length ? {} : { caption: cap }) }); fd['p' + i] = b; } }
+    if (!media.length) break;
+    const f = new FormData(); f.append('chat_id', String(s.id)); f.append('media', JSON.stringify(media));
+    for (const [k, b] of Object.entries(fd)) f.append(k, b, k + '.' + extOf(b.type));
+    try {
+      const r = await (await fetch(`https://api.telegram.org/bot${cfg.token}/sendMediaGroup`, { method: 'POST', body: f })).json();
+      if (r.ok) ids = r.result.map(x => x.photo.at(-1).file_id);
+    } catch (e) {}
+  }
+  for (const [i, a] of (v.audios || []).slice(0, 5).entries()) {
+    let b = await mediaBlob(db, a.key); if (!b) continue;
+    if (/webm/.test(b.type)) { try { const ogg = webmToOgg(new Uint8Array(await b.arrayBuffer())); if (ogg) b = new Blob([ogg], { type: 'audio/ogg' }); } catch (e) {} }
+    const capA = `🎙 ${shop || 'Do‘kon'} — audio izoh${(v.audios.length > 1) ? ' ' + (i + 1) : ''}`;
+    let fid = null, kind = null;
+    for (const s of to) {
+      if (fid) { await tg(cfg.token, kind === 'voice' ? 'sendVoice' : kind === 'audio' ? 'sendAudio' : 'sendDocument', { chat_id: s.id, [kind]: fid, caption: capA }); continue; }
+      let r = await tgFile(cfg.token, 'sendVoice', { chat_id: s.id, caption: capA, duration: a.sec ? Math.round(a.sec) : null }, 'voice', b, 'izoh.' + extOf(b.type));
+      if (r.ok && r.result.voice) { fid = r.result.voice.file_id; kind = 'voice'; continue; }
+      if (r.ok && r.result.audio) { fid = r.result.audio.file_id; kind = 'audio'; continue; }
+      if (r.ok) continue;
+      r = await tgFile(cfg.token, 'sendDocument', { chat_id: s.id, caption: capA }, 'document', b, 'audio-izoh.' + extOf(b.type));
+      if (r.ok && r.result.document) { fid = r.result.document.file_id; kind = 'document'; }
+    }
+  }
+}
+const tgTo = cfg => (cfg?.token && cfg.subs) || [];
+
 async function sendOrders(db, list, agent) {
-  const cfg = await tgCfg(db);
-  const to = (cfg?.token && cfg.subs) || [];
+  const cfg = await tgCfg(db), to = tgTo(cfg);
   if (!to.length) return 0;
   let n = 0;
   for (const o of list) {
-    let v = null;
-    if (o.visitId) { const r = await db.prepare("SELECT data FROM docs WHERE kind = 'visit' AND id = ? AND deleted = 0").bind(String(o.visitId)).first(); if (r) v = JSON.parse(r.data); }
-    const parts = [''];                                    // Telegram: bitta xabar 4096 belgigacha — qatorlab bo'linadi
-    for (const line of (orderMsg(o, agent) + visitMsg(v)).split('\n')) {
-      if ((parts[parts.length - 1] + line).length > 3800) parts.push('');
-      parts[parts.length - 1] += (parts[parts.length - 1] ? '\n' : '') + line;
-    }
-    for (const s of to) for (const part of parts) {
-      const r = await tg(cfg.token, 'sendMessage', { chat_id: s.id, text: part, parse_mode: 'HTML', disable_web_page_preview: true });
-      if (r.ok) n++;
-    }
-    if (!v) continue;
-    const cap = `🏪 ${o.clientName || 'Do‘kon'} — tashrif`;
-    // Rasmlar (albom, 10 tagacha): birinchi qabul qiluvchiga yuklanadi, qolganlarga file_id
-    const photos = (v.photos || []).slice(0, 10);
-    let ids = null;
-    for (const s of to) {
-      if (!photos.length) break;
-      if (ids) { await tg(cfg.token, 'sendMediaGroup', { chat_id: s.id, media: ids.map((id, i) => ({ type: 'photo', media: id, ...(i ? {} : { caption: cap }) })) }); continue; }
-      const fd = {}; const media = []; const blobs = [];
-      for (const [i, k] of photos.entries()) { const b = await mediaBlob(db, k); if (b) { blobs.push(b); media.push({ type: 'photo', media: 'attach://p' + i, ...(media.length ? {} : { caption: cap }) }); fd['p' + i] = b; } }
-      if (!media.length) break;
-      const f = new FormData(); f.append('chat_id', String(s.id)); f.append('media', JSON.stringify(media));
-      for (const [k, b] of Object.entries(fd)) f.append(k, b, k + '.' + extOf(b.type));
-      try {
-        const r = await (await fetch(`https://api.telegram.org/bot${cfg.token}/sendMediaGroup`, { method: 'POST', body: f })).json();
-        if (r.ok) ids = r.result.map(x => x.photo.at(-1).file_id);
-      } catch (e) {}
-    }
-    // Audio izohlar: ovozli xabar sifatida, bo'lmasa fayl sifatida
-    for (const [i, a] of (v.audios || []).slice(0, 5).entries()) {
-      let b = await mediaBlob(db, a.key); if (!b) continue;
-      if (/webm/.test(b.type)) { try { const ogg = webmToOgg(new Uint8Array(await b.arrayBuffer())); if (ogg) b = new Blob([ogg], { type: 'audio/ogg' }); } catch (e) {} }
-      const capA = `🎙 ${o.clientName || 'Do‘kon'} — audio izoh${(v.audios.length > 1) ? ' ' + (i + 1) : ''}`;
-      let fid = null, kind = null;
-      for (const s of to) {
-        if (fid) { await tg(cfg.token, kind === 'voice' ? 'sendVoice' : 'sendDocument', { chat_id: s.id, [kind]: fid, caption: capA }); continue; }
-        const voiceOk = true;                              // ovozli xabar bo'lmasa — fayl sifatida
-        let r = voiceOk ? await tgFile(cfg.token, 'sendVoice', { chat_id: s.id, caption: capA, duration: a.sec ? Math.round(a.sec) : null }, 'voice', b, 'izoh.' + extOf(b.type)) : { ok: false };
-        if (r.ok && r.result.voice) { fid = r.result.voice.file_id; kind = 'voice'; continue; }
-        if (r.ok && r.result.audio) { fid = r.result.audio.file_id; kind = 'audio'; continue; }
-        r = await tgFile(cfg.token, 'sendDocument', { chat_id: s.id, caption: capA }, 'document', b, 'audio-izoh.' + extOf(b.type));
-        if (r.ok && r.result.document) { fid = r.result.document.file_id; kind = 'document'; }
-      }
-    }
+    const v = await getDoc(db, 'visit', o.visitId), cl = await getDoc(db, 'client', o.clientId);
+    n += await tgText(cfg, to, orderMsg(o, agent) + visitMsg(v, cl));
+    if (v) await tgVisitMedia(db, cfg, to, v, o.clientName);
+  }
+  return n;
+}
+// Zakazsiz tashrif (masalan faqat to'lov olingan yoki izoh qoldirilgan) — tugatilganda darhol yuboriladi
+async function sendVisits(db, list, agent) {
+  const cfg = await tgCfg(db), to = tgTo(cfg);
+  if (!to.length) return 0;
+  let n = 0;
+  for (const v of list) {
+    const cl = await getDoc(db, 'client', v.clientId);
+    const dt = new Date((v.end || Date.now()) + 5 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+    const head = `${+v.payment > 0 ? '💵' : '📋'} <b>Tashrif${+v.payment > 0 ? ' — to‘lov olindi' : ' (zakazsiz)'}</b> — ${tgEsc(dt)}\n🏪 <b>${tgEsc(cl?.name || v.clientName || 'Do‘kon')}</b>` +
+      (cl?.address ? `\n📍 ${tgEsc(cl.address)}` : '') + (cl?.phone && cl.phone !== '—' ? `\n📞 ${tgEsc(cl.phone)}` : '') + `\n🚶 Agent: ${tgEsc(v.agentName || agent || '')}`;
+    n += await tgText(cfg, to, head + visitMsg(v, cl, true));
+    await tgVisitMedia(db, cfg, to, v, cl?.name || v.clientName);
   }
   return n;
 }
@@ -404,7 +435,7 @@ async function handleApi(req, env, path) {
   if (path === '/api/docs' && m === 'POST') {
     const list = await req.json();
     if (!Array.isArray(list) || list.length > 200) return err('Noto‘g‘ri so‘rov');
-    const now = Date.now(); const st = []; const out = []; const handed = [];
+    const now = Date.now(); const st = []; const out = []; const handed = []; const visitsNew = [];
     for (const d of list) {
       if (!d || !KINDS.has(d.kind) || typeof d.id !== 'string' || d.id.length > 80) return err('Noto‘g‘ri hujjat');
       // Agent yangi mahsulot/bo'lim qo'sha oladi (o'zi qo'shganini o'zgartiradi); asosiy katalogni faqat rahbar
@@ -421,6 +452,10 @@ async function handleApi(req, env, path) {
         const prev = ex ? JSON.parse(ex.data).status : null;
         if (prev !== 'handed' && prev !== 'accepted') handed.push(d.data);
       }
+      if (d.kind === 'visit' && !d.deleted && d.data && d.data.end && !d.data.orderId) {
+        const ex = await db.prepare('SELECT 1 FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
+        if (!ex) visitsNew.push(d.data);
+      }
       if (d.deleted && d.kind === 'client' && me.role !== 'manager') {
         const ex = await db.prepare('SELECT user_id FROM docs WHERE kind = ? AND id = ?').bind(d.kind, d.id).first();
         if (ex && ex.user_id !== me.id) return err('Bu do‘konni faqat qo‘shgan agent yoki boshliq o‘chiradi', 403);
@@ -432,6 +467,7 @@ async function handleApi(req, env, path) {
     if (st.length) await db.batch(st);
     let tgSent = 0;
     if (handed.length) { try { tgSent = await sendOrders(db, handed, me.name); } catch (e) {} }
+    if (visitsNew.length) { try { tgSent += await sendVisits(db, visitsNew, me.name); } catch (e) {} }
     return json({ ok: true, saved: out, now, tgSent });
   }
   if (path === '/api/ping' && m === 'POST') {

@@ -1129,6 +1129,7 @@ function renderVisit() {
   $('#catClose').onclick = () => openCat(false);
   $('#endVisit').onclick = $('#endVisit2').onclick = endVisit;
   $('#cancelVisit').onclick = cancelVisit;
+  $('#payAmt').oninput = e => { A().payment = Math.max(0, +e.target.value || 0); saveLocal(); };
   $('#payBtn').onclick = () => { A().payment = Math.max(0, +$('#payAmt').value || 0); saveLocal(); toast(A().payment ? 'To‘lov qayd etildi: ' + money(A().payment) : 'To‘lov olib tashlandi'); };
   const rl = $('#repeatLast'); if (rl) rl.onclick = () => { lo.items.forEach(i => { if (product(i.pid)) { A().items[i.pid] = i.qty; if (i.note) (A().notes ||= {})[i.pid] = i.note; } }); saveLocal(); saveDraft(); drawSelected(); drawPicker(); toast('Oxirgi zakaz qo‘shildi — miqdorlarni tekshiring'); };
   $('#pkQ').oninput = e => { pkQ = e.target.value.toLowerCase(); drawPicker(); };
@@ -1359,7 +1360,7 @@ function orderCardHTML(o, compact) {
       <a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent('Elchi zakaz')}&text=${encodeURIComponent(orderText(o))}">✈️ Telegram</a></div>`}
   </div>`;
 }
-const orderText = o => `${o.clientName} (${fmtDate(o.date)} ${fmtTime(o.date)})\n` + o.items.map(i => `- ${i.name}${i.sku ? ' [' + i.sku + ']' : ''} — ${qtyFmt(i.qty)} ${unitFmt(i.unit)} (${brandOf(i.brand).short})${i.note ? ' — ' + i.note : ''}`).join('\n') + (o.note ? `\nIzoh: ${o.note}` : '');
+const orderText = o => `${o.clientName} (${fmtDate(o.date)} ${fmtTime(o.date)})\n` + o.items.map(i => `- ${i.name}${i.sku ? ' [' + i.sku + ']' : ''} — ${qtyFmt(i.qty)} ${unitFmt(i.unit)} (${brandOf(i.brand).short})${i.note ? ' — ' + i.note : ''}`).join('\n') + (o.note ? `\nIzoh: ${o.note}` : '') + (() => { const v = o.visitId && C.docs.visit?.[o.visitId]?.data; return v?.payment > 0 ? `\nOlingan to‘lov: ${money(v.payment)}` : ''; })();
 function renderOrders() {
   const el = $('#view-orders');
   let list = orders();

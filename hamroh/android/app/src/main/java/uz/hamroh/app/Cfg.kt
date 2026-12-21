@@ -8,7 +8,7 @@ import android.os.Looper
 
 /** Ilova sozlamalari (server manzili, qurilma kaliti, ulash kodi, ovoz). */
 object Cfg {
-    const val DEFAULT_SERVER = "https://hamroh-i5j5.onrender.com"
+    const val DEFAULT_SERVER = "https://hamroh-app.onrender.com"
     private var p: SharedPreferences? = null
 
     fun init(ctx: Context) {

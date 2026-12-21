@@ -28,7 +28,7 @@ from pathlib import Path
 
 import websockets
 
-DEFAULT_SERVER = "https://hamroh-i5j5.onrender.com"
+DEFAULT_SERVER = "https://hamroh-app.onrender.com"
 FROZEN = getattr(sys, "frozen", False)          # HAMROH.exe (PyInstaller) sifatida ishlayapti
 if sys.stdout is None:                          # oynasiz .exe da print() xato bermasin
     sys.stdout = open(os.devnull, "w", encoding="utf-8")

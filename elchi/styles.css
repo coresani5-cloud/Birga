@@ -543,3 +543,10 @@ img[data-zoom]{cursor:zoom-in}
 .stp.cur .lb{color:#fff;font-weight:700}
 .stepper.cx .stp .dot{background:#3a1420;border-color:rgba(239,68,68,.4)}
 .st-btns{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-bottom:6px}
+
+/* AI agent API kalitlar */
+.copy-box{display:flex;align-items:center;gap:8px;margin-top:6px;padding:8px 10px;border-radius:12px;background:rgba(3,25,91,.55);border:1px solid rgba(95,176,255,.22)}
+.copy-box code{flex:1;min-width:0;font-size:12px;color:#cfe4ff;word-break:break-all;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.ai-step{margin:12px 0}
+.ai-key{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ai-key .badge{font-size:10.5px;vertical-align:middle}

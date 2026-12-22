@@ -1530,6 +1530,46 @@ function tgSubsHTML(t) {
   return t.subs?.length ? `Qabul qiluvchilar: ${t.subs.map(x => `<b style="color:#fff">${esc(x)}</b>`).join(', ')}`
     : `<span style="color:#fcd34d">Hali hech kim ulanmagan — zakaz oladigan odam Telegramda <b>@${esc(t.bot || 'bot')}</b> ni ochib <b>/start</b> bossin.</span>`;
 }
+/* AI agent uchun API kalitlar: yaratish (bir marta ko'rsatiladi), ro'yxat, bekor qilish */
+async function openAiKeys(created) {
+  if (DEMO) return toast('Demo rejimda API kalit yo‘q');
+  let keys = [];
+  try { keys = (await api('/api/keys')).keys; } catch (e) { return toast(e.message); }
+  const O = location.origin, act = keys.filter(k => !k.revoked);
+  const conf = k => `<div class="ai-conf">
+      <div class="ai-step"><b>1. Kalit</b> <span class="small muted">— faqat hozir ko‘rinadi, saqlab oling</span>${copyBox(k.key)}</div>
+      <div class="ai-step"><b>2. MCP manzil (Claude, ChatGPT, Cursor)</b><div class="small muted">Sarlavha qo‘yish mumkin bo‘lgan joyda: <code>Authorization: Bearer &lt;kalit&gt;</code></div>${copyBox(O + '/mcp')}
+        <div class="small muted" style="margin-top:6px">Sarlavha qo‘yib bo‘lmaydigan joyda (claude.ai «Custom connector», ChatGPT) — kalit manzil ichida:</div>${copyBox(O + '/mcp/' + k.key)}</div>
+      <div class="ai-step"><b>3. Claude Code</b>${copyBox(`claude mcp add --transport http elchi ${O}/mcp --header "Authorization: Bearer ${k.key}"`)}</div>
+      <div class="ai-step"><b>4. REST (n8n, Make, o‘z dasturingiz)</b>${copyBox(`curl -H "Authorization: Bearer ${k.key}" "${O}/api/v1/zakazlar?holat=handed"`)}<div class="small muted">Barcha amallar ro‘yxati: <code>${esc(O)}/api/v1</code></div></div>
+    </div>`;
+  openSheet(`<h2>🤖 AI agent — API kalitlar</h2>
+    ${created ? `<div class="debt-box ok">✅ «${esc(created.name)}» kaliti yaratildi (${created.scope === 'write' ? 'o‘qish va yozish' : 'faqat o‘qish'})</div>${conf(created)}` : `
+    <p class="small muted" style="margin-top:0">Kalit bilan AI agent Elchi ma’lumotlarini o‘qiydi: <b style="color:#fff">kunlik xulosa, zakazlar va ularning holati, tashriflar (izoh, rasm, audio, to‘lov), do‘konlar va qarzlar, agentlar joylashuvi, katalog</b>. «Yozish» ruxsati bo‘lsa — zakaz bosqichini o‘zgartiradi (botdagi karta ham yangilanadi).</p>
+    <div class="field"><label>Kalit nomi</label><input class="input" id="akName" placeholder="Masalan: Claude — hisobotlar" maxlength="60"></div>
+    <div class="field"><label>Ruxsat</label><select class="input" id="akScope"><option value="read">👁️ Faqat o‘qish (tavsiya)</option><option value="write">✏️ O‘qish va zakaz holatini o‘zgartirish</option></select></div>
+    <button class="btn btn-primary btn-block" id="akNew">＋ Yangi kalit yaratish</button>`}
+    <h3 style="font-size:15px;margin:18px 0 8px">Faol kalitlar · ${act.length}</h3>
+    ${act.length ? act.map(k => `<div class="ai-key"><div class="grow" style="min-width:0"><b>${esc(k.name)}</b> <span class="badge ${k.scope === 'write' ? 'b-warn' : 'b-ok'}">${k.scope === 'write' ? 'o‘qish+yozish' : 'o‘qish'}</span>
+        <div class="small muted"><code>${esc(k.prefix)}…</code> · ${fmtDate(k.created)} · ${esc(k.created_by || '')}<br>${k.last_used ? `Oxirgi ishlatilgan: ${fmtDate(k.last_used)} ${fmtTime(k.last_used)}` : 'Hali ishlatilmagan'}</div></div>
+        <button class="btn btn-sm btn-ghost" data-akdel="${esc(k.id)}" style="color:#ff9b9b">Bekor qilish</button></div>`).join('') : '<div class="small muted">Hali kalit yo‘q</div>'}
+    <p class="small muted" style="margin-top:12px">⚠️ Kalitni faqat ishonchli joyga kiriting. Kalit yo‘qolsa yoki begonaga tushsa — darhol «Bekor qilish» bosing va yangisini yarating.</p>
+    ${created ? '<button class="btn btn-navy btn-block" id="akBack">Kalitlar ro‘yxatiga</button>' : ''}
+    <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Yopish</button>`);
+  $$('#sheet [data-copy]').forEach(b => b.onclick = () => copyText(b.dataset.copy));
+  const bk = $('#akBack'); if (bk) bk.onclick = () => openAiKeys();
+  const nb = $('#akNew'); if (nb) nb.onclick = async () => {
+    const name = $('#akName').value.trim(); if (!name) return toast('Kalit nomini kiriting');
+    nb.disabled = true;
+    try { const r = await api('/api/keys', { method: 'POST', json: { name, scope: $('#akScope').value } }); openAiKeys(r); }
+    catch (e) { nb.disabled = false; toast(e.message); }
+  };
+  $$('#sheet [data-akdel]').forEach(b => b.onclick = async () => {
+    if (!confirm('Kalit bekor qilinsinmi? U bilan ulangan agent darhol ishlamay qoladi.')) return;
+    try { await api('/api/keys/' + b.dataset.akdel, { method: 'DELETE' }); toast('Kalit bekor qilindi'); openAiKeys(); } catch (e) { toast(e.message); }
+  });
+}
+const copyBox = t => `<div class="copy-box"><code>${esc(t)}</code><button class="btn btn-sm btn-ghost" data-copy="${esc(t)}">📋</button></div>`;
 function openTgBot() {
   const t = C.settings?.tgbot || {};
   openSheet(`<h2>✈️ Zakazlar — Telegram bot</h2>
@@ -1614,6 +1654,8 @@ function renderManager() {
       <div class="small muted">Hozir: <b style="color:#fff">${esc(MAP_PROVIDERS[mapCfg().provider].name)}</b>${mapCfg().provider === 'osm' ? ' — tiniq qorong‘i xarita uchun API kalit kiriting' : ''}</div></div>
     <div class="card"><div class="card-h"><h3>✈️ Zakazlar Telegramga (bot)</h3><button class="btn btn-sm btn-navy" id="tgBotBtn">${C.settings?.tgbot?.ulangan ? '⚙️ Sozlash' : '🔗 Botni ulash'}</button></div>
       <div class="small muted">${C.settings?.tgbot?.ulangan ? `Bot: <b style="color:#fff">@${esc(C.settings.tgbot.bot)}</b>. ${tgSubsHTML(C.settings.tgbot)}<br>Agent «Korxonaga topshirdim» bosganda zakaz (do‘kon, mahsulotlar, miqdor, izoh) botga /start bosgan har bir profilga keladi.` : 'Agent zakazni korxonaga topshirganda do‘kon nomi, mahsulotlar va miqdorlari botga /start bosgan Telegram profillarga avtomatik yuboriladi.'}</div></div>
+    <div class="card"><div class="card-h"><h3>🤖 AI agent (API kalit)</h3><button class="btn btn-sm btn-navy" id="aiKeyBtn">🔑 Kalitlar</button></div>
+      <div class="small muted">Claude, ChatGPT, n8n yoki boshqa AI agentni Elchi bazasiga ulang: agent zakazlar, tashriflar, to‘lovlar, do‘konlar va katalogni o‘qiydi, kunlik xulosa beradi, ruxsat bersangiz zakaz holatini o‘zgartiradi.</div></div>
     <div class="card"><div class="card-h"><h3>👥 Xodimlar</h3><button class="btn btn-sm btn-primary" id="addUser">＋ Agent qo‘shish</button></div>
       <div class="tbl-wrap"><table class="tbl"><tr><th>Ism</th><th>Rol</th><th>Holat</th><th></th></tr>
       ${C.users.filter(u => !u.pending).map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === me().id ? ' <span class="small muted">(siz)</span>' : ''}${u.phone ? `<div class="small muted">${esc(u.phone)}</div>` : ''}</td><td>${u.role === 'manager' ? 'Boshliq' : 'Agent'}</td><td>${u.active === 0 ? '<span class="badge b-bad">O‘chirilgan</span>' : '<span class="badge b-ok">Faol</span>'}</td>
@@ -1633,6 +1675,7 @@ function renderManager() {
   $$('[data-rej]').forEach(b => b.onclick = async () => { if (!confirm('So‘rov rad etilsinmi?')) return; try { await api('/api/users/' + b.dataset.rej, { method: 'PUT', json: { approve: false } }); await sync(); renderManager(); } catch (e) { toast(e.message); } });
   $('#mapKeyBtn').onclick = openMapSettings;
   $('#tgBotBtn').onclick = openTgBot;
+  $('#aiKeyBtn').onclick = () => openAiKeys();
   $('#addUser').onclick = () => {
     openSheet(`<h2>＋ Yangi xodim</h2>
       <div class="field"><label>Ism familiya</label><input class="input" id="nuName"></div>

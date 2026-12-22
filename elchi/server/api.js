@@ -10,6 +10,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS pings (user_id TEXT PRIMARY KEY, lat REAL, lng REAL, acc REAL, at INTEGER, active_client TEXT, active_since INTEGER)`,
   `CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS fails (ip TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS api_keys (id TEXT PRIMARY KEY, name TEXT NOT NULL, prefix TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, scope TEXT NOT NULL, created INTEGER NOT NULL, created_by TEXT, last_used INTEGER, uses INTEGER NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS media (key TEXT NOT NULL, idx INTEGER NOT NULL, mime TEXT, data BLOB NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (key, idx))`,
 ];
 const KINDS = new Set(['client', 'visit', 'order', 'route', 'product', 'brand']);
@@ -424,8 +425,29 @@ async function handleApi(req, env, path) {
     if (await tgHandle(cfg, u.message)) await saveCfg(db, cfg);
     return json({ ok: true });
   }
+  if (path === '/api/v1' || path.startsWith('/api/v1/')) return handleV1(req, db, path);
   const me = await auth(req, db);
   if (!me) return err('Kirish talab qilinadi', 401);
+
+  // --- AI agent API kalitlari (faqat boshliq) ---
+  if (path === '/api/keys' || path.startsWith('/api/keys/')) {
+    if (me.role !== 'manager') return err('Faqat boshliq', 403);
+    if (path === '/api/keys' && m === 'GET') {
+      const { results } = await db.prepare('SELECT id, name, prefix, scope, created, created_by, last_used, uses, revoked FROM api_keys ORDER BY revoked, created DESC').all();
+      return json({ keys: results });
+    }
+    if (path === '/api/keys' && m === 'POST') {
+      const b = await req.json();
+      const name = String(b.name || '').trim().slice(0, 60); if (!name) return err('Kalit nomini kiriting');
+      const n = await db.prepare('SELECT COUNT(*) AS n FROM api_keys WHERE revoked = 0').first(); if (n.n >= 20) return err('Faol kalitlar 20 tadan oshmasin — keraksizini bekor qiling');
+      const key = 'elchi_' + rid(20), id = 'k' + rid(6), scope = b.scope === 'write' ? 'write' : 'read';
+      await db.prepare('INSERT INTO api_keys (id, name, prefix, hash, scope, created, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, name, key.slice(0, 12), await sha256hex(key), scope, Date.now(), me.name).run();
+      return json({ ok: true, id, key, scope, name });
+    }
+    const km = path.match(/^\/api\/keys\/(k[0-9a-f]{12})$/);
+    if (km && m === 'DELETE') { await db.prepare('UPDATE api_keys SET revoked = 1 WHERE id = ?').bind(km[1]).run(); return json({ ok: true }); }
+    return err('Topilmadi', 404);
+  }
 
   if (mm && m === 'PUT') {
     const buf = new Uint8Array(await req.arrayBuffer());
@@ -600,6 +622,10 @@ function serveStatic(path, url) {
 export default {
   async fetch(req, env) {
     const path = new URL(req.url).pathname;
+    if (path === '/mcp' || path.startsWith('/mcp/')) {
+      try { return await handleMcp(req, env, path); }
+      catch (e) { return cjson({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Server xatosi: ' + (e && e.message || e) } }, 500); }
+    }
     if (path.startsWith('/api/')) {
       try { return await handleApi(req, env, path); }
       catch (e) { return err('Server xatosi: ' + (e && e.message || e), 500); }
@@ -607,3 +633,208 @@ export default {
     return serveStatic(path, req.url);
   },
 };
+
+// ===================== AI agent uchun API (kalit bilan) =====================
+// Boshliq panelda kalit yaratadi. Agent (Claude, ChatGPT, n8n, Make, o'z dasturi) shu kalit bilan:
+//   REST:  /api/v1/...   (Authorization: Bearer elchi_...)
+//   MCP:   /mcp          (Authorization: Bearer ...)  yoki  /mcp/<kalit>  (sarlavha qo'yib bo'lmaydigan ilovalar uchun)
+// Kalitning o'zi saqlanmaydi — faqat SHA-256 izi.
+const sha256hex = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, mcp-session-id, mcp-protocol-version', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-expose-headers': 'mcp-session-id' };
+const cjson = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS } });
+async function keyAuth(db, key) {
+  if (!/^elchi_[0-9a-f]{40}$/.test(key || '')) return null;
+  const k = await db.prepare('SELECT id, name, scope, last_used FROM api_keys WHERE hash = ? AND revoked = 0').bind(await sha256hex(key)).first();
+  if (!k) return null;
+  const now = Date.now();
+  if (!k.last_used || now - k.last_used > 60000) await db.prepare('UPDATE api_keys SET last_used = ?, uses = uses + 1 WHERE id = ?').bind(now, k.id).run();
+  return k;
+}
+const TZ = 5 * 3600e3;
+const isoT = t => t ? new Date(t + TZ).toISOString().slice(0, 16).replace('T', ' ') : null;
+const dayOf = t => new Date(t + TZ).toISOString().slice(0, 10);
+const dayStart = s => Date.parse(s + 'T00:00:00Z') - TZ;          // 'YYYY-MM-DD' Toshkent vaqtida
+const ST_LABEL = { draft: 'Qoralama', new: 'Yangi (yuborilmagan)', handed: 'Yuborildi', accepted: 'Qabul qilindi', processing: 'Tayyorlanmoqda', shipping: 'Yo‘lda', delivered: 'Yetib bordi', cancelled: 'Bekor qilindi' };
+async function allDocs(db, kind) {
+  const { results } = await db.prepare('SELECT id, data, user_id, updated FROM docs WHERE kind = ? AND deleted = 0').bind(kind).all();
+  return results.map(r => ({ ...JSON.parse(r.data), id: r.id, _by: r.user_id, _upd: r.updated }));
+}
+async function userMap(db) { const { results } = await db.prepare('SELECT id, name, role, active FROM users').all(); return Object.fromEntries(results.map(u => [u.id, u])); }
+const lc = s => String(s || '').toLowerCase();
+function rangeOf(a) {
+  const from = a.from ? dayStart(a.from) : a.days ? Date.now() - a.days * 864e5 : 0;
+  const to = a.to ? dayStart(a.to) + 864e5 : Infinity;
+  return [from, to];
+}
+const outOrder = (o, U, origin, full) => ({
+  id: o.id, holat: o.status, holat_nomi: ST_LABEL[o.status] || o.status, dokon: o.clientName, dokon_id: o.clientId, manzil: o.clientAddress || '', telefon: o.clientPhone || '',
+  agent: o.agentName || U[o._by]?.name || '', sana: isoT(o.date), yuborilgan: isoT(o.handedAt), pozitsiyalar: (o.items || []).length,
+  ...(full ? { mahsulotlar: (o.items || []).map(i => ({ nomi: i.name, kod: i.sku || '', brend: i.brand || '', miqdor: i.qty, birlik: i.unit || 'dona', izoh: i.note || '' })), izoh: o.note || '',
+    tarix: (o.history || []).map(h => ({ holat: ST_LABEL[h.s] || h.s, vaqt: isoT(h.at), kim: h.by || '' })), tashrif_id: o.visitId || null } : { mahsulotlar: (o.items || []).map(i => `${i.name}${i.sku ? ' [' + i.sku + ']' : ''} — ${i.qty} ${i.unit || 'dona'}`) }),
+});
+const outVisit = (v, U, origin) => ({
+  id: v.id, dokon: v.clientName, dokon_id: v.clientId, agent: v.agentName || U[v._by]?.name || '', boshlandi: isoT(v.start), tugadi: isoT(v.end),
+  davomiylik_daq: v.durationSec ? Math.round(v.durationSec / 60) : null, natija: v.result || '', baho: v.rating || null, izoh: v.note || '', shikoyat: v.complaint || '',
+  raqobatchilar: [...(v.competitors || []), v.competitorNote].filter(Boolean), olingan_tolov: +v.payment || 0, dokondan_masofa_m: v.distance != null && isFinite(v.distance) ? Math.round(v.distance) : null,
+  gps_aniq: v.real !== false, zakaz_id: v.orderId || null, keyingi_tashrif: v.nextVisit ? dayOf(v.nextVisit) : null,
+  rasmlar: (v.photos || []).map(k => origin + '/api/media/' + k), audio_izohlar: (v.audios || []).map(a => ({ url: origin + '/api/media/' + a.key, soniya: a.sec || null })),
+});
+const outShop = (c, U) => ({ id: c.id, nomi: c.name, egasi: c.owner || '', telefon: c.phone && c.phone !== '—' ? c.phone : '', manzil: c.address || '', turi: c.type || '',
+  joylashuv: c.lat != null && c.lng != null && c.lat !== '' ? { lat: +c.lat, lng: +c.lng } : null, qarz: +c.debt || 0, keyingi_tashrif: c.nextVisit ? dayOf(c.nextVisit) : null, oxirgi_tashrif: isoT(c.lastVisit), qoshgan: U[c._by]?.name || '' });
+let CATALOG = null;
+function baseCatalog() {
+  if (CATALOG) return CATALOG;
+  CATALOG = [];
+  for (const f of ['/catalog-hydroplast.js', '/catalog-waterpro.js']) {
+    try { const t = new TextDecoder().decode(Uint8Array.from(atob(STATIC[f][1]), c => c.charCodeAt(0))); CATALOG.push(...JSON.parse(t.slice(t.indexOf('['), t.lastIndexOf(']') + 1))); } catch (e) {}
+  }
+  return CATALOG;
+}
+
+// Agent bajara oladigan amallar (REST ham, MCP ham shulardan foydalanadi)
+const TOOLS = [
+  { name: 'elchi_xulosa', title: 'Kunlik xulosa', description: 'Elchi bo‘yicha qisqa xulosa: tanlangan kundagi tashriflar, zakazlar (holatlar bo‘yicha), olingan to‘lovlar, har bir agent natijasi, umumiy qarz va do‘konlar soni. Kun ko‘rsatilmasa — bugun (Toshkent vaqti).',
+    inputSchema: { type: 'object', properties: { sana: { type: 'string', description: 'YYYY-MM-DD (ixtiyoriy)' } } } },
+  { name: 'zakazlar', title: 'Zakazlar ro‘yxati', description: 'Zakazlar ro‘yxati (yangisi birinchi). Holat, agent, do‘kon nomi va sana oralig‘i bo‘yicha filtrlash mumkin. Holatlar: new (yuborilmagan), handed (yuborildi), accepted, processing, shipping, delivered, cancelled.',
+    inputSchema: { type: 'object', properties: { holat: { type: 'string', enum: ['new', 'handed', 'accepted', 'processing', 'shipping', 'delivered', 'cancelled'] }, agent: { type: 'string', description: 'Agent ismi (qismi)' }, dokon: { type: 'string', description: 'Do‘kon nomi (qismi)' }, from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' }, limit: { type: 'integer', minimum: 1, maximum: 200 } } } },
+  { name: 'zakaz', title: 'Bitta zakaz', description: 'Bitta zakazning to‘liq ma’lumoti: mahsulotlar, miqdorlar, izohlar, holat tarixi.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+  { name: 'zakaz_holatini_ozgartirish', title: 'Zakaz holatini o‘zgartirish', description: 'Zakaz bosqichini o‘zgartiradi (kalitda «yozish» ruxsati kerak). Telegram botdagi holat kartasi ham yangilanadi, agent ilovasida ko‘rinadi.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, holat: { type: 'string', enum: ['accepted', 'processing', 'shipping', 'delivered', 'cancelled'] } }, required: ['id', 'holat'] }, write: true },
+  { name: 'dokonlar', title: 'Do‘konlar', description: 'Do‘konlar (mijozlar) ro‘yxati: nomi, egasi, telefon, manzil, joylashuv, qarz, keyingi tashrif. Qidiruv, faqat qarzdorlar yoki joylashuvsizlar bo‘yicha filtr.',
+    inputSchema: { type: 'object', properties: { q: { type: 'string', description: 'Nomi/manzil/telefon bo‘yicha qidiruv' }, qarzdorlar: { type: 'boolean' }, joylashuvsiz: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 500 } } } },
+  { name: 'tashriflar', title: 'Tashriflar', description: 'Agentlarning do‘konlarga tashriflari: vaqt, davomiylik, natija, izoh, shikoyat, raqobatchilar, olingan to‘lov, rasm va audio izoh havolalari.',
+    inputSchema: { type: 'object', properties: { agent: { type: 'string' }, dokon: { type: 'string' }, from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' }, limit: { type: 'integer', minimum: 1, maximum: 200 } } } },
+  { name: 'agentlar', title: 'Agentlar', description: 'Xodimlar ro‘yxati va oxirgi GPS signali, hozir qaysi do‘konda tashrifda ekani.',
+    inputSchema: { type: 'object', properties: {} } },
+  { name: 'mahsulotlar', title: 'Katalog', description: 'Katalogdagi mahsulotlarni qidirish (HydroPlast, WaterPro, Sanicore va boshqalar): nomi, kodi, brend, kategoriya, birlik.',
+    inputSchema: { type: 'object', properties: { q: { type: 'string' }, brend: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 200 } } } },
+];
+async function runTool(db, name, a, key, origin) {
+  a = a || {};
+  const U = await userMap(db), lim = (n, d) => Math.min(Math.max(+n || d, 1), 500);
+  if (name === 'elchi_xulosa') {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(a.sana || '') ? a.sana : dayOf(Date.now()), t0 = dayStart(day), t1 = t0 + 864e5;
+    const [O, V, Cl] = [await allDocs(db, 'order'), await allDocs(db, 'visit'), await allDocs(db, 'client')];
+    const dv = V.filter(v => v.start >= t0 && v.start < t1), dor = O.filter(o => o.status !== 'draft' && o.date >= t0 && o.date < t1);
+    const byS = {}; O.filter(o => o.status !== 'draft').forEach(o => byS[ST_LABEL[o.status] || o.status] = (byS[ST_LABEL[o.status] || o.status] || 0) + 1);
+    const ag = {}; for (const v of dv) { const n = v.agentName || U[v._by]?.name || '?'; (ag[n] ||= { tashrif: 0, zakaz: 0, tolov: 0, daqiqa: 0 }); ag[n].tashrif++; ag[n].tolov += +v.payment || 0; ag[n].daqiqa += Math.round((v.durationSec || 0) / 60); if (v.orderId) ag[n].zakaz++; }
+    return { sana: day, tashriflar: dv.length, zakazlar: dor.length, olingan_tolov_jami: dv.reduce((s, v) => s + (+v.payment || 0), 0), agentlar: ag,
+      barcha_zakazlar_holati: byS, dokonlar: Cl.length, joylashuvsiz_dokonlar: Cl.filter(c => c.lat == null || c.lat === '').length, umumiy_qarz: Cl.reduce((s, c) => s + (+c.debt || 0), 0),
+      shikoyatlar: dv.filter(v => v.complaint).map(v => ({ dokon: v.clientName, shikoyat: v.complaint })) };
+  }
+  if (name === 'zakazlar') {
+    const [f, t] = rangeOf(a);
+    let L = (await allDocs(db, 'order')).filter(o => o.status !== 'draft' && (o.date || 0) >= f && (o.date || 0) < t);
+    if (a.holat) L = L.filter(o => o.status === a.holat);
+    if (a.agent) L = L.filter(o => lc(o.agentName || U[o._by]?.name).includes(lc(a.agent)));
+    if (a.dokon) L = L.filter(o => lc(o.clientName).includes(lc(a.dokon)));
+    L.sort((x, y) => (y.date || 0) - (x.date || 0));
+    return { jami: L.length, zakazlar: L.slice(0, lim(a.limit, 50)).map(o => outOrder(o, U, origin)) };
+  }
+  if (name === 'zakaz') {
+    const o = (await allDocs(db, 'order')).find(x => x.id === a.id); if (!o) throw new Error('Zakaz topilmadi: ' + a.id);
+    const v = o.visitId ? (await allDocs(db, 'visit')).find(x => x.id === o.visitId) : null;
+    return { ...outOrder(o, U, origin, true), tashrif: v ? outVisit(v, U, origin) : null };
+  }
+  if (name === 'zakaz_holatini_ozgartirish') {
+    if (key.scope !== 'write') throw new Error('Bu kalitda faqat o‘qish ruxsati bor. Boshliq panelida «o‘qish va yozish» kalitini yarating.');
+    if (!['accepted', 'processing', 'shipping', 'delivered', 'cancelled'].includes(a.holat)) throw new Error('Holat noto‘g‘ri');
+    const r = await db.prepare("SELECT data FROM docs WHERE kind = 'order' AND id = ? AND deleted = 0").bind(String(a.id)).first();
+    if (!r) throw new Error('Zakaz topilmadi: ' + a.id);
+    const o = JSON.parse(r.data);
+    if (!ST_ALL.has(o.status)) throw new Error('Zakaz hali korxonaga yuborilmagan (holati: ' + (ST_LABEL[o.status] || o.status) + ')');
+    if (o.status !== a.holat) {
+      const now = Date.now(), by = 'AI agent · ' + key.name;
+      o.status = a.holat; o.statusAt = now; o.history = [...(o.history || []), { s: a.holat, at: now, by }];
+      if (a.holat === 'accepted' && !o.acceptedAt) { o.acceptedAt = now; o.acceptedBy = by; }
+      await db.prepare("UPDATE docs SET data = ?, updated = ? WHERE kind = 'order' AND id = ?").bind(JSON.stringify(o), now, String(a.id)).run();
+      try { await tgRefreshStatus(await tgCfg(db), String(a.id), o); } catch (e) {}
+    }
+    return { ok: true, id: a.id, holat: o.status, holat_nomi: ST_LABEL[o.status] };
+  }
+  if (name === 'dokonlar') {
+    let L = await allDocs(db, 'client');
+    if (a.q) L = L.filter(c => lc([c.name, c.owner, c.address, c.phone].join(' ')).includes(lc(a.q)));
+    if (a.qarzdorlar) L = L.filter(c => +c.debt > 0).sort((x, y) => y.debt - x.debt);
+    if (a.joylashuvsiz) L = L.filter(c => c.lat == null || c.lat === '');
+    return { jami: L.length, dokonlar: L.slice(0, lim(a.limit, 100)).map(c => outShop(c, U)) };
+  }
+  if (name === 'tashriflar') {
+    const [f, t] = rangeOf(a);
+    let L = (await allDocs(db, 'visit')).filter(v => (v.start || 0) >= f && (v.start || 0) < t);
+    if (a.agent) L = L.filter(v => lc(v.agentName || U[v._by]?.name).includes(lc(a.agent)));
+    if (a.dokon) L = L.filter(v => lc(v.clientName).includes(lc(a.dokon)));
+    L.sort((x, y) => (y.start || 0) - (x.start || 0));
+    return { jami: L.length, tashriflar: L.slice(0, lim(a.limit, 50)).map(v => outVisit(v, U, origin)) };
+  }
+  if (name === 'agentlar') {
+    const { results: P } = await db.prepare('SELECT * FROM pings').all(); const cl = Object.fromEntries((await allDocs(db, 'client')).map(c => [c.id, c.name]));
+    return { agentlar: Object.values(U).filter(u => u.active !== 0).map(u => { const p = P.find(x => x.user_id === u.id);
+      return { ism: u.name, rol: u.role === 'manager' ? 'Boshliq' : 'Agent', oxirgi_signal: p ? isoT(p.at) : null, joylashuv: p && p.lat != null ? { lat: p.lat, lng: p.lng } : null, hozir_tashrifda: p?.active_client ? (cl[p.active_client] || p.active_client) : null }; }) };
+  }
+  if (name === 'mahsulotlar') {
+    const map = new Map(baseCatalog().map(p => [p.id, p]));
+    const { results } = await db.prepare("SELECT id, data, deleted FROM docs WHERE kind = 'product'").all();
+    for (const r of results) { if (r.deleted) map.delete(r.id); else map.set(r.id, { ...(map.get(r.id) || {}), ...JSON.parse(r.data), id: r.id }); }
+    let L = [...map.values()];
+    if (a.brend) L = L.filter(p => lc(p.brand).includes(lc(a.brend)));
+    if (a.q) { const w = lc(a.q).split(/\s+/).filter(Boolean); L = L.filter(p => { const s = lc([p.name, p.sku, p.cat, p.brand].join(' ')); return w.every(x => s.includes(x)); }); }
+    return { jami: L.length, mahsulotlar: L.slice(0, lim(a.limit, 50)).map(p => ({ id: p.id, nomi: p.name, kod: p.sku || '', brend: p.brand || '', kategoriya: p.cat || '', birlik: p.unit || 'dona', ...(p.price ? { narx: p.price } : {}) })) };
+  }
+  throw new Error('Noma’lum amal: ' + name);
+}
+
+// MCP (Model Context Protocol, Streamable HTTP, JSON javob) — Claude, ChatGPT, Cursor, n8n kabi agentlar uchun
+async function handleMcp(req, env, path) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  const db = env.DB; await init(db);
+  const origin = new URL(req.url).origin;
+  const h = req.headers.get('authorization') || '';
+  const key = await keyAuth(db, h.startsWith('Bearer ') ? h.slice(7).trim() : path.slice(5));
+  if (!key) return new Response(JSON.stringify({ error: 'API kalit noto‘g‘ri yoki bekor qilingan' }), { status: 401, headers: { 'content-type': 'application/json', 'www-authenticate': 'Bearer', ...CORS } });
+  if (req.method === 'GET') return new Response('SSE qo‘llanmaydi — POST ishlating', { status: 405, headers: { allow: 'POST', ...CORS } });
+  if (req.method === 'DELETE') return new Response(null, { status: 204, headers: CORS });
+  if (req.method !== 'POST') return new Response(null, { status: 405, headers: CORS });
+  let body; try { body = await req.json(); } catch { return cjson({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400); }
+  const one = async m => {
+    if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return { jsonrpc: '2.0', id: m?.id ?? null, error: { code: -32600, message: 'Invalid Request' } };
+    if (m.id === undefined) return null;                                       // bildirishnoma
+    const ok = result => ({ jsonrpc: '2.0', id: m.id, result });
+    if (m.method === 'initialize') {
+      const want = m.params?.protocolVersion, sup = ['2025-06-18', '2025-03-26', '2024-11-05'];
+      return ok({ protocolVersion: sup.includes(want) ? want : sup[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'elchi', title: 'Elchi — savdo agentlari', version: '1.0.0' },
+        instructions: 'Elchi — santexnika savdo agentlari tizimi (do‘konlar, tashriflar, zakazlar, to‘lovlar, katalog). Vaqtlar Toshkent vaqtida. Javoblarni o‘zbek tilida bering. ' + (key.scope === 'write' ? 'Bu kalit zakaz holatini o‘zgartira oladi — o‘zgartirishdan oldin foydalanuvchidan tasdiq oling.' : 'Bu kalit faqat o‘qish uchun.') });
+    }
+    if (m.method === 'ping') return ok({});
+    if (m.method === 'tools/list') return ok({ tools: TOOLS.filter(t => !t.write || key.scope === 'write').map(({ write, ...t }) => ({ ...t, annotations: { readOnlyHint: !write, destructiveHint: false, openWorldHint: false } })) });
+    if (m.method === 'tools/call') {
+      const t = TOOLS.find(x => x.name === m.params?.name);
+      if (!t || (t.write && key.scope !== 'write')) return { jsonrpc: '2.0', id: m.id, error: { code: -32602, message: 'Noma’lum amal: ' + m.params?.name } };
+      try { const r = await runTool(db, t.name, m.params?.arguments, key, origin); return ok({ content: [{ type: 'text', text: JSON.stringify(r, null, 1) }], structuredContent: r, isError: false }); }
+      catch (e) { return ok({ content: [{ type: 'text', text: 'Xato: ' + (e.message || e) }], isError: true }); }
+    }
+    if (m.method === 'resources/list') return ok({ resources: [] });
+    if (m.method === 'prompts/list') return ok({ prompts: [] });
+    return { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Method not found: ' + m.method } };
+  };
+  if (Array.isArray(body)) { const out = (await Promise.all(body.map(one))).filter(Boolean); return out.length ? cjson(out) : new Response(null, { status: 202, headers: CORS }); }
+  const r = await one(body);
+  return r ? cjson(r) : new Response(null, { status: 202, headers: CORS });
+}
+
+// REST: /api/v1/<amal>  (GET — so'rov parametrlari, POST — JSON tana)
+async function handleV1(req, db, path) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  const origin = new URL(req.url).origin, h = req.headers.get('authorization') || '';
+  if (path === '/api/v1' || path === '/api/v1/') return cjson({ nomi: 'Elchi API v1', mcp: origin + '/mcp', kirish: 'Authorization: Bearer elchi_…', amallar: TOOLS.map(t => ({ url: origin + '/api/v1/' + t.name, metod: t.write ? 'POST' : 'GET', tavsif: t.description, parametrlar: t.inputSchema.properties })) });
+  const key = await keyAuth(db, h.startsWith('Bearer ') ? h.slice(7).trim() : '');
+  if (!key) return cjson({ error: 'API kalit noto‘g‘ri yoki bekor qilingan' }, 401);
+  const t = TOOLS.find(x => '/api/v1/' + x.name === path);
+  if (!t) return cjson({ error: 'Topilmadi. Ro‘yxat: ' + origin + '/api/v1' }, 404);
+  let args = {};
+  if (req.method === 'POST') args = await req.json().catch(() => ({}));
+  else for (const [k, v] of new URL(req.url).searchParams) args[k] = v === 'true' ? true : v === 'false' ? false : v;
+  if (t.write && req.method !== 'POST') return cjson({ error: 'POST ishlating' }, 405);
+  try { return cjson(await runTool(db, t.name, args, key, origin)); } catch (e) { return cjson({ error: e.message || String(e) }, 400); }
+}

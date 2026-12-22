@@ -268,6 +268,14 @@ TOOLS = [
       "steps (qadamlar: [{amal, params, kut}]).",
       {"amal": {"type": "string"}, "params": {"type": "object"}, "qurilma": QURILMA, "tasdiqlandi": CONFIRM}, ["amal"]),
     T("qurilmalar", "Qaysi qurilmalar (ofis kompyuteri, noutbuk, telefon) hozir MUDIR ga ulangan."),
+    T("elchi", "Elchi — savdo agentlari ilovasi (do'konlarga tashrif, zakaz, to'lov, GPS) tahlili. qism: umumiy (hammasi), agentlar "
+      "(har agent: tashrif, zakaz, summa, konversiya, o'rtacha vaqt, to'lov), zakazlar (ro'yxat, holati, kunlik dinamika, qabul "
+      "qilinmaganlar), mahsulotlar (eng ko'p so'ralgan, brendlar ulushi), mijozlar (do'konlar, qarzdorlar, borilmay qolganlar), "
+      "raqobat (raqobatchi sabablari, tashrif natijalari), shikoyatlar, joylashuv (agentlar hozir qayerda, oxirgi signal). "
+      "Savdo agenti, agent, tashrif, do'kon, zakaz (Elchi), raqobatchi haqidagi savollarda ishlat. Faqat o'qiydi.",
+      {"qism": {"type": "string", "enum": ["umumiy", "agentlar", "zakazlar", "mahsulotlar", "mijozlar", "raqobat", "shikoyatlar", "joylashuv"]},
+       "kunlar": {"type": "integer", "description": "necha kunlik (bugun=1, hafta=7, oy=30; standart 7)"},
+       "agent": {"type": "string", "description": "bitta agent ismi (bo'sh — hammasi)"}}),
     T("cctv", "Kuzatuv kameralari (CCTV, Seetong DVR/NVR) — ofis kompyuteri orqali. amal: kameralar (ro'yxat va nomlari), "
       "rasm (kameradan hozirgi kadr), hammasi (barcha kameralardan hozirgi rasm), video (kameradan hozir sekund 3-120 soniya video), kadrlar (sana + dan/gacha vaqt oralig'idagi kadrlar: bir nechta rasm va tezlashtirilgan "
       "qisqa video; masalan '13-dekabr soat 1 dan 4 gacha' -> sana=2026-12-13, dan=01:00, gacha=04:00), holat. "
@@ -565,6 +573,9 @@ async def run_tool(name: str, a: dict) -> dict:
         if r.get("ok") and r.get("fayl_id"):
             r["yuborildi"] = await _deliver(r.get("fayl_idlar") or [r["fayl_id"]], a)
         return r
+    if name == "elchi":
+        from ..integrations import elchi
+        return await elchi.analyze(int(a.get("kunlar") or 7), a.get("agent") or "", a.get("qism") or "umumiy")
     if name == "qurilmalar":
         return {"ulangan": [{"nomi": n, "turi": hub.kind(n), "info": hub.info.get(n, {})} for n in hub.online],
                 "oxirgi_uzilish": hub.last_seen or db.kv_get("pc_last_seen")}

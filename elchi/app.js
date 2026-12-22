@@ -1299,6 +1299,31 @@ function tgSubsHTML(t) {
   return t.subs?.length ? `Qabul qiluvchilar: ${t.subs.map(x => `<b style="color:#fff">${esc(x)}</b>`).join(', ')}`
     : `<span style="color:#fcd34d">Hali hech kim ulanmagan — zakaz oladigan odam Telegramda <b>@${esc(t.bot || 'bot')}</b> ni ochib <b>/start</b> bossin.</span>`;
 }
+function openMudirKey() {
+  const k = C.settings?.mudirkey;
+  const show = key => {
+    openSheet(`<h2>🤖 MUDIR uchun API kalit</h2>
+      <p class="small muted">Bu kalit <b style="color:#fff">faqat hozir bir marta</b> ko‘rsatiladi. Nusxalab, MUDIR → Sozlamalar → «API kalitlar» ga qo‘ying va «Ulash» ni bosing.</p>
+      <div class="end-sec" style="word-break:break-all;font-family:monospace;color:#fff;user-select:all">${esc(key)}</div>
+      <div class="row"><button class="btn btn-primary grow" id="mkCopy">📋 Nusxa olish</button><button class="btn btn-ghost grow" data-close>Yopish</button></div>`);
+    $('#mkCopy').onclick = async () => { try { await navigator.clipboard.writeText(key); toast('Kalit nusxalandi'); } catch { prompt('Kalit:', key); } };
+  };
+  const make = async () => {
+    try { const r = await api('/api/mudirkey', { method: 'POST', json: {} }); C.settings = { ...(C.settings || {}), mudirkey: { bor: true, hint: r.hint, at: r.at } }; saveCache(); renderManager(); show(r.key); }
+    catch (e) { toast(e.message); }
+  };
+  if (!k?.bor) return make();
+  openSheet(`<h2>🤖 MUDIR API kaliti</h2>
+    <p class="small muted">Faol kalit: <b style="color:#fff">${esc(k.hint || '')}</b>. Kalitni qayta ko‘rsatib bo‘lmaydi — yo‘qolgan bo‘lsa yangisini oling (eskisi darhol ishlamay qoladi va MUDIR ga yangisini qo‘yish kerak bo‘ladi).</p>
+    <button class="btn btn-primary btn-block" id="mkNew">🔄 Yangi kalit olish</button>
+    <button class="btn btn-ghost btn-block" id="mkDel" style="margin-top:8px">⛔ Kalitni bekor qilish (MUDIR uziladi)</button>
+    <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Yopish</button>`);
+  $('#mkNew').onclick = () => { if (confirm('Yangi kalit olinsinmi? Eski kalit ishlamay qoladi.')) make(); };
+  $('#mkDel').onclick = async () => {
+    if (!confirm('Kalit bekor qilinsinmi? MUDIR Elchi ma’lumotlarini ko‘ra olmay qoladi.')) return;
+    try { await api('/api/mudirkey', { method: 'DELETE' }); C.settings = { ...(C.settings || {}) }; delete C.settings.mudirkey; saveCache(); closeSheet(); renderManager(); toast('Kalit bekor qilindi'); } catch (e) { toast(e.message); }
+  };
+}
 function openTgBot() {
   const t = C.settings?.tgbot || {};
   openSheet(`<h2>✈️ Zakazlar — Telegram bot</h2>
@@ -1383,6 +1408,8 @@ function renderManager() {
       <div class="small muted">Hozir: <b style="color:#fff">${esc(MAP_PROVIDERS[mapCfg().provider].name)}</b>${mapCfg().provider === 'osm' ? ' — tiniq qorong‘i xarita uchun API kalit kiriting' : ''}</div></div>
     <div class="card"><div class="card-h"><h3>✈️ Zakazlar Telegramga (bot)</h3><button class="btn btn-sm btn-navy" id="tgBotBtn">${C.settings?.tgbot?.ulangan ? '⚙️ Sozlash' : '🔗 Botni ulash'}</button></div>
       <div class="small muted">${C.settings?.tgbot?.ulangan ? `Bot: <b style="color:#fff">@${esc(C.settings.tgbot.bot)}</b>. ${tgSubsHTML(C.settings.tgbot)}<br>Agent «Korxonaga topshirdim» bosganda zakaz (do‘kon, mahsulotlar, miqdor, izoh) botga /start bosgan har bir profilga keladi.` : 'Agent zakazni korxonaga topshirganda do‘kon nomi, mahsulotlar va miqdorlari botga /start bosgan Telegram profillarga avtomatik yuboriladi.'}</div></div>
+    <div class="card"><div class="card-h"><h3>🤖 MUDIR ga ulash (AI tahlil)</h3><button class="btn btn-sm btn-navy" id="mudirKeyBtn">${C.settings?.mudirkey?.bor ? '⚙️ Kalit' : '🔑 API kalit olish'}</button></div>
+      <div class="small muted">${C.settings?.mudirkey?.bor ? `Kalit faol: <b style="color:#fff">${esc(C.settings.mudirkey.hint || '')}</b>${C.settings.mudirkey.oxirgi ? ' · MUDIR oxirgi marta: ' + esc(new Date(C.settings.mudirkey.oxirgi).toLocaleString('uz-UZ')) : ' · MUDIR hali ulanmagan'}<br>` : ''}MUDIR (kompaniya AI boshqaruvchisi) agentlar, tashriflar, zakazlar va do‘konlarni tahlil qiladi. Kalitni MUDIR → Sozlamalar → «API kalitlar» ga qo‘ying. MUDIR faqat o‘qiydi, hech narsani o‘zgartirmaydi.</div></div>
     <div class="card"><div class="card-h"><h3>👥 Xodimlar</h3><button class="btn btn-sm btn-primary" id="addUser">＋ Agent qo‘shish</button></div>
       <div class="tbl-wrap"><table class="tbl"><tr><th>Ism</th><th>Rol</th><th>Holat</th><th></th></tr>
       ${C.users.filter(u => !u.pending).map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === me().id ? ' <span class="small muted">(siz)</span>' : ''}${u.phone ? `<div class="small muted">${esc(u.phone)}</div>` : ''}</td><td>${u.role === 'manager' ? 'Boshliq' : 'Agent'}</td><td>${u.active === 0 ? '<span class="badge b-bad">O‘chirilgan</span>' : '<span class="badge b-ok">Faol</span>'}</td>
@@ -1402,6 +1429,7 @@ function renderManager() {
   $$('[data-rej]').forEach(b => b.onclick = async () => { if (!confirm('So‘rov rad etilsinmi?')) return; try { await api('/api/users/' + b.dataset.rej, { method: 'PUT', json: { approve: false } }); await sync(); renderManager(); } catch (e) { toast(e.message); } });
   $('#mapKeyBtn').onclick = openMapSettings;
   $('#tgBotBtn').onclick = openTgBot;
+  $('#mudirKeyBtn').onclick = openMudirKey;
   $('#addUser').onclick = () => {
     openSheet(`<h2>＋ Yangi xodim</h2>
       <div class="field"><label>Ism familiya</label><input class="input" id="nuName"></div>

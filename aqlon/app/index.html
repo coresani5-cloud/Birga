@@ -2726,7 +2726,7 @@ async function pSozlama() {
         ${x.asboblar ? `<span class="badge">${x.asboblar} asbob</span>` : ''}<span class="small ${x.ulangan ? '' : 'dim'}">${x.ulangan ? 'ulangan' : "yo'q"}</span></div>`).join('')}</div></div>
     <div class="card"><h3>${ic('shield')} API kalitlar</h3>
       <div class="small dim">Ilovadan olingan kalitni qo'ying — MUDIR ilovani o'zi aniqlaydi, tekshiradi va ma'lumotlarni tahlil qiladi.
-        HODIM: ilovada Admin → Kompaniya → «🤖 API kalit». Telegram bot: @BotFather → /newbot (yoki /mybots → API Token) bergan token.</div>
+        HODIM: ilovada Admin → Kompaniya → «🤖 API kalit». Elchi (savdo agentlari): Elchi boshliq paneli → «🤖 MUDIR ga ulash» → «🔑 API kalit olish». Telegram bot: @BotFather → /newbot (yoki /mybots → API Token) bergan token.</div>
       <div class="list" style="margin-top:6px">${(kk.kalitlar || []).filter(x => x.ulangan).map(x => `<div class="li"><span class="dot ${x.holat && x.holat !== 'ok' ? 'off' : 'on'}"></span>
         <div class="t"><b>${esc(x.nom)} · ${esc(x.kompaniya || '')}</b><div class="dim ellip">${esc(x.hint || '')} · tekshirilgan: ${when(x.tekshirilgan)}${x.holat && x.holat !== 'ok' ? ' · ⚠️ ' + esc(x.holat) : ''}</div></div>
         <button class="btn sm ghost" data-kchk="${esc(x.app)}">Tekshirish</button><button class="btn sm ghost" data-kdel="${esc(x.app)}">O'chirish</button></div>`).join('') || '<div class="small dim">Hali kalit qo\'shilmagan</div>'}</div>
@@ -2764,7 +2764,7 @@ async function pSozlama() {
         <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="tgTah">📊 Kanal va guruhni tahlil qilish</button>
           <button class="btn sm ghost" data-askq="Telegram kanal va guruhimizni tahlil qil: o'sish, faollik, nimani yaxshilash kerak?">🤖 MUDIR xulosasi</button></div>
         <div id="tgTahOut" class="small" style="margin-top:6px"></div></div>` : ''}
-      <div class="row" style="margin-top:8px;gap:8px"><input class="input" id="kIn" type="password" autocomplete="off" placeholder="hodim_… kalit yoki Telegram bot tokeni" style="flex:1;min-width:0;padding:7px 10px">
+      <div class="row" style="margin-top:8px;gap:8px"><input class="input" id="kIn" type="password" autocomplete="off" placeholder="hodim_… / elchi_… kalit yoki Telegram bot tokeni" style="flex:1;min-width:0;padding:7px 10px">
         <button class="btn sm" id="kAdd">Ulash</button></div>
       <div id="kOut" class="small" style="margin-top:6px"></div></div>
     <div class="card" id="aiKeys"><h3>${ic('shield')} AI va xizmat kalitlari</h3><div class="skel" style="min-height:60px"></div></div>
@@ -2900,6 +2900,13 @@ async function pSozlama() {
       if (r.ulanish.app === 'telegram') {
         $('#kOut').innerHTML = `✅ <b>Telegram bot @${esc(r.ulanish.bot)}</b> ulandi.<br>Endi <a href="${esc(r.ulanish.boshliq_havola)}" target="_blank" rel="noopener"><b>shu havolani</b></a> oching va Start bosing — MUDIR sizga Telegram orqali rasm, video, hujjat va ovoz yubora oladi.`;
         setTimeout(() => S.page === 'sozlama' && pSozlama(), 15000); b.disabled = false; return;
+      }
+      if (r.ulanish.app === 'elchi') {
+        const t = r.tahlil || {};
+        $('#kOut').innerHTML = `✅ <b>Elchi savdo agentlari</b> ulandi — ${esc(r.ulanish.kompaniya)}.<br>${esc(t.qisqa || '')}` +
+          ((t.agentlar || []).length ? '<br>' + t.agentlar.map(a => `${esc(a.agent)}: ${a.tashrif} tashrif, ${a.zakaz} zakaz (${a.konversiya_foiz}%)`).join('<br>') : '') +
+          '<br><span class="dim">Endi chatda so\'rang: «agentlar bu hafta qanday ishladi?», «qaysi do\'konlarga borilmayapti?», «raqobatchilar haqida nima deyishyapti?»</span>';
+        setTimeout(() => S.page === 'sozlama' && pSozlama(), 8000); b.disabled = false; return;
       }
       const t = r.tahlil || {}, oy = t.oy && typeof t.oy === 'object' ? t.oy : null;
       $('#kOut').innerHTML = `✅ <b>${esc(r.ulanish.nom)}</b> ulandi — ${esc(r.ulanish.kompaniya)}.<br>Bugun: ${esc(t.bugun || '—')}` +

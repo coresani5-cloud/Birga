@@ -214,6 +214,11 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   (`_guess`: router/kamera/registrator/printer/kompyuter/telefon…) va `netsh wlan` dan atrofdagi Wi-Fi (SSID, signal, kanal). Faqat o'qiydi.
   `GET /api/tarmoq` (oxirgi natija, `kv tarmoq_oxirgi`), `POST /api/tarmoq/skan`; `kv tarmoq_tanish` — yangi qurilmaga «yangi» belgisi.
   Sozlamalar → «📡 Atrofdagi qurilmalar». CCTV: takror kameralar `_dedupe`, registrator kanallari `_dvr_channels` (ONVIF/XMeye, bir nechta parol).
+- **Elchi (savdo agentlari, SFA)** (`integrations/elchi.py`, `connections.APPS['elchi']`): Elchi boshliq paneli → «🤖 MUDIR ga ulash» →
+  kalit `elchi_<43>` (Elchi'da faqat SHA-256 xeshi `settings.mudirkey`) → MUDIR «API kalitlar». Elchi Agent API (faqat o'qish):
+  `GET /api/agent/info`, `GET /api/agent/data?days=N` (agentlar+joylashuv, do'konlar, tashriflar, zakazlar). `elchi.analyze(kunlar, agent, qism)`
+  — agentlar samaradorligi, zakazlar/mahsulotlar/brendlar, raqobatchilar, shikoyatlar, qarzdorlar, borilmagan do'konlar, joylashuv. Asbob `elchi`.
+  Kod: `elchi/server/api.js` (`agentApi`, `/api/mudirkey`), joylash: `python3 elchi/server/build.py && cd elchi/server && npx wrangler deploy`.
 - `server/aqlon/pc_hub.py` — PC agent WebSocket markazi (`last_seen`); `events.py` — 1C hodisalari -> omborchiga avto-vazifa.
 - `server/aqlon/analytics/forecast.py` — savdo prognozi (28 kunlik daraja × hafta kuni × trend) va buyurtma tavsiyasi.
 - `server/aqlon/alerts.py` — darhol ogohlantirishlar (savdo tushishi/oshishi, zarar, chegirma, tungi hujjat, manfiy qoldiq,

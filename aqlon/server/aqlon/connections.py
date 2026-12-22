@@ -14,6 +14,11 @@ APPS = {
         "re": re.compile(r"^hodim_([a-z0-9-]{1,40})_[A-Za-z0-9_-]{43}$"),
         "url": "https://restless-sea-0d68hodim-push.coresani5.workers.dev/api/agent",
     },
+    "elchi": {
+        "nom": "Elchi savdo agentlari",
+        "re": re.compile(r"^elchi_[A-Za-z0-9_-]{43}$"),
+        "url": "https://elchi.coresani5.workers.dev",
+    },
 }
 
 
@@ -23,7 +28,7 @@ def detect(key: str) -> tuple[str, str] | None:
     for app, a in APPS.items():
         m = a["re"].match(key)
         if m:
-            return app, m.group(1)
+            return app, (m.group(1) if m.groups() else app)
     return None
 
 
@@ -63,9 +68,11 @@ async def add(key: str) -> dict:
         return await tg_conn.add(key)
     found = detect(key)
     if not found:
-        return {"ok": False, "error": "Kalit tanilmadi. HODIM kaliti (hodim_... bilan boshlanadi) yoki Telegram bot tokeni "
-                                      "(@BotFather bergan 123456789:AA... ko'rinishida) ni to'liq nusxalab qo'ying."}
+        return {"ok": False, "error": "Kalit tanilmadi. HODIM kaliti (hodim_... bilan boshlanadi), Elchi kaliti (elchi_...) yoki "
+                                      "Telegram bot tokeni (@BotFather bergan 123456789:AA... ko'rinishida) ni to'liq nusxalab qo'ying."}
     app, cid = found
+    if app == "elchi":
+        return await _add_elchi(key)
     from .integrations import hodim
     url = APPS[app]["url"]
     info = await hodim.call("info", url=url, key=key)
@@ -88,6 +95,25 @@ async def add(key: str) -> dict:
     return {"ok": True, "ulanish": public(conn), "tahlil": tahlil}
 
 
+async def _add_elchi(key: str) -> dict:
+    from .integrations import elchi
+    url = APPS["elchi"]["url"]
+    info = await elchi.call("info", url=url, key=key)
+    if not info.get("ok"):
+        return {"ok": False, "error": info.get("error") or "Elchi ga ulanib bo'lmadi"}
+    conn = {"app": "elchi", "nom": APPS["elchi"]["nom"], "ulangan": True, "key": key, "url": url, "cid": "elchi",
+            "kompaniya": info.get("kompaniya") or "Elchi", "ilova": info.get("app"), "versiya": info.get("version"),
+            "qoshilgan": db.now(), "tekshirilgan": db.now()}
+    db.kv_set("conn:elchi", conn)
+    db.audit("boshliq", "connection_add", {"app": "elchi", "hint": hint(key)})
+    t = await elchi.analyze(7)
+    j = t.get("jami") or {}
+    tahlil = {"qisqa": (f"{info.get('agentlar', 0)} ta agent, {info.get('mijozlar', 0)} ta do'kon. Oxirgi 7 kun: {j.get('tashriflar', 0)} tashrif, "
+                        f"{j.get('zakazlar', 0)} zakaz, tashrifdan zakaz {j.get('tashrifdan_zakaz_foiz', 0)}%.") if t.get("ok") else t.get("error"),
+              "agentlar": (t.get("agentlar") or [])[:5]}
+    return {"ok": True, "ulanish": public(conn), "tahlil": tahlil}
+
+
 async def check(app: str) -> dict:
     if app == "telegram":
         from . import tg_conn
@@ -95,8 +121,8 @@ async def check(app: str) -> dict:
     c = get(app)
     if not c:
         return {"ok": False, "error": "Ulanmagan"}
-    from .integrations import hodim
-    info = await hodim.call("info", url=c["url"], key=c["key"])
+    from .integrations import elchi, hodim
+    info = await (elchi.call("info", url=c["url"], key=c["key"]) if app == "elchi" else hodim.call("info", url=c["url"], key=c["key"]))
     c["tekshirilgan"] = db.now()
     c["holat"] = "ok" if info.get("ok") else info.get("error")
     db.kv_set("conn:" + app, c)

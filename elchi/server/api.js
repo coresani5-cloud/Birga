@@ -133,6 +133,49 @@ async function sendOrders(db, list, agent) {
   return n;
 }
 
+// --- MUDIR (kompaniya AI boshqaruvchisi) uchun API kalit: faqat o'qish ---
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('elchi-mudir:' + t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const b64url = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function mudirKey(db) { const r = await db.prepare("SELECT v FROM settings WHERE k = 'mudirkey'").first(); return r ? JSON.parse(r.v) : null; }
+const keyPublic = c => c ? { bor: true, hint: c.hint, at: c.at, oxirgi: c.used || null } : { bor: false };
+const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] !== undefined && o[k] !== '' && o[k] !== null).map(k => [k, o[k]]));
+
+async function agentApi(req, db, what) {
+  if (await tooMany(req, db)) return err('Juda ko‘p noto‘g‘ri urinish. 15 daqiqadan keyin qayta urining', 429);
+  const h = req.headers.get('authorization') || '';
+  const key = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+  const cfg = await mudirKey(db);
+  if (!key || !cfg || (await sha(key)) !== cfg.hash) { await failed(req, db); return err('API kalit noto‘g‘ri yoki bekor qilingan (Elchi → Sozlamalar → MUDIR)', 401); }
+  if (!cfg.used || Date.now() - cfg.used > 3600e3) { cfg.used = Date.now(); await db.prepare("UPDATE settings SET v = ? WHERE k = 'mudirkey'").bind(JSON.stringify(cfg)).run(); }
+  const { results: users } = await db.prepare('SELECT id, name, role, active, pending, phone, created FROM users ORDER BY name').all();
+  const cnt = async k => (await db.prepare('SELECT COUNT(*) AS n FROM docs WHERE kind = ? AND deleted = 0').bind(k).first()).n;
+  const boss = users.find(u => u.role === 'manager' && u.active);
+  if (what === 'info') {
+    return json({ ok: true, app: 'Elchi', version: 1, kompaniya: boss ? boss.name : 'Elchi', agentlar: users.filter(u => u.role === 'agent' && u.active).length,
+      mijozlar: await cnt('client'), tashriflar: await cnt('visit'), zakazlar: await cnt('order'), vaqt: Date.now() });
+  }
+  const days = Math.max(1, Math.min(365, Number(new URL(req.url).searchParams.get('days') || 30)));
+  const since = Date.now() - days * 86400e3;
+  const { results } = await db.prepare("SELECT kind, id, data, user_id, updated FROM docs WHERE deleted = 0 AND kind IN ('client','visit','order','brand')").all();
+  const out = { ok: true, app: 'Elchi', kunlar: days, dan: since, vaqt: Date.now(), agentlar: [], mijozlar: [], tashriflar: [], zakazlar: [], brendlar: [] };
+  for (const r of results) {
+    let d; try { d = JSON.parse(r.data); } catch { continue; }
+    if (r.kind === 'client') out.mijozlar.push({ id: r.id, ...pick(d, ['name', 'owner', 'phone', 'address', 'type', 'debt', 'lastVisit', 'nextVisit', 'createdAt', 'lat', 'lng']), qoshgan: r.user_id });
+    else if (r.kind === 'brand') out.brendlar.push({ id: r.id, name: d.name });
+    else if (r.kind === 'visit' && (d.end || d.start || 0) >= since)
+      out.tashriflar.push({ id: r.id, agent_id: r.user_id, ...pick(d, ['clientId', 'clientName', 'agentName', 'start', 'end', 'durationSec', 'result', 'rating', 'competitors', 'competitorNote',
+        'complaint', 'note', 'payment', 'orderId', 'real', 'distance', 'nextVisit']), rasmlar: (d.photos || []).length, ovozlar: (d.audios || []).length });
+    else if (r.kind === 'order' && (d.date || 0) >= since && d.status !== 'draft')
+      out.zakazlar.push({ id: r.id, agent_id: r.user_id, ...pick(d, ['clientId', 'clientName', 'clientAddress', 'agentName', 'date', 'status', 'handedAt', 'acceptedAt', 'acceptedBy', 'note']),
+        items: (d.items || []).map(i => pick(i, ['name', 'brand', 'sku', 'unit', 'qty', 'price'])) });
+  }
+  const { results: pings } = await db.prepare('SELECT * FROM pings').all();
+  const pg = Object.fromEntries(pings.map(p => [p.user_id, p]));
+  out.agentlar = users.map(u => ({ id: u.id, name: u.name, role: u.role, active: !!u.active, pending: !!u.pending, phone: u.phone || '',
+    joylashuv: pg[u.id] ? pick(pg[u.id], ['lat', 'lng', 'acc', 'at', 'active_client', 'active_since']) : null }));
+  return json(out);
+}
+
 async function auth(req, db) {
   const h = req.headers.get('authorization') || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
@@ -215,6 +258,8 @@ async function handleApi(req, env, path) {
     if (await tgHandle(cfg, u.message)) await saveCfg(db, cfg);
     return json({ ok: true });
   }
+  const am = path.match(/^\/api\/agent\/(info|data)$/);
+  if (am && m === 'GET') return agentApi(req, db, am[1]);
   const me = await auth(req, db);
   if (!me) return err('Kirish talab qilinadi', 401);
 
@@ -253,6 +298,16 @@ async function handleApi(req, env, path) {
     if (r.error) return err('Telegram tokenni qabul qilmadi: ' + r.error);
     return json({ ok: true, ...tgPublic(cfg) });
   }
+  if (path === '/api/mudirkey' && (m === 'POST' || m === 'DELETE' || m === 'GET')) {
+    // Boshliq: MUDIR uchun API kalit. Kalit faqat bir marta ko'rsatiladi, bazada uning xeshi saqlanadi.
+    if (me.role !== 'manager') return err('Faqat boshliq', 403);
+    if (m === 'GET') return json(keyPublic(await mudirKey(db)));
+    if (m === 'DELETE') { await db.prepare("DELETE FROM settings WHERE k = 'mudirkey'").run(); return json({ ok: true }); }
+    const key = 'elchi_' + b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const cfg = { hash: await sha(key), hint: key.slice(0, 10) + '…' + key.slice(-4), at: Date.now() };
+    await db.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('mudirkey', JSON.stringify(cfg)).run();
+    return json({ ok: true, key, ...keyPublic(cfg) });
+  }
   if (path === '/api/logout' && m === 'POST') {
     await db.prepare('DELETE FROM sessions WHERE token = ?').bind((req.headers.get('authorization') || '').slice(7)).run();
     return json({ ok: true });
@@ -273,6 +328,7 @@ async function handleApi(req, env, path) {
       await tgSetup(db, settings.tgbot, new URL(req.url).origin);
     }
     if (settings.tgbot) settings.tgbot = tgPublic(settings.tgbot);
+    if (settings.mudirkey) settings.mudirkey = me.role === 'manager' ? keyPublic(settings.mudirkey) : { bor: true };
     const more = docs.length === 5000;
     return json({ docs: docs.map(d => ({ ...d, data: JSON.parse(d.data) })), users, pings, now: more ? docs[docs.length - 1].updated : now, more, me, settings });
   }

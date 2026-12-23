@@ -131,6 +131,31 @@ class PCHub:
 
     async def serve(self, ws: WebSocket, name: str):
         await ws.accept()
+        # Bir xil nom/kalit bilan IKKI XIL jismoniy qurilma ulanishi mumkin (masalan, config.json
+        # bitta kompyuterdan ikkinchisiga nusxalangan bo'lsa). Bunday holda ular bir-birini
+        # cheksiz ravishda "uzib" turmasligi uchun — birinchi xabar ("hello")dagi host nomini
+        # hozir shu nom ostida jonli turgan ulanishniki bilan solishtiramiz: farq qilsa, yangisiga
+        # alohida (masalan "-2") nom beramiz, eskisini o'chirmaymiz.
+        first_msg = None
+        try:
+            first_msg = json.loads(await asyncio.wait_for(ws.receive_text(), timeout=8))
+        except Exception:  # noqa
+            pass
+        hello_info = first_msg.get("info", {}) if first_msg and first_msg.get("type") == "hello" else None
+        if hello_info is not None:
+            new_host = str(hello_info.get("host") or "")
+            base, candidate, n = name, name, 2
+            while True:
+                cur = self.agents.get(candidate)
+                cur_host = str((self.info.get(candidate) or {}).get("host") or "")
+                if cur is None or cur is ws or not new_host or not cur_host or cur_host == new_host:
+                    break
+                candidate = f"{base}-{n}"
+                n += 1
+            if candidate != base:
+                log.warning("Qurilma %s: boshqa xostdan (%s) ulanish aniqlandi — alohida nom beriladi: %s",
+                            base, new_host, candidate)
+            name = candidate
         old = self.agents.get(name)
         self.agents[name] = ws
         if old is not None and old is not ws:            # qurilma qayta ulandi — eski (o'lik) aloqani yopamiz
@@ -144,6 +169,34 @@ class PCHub:
             t = asyncio.create_task(self._flush_queue(name))
             self._tasks.add(t)
             t.add_done_callback(self._tasks.discard)
+        if hello_info is not None:
+            self.info[name] = hello_info
+            i = self.info[name]
+            log.info("Qurilma %s: ovoz=%s holat=%s ilova=%s versiya=%s", name, i.get("ovoz"),
+                     i.get("ovoz_holat"), i.get("ilova"), i.get("versiya"))
+            if i.get("ilova") == "HAMROH.exe" and int(i.get("versiya") or 0) == 0 \
+                    and time.time() - self._updated.get(name, 0) > 1800:
+                self._updated[name] = time.time()
+                t = asyncio.create_task(self._auto_update(name))
+                self._tasks.add(t)
+                t.add_done_callback(self._tasks.discard)
+        elif first_msg is not None:
+            # "hello" bo'lmagan birinchi xabar — amalda deyarli bo'lmaydi (agent har doim hello bilan
+            # boshlaydi), lekin yo'qotib yubormaslik uchun asosiy tsikldagi kabi qayta ishlaymiz.
+            if first_msg.get("type") == "ovoz_holat":
+                inf = self.info.setdefault(name, {})
+                new = str(first_msg.get("text") or "")[:200]
+                inf["ovoz_holat"] = new
+                if first_msg.get("eshitildi") is not None:
+                    inf["eshitildi"] = str(first_msg.get("eshitildi"))[:120]
+            elif first_msg.get("type") == "result":
+                fut = self.pending.pop(first_msg.get("id"), None)
+                if fut and not fut.done():
+                    fut.set_result(first_msg)
+            elif first_msg.get("type") == "event":
+                db.audit("pc:" + name, "event", first_msg.get("data"))
+                from .events import on_pc_event
+                asyncio.create_task(on_pc_event(name, first_msg.get("data", {})))
         try:
             while True:
                 msg = json.loads(await ws.receive_text())

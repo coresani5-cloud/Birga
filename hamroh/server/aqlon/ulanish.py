@@ -404,8 +404,16 @@ def pc_invite_answer(token: str, rozi: bool, name: str, server_url: str) -> dict
 def listing() -> dict:
     from .pc_hub import hub
     ig, oc, ws = get("instagram"), get("onec"), get("windsor")
+    devs = [{"name": d["name"], "qoshilgan": d.get("qoshilgan"), "turi": d.get("turi") or hub.kind(d["name"]),
+             "online": d["name"] in hub.online} for d in pc_keys()]
+    nomlari = {d["name"] for d in pc_keys()}
+    # Bir xil kalit bilan 2 xil jismoniy qurilma ulansa, server ularni avtomatik "-2" kabi
+    # nom bilan ajratadi (pc_hub.serve); bunday nomning bazada alohida yozuvi bo'lmaydi —
+    # ro'yxatda ko'rinib, boshqarilishi uchun shu yerda "vaqtinchalik" qator sifatida qo'shamiz.
+    for nm in hub.online:
+        if nm not in nomlari:
+            devs.append({"name": nm, "qoshilgan": None, "turi": hub.kind(nm), "online": True, "vaqtinchalik": True})
     return {"sozlama": sozlama(),
             "windsor": windsor_public(ws) if ws else {"app": "windsor", "ulangan": False, "yordam": WINDSOR_HELP}, "instagram": instagram_public(ig) if ig else {"app": "instagram", "ulangan": False, "yordam": IG_HELP},
-            "pc": {"app": "pc", "qurilmalar": [{"name": d["name"], "qoshilgan": d.get("qoshilgan"), "turi": d.get("turi") or hub.kind(d["name"]),
-                                                "online": d["name"] in hub.online} for d in pc_keys()],
+            "pc": {"app": "pc", "qurilmalar": devs,
                    "online": hub.online, "oxirgi": hub.last_seen or db.kv_get("pc_last_seen")}}

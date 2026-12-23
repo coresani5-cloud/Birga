@@ -31,7 +31,7 @@ log = logging.getLogger("mudir.cctv")
 os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stimeout;5000000|timeout;5000000")
 
 ACTIONS = {"cctv_snapinfo", "cctv_scan", "cctv_test", "cctv_snapshot", "cctv_frames", "cctv_status", "cctv_live", "cctv_grid", "cctv_record",
-           "cctv_off", "tarmoq_qurilmalar", "tarmoq_sorov", "cctv_yozuvlar", "cctv_replay", "cctv_gapir", "cctv_dinamik"}
+           "cctv_off", "tarmoq_qurilmalar", "tarmoq_sorov", "cctv_yozuvlar", "cctv_replay", "cctv_gapir", "cctv_dinamik", "cctv_dinamiklar"}
 _S = {"cfg": None, "save": None, "dir": None, "lock": threading.Lock(), "xato": {}}
 
 # Ma'lum RTSP yo'llari ({ch} — 1 dan; {ch0} — 0 dan; {u}/{p} — login/parol). Seetong/TOPSEE birinchi.
@@ -2247,7 +2247,9 @@ def talk(ch: int, pcm_b64: str) -> dict:
     c = cfg()
     ip = (c.get("kamera_ip") or {}).get(str(int(ch))) or urlsplit(_uri(int(ch), c)).hostname
     if not ip or not _port_open(ip, 34567, 1.5):
-        raise RuntimeError(onvif_err)
+        raise RuntimeError(f"{int(ch)}-kamera ({ip}) ovoz qabul qilmaydi: ONVIF ovoz kanali yo'q va XMeye porti (34567) yopiq. "
+                           "Bu kamera (Seetong/Topsee) ovozni faqat o'z bulut ilovasi orqali oladi. Dinamikli kameralar ro'yxati: "
+                           "«qaysi kameralarda dinamik bor?»")
     pcm = base64.b64decode(pcm_b64)
     samples = struct.unpack("<%dh" % (len(pcm) // 2), pcm[: len(pcm) // 2 * 2])
     alaw = bytes(_lin2alaw(x) for x in samples)
@@ -2312,18 +2314,41 @@ def _talk_onvif(ch: int, pcm_b64: str) -> dict:
 def talk_probe(ch: int) -> dict:
     """Kamerada dinamik bormi (ovoz yuborish mumkinmi)."""
     c = cfg()
-    r = _Rtsp(_uri(int(ch), c), c.get("login") or "admin", c.get("parol") or "", timeout=8)
+    code, h, sdp = 0, {}, ""
     try:
-        code, h, sdp = r.req("DESCRIBE", headers={"Require": "www.onvif.org/ver20/backchannel", "Accept": "application/sdp"})
-    finally:
-        r.close()
+        r = _Rtsp(_uri(int(ch), c), c.get("login") or "admin", c.get("parol") or "", timeout=8)
+        try:
+            code, h, sdp = r.req("DESCRIBE", headers={"Require": "www.onvif.org/ver20/backchannel", "Accept": "application/sdp"})
+        finally:
+            r.close()
+    except Exception:  # noqa — RTSP javob bermasa ham XMeye portini tekshiramiz
+        pass
     bc = [m for m in _sdp(sdp, h.get("content-base") or "") if m["kind"] == "audio" and m["dir"] == "sendonly"] if code == 200 else []
     ip = (c.get("kamera_ip") or {}).get(str(int(ch))) or urlsplit(_uri(int(ch), c)).hostname
     xm = bool(ip) and _port_open(ip, 34567, 1.5)
     return {"kanal": int(ch), "dinamik": bool(bc) or xm, "onvif": [m["codec"] for m in bc], "xmeye": xm}
 
 
+def speakers() -> dict:
+    """Har kamerada dinamik (ovoz yuborish) bormi: ONVIF backchannel yoki XMeye (34567)."""
+    c = cfg()
+    chs = sorted((int(k) for k in (c.get("uris") or {})), key=int)
+
+    def one(ch):
+        try:
+            r = talk_probe(ch)
+            return {"kanal": ch, "ip": (c.get("kamera_ip") or {}).get(str(ch)) or "", "dinamik": r["dinamik"],
+                    "usul": "ONVIF" if r.get("onvif") else ("XMeye" if r.get("xmeye") else "")}
+        except Exception as e:  # noqa
+            return {"kanal": ch, "dinamik": False, "xato": str(e)[:80]}
+    with ThreadPoolExecutor(8) as ex:
+        out = list(ex.map(one, chs))
+    return {"kameralar": out, "dinamikli": [x["kanal"] for x in out if x.get("dinamik")]}
+
+
 def handle(action: str, p: dict):
+    if action == "cctv_dinamiklar":
+        return speakers()
     if action == "cctv_yozuvlar":
         return recordings()
     if action == "cctv_replay":

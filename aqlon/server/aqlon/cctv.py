@@ -205,6 +205,19 @@ async def recordings() -> dict:
                       "Yozuvlar faqat Seetong ilovasi → Playback da ko'rinadi; MUDIR o'z arxividagi kadrlardan foydalanadi."}
 
 
+async def speakers() -> dict:
+    """Qaysi kameralarda dinamik bor (ovoz yuborish mumkin)."""
+    r = await call("cctv_dinamiklar", timeout=120)
+    if not r.get("ok"):
+        return {"ok": False, "error": _old(r).get("error")}
+    d = r.get("data") or {}
+    ok = [f"{_nom(k)}" for k in d.get("dinamikli") or []]
+    log.info("CCTV dinamiklar: %s", [(x.get("kanal"), x.get("usul")) for x in d.get("kameralar") or [] if x.get("dinamik")])
+    return {"ok": True, "dinamikli_kameralar": ok, "tafsilot": d.get("kameralar"),
+            "xulosa": ("Dinamikli (gapirish mumkin): " + ", ".join(ok)) if ok else
+                      "Hech bir kamera tashqaridan ovoz qabul qilmaydi (ONVIF ovoz kanali ham, XMeye porti ham yo'q)."}
+
+
 async def talk(kamera, matn: str) -> dict:
     """Matnni ovozga aylantirib, kamera dinamigidan aytadi (kamerada ikki tomonlama ovoz bo'lsa)."""
     ch, cams = resolve(kamera)

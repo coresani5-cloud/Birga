@@ -282,11 +282,12 @@ TOOLS = [
       "O'tgan vaqt videosi so'ralsa (kadrlar + video=true) avval registrator qattiq diskidan yoki kamera xotira kartasidan HAQIQIY "
       "yozuv olinadi, bo'lmasa MUDIR arxivi. «kadr/skrinshot/rasm» vaqtsiz so'ralsa — amal rasm (hozirgi kadr). "
       "gapir — kamera dinamigidan ovoz bilan aytish (matn; kamerada dinamik bo'lsa). yozuvlar — yozuv qaysi qurilmada "
-      "(registrator HDD / kamera xotira kartasi) saqlanishini aniqlash. "
+      "(registrator HDD / kamera xotira kartasi) saqlanishini aniqlash. dinamiklar — qaysi kameralarda dinamik bor (gapirish mumkin); "
+      "gapir xato bersa, shu bilan dinamikli kameralarni aniqlab boshliqqa ayt. "
       "Kamera ko'p bo'lsa va boshliq qaysi kamera ekanini aytmagan bo'lsa — kamera ni bo'sh qoldirma: avval kameralar "
       "ro'yxatini ko'rsatib QAYSI KAMERADAN kerakligini so'ra. Natijadagi fayllar boshliqqa o'zi yetkaziladi "
       "(Telegramdan so'ralsa — shu chatga).",
-      {"amal": {"type": "string", "enum": ["kameralar", "rasm", "hammasi", "video", "kadrlar", "holat", "gapir", "yozuvlar"]},
+      {"amal": {"type": "string", "enum": ["kameralar", "rasm", "hammasi", "video", "kadrlar", "holat", "gapir", "yozuvlar", "dinamiklar"]},
        "matn": {"type": "string", "description": "gapir uchun: kamera dinamigidan aytiladigan gap"},
        "sekund": {"type": "integer", "description": "video uchun: necha soniya (3-120, standart 15)"},
        "kamera": {"type": "string", "description": "kamera raqami (1,2,...) yoki nomi"},
@@ -566,6 +567,8 @@ async def run_tool(name: str, a: dict) -> dict:
             return await cctv.recordings()
         if amal == "gapir":
             return await cctv.talk(a.get("kamera"), a.get("matn") or "")
+        if amal == "dinamiklar":
+            return await cctv.speakers()
         if amal == "hammasi":
             r = await cctv.snapshot_all()
             if r.get("ok"):

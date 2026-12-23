@@ -231,7 +231,9 @@ async def talk(kamera, matn: str) -> dict:
     r = await call("cctv_gapir", {"kanal": ch, "pcm": base64.b64encode(pcm).decode()}, timeout=len(pcm) / 16000 + 60)
     nom = _nom(ch)
     if not r.get("ok"):
+        log.warning("CCTV gapirish (%s): %s", nom, str(r.get("error"))[:300])
         return {"ok": False, "kamera": nom, "error": _old(r).get("error")}
+    log.info("CCTV gapirish (%s): %s", nom, r.get("data"))
     db.audit("boshliq", "cctv_gapir", {"kanal": ch, "matn": matn[:120]})
     return {"ok": True, "kamera": nom, "aytildi": matn, "sekund": (r.get("data") or {}).get("sekund")}
 

@@ -2117,7 +2117,132 @@ def replay(ch: int, dan: str, gacha: str, fps: int = 4, w: int = 854, max_sec: i
             "gacha": f"{t1 + timedelta(seconds=secs):%Y-%m-%d %H:%M:%S}", "sekund": round(secs, 1), "video": vids, "rasmlar": stills}
 
 
+# ---- XMeye / iCSee / Sofia kameralar: ovoz ONVIF orqali emas, DVRIP (TCP 34567) OPTalk orqali.
+# Protokol manbasi: github.com/LucaCraft89/xm-cam-talk (MIT) — login 1000, OPTalk Claim 1434, Start 1430, audio 1430, Stop 1434.
+_XM_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def _sofia_hash(pw: str) -> str:
+    m = hashlib.md5(pw.encode()).digest()
+    return "".join(_XM_CHARS[(m[i] + m[i + 1]) % 62] for i in range(0, 16, 2))
+
+
+class _Dvrip:
+    def __init__(self, ip: str, port: int = 34567, timeout: float = 6):
+        import json as _json
+        self.j = _json
+        self.sk = socket.create_connection((ip, port), timeout)
+        self.session, self.seq = 0, 0
+
+    def pkt(self, msgid: int, body: bytes):
+        import struct
+        self.sk.sendall(struct.pack("<BB2xII2xHI", 0xFF, 0, self.session, self.seq, msgid, len(body)) + body)
+        self.seq += 1
+
+    def js(self, msgid: int, obj: dict):
+        self.pkt(msgid, self.j.dumps(obj, separators=(",", ":")).encode() + b"\x0a\x00")
+
+    def _recvn(self, n: int) -> bytes:
+        b = b""
+        while len(b) < n:
+            d = self.sk.recv(n - len(b))
+            if not d:
+                raise ConnectionError("DVRIP ulanish uzildi")
+            b += d
+        return b
+
+    def reply(self) -> dict:
+        import struct
+        h = self._recvn(20)
+        d = self._recvn(struct.unpack("<I", h[16:20])[0])
+        try:
+            return self.j.loads(d.rstrip(b"\x00\x0a").decode("utf-8", "replace"))
+        except ValueError:
+            return {}
+
+    def drain(self):
+        self.sk.setblocking(False)
+        try:
+            while self.sk.recv(65536):
+                pass
+        except (BlockingIOError, OSError):
+            pass
+        finally:
+            self.sk.setblocking(True)
+
+    def login(self, user: str, pw: str) -> bool:
+        self.js(1000, {"EncryptType": "MD5", "LoginType": "DVRIP-Web", "UserName": user, "PassWord": _sofia_hash(pw)})
+        r = self.reply()
+        if r.get("SessionID") and int(r.get("Ret", 100)) in (100, 515):
+            self.session = int(str(r["SessionID"]), 16)
+        return bool(self.session)
+
+    def close(self):
+        try:
+            self.sk.close()
+        except Exception:  # noqa
+            pass
+
+
+def _xm_talk(ip: str, alaw: bytes, user: str, pws: list) -> dict:
+    """XMeye kamera dinamigiga A-law ovoz (8 kHz, 40 ms bo'laklar)."""
+    last = "login rad etildi"
+    for pw in dict.fromkeys(pws):
+        d = _Dvrip(ip)
+        try:
+            if not d.login(user, pw):
+                continue
+            fmt = {"BitRate": 128, "EncodeType": "G711_ALAW", "SampleBit": 8, "SampleRate": 8}
+            sid = "0x%08X" % d.session
+            d.js(1434, {"Name": "OPTalk", "SessionID": sid, "OPTalk": {"Action": "Claim", "AudioFormat": fmt}})
+            r = d.reply()
+            if r and int(r.get("Ret", 100)) not in (100, 515):
+                last = f"kamera ovozga ruxsat bermadi (Ret {r.get('Ret')})"
+                continue
+            d.js(1430, {"Name": "OPTalk", "SessionID": sid, "OPTalk": {"Action": "Start", "AudioFormat": fmt}})
+            time.sleep(0.2)
+            d.drain()
+            t0 = time.time()
+            for n, i in enumerate(range(0, len(alaw), 320)):
+                ch = alaw[i:i + 320]
+                d.pkt(1430, b"\x00\x00\x01\xfa" + bytes([0x0E, 0x02]) + len(ch).to_bytes(2, "little") + ch)
+                if n % 5 == 0:
+                    d.drain()
+                dt = t0 + (n + 1) * 0.04 - time.time()
+                if dt > 0:
+                    time.sleep(dt)
+            time.sleep(0.3)
+            d.js(1434, {"Name": "OPTalk", "SessionID": sid, "OPTalk": {"Action": "Stop", "AudioFormat": fmt}})
+            return {"usul": "XMeye", "format": "PCMA"}
+        except Exception as e:  # noqa
+            last = f"{type(e).__name__}: {e}"
+        finally:
+            d.close()
+    raise RuntimeError("XMeye orqali ovoz yuborilmadi: " + last)
+
+
 def talk(ch: int, pcm_b64: str) -> dict:
+    """ONVIF backchannel bo'lmasa — XMeye (DVRIP 34567) usuli."""
+    try:
+        return _talk_onvif(ch, pcm_b64)
+    except Exception as e:  # noqa
+        onvif_err = str(e)
+    import struct
+    c = cfg()
+    ip = (c.get("kamera_ip") or {}).get(str(int(ch))) or urlsplit(_uri(int(ch), c)).hostname
+    if not ip or not _port_open(ip, 34567, 1.5):
+        raise RuntimeError(onvif_err)
+    pcm = base64.b64decode(pcm_b64)
+    samples = struct.unpack("<%dh" % (len(pcm) // 2), pcm[: len(pcm) // 2 * 2])
+    alaw = bytes(_lin2alaw(x) for x in samples)
+    try:
+        r = _xm_talk(ip, alaw, c.get("login") or "admin", [c.get("parol") or "", "", "123456", "admin", "12345"])
+    except Exception as e:  # noqa
+        raise RuntimeError(f"ONVIF: {onvif_err}; {e}")
+    return {"kanal": int(ch), "sekund": round(len(samples) / 8000, 1), **r}
+
+
+def _talk_onvif(ch: int, pcm_b64: str) -> dict:
     """Kamera dinamigidan ovoz: 8 kHz mono s16le PCM -> G.711 -> ONVIF backchannel (RTP over RTSP/TCP)."""
     import struct
     ch = int(ch)
@@ -2177,7 +2302,9 @@ def talk_probe(ch: int) -> dict:
     finally:
         r.close()
     bc = [m for m in _sdp(sdp, h.get("content-base") or "") if m["kind"] == "audio" and m["dir"] == "sendonly"] if code == 200 else []
-    return {"kanal": int(ch), "dinamik": bool(bc), "format": [m["codec"] for m in bc]}
+    ip = (c.get("kamera_ip") or {}).get(str(int(ch))) or urlsplit(_uri(int(ch), c)).hostname
+    xm = bool(ip) and _port_open(ip, 34567, 1.5)
+    return {"kanal": int(ch), "dinamik": bool(bc) or xm, "onvif": [m["codec"] for m in bc], "xmeye": xm}
 
 
 def handle(action: str, p: dict):

@@ -440,6 +440,8 @@ def _find_worker(ch: int):
             if str(ch) in (cfg().get("uris") or {}):
                 st["topildi"] = "tarmoqdagi alohida kamera"
                 return
+            if len(set((c.get("kamera_ip") or {}).values())) > 1:
+                return                                               # har kamera o'z IP sida — taxminiy kanal yo'llari takror beradi
         try:                                                         # ONVIF bu kanalni bersa — birinchi
             ou = _onvif_uris(c).get(str(ch))
             cands = ([_with_auth(ou, c)] if ou else []) + _candidates(ch, c)
@@ -583,6 +585,13 @@ def _other_cameras(c: dict, need: int, skip: set) -> list[tuple[str, str]]:
 XM_RTSP = "rtsp://{ip}:554/user={u}&password={p}&channel={ch}&stream=0.sdp?"
 
 
+def _mark_dvr(ip: str):
+    cc = (_S.get("cfg") or {}).get("cctv")
+    if isinstance(cc, dict) and ip not in (cc.get("dvr_ip") or []):
+        cc["dvr_ip"] = (cc.get("dvr_ip") or []) + [ip]
+        _S["save"]()
+
+
 def _dvr_channels(ip: str, d: dict, c: dict, rec: dict) -> list[tuple[str, str]]:
     """Ko'p kanalli registrator (DVR/NVR, XMeye 34567, Dahua 37777, Hikvision 8000) — hamma kanallari.
     Parol boshqacha bo'lishi mumkin: sozlangan, bo'sh (XMeye standarti), 123456, admin, 12345 sinaladi."""
@@ -604,6 +613,8 @@ def _dvr_channels(ip: str, d: dict, c: dict, rec: dict) -> list[tuple[str, str]]
                     _S.setdefault("found_sub", {})[_with_auth(ou[k], cc)] = _with_auth(sb, cc)
             if _grab(urls[0], 320, 40, tries=2):
                 rec.update(usul="ONVIF", kanallar=len(urls))
+                if len(urls) > 1:
+                    _mark_dvr(ip)
                 log.info("CCTV: registrator %s — %s ta kanal (ONVIF)", ip, len(urls))
                 return [(ip, u) for u in urls]
         if 34567 in ports:                                   # XMeye
@@ -619,6 +630,8 @@ def _dvr_channels(ip: str, d: dict, c: dict, rec: dict) -> list[tuple[str, str]]
                         if miss >= 2:
                             break
                 rec.update(usul="XMeye", kanallar=len(out))
+                if len(out) > 1:
+                    _mark_dvr(ip)
                 log.info("CCTV: registrator %s — %s ta kanal (XMeye)", ip, len(out))
                 return out
     rec["xato"] = "registratorga ulanib bo'lmadi (login/parol boshqa bo'lishi mumkin)"
@@ -635,8 +648,11 @@ _CHRE = re.compile(r"(?:channel=|/ch|/Channels/|chID=|/cam)(\d+)", re.I)
 
 
 def _dkey(u: str) -> str:
-    """Qurilma kaliti: IP + (bo'lsa) kanal raqami. Bitta kamera turli yo'l/parol ko'rinishida kelsa ham bir xil bo'ladi."""
+    """Qurilma kaliti: IP + (bo'lsa) kanal raqami. Bitta kamera turli yo'l/parol ko'rinishida kelsa ham bir xil bo'ladi.
+    Oddiy IP kamerada (registrator emas) kanal raqami e'tiborga olinmaydi — XMeye noto'g'ri kanalga ham o'z rasmini beradi."""
     p = urlsplit(u)
+    if p.hostname not in set((_S.get("cfg") or {}).get("cctv", {}).get("dvr_ip") or []):
+        return f"{p.hostname}#1"
     m = _CHRE.search((p.path or "") + "?" + (p.query or ""))
     n = int(m.group(1)) if m else 1
     if m and "/Channels/" in m.group(0) and n >= 100:

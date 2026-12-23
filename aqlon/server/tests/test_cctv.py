@@ -208,3 +208,30 @@ def test_kamera_orqali_gapirish(monkeypatch):
     r = asyncio.run(cctv.talk("2", "Assalomu alaykum"))
     assert r["ok"] and sent["action"] == "cctv_gapir" and sent["kanal"] == 2 and sent["n"] > 10000
     assert asyncio.run(cctv.talk("2", ""))["ok"] is False
+
+
+def test_watch_alerts_after_hour_and_recovery(monkeypatch):
+    import asyncio
+    from aqlon import cctv, alerts, db
+    sent = []
+    monkeypatch.setattr(cctv, "cfg", lambda: {"ip": "192.168.1.10"})
+    monkeypatch.setattr(cctv, "_agent_on", lambda: True)
+    state = {"ok": False}
+
+    async def fake_grid(w=480, q=50):
+        return {"ok": True, "kameralar": [{"kanal": 1, "b64": "x"}, {"kanal": 2, **({"b64": "y"} if state["ok"] else {"xato": "kadr kelmadi"})}]}
+
+    async def fake_notify(t):
+        sent.append(t)
+    monkeypatch.setattr(cctv, "grid", fake_grid)
+    monkeypatch.setattr(alerts.messenger, "notify_boss", fake_notify)
+    cctv._WATCH.clear()
+    db.ex("DELETE FROM alerts_log WHERE key LIKE 'cctv:%'")
+    for _ in range(3):
+        assert asyncio.run(cctv.watch()) == []
+    out = asyncio.run(cctv.watch())
+    assert len(out) == 1 and "1 soat" in out[0] and len(sent) == 1
+    assert asyncio.run(cctv.watch()) == []          # takror xabar yo'q
+    state["ok"] = True
+    out = asyncio.run(cctv.watch())
+    assert out and "yana ishlayapti" in out[0]

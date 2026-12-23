@@ -32,7 +32,7 @@ set MUDIRYDIR=%LOCALAPPDATA%\\MUDIR
 mkdir "%MUDIRYDIR%\\yangilash.lock" 2>nul || (echo boshqa yangilash ishlayapti >> "%MUDIRYDIR%\\yangilash.log" & exit /b)
 set NEWF=%MUDIRYDIR%\\MUDIR.new%RANDOM%.exe
 echo boshlandi > "%MUDIRYDIR%\\yangilash.log"
-curl.exe -fsSL --retry 3 --connect-timeout 30 --max-time 900 -o "%NEWF%" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+curl.exe -fsSL --retry 3 --connect-timeout 30 --limit-rate 60k --max-time 3600 -o "%NEWF%" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 if errorlevel 1 goto xato
 echo yuklandi >> "%MUDIRYDIR%\\yangilash.log"
 schtasks /change /tn "MUDIR nazorat" /disable > nul 2>&1
@@ -190,9 +190,9 @@ async def on_connect(name: str, wait: float = 5) -> None:
     if time.time() - _tried.get(name, 0) < RETRY_SEC:
         return
     # Yangi agent (1.20+) o'zini o'zi yangilaydi (auto_update_loop, har 5 daq). Server ham buyruq bersa ikki yangilovchi
-    # bir vaqtda ishlab, bir-birining MUDIR.exe sini buzishi mumkin — server faqat agent 20 daqiqada o'zi uddalamasa aralashadi.
+    # bir vaqtda ishlab, bir-birining MUDIR.exe sini buzishi mumkin — server faqat agent 60 daqiqada o'zi uddalamasa aralashadi.
     since = _old_since.setdefault(name, time.time())
-    if not outdated(version_of(info), "1.20") and time.time() - since < 20 * 60:
+    if not outdated(version_of(info), "1.20") and time.time() - since < 60 * 60:
         return
     log.info("Qurilma %s eski (%s < %s) — avtomatik yangilanmoqda", name, version_of(info) or "?", new)
     r = await update(name)

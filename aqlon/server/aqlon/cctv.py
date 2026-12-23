@@ -532,6 +532,43 @@ async def grid(w: int = 480, q: int = 50) -> dict:
     return {"ok": True, "kameralar": out}
 
 
+_WATCH: dict = {}                       # kanal -> ketma-ket ishlamagan tekshiruvlar soni
+
+
+async def watch() -> list[str]:
+    """Doimiy nazorat (har 15 daq): barcha kameralar tekshiriladi; kamera ~1 soat ishlamasa boshliqqa bir marta xabar,
+    tiklansa — yana xabar. Agent o'zi ishlamagan kamerani qayta qidiradi (`_auto_find`)."""
+    from . import alerts
+    if not cfg().get("ip") or not _agent_on():
+        return []
+    try:
+        r = await grid(w=200, q=30)
+    except Exception as e:  # noqa
+        log.info("CCTV nazorat: %s", e)
+        return []
+    if not r.get("ok"):
+        return []
+    out, bad = [], []
+    for k in r.get("kameralar") or []:
+        ch = int(k.get("kanal") or 0)
+        if k.get("b64"):
+            if _WATCH.get(ch, 0) >= 4:
+                out.append(f"✅ *{_nom(ch)}* yana ishlayapti.")
+                db.ex("DELETE FROM alerts_log WHERE key=?", (f"cctv:{ch}",))
+            _WATCH[ch] = 0
+        else:
+            _WATCH[ch] = _WATCH.get(ch, 0) + 1
+            bad.append(ch)
+            if _WATCH[ch] == 4:
+                a = alerts._new(f"cctv:{ch}", f"📹 *{_nom(ch)}* ~1 soatdan beri rasm bermayapti ({k.get('xato') or 'javob yo`q'}). "
+                                              "Kamera toki, kabeli yoki Wi-Fi ni tekshiring.")
+                a and out.append(a)
+    log.info("CCTV nazorat: %d ta kamera, ishlamayapti: %s", len(r.get("kameralar") or []), bad or "yo'q")
+    if out:
+        await alerts.messenger.notify_boss("📹 *Kameralar nazorati*\n\n" + "\n\n".join(out))
+    return out
+
+
 async def _direct_grid() -> dict:
     import asyncio as _a
     cams = cameras()

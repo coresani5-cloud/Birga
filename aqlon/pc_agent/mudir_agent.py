@@ -698,7 +698,7 @@ set MUDIRYDIR=__DIR__
 mkdir "%MUDIRYDIR%\\yangilash.lock" 2>nul || (echo boshqa yangilash ishlayapti >> "%MUDIRYDIR%\\yangilash.log" & exit /b)
 set NEWF=%MUDIRYDIR%\\MUDIR.new%RANDOM%.exe
 echo boshlandi > "%MUDIRYDIR%\\yangilash.log"
-curl.exe -fsSL --retry 3 --connect-timeout 30 --max-time 900 -o "%NEWF%" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+curl.exe -fsSL --retry 3 --connect-timeout 30 --limit-rate 60k --max-time 3600 -o "%NEWF%" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 if errorlevel 1 goto xato
 echo yuklandi >> "%MUDIRYDIR%\\yangilash.log"
 schtasks /change /tn "MUDIR nazorat" /disable > nul 2>&1
@@ -1229,11 +1229,11 @@ async def _run_call(ws, msg: dict):
 
 
 def _clear_update_lock():
-    """Uzilib qolgan yangilashdan qolgan qulf (20 daqiqadan eski) — keyingi yangilashlarni to'smasin."""
+    """Uzilib qolgan yangilashdan qolgan qulf (90 daqiqadan eski) — keyingi yangilashlarni to'smasin."""
     import time
     lock = BASE / "yangilash.lock"
     try:
-        if lock.exists() and time.time() - lock.stat().st_mtime > 1200:
+        if lock.exists() and time.time() - lock.stat().st_mtime > 5400:
             lock.rmdir()
     except OSError:
         pass

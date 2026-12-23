@@ -167,6 +167,75 @@ async def test(parol: str = "") -> dict:
     return out
 
 
+async def replay_video(ch: int, nom: str, t1: str, t2: str, soni: int = 6) -> dict:
+    """Qattiq diskdagi (registrator) yoki kamera xotira kartasidagi haqiqiy yozuv -> MP4 (haqiqiy tezlikda) + rasmlar."""
+    sek = (datetime.strptime(t2, "%Y-%m-%d %H:%M") - datetime.strptime(t1, "%Y-%m-%d %H:%M")).total_seconds()
+    r = await call("cctv_replay", {"kanal": ch, "dan": t1, "gacha": t2, "fps": 4 if sek <= 120 else 2},
+                   timeout=min(sek, 300) * 1.5 + 150)
+    if not r.get("ok"):
+        return {"ok": False, "error": r.get("error")}
+    d = r.get("data") or {}
+    if len(d.get("video") or []) < 2:
+        return {"ok": False, "error": "yozuvdan kadr kelmadi"}
+    from .ekran import encode_mp4
+    try:
+        mp4 = encode_mp4([base64.b64decode(x) for x in d["video"]], float(d.get("sekund") or sek))
+    except Exception as e:  # noqa
+        return {"ok": False, "error": f"video yig'ilmadi: {e}"}
+    vid = media.save(mp4, "video/mp4", f"cctv-{nom}-{t1[:10]}_{t1[11:16].replace(':', '')}-yozuv.mp4", "cctv")
+    ids = [media.save(base64.b64decode(x), "image/jpeg", f"cctv-{nom}-{t1[:10]}-{i + 1}.jpg", "cctv")
+           for i, x in enumerate((d.get("rasmlar") or [])[:max(1, min(int(soni or 6), 6))])]
+    db.audit("boshliq", "cctv_yozuv", {"kanal": ch, "dan": t1, "gacha": t2, "qurilma": d.get("qurilma")})
+    return {"ok": True, "kamera": nom, "kanal": ch, "dan": d.get("dan") or t1, "gacha": d.get("gacha") or t2, "manba": "yozuv",
+            "qurilma": d.get("qurilma"), "yozuv": d.get("yozuv"), "sekund": d.get("sekund"), "video_fayl_id": vid,
+            "fayl_idlar": [vid] + ids, "fayl_id": vid,
+            "izoh": f"Haqiqiy yozuv {d.get('qurilma')} qurilmasining xotirasidan (qattiq disk / xotira kartasi)."}
+
+
+async def recordings() -> dict:
+    """Yozuvlar qaysi qurilmada saqlanadi (registrator HDD yoki kamera xotira kartasi)."""
+    r = await call("cctv_yozuvlar", timeout=120)
+    if not r.get("ok"):
+        return {"ok": False, "error": r.get("error")}
+    d = r.get("data") or {}
+    q = d.get("qurilmalar") or []
+    return {"ok": True, "qurilmalar": q, "xatolar": d.get("xatolar") or {},
+            "xulosa": (f"Yozuv {len(q)} ta qurilmada topildi: " + "; ".join(f"{x['ip']} ({x['soni']} ta yozuv, {x.get('dan', '')[:10]} dan)" for x in q))
+            if q else "Hech bir kamera yoki registrator ONVIF orqali yozuvni bermadi (Profile G yo'q yoki o'chiq). "
+                      "Yozuvlar faqat Seetong ilovasi → Playback da ko'rinadi; MUDIR o'z arxividagi kadrlardan foydalanadi."}
+
+
+async def talk(kamera, matn: str) -> dict:
+    """Matnni ovozga aylantirib, kamera dinamigidan aytadi (kamerada ikki tomonlama ovoz bo'lsa)."""
+    ch, cams = resolve(kamera)
+    if not ch:
+        return {"ok": False, "qaysi_kamera": True, "kameralar": cams, "korsatma": "Qaysi kamerada gapirish kerakligini so'rang."}
+    matn = (matn or "").strip()[:600]
+    if not matn:
+        return {"ok": False, "error": "Nima deyish kerakligini yozing"}
+    from . import voice
+    mp3 = await voice.tts(matn)
+    if not mp3:
+        return {"ok": False, "error": "Ovoz yasab bo'lmadi (TTS ishlamadi)"}
+    try:
+        import subprocess
+        import imageio_ffmpeg
+        p = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "8000",
+                            "-af", "volume=1.6,alimiter=limit=0.95", "-t", "60", "-f", "s16le", "pipe:1"],
+                           input=mp3, capture_output=True, timeout=60)
+        pcm = p.stdout
+    except Exception as e:  # noqa
+        return {"ok": False, "error": f"Ovozni tayyorlab bo'lmadi: {e}"}
+    if len(pcm) < 1600:
+        return {"ok": False, "error": "Ovoz bo'sh chiqdi"}
+    r = await call("cctv_gapir", {"kanal": ch, "pcm": base64.b64encode(pcm).decode()}, timeout=len(pcm) / 16000 + 60)
+    nom = _nom(ch)
+    if not r.get("ok"):
+        return {"ok": False, "kamera": nom, "error": _old(r).get("error")}
+    db.audit("boshliq", "cctv_gapir", {"kanal": ch, "matn": matn[:120]})
+    return {"ok": True, "kamera": nom, "aytildi": matn, "sekund": (r.get("data") or {}).get("sekund")}
+
+
 def resolve(kamera) -> tuple[int | None, list[dict]]:
     """Kamera raqami yoki nomi -> kanal. Topilmasa (None, ro'yxat)."""
     cams = cameras()
@@ -225,6 +294,13 @@ async def frames(kamera, sana: str, dan: str, gacha: str, soni: int = 8, video: 
         return {"ok": False, "error": "Sana YYYY-MM-DD, vaqt HH:MM ko'rinishida bo'lsin (masalan sana=2026-12-13, dan=01:00, gacha=04:00)"}
     if t2 <= t1:
         return {"ok": False, "error": "«gacha» vaqti «dan» dan keyin bo'lishi kerak"}
+    nom0 = next((c["nom"] for c in cams if c["kanal"] == ch), f"{ch}-kamera")
+    yozuv_xato = ""
+    if video:                                        # avval haqiqiy video: registrator HDD / kamera xotira kartasidan (ONVIF)
+        rv = await replay_video(ch, nom0, t1, t2, soni)
+        if rv.get("ok"):
+            return rv
+        yozuv_xato = rv.get("error") or ""
     r = await call("cctv_frames", {"kanal": ch, "dan": t1, "gacha": t2, "soni": max(1, min(int(soni or 8), 20)),
                                    "video_kadr": 240 if video else 0}, timeout=180)
     if not r.get("ok"):
@@ -238,7 +314,9 @@ async def frames(kamera, sana: str, dan: str, gacha: str, soni: int = 8, video: 
         ids.append(media.save(base64.b64decode(it["b64"]), "image/jpeg",
                               f"cctv-{nom}-{it['vaqt'].replace(':', '-').replace(' ', '_')}.jpg", "cctv"))
     out = {"ok": True, "kamera": nom, "kanal": ch, "dan": t1, "gacha": t2, "manba": d.get("manba"),
-           "jami_kadr": d.get("jami"), "rasm_vaqtlari": [it["vaqt"] for it in d["rasmlar"]]}
+           "jami_kadr": d.get("jami"), "rasm_vaqtlari": [it["vaqt"] for it in d["rasmlar"]],
+           **({"izoh": "Registrator/kamera yozuvidan olinmadi (" + yozuv_xato[:200] + ") — MUDIR arxividagi kadrlardan tezlashtirilgan video."}
+              if yozuv_xato else {})}
     vid = None
     if video and len(d.get("video") or []) >= 4:
         try:

@@ -1116,6 +1116,18 @@ async def tarmoq_skan():
     return await tarmoq.skan()
 
 
+@app.post("/api/cctv/gapir", dependencies=[Depends(auth)])
+async def cctv_gapir(body: dict = Body(default={})):
+    from . import cctv
+    return await cctv.talk(body.get("kamera"), str(body.get("matn") or ""))
+
+
+@app.get("/api/cctv/yozuvlar", dependencies=[Depends(auth)])
+async def cctv_yozuvlar():
+    from . import cctv
+    return await cctv.recordings()
+
+
 @app.post("/api/cctv/scan", dependencies=[Depends(auth)])
 async def cctv_scan():
     from . import cctv

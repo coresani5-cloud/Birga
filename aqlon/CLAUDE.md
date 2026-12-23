@@ -209,6 +209,12 @@ Asosiy til: **o'zbek (lotin)**. Barcha UI matnlari, bot xabarlari va agent javob
   (bu rejim uchun parol serverda — shifrlangan omborda). Agent `cctv_snapinfo` ONVIF GetSnapshotUri/`snapshot.cgi` yo'llarini topadi.
   Server `_direct` (httpx Digest/Basic JPEG): kompyuter o'chiq yoki xato bersa live/grid/snapshot/record (~2 kadr/s) shu yo'l bilan;
   arxiv faqat kompyuterda. `POST /api/cctv/tashqi`; Sozlamalar → CCTV → «🌍 Internet orqali ko'rish». `kv ofis_ip` — kompyuter ulangan tashqi IP.
+- **CCTV ovoz va yozuvlar** (agent o'z RTSP mijozi `_Rtsp`: Digest/Basic, interleaved TCP): `talk` — ONVIF backchannel
+  (`Require: www.onvif.org/ver20/backchannel`, SDP `a=sendonly` audio, G.711 PCMU/PCMA `_lin2ulaw/_lin2alaw` = audioop bilan bir xil);
+  server `cctv.talk` matn -> `voice.tts` -> ffmpeg 8 kHz s16le -> `cctv_gapir`. `recordings` — ONVIF GetServices/GetRecordings/
+  GetRecordingSummary (registrator HDD yoki kamera xotira kartasi), `replay` — GetReplayUri + `Require: onvif-replay`,
+  `Range: clock=UTC`, `Rate-Control: no`, RTP H.264/H.265 -> Annex-B fayl -> cv2. `cctv.frames(video=True)` avval `replay_video`,
+  bo'lmasa MUDIR arxivi (`izoh`). Asbob `cctv` amallari `gapir`, `yozuvlar`; `POST /api/cctv/gapir`, `GET /api/cctv/yozuvlar`; kamera oynasida 🔊.
 - **Atrofdagi qurilmalar** (`aqlon/tarmoq.py` + agent `mudir_cctv.nearby`, amal `tarmoq_qurilmalar`): ofis kompyuteri o'z /24 tarmog'ini
   port skan (`SCAN_PORTS`) + ARP (`arp -a`, MAC -> `OUI` ishlab chiqaruvchi) + SSDP/UPnP + WS-Discovery bilan ko'radi, nomi (rDNS), turi
   (`_guess`: router/kamera/registrator/printer/kompyuter/telefon…) va `netsh wlan` dan atrofdagi Wi-Fi (SSID, signal, kanal). Faqat o'qiydi.

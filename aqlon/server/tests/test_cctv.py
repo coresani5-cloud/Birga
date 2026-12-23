@@ -155,3 +155,56 @@ def test_internet_orqali_kompyutersiz(monkeypatch):
     assert s["ok"] and s["fayl_id"]
     lv = c.post("/api/cctv/live", headers=H, json={"kamera": "2"}).json()
     assert lv["ok"] and lv["manba"] == "internet"
+
+
+def test_kadrlar_avval_haqiqiy_yozuv_keyin_arxiv(monkeypatch):
+    """Video so'ralsa: avval registrator/kamera xotirasidagi yozuv; bo'lmasa MUDIR arxivi (izoh bilan)."""
+    import asyncio
+    import base64 as b64
+    from aqlon import cctv, db
+    from aqlon import ekran
+    db.kv_set(cctv.KEY, {"ip": "192.168.1.10", "kanallar": 2}, sync=False)
+    jpg = b64.b64encode(b"\xff\xd8\xff\xd9").decode()
+    calls = []
+
+    async def fake(action, params=None, timeout=90):
+        calls.append(action)
+        if action == "cctv_replay":
+            return {"ok": True, "data": {"video": [jpg] * 8, "rasmlar": [jpg] * 3, "sekund": 300, "qurilma": "192.168.1.11", "yozuv": "Ch1"}}
+        return {"ok": True, "data": {"rasmlar": [{"vaqt": "2026-12-13 08:00:00", "b64": jpg}], "jami": 1}}
+    monkeypatch.setattr(cctv, "call", fake)
+    monkeypatch.setattr(ekran, "encode_mp4", lambda fr, sec: b"mp4")
+    r = asyncio.run(cctv.frames("1", "2026-12-13", "08:00", "08:05"))
+    assert r["ok"] and r["manba"] == "yozuv" and r["qurilma"] == "192.168.1.11" and calls == ["cctv_replay"]
+    assert len(r["fayl_idlar"]) == 4
+
+    async def fake2(action, params=None, timeout=90):
+        calls.append(action)
+        if action == "cctv_replay":
+            return {"ok": False, "error": "Profile G yo'q"}
+        return {"ok": True, "data": {"rasmlar": [{"vaqt": "2026-12-13 08:00:00", "b64": jpg}], "jami": 1}}
+    monkeypatch.setattr(cctv, "call", fake2)
+    r = asyncio.run(cctv.frames("1", "2026-12-13", "08:00", "08:05"))
+    assert r["ok"] and r["manba"] != "yozuv" and "Profile G" in r["izoh"]
+
+
+def test_kamera_orqali_gapirish(monkeypatch):
+    import asyncio
+    from aqlon import cctv, db, voice
+    db.kv_set(cctv.KEY, {"ip": "192.168.1.10", "kanallar": 2}, sync=False)
+    sent = {}
+
+    async def fake_tts(text, human=False, own=True):
+        import subprocess
+        import imageio_ffmpeg
+        return subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                               "-f", "mp3", "pipe:1"], capture_output=True).stdout
+
+    async def fake(action, params=None, timeout=90):
+        sent.update(action=action, n=len(params["pcm"]), kanal=params["kanal"])
+        return {"ok": True, "data": {"sekund": 1.0}}
+    monkeypatch.setattr(voice, "tts", fake_tts)
+    monkeypatch.setattr(cctv, "call", fake)
+    r = asyncio.run(cctv.talk("2", "Assalomu alaykum"))
+    assert r["ok"] and sent["action"] == "cctv_gapir" and sent["kanal"] == 2 and sent["n"] > 10000
+    assert asyncio.run(cctv.talk("2", ""))["ok"] is False

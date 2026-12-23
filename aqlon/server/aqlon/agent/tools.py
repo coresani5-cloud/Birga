@@ -279,10 +279,15 @@ TOOLS = [
     T("cctv", "Kuzatuv kameralari (CCTV, Seetong DVR/NVR) — ofis kompyuteri orqali. amal: kameralar (ro'yxat va nomlari), "
       "rasm (kameradan hozirgi kadr), hammasi (barcha kameralardan hozirgi rasm), video (kameradan hozir sekund 3-120 soniya video), kadrlar (sana + dan/gacha vaqt oralig'idagi kadrlar: bir nechta rasm va tezlashtirilgan "
       "qisqa video; masalan '13-dekabr soat 1 dan 4 gacha' -> sana=2026-12-13, dan=01:00, gacha=04:00), holat. "
+      "O'tgan vaqt videosi so'ralsa (kadrlar + video=true) avval registrator qattiq diskidan yoki kamera xotira kartasidan HAQIQIY "
+      "yozuv olinadi, bo'lmasa MUDIR arxivi. «kadr/skrinshot/rasm» vaqtsiz so'ralsa — amal rasm (hozirgi kadr). "
+      "gapir — kamera dinamigidan ovoz bilan aytish (matn; kamerada dinamik bo'lsa). yozuvlar — yozuv qaysi qurilmada "
+      "(registrator HDD / kamera xotira kartasi) saqlanishini aniqlash. "
       "Kamera ko'p bo'lsa va boshliq qaysi kamera ekanini aytmagan bo'lsa — kamera ni bo'sh qoldirma: avval kameralar "
       "ro'yxatini ko'rsatib QAYSI KAMERADAN kerakligini so'ra. Natijadagi fayllar boshliqqa o'zi yetkaziladi "
       "(Telegramdan so'ralsa — shu chatga).",
-      {"amal": {"type": "string", "enum": ["kameralar", "rasm", "hammasi", "video", "kadrlar", "holat"]},
+      {"amal": {"type": "string", "enum": ["kameralar", "rasm", "hammasi", "video", "kadrlar", "holat", "gapir", "yozuvlar"]},
+       "matn": {"type": "string", "description": "gapir uchun: kamera dinamigidan aytiladigan gap"},
        "sekund": {"type": "integer", "description": "video uchun: necha soniya (3-120, standart 15)"},
        "kamera": {"type": "string", "description": "kamera raqami (1,2,...) yoki nomi"},
        "sana": {"type": "string", "description": "YYYY-MM-DD (bo'sh — bugun)"},
@@ -557,6 +562,10 @@ async def run_tool(name: str, a: dict) -> dict:
                     **({} if c.get("ip") else {"eslatma": "CCTV ulanmagan: Sozlamalar → Ulanishlar → 📹 CCTV kameralar"})}
         if amal == "holat":
             return await cctv.status()
+        if amal == "yozuvlar":
+            return await cctv.recordings()
+        if amal == "gapir":
+            return await cctv.talk(a.get("kamera"), a.get("matn") or "")
         if amal == "hammasi":
             r = await cctv.snapshot_all()
             if r.get("ok"):

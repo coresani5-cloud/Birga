@@ -31,7 +31,7 @@ log = logging.getLogger("mudir.cctv")
 os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stimeout;5000000|timeout;5000000")
 
 ACTIONS = {"cctv_snapinfo", "cctv_scan", "cctv_test", "cctv_snapshot", "cctv_frames", "cctv_status", "cctv_live", "cctv_grid", "cctv_record",
-           "cctv_off", "tarmoq_qurilmalar", "tarmoq_sorov"}
+           "cctv_off", "tarmoq_qurilmalar", "tarmoq_sorov", "cctv_yozuvlar", "cctv_replay", "cctv_gapir", "cctv_dinamik"}
 _S = {"cfg": None, "save": None, "dir": None, "lock": threading.Lock(), "xato": {}}
 
 # Ma'lum RTSP yo'llari ({ch} — 1 dan; {ch0} — 0 dan; {u}/{p} — login/parol). Seetong/TOPSEE birinchi.
@@ -1589,7 +1589,540 @@ def ask_devices(ips: list | None = None, kut: float = 4.0) -> dict:
             "yuborildi": len(targets)}
 
 
+# ------------------------------------------------------------------ RTSP mijoz: kamera dinamigiga ovoz (ONVIF backchannel)
+# va registrator / kamera xotira kartasidagi yozuvni olish (ONVIF Profile G replay). OpenCV maxsus RTSP sarlavhalarini
+# (Require: www.onvif.org/ver20/backchannel, onvif-replay, Range: clock=...) yubora olmaydi — shuning uchun o'z mijozimiz.
+class _Rtsp:
+    def __init__(self, url: str, user: str = "", pw: str = "", timeout: float = 10):
+        from urllib.parse import unquote
+        p = urlsplit(url)
+        self.host, self.port = p.hostname, p.port or 554
+        self.user = user or unquote(p.username or "")
+        self.pw = pw if pw else unquote(p.password or "")
+        self.url = urlunsplit((p.scheme or "rtsp", f"{p.hostname}:{self.port}", p.path or "/", p.query, ""))
+        self.sk = socket.create_connection((self.host, self.port), timeout=timeout)
+        self.sk.settimeout(timeout)
+        self.cseq, self.auth, self.session, self.buf = 0, None, None, b""
+
+    def close(self):
+        try:
+            self.sk.close()
+        except Exception:  # noqa
+            pass
+
+    def _recv(self) -> bytes:
+        d = self.sk.recv(65536)
+        if not d:
+            raise ConnectionError("RTSP ulanish uzildi")
+        return d
+
+    def _auth_hdr(self, method: str, uri: str) -> str:
+        if not self.auth:
+            return ""
+        if self.auth[0] == "basic":
+            return "Authorization: Basic " + base64.b64encode(f"{self.user}:{self.pw}".encode()).decode()
+        realm, nonce = self.auth[1], self.auth[2]
+        md5 = lambda s: hashlib.md5(s.encode()).hexdigest()  # noqa: E731
+        resp = md5(f"{md5(f'{self.user}:{realm}:{self.pw}')}:{nonce}:{md5(f'{method}:{uri}')}")
+        return f'Authorization: Digest username="{self.user}", realm="{realm}", nonce="{nonce}", uri="{uri}", response="{resp}"'
+
+    def _response(self):
+        while True:
+            if self.buf[:1] == b"$":                       # oraliqda kelgan media paketini o'tkazib yuboramiz
+                while len(self.buf) < 4:
+                    self.buf += self._recv()
+                n = int.from_bytes(self.buf[2:4], "big")
+                while len(self.buf) < 4 + n:
+                    self.buf += self._recv()
+                self.buf = self.buf[4 + n:]
+                continue
+            if b"\r\n\r\n" in self.buf:
+                break
+            self.buf += self._recv()
+        head, _, rest = self.buf.partition(b"\r\n\r\n")
+        lines = head.decode(errors="ignore").split("\r\n")
+        try:
+            code = int(lines[0].split()[1])
+        except Exception:  # noqa
+            code = 0
+        hdrs = {}
+        for ln in lines[1:]:
+            k, _, v = ln.partition(":")
+            hdrs.setdefault(k.strip().lower(), v.strip())
+            if k.strip().lower() == "www-authenticate":
+                hdrs.setdefault("_auth", []).append(v.strip())
+        n = int(hdrs.get("content-length") or 0)
+        while len(rest) < n:
+            rest += self._recv()
+        self.buf = rest[n:]
+        return code, hdrs, rest[:n].decode(errors="ignore")
+
+    def req(self, method: str, uri: str | None = None, headers: dict | None = None, _retry: bool = True):
+        uri = uri or self.url
+        self.cseq += 1
+        lines = [f"{method} {uri} RTSP/1.0", f"CSeq: {self.cseq}", "User-Agent: MUDIR"]
+        if self.session:
+            lines.append(f"Session: {self.session}")
+        a = self._auth_hdr(method, uri)
+        if a:
+            lines.append(a)
+        lines += [f"{k}: {v}" for k, v in (headers or {}).items()]
+        self.sk.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
+        code, hdrs, body = self._response()
+        if code == 401 and _retry:
+            ch = hdrs.get("_auth") or []
+            dg = next((x for x in ch if x.lower().startswith("digest")), None)
+            if dg:
+                f = dict(re.findall(r'(\w+)="([^"]*)"', dg))
+                self.auth = ("digest", f.get("realm", ""), f.get("nonce", ""))
+            else:
+                self.auth = ("basic",)
+            return self.req(method, uri, headers, False)
+        if hdrs.get("session"):
+            self.session = hdrs["session"].split(";")[0].strip()
+        return code, hdrs, body
+
+    def packet(self):
+        """Interleaved (TCP) media paketi: (kanal, bayt)."""
+        while True:
+            while len(self.buf) < 4:
+                self.buf += self._recv()
+            if self.buf[:1] != b"$":                      # RTSP javobi (masalan keep-alive) — o'tkazamiz
+                if b"\r\n\r\n" in self.buf:
+                    self._response()
+                    continue
+                self.buf += self._recv()
+                continue
+            ch, n = self.buf[1], int.from_bytes(self.buf[2:4], "big")
+            while len(self.buf) < 4 + n:
+                self.buf += self._recv()
+            pkt, self.buf = self.buf[4:4 + n], self.buf[4 + n:]
+            return ch, pkt
+
+
+def _sdp(sdp: str, base: str) -> list[dict]:
+    """SDP -> media ro'yxati: {kind, pt, codec, rate, dir, control, fmtp}."""
+    out, cur, sess_dir = [], None, ""
+    for ln in sdp.splitlines():
+        ln = ln.strip()
+        if ln.startswith("m="):
+            parts = ln[2:].split()
+            cur = {"kind": parts[0], "pt": int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0, "codec": "", "rate": 0,
+                   "dir": "", "control": "", "fmtp": ""}
+            out.append(cur)
+        elif ln in ("a=sendonly", "a=recvonly", "a=sendrecv", "a=inactive"):
+            if cur is None:
+                sess_dir = ln[2:]
+            else:
+                cur["dir"] = ln[2:]
+        elif cur is not None and ln.startswith("a=rtpmap:"):
+            m = re.match(r"a=rtpmap:(\d+)\s+([^/]+)/(\d+)", ln)
+            if m and int(m.group(1)) == cur["pt"]:
+                cur["codec"], cur["rate"] = m.group(2).upper(), int(m.group(3))
+        elif cur is not None and ln.startswith("a=fmtp:"):
+            cur["fmtp"] = ln.split(" ", 1)[1] if " " in ln else ""
+        elif cur is not None and ln.startswith("a=control:"):
+            cur["control"] = ln[10:]
+    for m in out:
+        m["dir"] = m["dir"] or sess_dir
+        if not m["codec"] and m["kind"] == "audio":
+            m["codec"], m["rate"] = {0: ("PCMU", 8000), 8: ("PCMA", 8000)}.get(m["pt"], ("", 0))
+        ctl = m["control"]
+        if ctl and not ctl.lower().startswith("rtsp://"):
+            m["control"] = base.rstrip("/") + "/" + ctl.lstrip("/")
+        elif not ctl:
+            m["control"] = base
+    return out
+
+
+_USEG = (0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF)
+
+
+def _lin2ulaw(x: int) -> int:
+    """G.711 mu-law (ITU-T, CPython audioop bilan bir xil)."""
+    x >>= 2
+    if x < 0:
+        x, mask = -x, 0x7F
+    else:
+        mask = 0xFF
+    x = min(x, 8159) + 33
+    seg = next((i for i, e in enumerate(_USEG) if x <= e), 8)
+    if seg >= 8:
+        return 0x7F ^ mask
+    return ((seg << 4) | ((x >> (seg + 1)) & 0x0F)) ^ mask
+
+
+_ASEG = (0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF)
+
+
+def _lin2alaw(x: int) -> int:
+    x >>= 3
+    if x >= 0:
+        mask = 0xD5
+    else:
+        mask, x = 0x55, -x - 1
+    seg = next((i for i, e in enumerate(_ASEG) if x <= e), 8)
+    if seg >= 8:
+        return 0x7F ^ mask
+    a = seg << 4
+    a |= (x >> 1) & 0x0F if seg < 2 else (x >> seg) & 0x0F
+    return a ^ mask
+
+
+def _onvif_svc(ip: str, c: dict) -> tuple[dict, int]:
+    """ONVIF xizmat manzillari (GetServices): {'recording': url, 'replay': url, 'search': url, 'media': url}."""
+    user, pw = c.get("login") or "admin", c.get("parol") or ""
+    last = None
+    for port in dict.fromkeys([int(c.get("http_port") or 80), 80, 8000, 8080, 8899, 2000, 5000]):
+        if not _port_open(ip, port, 0.8):
+            continue
+        try:
+            root = _onvif(f"http://{ip}:{port}/onvif/device_service",
+                          '<GetServices xmlns="http://www.onvif.org/ver10/device/wsdl"><IncludeCapability>false</IncludeCapability></GetServices>',
+                          user, pw)
+        except Exception as e:  # noqa
+            last = e
+            continue
+        out = {}
+        for svc in root.iter():
+            if not svc.tag.endswith("}Service"):
+                continue
+            ns = xa = ""
+            for el in svc:
+                if el.tag.endswith("}Namespace"):
+                    ns = (el.text or "").strip()
+                elif el.tag.endswith("}XAddr"):
+                    xa = (el.text or "").strip()
+            for k in ("recording", "replay", "search", "media"):
+                if f"/{k}/wsdl" in ns and xa:
+                    out.setdefault(k, xa)
+        return out, port
+    if last:
+        raise last
+    return {}, 0
+
+
+def recordings(c: dict | None = None) -> dict:
+    """Qaysi qurilmada (registrator HDD yoki kamera xotira kartasi) yozuv bor: ONVIF Recording/Search xizmatlari."""
+    c = c or cfg()
+    user, pw = c.get("login") or "admin", c.get("parol") or ""
+    ips = list(dict.fromkeys([c.get("ip")] + list((c.get("kamera_ip") or {}).values()) +
+                             [d["ip"] for d in (_S.get("tarmoq") or []) if isinstance(d, dict) and d.get("ip")]))
+    found, xato = [], {}
+
+    def one(ip):
+        try:
+            sv, port = _onvif_svc(ip, c)
+        except Exception as e:  # noqa
+            xato[ip] = f"ONVIF javob bermadi ({type(e).__name__})"
+            return
+        if not sv.get("replay") or not sv.get("recording"):
+            xato[ip] = "yozuv xizmati yo'q (Profile G emas)" if sv else "ONVIF yo'q"
+            return
+        try:
+            root = _onvif(sv["recording"], '<GetRecordings xmlns="http://www.onvif.org/ver10/recording/wsdl"/>', user, pw)
+        except Exception as e:  # noqa
+            xato[ip] = f"yozuvlar ro'yxati olinmadi ({type(e).__name__})"
+            return
+        recs = []
+        for it in root.iter():
+            if not it.tag.endswith("}RecordingItem"):
+                continue
+            rec = {"token": "", "nomi": "", "manba": ""}
+            for el in it.iter():
+                t = el.tag.split("}")[-1]
+                if t == "RecordingToken" and not rec["token"]:
+                    rec["token"] = (el.text or "").strip()
+                elif t == "Name" and not rec["nomi"]:
+                    rec["nomi"] = (el.text or "").strip()
+                elif t in ("Address", "SourceId") and not rec["manba"]:
+                    rec["manba"] = (el.text or "").strip()
+            if rec["token"]:
+                recs.append(rec)
+        summ = {}
+        if sv.get("search"):
+            try:
+                s = _onvif(sv["search"], '<GetRecordingSummary xmlns="http://www.onvif.org/ver10/search/wsdl"/>', user, pw)
+                for el in s.iter():
+                    t = el.tag.split("}")[-1]
+                    if t in ("DataFrom", "DataUntil", "NumberRecordings"):
+                        summ[t] = (el.text or "").strip()
+            except Exception:  # noqa
+                pass
+        if recs:
+            found.append({"ip": ip, "port": port, "replay": sv["replay"], "yozuvlar": recs,
+                          "dan": summ.get("DataFrom", ""), "gacha": summ.get("DataUntil", "")})
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(one, [i for i in ips if i]))
+    _S["yozuv_qurilma"] = found
+    return {"qurilmalar": [{**{k: v for k, v in f.items() if k != "replay"}, "soni": len(f["yozuvlar"])} for f in found],
+            "xatolar": xato}
+
+
+def _rec_for(ch: int, c: dict) -> tuple[dict, dict] | None:
+    """Kanal uchun yozuv: avval kameraning o'zi (xotira kartasi), keyin registratorda manbasi shu IP bo'lgan yozuv,
+    bo'lmasa registratordagi tartib raqami bo'yicha."""
+    devs = _S.get("yozuv_qurilma")
+    if devs is None:
+        recordings(c)
+        devs = _S.get("yozuv_qurilma") or []
+    ip = (c.get("kamera_ip") or {}).get(str(ch)) or c.get("ip")
+    for d in devs:
+        if d["ip"] == ip:
+            return d, d["yozuvlar"][0]
+    for d in devs:
+        for r in d["yozuvlar"]:
+            if ip and ip in (r.get("manba") or "") + (r.get("nomi") or ""):
+                return d, r
+    for d in devs:
+        if len(d["yozuvlar"]) >= ch:
+            return d, d["yozuvlar"][ch - 1]
+    return None
+
+
+def _nal_from_rtp(pkt: bytes, codec: str, fu: dict) -> list[bytes]:
+    """RTP to'plamidan H.264/H.265 NAL bloklari (Annex-B uchun)."""
+    if len(pkt) < 12:
+        return []
+    cc = pkt[0] & 0x0F
+    off = 12 + cc * 4
+    if pkt[0] & 0x10 and len(pkt) >= off + 4:          # kengaytma sarlavhasi
+        off += 4 + int.from_bytes(pkt[off + 2:off + 4], "big") * 4
+    p = pkt[off:]
+    if pkt[0] & 0x20 and p:                            # to'ldiruvchi baytlar
+        p = p[:-p[-1]]
+    if not p:
+        return []
+    out = []
+    if codec == "H265":
+        t = (p[0] >> 1) & 0x3F
+        if t == 48:                                    # AP
+            i = 2
+            while i + 2 <= len(p):
+                n = int.from_bytes(p[i:i + 2], "big")
+                out.append(p[i + 2:i + 2 + n])
+                i += 2 + n
+        elif t == 49 and len(p) > 3:                   # FU
+            fh = p[2]
+            if fh & 0x80:
+                fu["b"] = bytearray(bytes([(p[0] & 0x81) | ((fh & 0x3F) << 1), p[1]])) + p[3:]
+            elif "b" in fu:
+                fu["b"] += p[3:]
+            if fh & 0x40 and "b" in fu:
+                out.append(bytes(fu.pop("b")))
+        else:
+            out.append(p)
+    else:
+        t = p[0] & 0x1F
+        if t == 24:                                    # STAP-A
+            i = 1
+            while i + 2 <= len(p):
+                n = int.from_bytes(p[i:i + 2], "big")
+                out.append(p[i + 2:i + 2 + n])
+                i += 2 + n
+        elif t == 28 and len(p) > 2:                   # FU-A
+            fh = p[1]
+            if fh & 0x80:
+                fu["b"] = bytearray(bytes([(p[0] & 0xE0) | (fh & 0x1F)])) + p[2:]
+            elif "b" in fu:
+                fu["b"] += p[2:]
+            if fh & 0x40 and "b" in fu:
+                out.append(bytes(fu.pop("b")))
+        elif 1 <= t <= 23:
+            out.append(p)
+    return out
+
+
+def _sprops(fmtp: str, codec: str) -> list[bytes]:
+    out = []
+    keys = ("sprop-vps", "sprop-sps", "sprop-pps") if codec == "H265" else ("sprop-parameter-sets",)
+    for k in keys:
+        m = re.search(k + r"=([^;\s]+)", fmtp or "")
+        if m:
+            for part in m.group(1).split(","):
+                try:
+                    out.append(base64.b64decode(part + "=" * (-len(part) % 4)))
+                except Exception:  # noqa
+                    pass
+    return out
+
+
+def replay(ch: int, dan: str, gacha: str, fps: int = 4, w: int = 854, max_sec: int = 300) -> dict:
+    """Registrator HDD / kamera xotira kartasidagi yozuvdan [dan, gacha] oralig'i: kadrlar (MP4 uchun) + bir nechta rasm."""
+    import tempfile
+    ch = int(ch)
+    c = cfg()
+    t1, t2 = _parse_dt(dan), _parse_dt(gacha)
+    if t2 <= t1:
+        raise ValueError("Tugash vaqti boshlanishdan keyin bo'lishi kerak")
+    dur = min((t2 - t1).total_seconds(), max_sec)
+    t2 = t1 + timedelta(seconds=dur)
+    found = _rec_for(ch, c)
+    if not found:
+        raise RuntimeError("Yozuv saqlanadigan qurilma topilmadi: kameralar va registrator ONVIF yozuv xizmatini (Profile G) bermadi. "
+                           "Yozuv faqat Seetong ilovasi → Playback orqali ko'rinadi.")
+    dev, rec = found
+    user, pw = c.get("login") or "admin", c.get("parol") or ""
+    body = ('<GetReplayUri xmlns="http://www.onvif.org/ver10/replay/wsdl"><StreamSetup><Stream xmlns="http://www.onvif.org/ver10/schema">'
+            'RTP-Unicast</Stream><Transport xmlns="http://www.onvif.org/ver10/schema"><Protocol>RTSP</Protocol></Transport></StreamSetup>'
+            f'<RecordingToken>{rec["token"]}</RecordingToken></GetReplayUri>')
+    uri = ""
+    for el in _onvif(dev["replay"], body, user, pw).iter():
+        if el.tag.endswith("}Uri") and el.text:
+            uri = el.text.strip()
+            break
+    if not uri:
+        raise RuntimeError(f"{dev['ip']} yozuv manzilini (ReplayUri) bermadi")
+    utc = int(c.get("utc", 5) or 5)
+    a, b = t1 - timedelta(hours=utc), t2 - timedelta(hours=utc)
+    r = _Rtsp(uri, user, pw, timeout=15)
+    req = {"Require": "onvif-replay"}
+    try:
+        code, h, sdp = r.req("DESCRIBE", headers={**req, "Accept": "application/sdp"})
+        if code != 200:
+            raise RuntimeError(f"Yozuv ochilmadi (DESCRIBE {code})")
+        media = _sdp(sdp, h.get("content-base") or r.url)
+        vid = next((m for m in media if m["kind"] == "video"), None)
+        if not vid or vid["codec"] not in ("H264", "H265"):
+            raise RuntimeError("Yozuvda H.264/H.265 video topilmadi")
+        code, h, _ = r.req("SETUP", vid["control"], {**req, "Transport": "RTP/AVP/TCP;unicast;interleaved=0-1"})
+        if code != 200:
+            raise RuntimeError(f"Yozuv ochilmadi (SETUP {code})")
+        code, h, _ = r.req("PLAY", None, {**req, "Rate-Control": "no",
+                                          "Range": f"clock={a:%Y%m%dT%H%M%S}Z-{b:%Y%m%dT%H%M%S}Z"})
+        if code != 200:
+            raise RuntimeError(f"Bu vaqt uchun yozuv yo'q yoki o'qib bo'lmadi (PLAY {code})")
+        fd, path = tempfile.mkstemp(suffix=".h265" if vid["codec"] == "H265" else ".h264")
+        os.close(fd)
+        fu, ts0, ts_last, n = {}, None, None, 0
+        clock = vid["rate"] or 90000
+        end_wall = time.time() + max(60, dur * 1.5 + 30)
+        with open(path, "wb") as f:
+            for ps in _sprops(vid["fmtp"], vid["codec"]):
+                f.write(b"\x00\x00\x00\x01" + ps)
+            r.sk.settimeout(20)
+            while time.time() < end_wall:
+                try:
+                    chn, pkt = r.packet()
+                except (socket.timeout, ConnectionError):
+                    break
+                if chn != 0 or len(pkt) < 12:
+                    continue
+                ts = int.from_bytes(pkt[4:8], "big")
+                ts0 = ts if ts0 is None else ts0
+                ts_last = ts
+                for nal in _nal_from_rtp(pkt, vid["codec"], fu):
+                    f.write(b"\x00\x00\x00\x01" + nal)
+                    n += 1
+                if ((ts_last - ts0) & 0xFFFFFFFF) / clock >= dur:
+                    break
+        try:
+            r.req("TEARDOWN")
+        except Exception:  # noqa
+            pass
+    finally:
+        r.close()
+    got = ((ts_last - ts0) & 0xFFFFFFFF) / clock if ts0 is not None else 0
+    try:
+        cv2 = _cv2()
+        cap = cv2.VideoCapture(path, cv2.CAP_FFMPEG)
+        frames = []
+        while True:
+            ok, fr = cap.read()
+            if not ok:
+                break
+            frames.append(fr)
+            if len(frames) > 30 * 320:
+                break
+        cap.release()
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+    if not frames:
+        raise RuntimeError(f"Yozuvdan kadr o'qilmadi ({n} ta NAL keldi)")
+    secs = max(1.0, got or dur)
+    k = max(2, min(int(secs * fps), 720))
+    idx = [round(i * (len(frames) - 1) / (k - 1)) for i in range(k)] if len(frames) > k else list(range(len(frames)))
+    vids = [base64.b64encode(_jpeg(frames[i], w, 60)).decode() for i in idx]
+    stills = [base64.b64encode(_jpeg(frames[round(i * (len(frames) - 1) / 5)], 1280, 75)).decode() for i in range(6)] if len(frames) > 6 else vids[:1]
+    return {"kanal": ch, "manba": "yozuv", "qurilma": dev["ip"], "yozuv": rec.get("nomi") or rec["token"], "dan": f"{t1:%Y-%m-%d %H:%M:%S}",
+            "gacha": f"{t1 + timedelta(seconds=secs):%Y-%m-%d %H:%M:%S}", "sekund": round(secs, 1), "video": vids, "rasmlar": stills}
+
+
+def talk(ch: int, pcm_b64: str) -> dict:
+    """Kamera dinamigidan ovoz: 8 kHz mono s16le PCM -> G.711 -> ONVIF backchannel (RTP over RTSP/TCP)."""
+    import struct
+    ch = int(ch)
+    c = cfg()
+    pcm = base64.b64decode(pcm_b64)
+    if len(pcm) < 1600:
+        raise ValueError("Ovoz juda qisqa")
+    samples = struct.unpack("<%dh" % (len(pcm) // 2), pcm[: len(pcm) // 2 * 2])
+    u = _uri(ch, c)
+    r = _Rtsp(u, c.get("login") or "admin", c.get("parol") or "", timeout=10)
+    req = {"Require": "www.onvif.org/ver20/backchannel"}
+    try:
+        code, h, sdp = r.req("DESCRIBE", headers={**req, "Accept": "application/sdp"})
+        if code != 200:
+            raise RuntimeError(f"Kamera ovoz kanalini bermadi (DESCRIBE {code})")
+        media = _sdp(sdp, h.get("content-base") or r.url)
+        bc = [m for m in media if m["kind"] == "audio" and m["dir"] == "sendonly"]
+        if not bc:
+            raise RuntimeError("Bu kamerada dinamik (ikki tomonlama ovoz, ONVIF backchannel) yo'q yoki sozlamada o'chirilgan")
+        m = next((x for x in bc if x["codec"] in ("PCMU", "PCMA")), None)
+        if not m:
+            raise RuntimeError(f"Kamera ovoz formati qo'llanmaydi ({', '.join(x['codec'] or str(x['pt']) for x in bc)}); kerak: G.711")
+        code, h, _ = r.req("SETUP", m["control"], {**req, "Transport": "RTP/AVP/TCP;unicast;interleaved=0-1"})
+        if code != 200:
+            raise RuntimeError(f"Ovoz kanali ochilmadi (SETUP {code})")
+        code, h, _ = r.req("PLAY", None, req)
+        if code != 200:
+            raise RuntimeError(f"Ovoz kanali ochilmadi (PLAY {code})")
+        enc = _lin2ulaw if m["codec"] == "PCMU" else _lin2alaw
+        data = bytes(enc(x) for x in samples)
+        seq, ts, ssrc = 1, 0, int.from_bytes(os.urandom(4), "big")
+        t0 = time.time()
+        for i in range(0, len(data), 160):             # 20 ms bo'laklar
+            chunk = data[i:i + 160]
+            rtp = bytes([0x80, m["pt"] & 0x7F]) + seq.to_bytes(2, "big") + ts.to_bytes(4, "big") + ssrc.to_bytes(4, "big") + chunk
+            r.sk.sendall(b"$\x00" + len(rtp).to_bytes(2, "big") + rtp)
+            seq, ts = (seq + 1) & 0xFFFF, (ts + len(chunk)) & 0xFFFFFFFF
+            lag = t0 + (i + 160) / 8000 - time.time()
+            if lag > 0:
+                time.sleep(lag)
+        time.sleep(0.3)
+        try:
+            r.req("TEARDOWN")
+        except Exception:  # noqa
+            pass
+    finally:
+        r.close()
+    return {"kanal": ch, "sekund": round(len(samples) / 8000, 1), "format": m["codec"]}
+
+
+def talk_probe(ch: int) -> dict:
+    """Kamerada dinamik bormi (ovoz yuborish mumkinmi)."""
+    c = cfg()
+    r = _Rtsp(_uri(int(ch), c), c.get("login") or "admin", c.get("parol") or "", timeout=8)
+    try:
+        code, h, sdp = r.req("DESCRIBE", headers={"Require": "www.onvif.org/ver20/backchannel", "Accept": "application/sdp"})
+    finally:
+        r.close()
+    bc = [m for m in _sdp(sdp, h.get("content-base") or "") if m["kind"] == "audio" and m["dir"] == "sendonly"] if code == 200 else []
+    return {"kanal": int(ch), "dinamik": bool(bc), "format": [m["codec"] for m in bc]}
+
+
 def handle(action: str, p: dict):
+    if action == "cctv_yozuvlar":
+        return recordings()
+    if action == "cctv_replay":
+        return replay(p.get("kanal") or 1, p["dan"], p["gacha"], int(p.get("fps") or 4))
+    if action == "cctv_gapir":
+        return talk(p.get("kanal") or 1, p["pcm"])
+    if action == "cctv_dinamik":
+        return talk_probe(p.get("kanal") or 1)
     if action == "tarmoq_sorov":
         return ask_devices(p.get("ips"), float(p.get("kut") or 4))
     if action == "tarmoq_qurilmalar":

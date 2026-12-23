@@ -1952,7 +1952,8 @@ async function pKameralar() {
       <select class="input" id="cciQ" style="width:auto;padding:5px 8px"><option value="360">Tez</option><option value="480" selected>O'rtacha</option><option value="720">Aniq</option></select></div>
     <div class="ccgrid">${cams.map(k => `<div class="cct" data-ch="${k.kanal}"><img id="cciI${k.kanal}" alt=""><div class="ccx" id="cciE${k.kanal}">ulanmoqda…</div><span>${esc(k.nom)}</span>
       <div class="ccb"><button data-ci="live" data-ch="${k.kanal}" title="Katta oynada">▶</button><button data-ci="shot" data-ch="${k.kanal}" title="Rasm">📸</button>
-      <button data-ci="video" data-ch="${k.kanal}" title="Video">🎥</button><button data-ci="arxiv" data-ch="${k.kanal}" title="Arxiv">🎞</button></div></div>`).join('')}</div>
+      <button data-ci="video" data-ch="${k.kanal}" title="Video">🎥</button><button data-ci="arxiv" data-ch="${k.kanal}" title="Arxiv / yozuv">🎞</button>
+      <button data-ci="talk" data-ch="${k.kanal}" title="Kamera dinamigidan gapirish">🔊</button></div></div>`).join('')}</div>
     <div class="small dim" style="margin-top:6px">Har kamera oynasida: ▶ katta oyna · 📸 rasm · 🎥 video · 🎞 arxiv. Oynani bossangiz ham katta ochiladi.</div>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="cciAll">📸 Hammasidan rasm</button>
       <button class="btn sm ghost" id="cciFind">🔄 Kameralarni qayta qidirish</button>
@@ -1964,7 +1965,7 @@ async function pKameralar() {
     ev.stopPropagation();
     const ch = +b.dataset.ch, out = $('#cciRes');
     ({ live: () => cctvOne(ch, nomOf(ch), cams), shot: () => cctvShot(ch, nomOf(ch), out), video: () => cctvVideo(ch, nomOf(ch), out),
-       arxiv: () => cctvArxiv(ch, nomOf(ch), out) })[b.dataset.ci](); if (b.dataset.ci !== 'live') setTimeout(() => out.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 300);
+       arxiv: () => cctvArxiv(ch, nomOf(ch), out), talk: () => cctvTalk(ch, nomOf(ch), out) })[b.dataset.ci](); if (b.dataset.ci !== 'live') setTimeout(() => out.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 300);
   });
   $('#cciAll').onclick = () => cctvAllShot($('#cciRes'));
   $('#cciFind').onclick = async e => {
@@ -2050,6 +2051,14 @@ async function cctvShot(ch, nom, out) {
     await ccShowFile(out, r.fayl_id, 'image/jpeg', `${nom} ${new Date().toLocaleString('uz')}`);
   } catch (e) { st.textContent = '⚠️ ' + e.message; }
 }
+async function cctvTalk(ch, nom, out) {
+  const matn = prompt(`🔊 ${nom} dinamigidan nima deyilsin?`, ''); if (!matn || !matn.trim()) return;
+  out.innerHTML = `<div class="small dim">🔊 ${esc(nom)}: ovoz tayyorlanmoqda va yuborilmoqda…</div>`;
+  try { const r = await api('/api/cctv/gapir', { body: { kamera: ch, matn } });
+    out.innerHTML = r.ok ? `<div class="small">✅ ${esc(r.kamera)} dinamigidan aytildi (${r.sekund ?? ''} s): «${esc(r.aytildi)}»</div>`
+      : `<div class="small down">⚠️ ${esc(r.kamera || nom)}: ${esc(r.error || 'aytib bo\'lmadi')}</div>`; }
+  catch (e) { out.innerHTML = `<div class="small down">⚠️ ${esc(e.message)}</div>`; }
+}
 async function cctvVideo(ch, nom, out, sek) {
   sek = sek || parseInt(prompt(`${nom}: necha soniya video olinsin? (3–120)`, '15'));
   if (!sek) return;
@@ -2078,9 +2087,10 @@ async function cctvArxiv(ch, nom, out) {
     const ids = r.fayl_idlar || [];
     for (let i = ids.length - 1; i >= 0; i--) {
       const isVid = ids[i] === r.video_fayl_id;
-      const t = isVid ? `${nom} ${sana} ${dan}–${gacha} (tezlashtirilgan)` : `${nom} ${(r.rasm_vaqtlari || [])[r.video_fayl_id ? i - 1 : i] || ''}`;
+      const t = isVid ? `${nom} ${sana} ${dan}–${gacha} (${r.manba === 'yozuv' ? 'haqiqiy yozuv · ' + (r.qurilma || '') : 'tezlashtirilgan'})` : `${nom} ${(r.rasm_vaqtlari || [])[r.video_fayl_id ? i - 1 : i] || sana}`;
       await ccShowFile(out, ids[i], isVid ? 'video/mp4' : 'image/jpeg', t);
     }
+    if (r.izoh) out.insertAdjacentHTML('afterbegin', `<div class="small dim">ℹ️ ${esc(r.izoh)}</div>`);
   } catch (e) { st.textContent = '⚠️ ' + e.message; }
 }
 function cctvStop() {

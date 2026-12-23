@@ -833,6 +833,55 @@ def _adir(ch: int, c: dict | None = None) -> str:
     return re.sub(r"[^0-9A-Za-z._-]", "_", _dkey(u)) if u else str(ch)
 
 
+_SNAP = {"at": 0.0, "run": False}
+
+
+def _snap_url(ch: int, c: dict) -> str | None:
+    """Kanalning HTTP surat manzili (kamera IP si o'zgarmagan bo'lsa)."""
+    k = (c.get("snap") or {}).get(str(ch))
+    ip = (c.get("kamera_ip") or {}).get(str(ch)) or (c.get("ip") if int(ch) == 1 else None)
+    if not k or (ip and k.get("ip") != ip):
+        return None
+    return f"http://{k['ip']}:{k['port']}{k['yol']}"
+
+
+def _snap_jpeg(ch: int, c: dict, w: int, q: int) -> bytes | None:
+    u = _snap_url(ch, c)
+    if not u:
+        return None
+    data = _http_jpeg(u, c.get("login") or "admin", c.get("parol") or "", timeout=4)
+    if not data:
+        return None
+    try:
+        import numpy as np
+        cv2 = _cv2()
+        fr = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_REDUCED_COLOR_2 if w <= 960 else cv2.IMREAD_COLOR)
+        return _jpeg(fr, w, q) if fr is not None else None
+    except Exception:  # noqa
+        return data
+
+
+def _snap_refresh(force: bool = False):
+    """Surat manzillarini fonda aniqlaydi (6 soatda bir marta yoki kamera qo'shilsa)."""
+    c = cfg()
+    want = len(set((c.get("kamera_ip") or {}).values()) or {c.get("ip")})
+    have = len(c.get("snap") or {})
+    if _SNAP["run"] or (not force and have >= want and time.time() - _SNAP["at"] < 6 * 3600) or \
+            (not force and time.time() - _SNAP["at"] < 900):
+        return
+    _SNAP.update(run=True, at=time.time())
+
+    def go():
+        try:
+            r = snapinfo()
+            log.info("CCTV: %s ta kameraning surat manzili topildi", len(r.get("kameralar") or {}))
+        except Exception as e:  # noqa
+            log.info("CCTV surat manzillari: %s", e)
+        finally:
+            _SNAP["run"] = False
+    threading.Thread(target=go, daemon=True).start()
+
+
 def archive_loop():
     """Har `oraliq` soniyada har kameradan kichik kadr — internet bo'lmasa ham. DVR o'z yozuvidan tashqari, MUDIR uchun."""
     last, n = 0.0, 0
@@ -844,18 +893,23 @@ def archive_loop():
             continue
         last = time.time()
         now = datetime.now()
+        _snap_refresh()
+        budget = time.time() + max(20, iv * 0.8)          # bitta aylanish vaqti chegarali — kompyuter yuklanib qolmasin
         for ch in range(1, int(c["kanallar"]) + 1):
             if c.get("uris") and str(ch) not in c["uris"] and not c.get("url"):
                 continue
-            img, err = None, "kadr hali kelmadi"
-            try:                                  # yengil oqim doim ochiq turadi: arxiv uchun ham, jonli ko'rish darhol ochilishi uchun ham
-                st = _live_state(ch, "sub")
-                st["last"] = time.time()
-                ms = _LV.get((ch, "main"))
-                for s2 in (ms, st):
-                    if s2 and s2.get("frame") is not None and time.time() - s2.get("ts", 0) < max(10, iv):
+            img, err = None, "kadr olinmadi"
+            try:
+                for key in ((ch, "main"), (ch, "sub")):       # jonli ko'rilayotgan bo'lsa — o'sha kadr (qo'shimcha ulanishsiz)
+                    s2 = _LV.get(key)
+                    if s2 and s2.get("frame") is not None and time.time() - s2.get("ts", 0) < 10:
                         img = _jpeg(s2["frame"], 640, 55)
                         break
+                if not img:
+                    img = _snap_jpeg(ch, c, 640, 55)           # kameraning o'z surati — video dekodlashsiz
+                if not img and time.time() < budget:
+                    u = (c.get("sub_uris") or {}).get(str(ch)) or _uri(ch, c)
+                    img = _grab(u, 640, 55, tries=2)
             except Exception as e:  # noqa
                 err = str(e)
             if img:
@@ -1014,7 +1068,7 @@ def _reader(key, url: str):
             bad, t_ok = 0, time.time()
             st["frame"], st["ts"] = f, time.time()
             fails = 0
-            if time.time() - st["last"] > (600 if key[1] == "sub" else 30):   # hech kim ko'rmayapti — yopamiz
+            if time.time() - st["last"] > (60 if key[1] == "sub" else 30):    # hech kim ko'rmayapti — yopamiz
                 st["stop"] = True
         cap.release()
         st["cap"] = None
@@ -1099,7 +1153,16 @@ def grid(kanallar: list | None = None, w: int = 480, q: int = 50) -> dict:
     chs = [int(x) for x in (kanallar or range(1, int(c["kanallar"]) + 1))][:64]
     if len(set((c.get("kamera_ip") or {}).values())) > 1 and time.time() - _IPS["at"] > 900:
         threading.Thread(target=_assign_other_ips, daemon=True).start()     # tarmoqqa yangi kamera qo'shilgan bo'lsa
-    for ch in chs:                                   # avval hammasini ochamiz — parallel ulanadi
+    _snap_refresh()
+    snap = {ch for ch in chs if _snap_url(ch, c)}
+    got = {}
+    if snap:                                         # kameraning o'z surati: video dekodlashsiz, parallel
+        with ThreadPoolExecutor(min(12, len(snap))) as ex:
+            for ch, img in zip(sorted(snap), ex.map(lambda x: _snap_jpeg(x, c, w, q), sorted(snap))):
+                if img:
+                    got[ch] = img
+    rtsp = [ch for ch in chs if ch not in got]
+    for ch in rtsp:                                  # qolganlari — RTSP (parallel ochiladi)
         try:
             _live_state(ch, "sub")
         except Exception:  # noqa
@@ -1107,11 +1170,14 @@ def grid(kanallar: list | None = None, w: int = 480, q: int = 50) -> dict:
     out = []
     end = time.time() + 12                           # hammasi uchun umumiy kutish (ketma-ket emas)
     for ch in chs:
-        try:
-            r = live(ch, w, q, "sub", kut=max(0.5, end - time.time()))
-            out.append({"kanal": ch, "b64": r["image_b64"], "yoshi": r["yoshi"]})
-        except Exception as e:  # noqa
-            out.append({"kanal": ch, "xato": str(e)[:160]})
+        if ch in got:
+            out.append({"kanal": ch, "b64": base64.b64encode(got[ch]).decode(), "yoshi": 0, "manba": "surat"})
+        else:
+            try:
+                r = live(ch, w, q, "sub", kut=max(0.5, end - time.time()))
+                out.append({"kanal": ch, "b64": r["image_b64"], "yoshi": r["yoshi"]})
+            except Exception as e:  # noqa
+                out.append({"kanal": ch, "xato": str(e)[:160]})
         try:                                          # diagnostika: kanal qaysi kamera (IP+kanal), parolsiz
             u = (c.get("uris") or {}).get(str(ch))
             out[-1]["qurilma"] = _dkey(u) if u else ""

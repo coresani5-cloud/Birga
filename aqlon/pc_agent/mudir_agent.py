@@ -695,23 +695,30 @@ def self_update(url: str = ""):
 
 UPDATE_BAT = """@echo off
 set MUDIRYDIR=__DIR__
+mkdir "%MUDIRYDIR%\\yangilash.lock" 2>nul || (echo boshqa yangilash ishlayapti >> "%MUDIRYDIR%\\yangilash.log" & exit /b)
+set NEWF=%MUDIRYDIR%\\MUDIR.new%RANDOM%.exe
 echo boshlandi > "%MUDIRYDIR%\\yangilash.log"
-curl.exe -fsSL --retry 3 --connect-timeout 30 --max-time 900 -o "%MUDIRYDIR%\\MUDIR.new.exe" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+curl.exe -fsSL --retry 3 --connect-timeout 30 --max-time 900 -o "%NEWF%" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 if errorlevel 1 goto xato
 echo yuklandi >> "%MUDIRYDIR%\\yangilash.log"
 schtasks /change /tn "MUDIR nazorat" /disable > nul 2>&1
 taskkill /f /im MUDIR.exe >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 ping -n 5 127.0.0.1 > nul
-move /y "%MUDIRYDIR%\\MUDIR.new.exe" "%MUDIRYDIR%\\MUDIR.exe" >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+copy /y "%MUDIRYDIR%\\MUDIR.exe" "%MUDIRYDIR%\\MUDIR.old.exe" > nul 2>&1
+move /y "%NEWF%" "%MUDIRYDIR%\\MUDIR.exe" >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 start "" "%MUDIRYDIR%\\MUDIR.exe" --yashirin
+ping -n 25 127.0.0.1 > nul
+tasklist /fi "imagename eq MUDIR.exe" | find /i "MUDIR.exe" > nul || (echo yangisi ishga tushmadi - eskisi qaytarildi >> "%MUDIRYDIR%\\yangilash.log" & copy /y "%MUDIRYDIR%\\MUDIR.old.exe" "%MUDIRYDIR%\\MUDIR.exe" > nul & start "" "%MUDIRYDIR%\\MUDIR.exe" --yashirin)
 schtasks /change /tn "MUDIR nazorat" /enable > nul 2>&1
 echo ishga tushirildi >> "%MUDIRYDIR%\\yangilash.log"
+rmdir "%MUDIRYDIR%\\yangilash.lock" > nul 2>&1
 schtasks /delete /tn "MUDIR yangilash" /f > nul 2>&1
 exit
 :xato
 echo yuklab bolmadi >> "%MUDIRYDIR%\\yangilash.log"
-del /f /q "%MUDIRYDIR%\\MUDIR.new.exe" > nul 2>&1
+del /f /q "%NEWF%" > nul 2>&1
 schtasks /change /tn "MUDIR nazorat" /enable > nul 2>&1
+rmdir "%MUDIRYDIR%\\yangilash.lock" > nul 2>&1
 schtasks /delete /tn "MUDIR yangilash" /f > nul 2>&1
 """
 
@@ -1221,7 +1228,19 @@ async def _run_call(ws, msg: dict):
         log.info("Natija yuborilmadi: %s", e)
 
 
+def _clear_update_lock():
+    """Uzilib qolgan yangilashdan qolgan qulf (20 daqiqadan eski) — keyingi yangilashlarni to'smasin."""
+    import time
+    lock = BASE / "yangilash.lock"
+    try:
+        if lock.exists() and time.time() - lock.stat().st_mtime > 1200:
+            lock.rmdir()
+    except OSError:
+        pass
+
+
 async def main():
+    _clear_update_lock()
     threading.Thread(target=heartbeat_loop, daemon=True).start()          # osilib qolsa nazorat qayta ishga tushiradi
     asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=16, thread_name_prefix="mudir-io"))
     asyncio.create_task(_loop_beat())

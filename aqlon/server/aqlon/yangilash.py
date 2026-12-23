@@ -22,29 +22,37 @@ log = logging.getLogger("aqlon.yangilash")
 RELEASE_URL = os.getenv("MUDIR_RELEASE_URL", "https://github.com/coresani5-cloud/Birga/releases/download/mudir-latest")
 _cache: dict = {}
 _tried: dict = {}
+_old_since: dict = {}                 # qurilma qachondan beri eski versiyada (o'zi yangilanishini kutish uchun)
 RETRY_SEC = 15 * 60          # bir qurilmaga 15 daqiqada ko'pi bilan 1 urinish
 
 
 
 UPDATE_BAT = """@echo off
 set MUDIRYDIR=%LOCALAPPDATA%\\MUDIR
+mkdir "%MUDIRYDIR%\\yangilash.lock" 2>nul || (echo boshqa yangilash ishlayapti >> "%MUDIRYDIR%\\yangilash.log" & exit /b)
+set NEWF=%MUDIRYDIR%\\MUDIR.new%RANDOM%.exe
 echo boshlandi > "%MUDIRYDIR%\\yangilash.log"
-curl.exe -fsSL --retry 3 --connect-timeout 30 --max-time 900 -o "%MUDIRYDIR%\\MUDIR.new.exe" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+curl.exe -fsSL --retry 3 --connect-timeout 30 --max-time 900 -o "%NEWF%" __URL__ >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 if errorlevel 1 goto xato
 echo yuklandi >> "%MUDIRYDIR%\\yangilash.log"
 schtasks /change /tn "MUDIR nazorat" /disable > nul 2>&1
 taskkill /f /im MUDIR.exe >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 ping -n 5 127.0.0.1 > nul
-move /y "%MUDIRYDIR%\\MUDIR.new.exe" "%MUDIRYDIR%\\MUDIR.exe" >> "%MUDIRYDIR%\\yangilash.log" 2>&1
+copy /y "%MUDIRYDIR%\\MUDIR.exe" "%MUDIRYDIR%\\MUDIR.old.exe" > nul 2>&1
+move /y "%NEWF%" "%MUDIRYDIR%\\MUDIR.exe" >> "%MUDIRYDIR%\\yangilash.log" 2>&1
 start "" "%MUDIRYDIR%\\MUDIR.exe" --yashirin
+ping -n 25 127.0.0.1 > nul
+tasklist /fi "imagename eq MUDIR.exe" | find /i "MUDIR.exe" > nul || (echo yangisi ishga tushmadi - eskisi qaytarildi >> "%MUDIRYDIR%\\yangilash.log" & copy /y "%MUDIRYDIR%\\MUDIR.old.exe" "%MUDIRYDIR%\\MUDIR.exe" > nul & start "" "%MUDIRYDIR%\\MUDIR.exe" --yashirin)
 schtasks /change /tn "MUDIR nazorat" /enable > nul 2>&1
 echo ishga tushirildi >> "%MUDIRYDIR%\\yangilash.log"
+rmdir "%MUDIRYDIR%\\yangilash.lock" > nul 2>&1
 schtasks /delete /tn "MUDIR yangilash" /f > nul 2>&1
 exit
 :xato
 echo yuklab bolmadi >> "%MUDIRYDIR%\\yangilash.log"
-del /f /q "%MUDIRYDIR%\\MUDIR.new.exe" > nul 2>&1
+del /f /q "%NEWF%" > nul 2>&1
 schtasks /change /tn "MUDIR nazorat" /enable > nul 2>&1
+rmdir "%MUDIRYDIR%\\yangilash.lock" > nul 2>&1
 schtasks /delete /tn "MUDIR yangilash" /f > nul 2>&1
 """
 
@@ -176,7 +184,15 @@ async def on_connect(name: str, wait: float = 5) -> None:
     if "exe" not in str(info.get("ilova") or "").lower():
         return
     new = await latest("windows")
-    if not outdated(version_of(info), new) or time.time() - _tried.get(name, 0) < RETRY_SEC:
+    if not outdated(version_of(info), new):
+        _old_since.pop(name, None)
+        return
+    if time.time() - _tried.get(name, 0) < RETRY_SEC:
+        return
+    # Yangi agent (1.20+) o'zini o'zi yangilaydi (auto_update_loop, har 5 daq). Server ham buyruq bersa ikki yangilovchi
+    # bir vaqtda ishlab, bir-birining MUDIR.exe sini buzishi mumkin — server faqat agent 20 daqiqada o'zi uddalamasa aralashadi.
+    since = _old_since.setdefault(name, time.time())
+    if not outdated(version_of(info), "1.20") and time.time() - since < 20 * 60:
         return
     log.info("Qurilma %s eski (%s < %s) — avtomatik yangilanmoqda", name, version_of(info) or "?", new)
     r = await update(name)

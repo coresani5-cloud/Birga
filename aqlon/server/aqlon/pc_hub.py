@@ -6,6 +6,7 @@ Server unga buyruq yuboradi va javobni kutadi.
 import asyncio
 import json
 import logging
+import time
 import uuid
 
 from fastapi import WebSocket
@@ -32,6 +33,45 @@ def friendly(err):
     return err
 
 
+class PollConn:
+    """WebSocket o'rniga HTTP long-poll ulanishi: telefon VPN/proksi orqali ishlasa WebSocket to'silishi mumkin —
+    qurilma oddiy HTTPS so'rovlar bilan ulanadi (hub uchun farqi yo'q: send_text / close)."""
+    poll = True
+
+    def __init__(self):
+        self.q: asyncio.Queue = asyncio.Queue()
+        self.closed = False
+        self.last = time.time()
+        self.headers: dict = {}
+        self.client = None
+
+    async def send_text(self, s: str):
+        if self.closed:
+            raise ConnectionError("qurilma uzilgan")
+        await self.q.put(s)
+
+    async def close(self, code: int = 1000):
+        if not self.closed:
+            self.closed = True
+            self.q.put_nowait(None)
+
+    async def take(self, wait: float) -> list | None:
+        """Navbatdagi xabarlar (long-poll). None — ulanish yopilgan."""
+        self.last = time.time()
+        try:
+            first = await asyncio.wait_for(self.q.get(), wait)
+        except asyncio.TimeoutError:
+            self.last = time.time()
+            return []
+        out = [first]
+        while not self.q.empty():
+            out.append(self.q.get_nowait())
+        self.last = time.time()
+        if None in out:
+            return [x for x in out if x is not None] or None
+        return out
+
+
 class PCHub:
     def __init__(self):
         self.agents: dict[str, WebSocket] = {}
@@ -41,6 +81,7 @@ class PCHub:
         self.waiting: dict[str, dict] = {}  # ichki kod -> ulanishni kutayotgan yangi qurilma {"ws", "turi", "name", "ts"}
         self.on_voice = None                # async (qurilma_nomi, msg) -> dict: qurilmada "MUDIR, ..." deb aytilgan buyruq
         self._tasks: set = set()
+        self._paired: dict[str, tuple] = {}  # HTTP orqali kutgan qurilma uchun tayyor kalit (kod -> (xabar, vaqt))
 
     @property
     def online(self) -> list[str]:
@@ -112,8 +153,11 @@ class PCHub:
             return {"ok": False, "error": "Bunday ichki kod kutilmayapti. Qurilmada MUDIR ilovasi ishlab turganini va kod "
                                           "to'g'ri yozilganini tekshiring."}
         dev = make_key(w["name"], w["turi"])
+        msg = json.dumps({"type": "paired", "name": dev["name"], "secret": dev["key"]})
+        if getattr(w["ws"], "poll", False):            # HTTP orqali kutayotgan qurilma keyingi so'rovida oladi
+            self._paired[self.norm_code(code)] = (msg, time.time())
         try:
-            await w["ws"].send_text(json.dumps({"type": "paired", "name": dev["name"], "secret": dev["key"]}))
+            await w["ws"].send_text(msg)
             await w["ws"].close()
         except Exception:
             return {"ok": False, "error": "Qurilma bilan aloqa uzildi — agentni qayta ishga tushirib, yangi kodni kiriting"}
@@ -175,36 +219,7 @@ class PCHub:
         try:
             while True:
                 msg = json.loads(await ws.receive_text())
-                if msg.get("type") == "hello":
-                    self.info[name] = msg.get("info", {})
-                    i = self.info[name]
-                    log.info("Qurilma %s: ovoz=%s holat=%s ilova=%s", name, i.get("ovoz"), i.get("ovoz_holat"), i.get("ilova"))
-                elif msg.get("type") == "ovoz_holat":          # qurilma mikrofoni: eshitmoqdami, nima eshitdi, xato
-                    inf = self.info.setdefault(name, {})
-                    new = str(msg.get("text") or "")[:200]
-                    if new != inf.get("ovoz_holat"):
-                        log.info("Qurilma %s ovozi: %s", name, new)
-                    inf["ovoz_holat"] = new
-                    if msg.get("eshitildi") is not None:
-                        inf["eshitildi"] = str(msg.get("eshitildi"))[:120]
-                        log.info("Qurilma %s eshitdi: %s", name, inf["eshitildi"])
-                elif msg.get("type") == "result":
-                    fut = self.pending.pop(msg.get("id"), None)
-                    if fut and not fut.done():
-                        fut.set_result(msg)
-                elif msg.get("type") in ("voice", "voice_audio") and self.on_voice:
-                    t = asyncio.create_task(self._voice(ws, name, msg))
-                    self._tasks.add(t)
-                    t.add_done_callback(self._tasks.discard)
-                elif msg.get("type") == "kuzatuv":              # oflayn paytda ham yig'ilgan kuzatuv yozuvlari
-                    from . import kuzatuv
-                    n = kuzatuv.save(name, msg.get("items") or [])
-                    log.info("Qurilma %s: %s ta kuzatuv yozuvi keldi", name, n)
-                elif msg.get("type") == "event":
-                    # masalan: 1C da "Провести и закрыть" bosildi -> yangi buyurtma
-                    db.audit("pc:" + name, "event", msg.get("data"))
-                    from .events import on_pc_event
-                    asyncio.create_task(on_pc_event(name, msg.get("data", {})))
+                await self._on_msg(ws, name, msg)
         except Exception:
             pass
         finally:
@@ -217,6 +232,134 @@ class PCHub:
             db.kv_set("qurilma_oxirgi", seen, sync=False)
             db.kv_set("pc_last_seen", self.last_seen)
             db.audit("pc:" + name, "disconnect", "")
+
+    async def _on_msg(self, ws, name: str, msg: dict):
+        """Qurilmadan kelgan bitta xabar (WebSocket yoki HTTP long-poll orqali)."""
+        if msg.get("type") == "hello":
+            self.info[name] = msg.get("info", {})
+            i = self.info[name]
+            log.info("Qurilma %s: ovoz=%s holat=%s ilova=%s", name, i.get("ovoz"), i.get("ovoz_holat"), i.get("ilova"))
+        elif msg.get("type") == "ovoz_holat":          # qurilma mikrofoni: eshitmoqdami, nima eshitdi, xato
+            inf = self.info.setdefault(name, {})
+            new = str(msg.get("text") or "")[:200]
+            if new != inf.get("ovoz_holat"):
+                log.info("Qurilma %s ovozi: %s", name, new)
+            inf["ovoz_holat"] = new
+            if msg.get("eshitildi") is not None:
+                inf["eshitildi"] = str(msg.get("eshitildi"))[:120]
+                log.info("Qurilma %s eshitdi: %s", name, inf["eshitildi"])
+        elif msg.get("type") == "result":
+            fut = self.pending.pop(msg.get("id"), None)
+            if fut and not fut.done():
+                fut.set_result(msg)
+        elif msg.get("type") in ("voice", "voice_audio") and self.on_voice:
+            t = asyncio.create_task(self._voice(ws, name, msg))
+            self._tasks.add(t)
+            t.add_done_callback(self._tasks.discard)
+        elif msg.get("type") == "kuzatuv":              # oflayn paytda ham yig'ilgan kuzatuv yozuvlari
+            from . import kuzatuv
+            n = kuzatuv.save(name, msg.get("items") or [])
+            log.info("Qurilma %s: %s ta kuzatuv yozuvi keldi", name, n)
+        elif msg.get("type") == "event":
+            # masalan: 1C da "Провести и закрыть" bosildi -> yangi buyurtma
+            db.audit("pc:" + name, "event", msg.get("data"))
+            from .events import on_pc_event
+            asyncio.create_task(on_pc_event(name, msg.get("data", {})))
+
+    # ---------- HTTP long-poll (WebSocket to'silgan qurilmalar uchun)
+    async def pair_poll(self, code: str, turi: str, name: str, wait: float = 25) -> dict:
+        code = self.norm_code(code)
+        now = time.time()
+        for k, (m, t) in list(self._paired.items()):
+            if now - t > 600:
+                self._paired.pop(k, None)
+        if code in self._paired:
+            return json.loads(self._paired.pop(code)[0])
+        for k, e in list(self.waiting.items()):              # 90 s so'ramagan HTTP kutuvchilar ro'yxatdan chiqadi
+            if getattr(e["ws"], "poll", False) and now - e["ws"].last > 90:
+                self.waiting.pop(k, None)
+        if len(code) < 6:
+            return {"error": "kod noto'g'ri"}
+        entry = self.waiting.get(code)
+        if not entry or not getattr(entry["ws"], "poll", False):
+            if not entry and len(self.waiting) > 50:
+                return {"error": "kutayotganlar juda ko'p"}
+            if entry:
+                try:
+                    await entry["ws"].close()
+                except Exception:  # noqa
+                    pass
+            entry = {"ws": PollConn(), "turi": "telefon" if turi == "telefon" else "noutbuk", "name": name[:30],
+                     "ts": asyncio.get_event_loop().time()}
+            self.waiting[code] = entry
+        got = await entry["ws"].take(wait)
+        for raw in got or []:
+            try:
+                m = json.loads(raw)
+            except ValueError:
+                continue
+            if m.get("type") == "paired":
+                self._paired.pop(code, None)
+                return m
+        return {"kutmoqda": True}
+
+    async def poll_hello(self, name: str, info: dict, ip: str = "") -> str:
+        name = self.unique_name(name, str((info or {}).get("host") or ""))
+        conn = PollConn()
+        old = self.agents.get(name)
+        self.agents[name] = conn
+        self.info[name] = info or {}
+        db.audit("pc:" + name, "connect", "http")
+        log.info("Qurilma %s HTTP orqali ulandi (WebSocket to'silgan)", name)
+        if old is not None and old is not conn:
+            try:
+                await old.close()
+            except Exception:  # noqa
+                pass
+        if self.kind(name) != "telefon":
+            if ip:
+                db.kv_set("ofis_ip", ip)
+            from . import cctv, kuzatuv, yangilash
+            await kuzatuv.push(conn)
+            await cctv.push(name, conn)
+            self._bg(yangilash.on_connect(name))
+        self._bg(self._poll_watch(name, conn))
+        return name
+
+    async def _poll_watch(self, name: str, conn: "PollConn"):
+        """HTTP qurilma 75 s so'ramasa — uzilgan deb hisoblanadi."""
+        while not conn.closed and time.time() - conn.last < 75:
+            await asyncio.sleep(10)
+        await conn.close()
+        if self.agents.get(name) is conn:
+            self.agents.pop(name, None)
+            self.last_seen = db.local_now().isoformat(timespec="seconds")
+            seen = db.kv_get("qurilma_oxirgi") or {}
+            seen[name] = db.now()
+            db.kv_set("qurilma_oxirgi", seen, sync=False)
+            db.audit("pc:" + name, "disconnect", "http")
+
+    async def poll_get(self, name: str, wait: float = 25) -> list | None:
+        conn = self.agents.get(name)
+        if not getattr(conn, "poll", False):
+            return None
+        got = await conn.take(wait)
+        if got is None:
+            return None
+        return [json.loads(x) for x in got]
+
+    async def poll_send(self, name: str, msgs: list) -> bool:
+        conn = self.agents.get(name)
+        if not getattr(conn, "poll", False) or conn.closed:
+            return False
+        conn.last = time.time()
+        for m in msgs[:50]:
+            if isinstance(m, dict):
+                try:
+                    await self._on_msg(conn, name, m)
+                except Exception as e:  # noqa
+                    log.warning("Qurilma %s xabari: %s", name, e)
+        return True
 
     def _bg(self, coro):
         t = asyncio.create_task(coro)

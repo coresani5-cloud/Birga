@@ -16,11 +16,14 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.security.SecureRandom
@@ -55,6 +58,11 @@ class MudirService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val exec = Executors.newCachedThreadPool()
     private var ws: WebSocket? = null
+    // WebSocket ba'zi VPN/proksilarda to'siladi (server oddiy GET ko'radi -> 404). Shunda HTTPS long-poll'ga o'tamiz.
+    private val http = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(50, TimeUnit.SECONDS).build()
+    @Volatile private var httpMode = false
+    @Volatile private var httpName = ""
+    private var wsFails = 0
     private var gen = 0                       // har yangi ulanishda oshadi — eski ulanishlarning qayta urinishlari bekor bo'ladi
     private var wake: PowerManager.WakeLock? = null
     var voice: Voice? = null
@@ -231,12 +239,12 @@ class MudirService : Service() {
     fun sendVoiceState(text: String, heard: String? = null) {
         val m = JSONObject().put("type", "ovoz_holat").put("text", text)
         if (heard != null) m.put("eshitildi", heard.take(120))
-        try { ws?.send(m.toString()) } catch (_: Exception) {}
+        try { out(m.toString()) } catch (_: Exception) {}
     }
 
     fun sendVoice(text: String) {
         val m = JSONObject().put("type", "voice").put("id", UUID.randomUUID().toString().take(8)).put("text", text).put("audio", true)
-        if (ws?.send(m.toString()) != true) voice?.speakLocal("Server bilan aloqa yo'q")
+        if (!out(m.toString())) voice?.speakLocal("Server bilan aloqa yo'q")
     }
 
     // ------------------------------------------------------------------ server bilan aloqa
@@ -252,7 +260,121 @@ class MudirService : Service() {
 
     private fun connect() {
         val g = ++gen
-        if (Cfg.secret.isEmpty()) pair(g) else agent(g)
+        if (Cfg.secret.isEmpty()) { if (httpMode) pairHttp(g) else pair(g) }
+        else { if (httpMode) agentHttp(g) else agent(g) }
+    }
+
+    /** Serverga xabar: WebSocket yoki (to'silgan bo'lsa) HTTPS. */
+    private fun out(text: String): Boolean {
+        if (httpMode) { postSend(text); return httpName.isNotEmpty() }
+        return ws?.send(text) == true
+    }
+
+    /** WebSocket ishlamasa (VPN/proksi Upgrade sarlavhasini olib tashlaydi) — HTTPS ga o'tish kerakmi. */
+    private fun wsBlocked(response: Response?): Boolean {
+        val c = response?.code ?: 0
+        if (c == 400 || c == 404 || c == 405 || c == 426) return true
+        return ++wsFails >= 3
+    }
+
+    private fun post(path: String, body: JSONObject): Pair<Int, JSONObject?> {
+        val req = Request.Builder().url(Cfg.server.trimEnd('/') + path)
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        http.newCall(req).execute().use { r ->
+            val t = r.body?.string().orEmpty()
+            return r.code to (try { JSONObject(t) } catch (_: Exception) { null })
+        }
+    }
+
+    private fun postSend(text: String) {
+        val name = httpName
+        if (name.isEmpty()) return
+        exec.execute {
+            try {
+                post("/api/dev/send", JSONObject().put("name", name).put("secret", Cfg.secret).put("msgs", JSONArray().put(JSONObject(text))))
+            } catch (e: Exception) { Log.w(TAG, "HTTPS yuborish: $e") }
+        }
+    }
+
+    private fun helloInfo(): JSONObject = JSONObject()
+        .put("turi", "telefon").put("os", "Android ${Build.VERSION.RELEASE}").put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
+        .put("ilova", "MUDIR ${BuildConfigLite.version(this@MudirService)}")
+        .put("termux_api", true).put("boshqaruv", MudirAccess.instance != null).put("ovoz", voice != null).put("ovoz_holat", Bus.voiceNote)
+
+    private fun handleMsg(m: JSONObject, send: (String) -> Unit) {
+        when (m.optString("type")) {
+            "call" -> exec.execute { runCall(send, m) }
+            "say" -> main.post { voice?.onSay(m) ?: tts.say(m.optString("speech", m.optString("text"))) }
+        }
+    }
+
+    /** Ulash (HTTPS): kod ekranda; server long-poll bilan kalitni beradi. */
+    private fun pairHttp(g: Int) {
+        if (Cfg.pairCode.isEmpty()) Cfg.pairCode = newCode()
+        val code = Cfg.pairCode
+        val shown = code.take(3) + "-" + code.drop(3)
+        Bus.set(status = "Ichki kodni MUDIR ilovasiga kiriting: Sozlamalar → Qurilmalar", code = shown, online = false)
+        updateNotification("Ulash kodi: $shown")
+        exec.execute {
+            while (g == gen && Cfg.secret.isEmpty()) {
+                try {
+                    val (c, j) = post("/api/pair/poll", JSONObject().put("code", code).put("turi", "telefon").put("name", Cfg.name))
+                    if (c == 200 && j?.optString("type") == "paired") {
+                        Cfg.secret = j.optString("secret")
+                        Cfg.name = j.optString("name", Cfg.name)
+                        Cfg.pairCode = ""
+                        Bus.set(status = "Ulandi: ${Cfg.name}", code = "")
+                        try { getSystemService(NotificationManager::class.java).cancel(7) } catch (_: Exception) {}
+                        main.post { if (g == gen) connect() }
+                        return@execute
+                    }
+                    if (c != 200) Thread.sleep(5000)
+                } catch (e: Exception) {
+                    Bus.set(status = "Serverga ulanib bo'lmadi (${e.message}). Qayta urinilmoqda…")
+                    try { Thread.sleep(10_000) } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
+    /** Agent (HTTPS long-poll): salom -> buyruqlarni kutish -> javob yuborish. */
+    private fun agentHttp(g: Int) {
+        Bus.set(status = "Serverga ulanmoqda (HTTPS)…", code = "", online = false)
+        exec.execute {
+            var hello = false
+            while (g == gen && Cfg.secret.isNotEmpty()) {
+                try {
+                    if (!hello) {
+                        val (c, j) = post("/api/dev/hello", JSONObject().put("name", Cfg.name).put("secret", Cfg.secret).put("info", helloInfo()))
+                        if (c == 401) {
+                            Cfg.secret = ""
+                            Bus.set(status = "Server bu qurilma kalitini qabul qilmadi — qayta ulash kerak")
+                            main.post { if (g == gen) connect() }
+                            return@execute
+                        }
+                        if (c != 200) { Thread.sleep(10_000); continue }
+                        httpName = j?.optString("name").orEmpty().ifEmpty { Cfg.name }
+                        hello = true
+                        Bus.set(status = "✅ Ulangan: ${Cfg.name}", online = true)
+                        updateNotification("Ulangan — buyruqlarni kutyapman")
+                    }
+                    val (c, j) = post("/api/dev/poll", JSONObject().put("name", httpName).put("secret", Cfg.secret))
+                    when (c) {
+                        200 -> {
+                            val arr = j?.optJSONArray("msgs") ?: JSONArray()
+                            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { m -> handleMsg(m) { postSend(it) } }
+                        }
+                        409 -> hello = false                      // server qayta ishga tushgan — qayta salom
+                        401 -> hello = false
+                        else -> { Bus.set(online = false); hello = false; Thread.sleep(5000) }
+                    }
+                } catch (e: Exception) {
+                    Bus.set(online = false, status = "Aloqa uzildi (${e.message}). Qayta ulanmoqda…")
+                    hello = false
+                    try { Thread.sleep(8000) } catch (_: Exception) {}
+                }
+            }
+        }
     }
 
     private fun newCode(): String {
@@ -290,6 +412,12 @@ class MudirService : Service() {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (g != gen) return
+                if (wsBlocked(response)) {
+                    httpMode = true
+                    Log.w(TAG, "WebSocket to'silgan (${response?.code}) — HTTPS orqali ulanamiz")
+                    retry(g, 500)
+                    return
+                }
                 Bus.set(status = "Serverga ulanib bo'lmadi (${t.message ?: t}). 10 soniyadan keyin yana…")
                 retry(g, 10_000)
             }
@@ -305,21 +433,15 @@ class MudirService : Service() {
         val url = "${Cfg.wsBase()}/ws/pc?name=${enc(Cfg.name)}&secret=${enc(Cfg.secret)}"
         ws = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                val info = JSONObject()
-                    .put("turi", "telefon").put("os", "Android ${Build.VERSION.RELEASE}").put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
-                    .put("ilova", "MUDIR ${BuildConfigLite.version(this@MudirService)}")
-                    .put("termux_api", true).put("boshqaruv", MudirAccess.instance != null).put("ovoz", voice != null).put("ovoz_holat", Bus.voiceNote)
-                webSocket.send(JSONObject().put("type", "hello").put("info", info).toString())
+                wsFails = 0
+                webSocket.send(JSONObject().put("type", "hello").put("info", helloInfo()).toString())
                 Bus.set(status = "✅ Ulangan: ${Cfg.name}", online = true)
                 updateNotification("Ulangan — buyruqlarni kutyapman")
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val m = try { JSONObject(text) } catch (_: Exception) { return }
-                when (m.optString("type")) {
-                    "call" -> exec.execute { runCall(webSocket, m) }
-                    "say" -> main.post { voice?.onSay(m) ?: tts.say(m.optString("speech", m.optString("text"))) }
-                }
+                handleMsg(m) { webSocket.send(it) }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -330,6 +452,10 @@ class MudirService : Service() {
                     Cfg.secret = ""                        // kalit bekor qilingan — yangi ulash kodi chiqadi
                     Bus.set(status = "Server bu qurilma kalitini qabul qilmadi — qayta ulash kerak")
                     retry(g, 1_000)
+                } else if (wsBlocked(response)) {
+                    httpMode = true
+                    Log.w(TAG, "WebSocket to'silgan ($c) — HTTPS orqali ulanamiz")
+                    retry(g, 500)
                 } else {
                     Bus.set(status = "Aloqa uzildi (${t.message ?: t}). Qayta ulanmoqda…")
                     updateNotification("Qayta ulanmoqda…")
@@ -345,7 +471,7 @@ class MudirService : Service() {
         })
     }
 
-    private fun runCall(socket: WebSocket, m: JSONObject) {
+    private fun runCall(send: (String) -> Unit, m: JSONObject) {
         val id = m.optString("id")
         val action = m.optString("action")
         val params = m.optJSONObject("params") ?: JSONObject()
@@ -355,7 +481,7 @@ class MudirService : Service() {
         } catch (e: Throwable) {
             res.put("ok", false).put("error", e.message ?: e.toString())
         }
-        socket.send(res.toString())
+        send(res.toString())
     }
 }
 

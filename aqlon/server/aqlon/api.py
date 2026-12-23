@@ -285,6 +285,48 @@ async def devices_remove(name: str):
     return ulanish.pc_remove(name)
 
 
+# ---- WebSocket to'silgan qurilmalar (VPN, proksi) uchun HTTP long-poll: ulash, salom, buyruq olish, javob yuborish
+@app.post("/api/pair/poll")
+async def pair_poll(body: dict = Body(default={})):
+    r = await hub.pair_poll(str(body.get("code") or ""), str(body.get("turi") or "telefon"), str(body.get("name") or "telefon"),
+                            min(float(body.get("kut") or 25), 30))
+    if r.get("error"):
+        raise HTTPException(400, r["error"])
+    return r
+
+
+def _dev_or_401(body: dict) -> str:
+    from . import ulanish
+    dev = ulanish.pc_device(str(body.get("secret") or ""))
+    if dev is None:
+        raise HTTPException(401, "Qurilma kaliti qabul qilinmadi — qayta ulash kerak")
+    return dev.get("name") or str(body.get("name") or "telefon")[:40]
+
+
+@app.post("/api/dev/hello")
+async def dev_hello(request: Request, body: dict = Body(default={})):
+    name = _dev_or_401(body)
+    ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    return {"ok": True, "name": await hub.poll_hello(name, body.get("info") or {}, ip)}
+
+
+@app.post("/api/dev/poll")
+async def dev_poll(body: dict = Body(default={})):
+    _dev_or_401(body)
+    msgs = await hub.poll_get(str(body.get("name") or ""), min(float(body.get("kut") or 25), 30))
+    if msgs is None:
+        raise HTTPException(409, "qayta salom kerak")
+    return {"msgs": msgs}
+
+
+@app.post("/api/dev/send")
+async def dev_send(body: dict = Body(default={})):
+    _dev_or_401(body)
+    if not await hub.poll_send(str(body.get("name") or ""), body.get("msgs") or []):
+        raise HTTPException(409, "qayta salom kerak")
+    return {"ok": True}
+
+
 @app.websocket("/ws/pair")
 async def ws_pair(ws: WebSocket, code: str = "", turi: str = "noutbuk", name: str = ""):
     await hub.wait_pair(ws, code, turi, name or turi)

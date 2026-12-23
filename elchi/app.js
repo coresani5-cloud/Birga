@@ -534,10 +534,10 @@ function renderHome() {
         ${(() => { const due = clients().filter(c => c.nextVisit && c.nextVisit <= new Date().setHours(23, 59, 59, 999) && !visitedToday(c.id)).sort((x, y) => x.nextVisit - y.nextVisit);
           return due.length ? `<div class="card-h"><h3>📅 Bugun borish kerak</h3><span class="badge b-or">${due.length}</span></div>
             <div class="list" style="margin-bottom:16px">${due.slice(0, 6).map(c => `<div class="pick" data-due="${esc(c.id)}"><div class="avatar" style="width:36px;height:36px">${esc(initials(c.name))}</div><div style="min-width:0"><b>${esc(c.name)}</b><div class="small muted">${isToday(c.nextVisit) ? 'bugun' : 'kechikkan: ' + fmtDate(c.nextVisit)}${pos ? ' · ' + fmtDist(distM(pos, c)) : ''}</div></div><span class="d">›</span></div>`).join('')}</div>` : ''; })()}
-        <div class="card-h"><h3>Bugungi marshrut</h3><a href="#map" class="btn btn-sm btn-ghost">Xaritada</a></div>
+        <div class="card-h"><h3>Bugungi marshrut</h3><div class="row" style="gap:6px"><button class="btn btn-sm btn-primary js-plan-route">🧭 Tuzish</button><a href="#map" class="btn btn-sm btn-ghost">Xaritada</a></div></div>
         <div class="prog" style="margin-bottom:12px"><i style="width:${rids.length ? done / rids.length * 100 : 0}%"></i></div>
         ${rids.length ? `<ol class="route-list">${rids.map(id => { const c = client(id); if (!c) return ''; const d = visitedToday(id); return `<li class="${d ? 'done' : ''}"><div class="grow"><div class="rt">${esc(c.name)}</div><div class="small muted">${esc(c.address)}</div></div>${d ? '<span class="badge b-ok">Borildi</span>' : `<span class="small muted">${pos ? fmtDist(distM(pos, c)) : ''}</span>`}</li>`; }).join('')}</ol>`
-          : '<div class="empty small">Marshrut bo‘sh. Mijoz kartasida “＋ Marshrutga” tugmasini bosing.</div>'}
+          : '<div class="empty small">Marshrut bo‘sh. <b>🧭 Tuzish</b> ni bosing — bugun boradigan do‘konlarni belgilang, ilova eng qulay ketma-ketlikni tuzib beradi.</div>'}
       </div>
     </div>
     <div class="card">
@@ -556,7 +556,7 @@ function renderClients() {
     el.innerHTML = `
       <div class="row" style="margin-bottom:12px">
         <div class="search grow" style="margin:0"><input class="input" id="cq" placeholder="Do‘kon, egasi, manzil yoki telefon…"></div>
-        ${BOSS ? '' : '<button class="btn btn-primary" id="addClientBtn">＋ GPS bilan qo‘shish</button>'}
+        ${BOSS ? '' : '<button class="btn btn-ok js-plan-route">🧭 Marshrut tuzish</button><button class="btn btn-primary" id="addClientBtn">＋ GPS bilan qo‘shish</button>'}
         <button class="btn btn-navy" id="addClientMap">🗺️ Xaritadan belgilash</button>
         <button class="btn btn-ghost" id="addClientNoLoc">＋ Ma’lumot bilan (GPS keyin)</button>
       </div>
@@ -869,6 +869,142 @@ function renderMap() {
   updateMeMarker(); setTimeout(() => map.invalidateSize(), 60);
   renderRouteSide();
 }
+/* ================= Marshrut tuzish: agent do'konlarni belgilaydi, ilova turgan joyidan eng qulay ketma-ketlikni tuzadi ================= */
+let rpSel = null, rpQ = '';
+const rpDue = c => c.nextVisit && c.nextVisit <= new Date().setHours(23, 59, 59, 999) && !visitedToday(c.id);
+async function openRoutePlanner() {
+  if (BOSS) return;
+  if (!rpSel) rpSel = new Set(routeIds().filter(id => !visitedToday(id) && hasLoc(client(id))));
+  rpQ = '';
+  openSheet(`<h2>🧭 Marshrut tuzish</h2>
+    <p class="small muted" style="margin-top:0">Bugun boradigan do‘konlarni belgilang (nechta bo‘lsa ham). Ilova <b style="color:#fff">turgan joyingizdan</b> boshlab eng yaqin va qulay ketma-ketlikni tuzib beradi.</p>
+    <div class="gps-box" id="rpGps"><span class="big">📡</span><div>Joylashuvingiz aniqlanmoqda…</div></div>
+    <div class="chip-row" style="margin:10px 0">
+      <span class="chip" id="rpDue">📅 Bugun borish kerak</span><span class="chip" id="rpNear5">📍 Eng yaqin 5 ta</span><span class="chip" id="rpNear10">Eng yaqin 10 ta</span><span class="chip" id="rpClear">✕ Tozalash</span></div>
+    <div class="search" style="margin:0 0 8px"><input class="input" id="rpQ" placeholder="Do‘kon nomi yoki manzil…"></div>
+    <div class="rp-list" id="rpList"></div>
+    <div class="rp-foot"><span id="rpCnt"></span><button class="btn btn-primary" id="rpGo">🧭 Marshrut tuzish</button></div>
+    <button class="btn btn-ghost btn-block" data-close style="margin-top:8px">Bekor qilish</button>`);
+  let start = pos && pos.real ? pos : null;
+  const draw = () => {
+    const box = $('#rpList'); if (!box) return;
+    const all = clients().map(c => ({ c, d: start ? distM(start, c) : Infinity })).sort((a, b) => (hasLoc(a.c) ? 0 : 1) - (hasLoc(b.c) ? 0 : 1) || (rpSel.has(b.c.id) - rpSel.has(a.c.id)) || a.d - b.d || (a.c.name || '').localeCompare(b.c.name || ''));
+    const list = rpQ ? all.filter(x => ((x.c.name || '') + ' ' + (x.c.address || '') + ' ' + (x.c.owner || '')).toLowerCase().includes(rpQ)) : all;
+    box.innerHTML = list.slice(0, 300).map(({ c, d }) => { const ok = hasLoc(c), on = rpSel.has(c.id), vis = visitedToday(c.id);
+      return `<label class="rp-item ${on ? 'on' : ''} ${ok ? '' : 'off'}"><input type="checkbox" data-rp="${esc(c.id)}" ${on ? 'checked' : ''} ${ok ? '' : 'disabled'}>
+        <span class="grow" style="min-width:0"><b>${esc(c.name)}</b><small>${ok ? esc(c.address || '') : '📍 joylashuvi yo‘q — marshrutga qo‘shib bo‘lmaydi'}</small></span>
+        <span class="rp-meta">${vis ? '<i class="ok">✓ borildi</i>' : rpDue(c) ? '<i class="due">bugun</i>' : ''}${ok && isFinite(d) ? `<b>${fmtDist(d)}</b>` : ''}</span></label>`; }).join('') || '<div class="empty small">Do‘kon topilmadi</div>';
+    $$('#rpList [data-rp]').forEach(i => i.onchange = () => { i.checked ? rpSel.add(i.dataset.rp) : rpSel.delete(i.dataset.rp); i.closest('.rp-item').classList.toggle('on', i.checked); cnt(); });
+    cnt();
+  };
+  const cnt = () => { const n = [...rpSel].filter(id => hasLoc(client(id))).length; $('#rpCnt').innerHTML = `Tanlandi: <b>${n}</b> ta`; $('#rpGo').disabled = !n; };
+  const nearest = n => { if (!start) return toast('GPS hali aniqlanmadi'); clients().filter(c => hasLoc(c) && !visitedToday(c.id)).sort((a, b) => distM(start, a) - distM(start, b)).slice(0, n).forEach(c => rpSel.add(c.id)); draw(); };
+  $('#rpDue').onclick = () => { const due = clients().filter(c => rpDue(c) && hasLoc(c)); if (!due.length) return toast('Bugun borish kerak bo‘lgan do‘kon yo‘q'); due.forEach(c => rpSel.add(c.id)); draw(); };
+  $('#rpNear5').onclick = () => nearest(5);
+  $('#rpNear10').onclick = () => nearest(10);
+  $('#rpClear').onclick = () => { rpSel.clear(); draw(); };
+  $('#rpQ').oninput = e => { rpQ = e.target.value.toLowerCase(); draw(); };
+  $('#rpGo').onclick = () => {
+    const ids = [...rpSel].filter(id => hasLoc(client(id)));
+    if (!ids.length) return toast('Kamida bitta do‘konni belgilang');
+    buildRoute(ids, start);
+  };
+  draw();
+  const p = await getFreshPos();
+  if (!$('#rpGps')) return;
+  if (p && p.real) { start = p; $('#rpGps').innerHTML = `<span class="big">🛰️</span><div><b>Turgan joyingizdan boshlanadi</b><div class="small muted">±${Math.round(p.acc || 0)} m · ${fmtTime(Date.now())}</div></div>`; draw(); }
+  else $('#rpGps').innerHTML = '<span class="big">⚠️</span><div><b>GPS topilmadi</b><div class="small muted">Joylashuvga ruxsat bering. GPS bo‘lmasa marshrut birinchi tanlangan do‘kondan boshlanadi.</div></div>';
+}
+// Yo'l masofasi/vaqti: OSRM (haqiqiy yo'llar bo'yicha), bo'lmasa to'g'ri chiziq ×1.3
+async function routeMatrix(pts) {
+  const n = pts.length;
+  if (n <= 60 && navigator.onLine !== false) {
+    try {
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 6000);
+      const r = await fetch(`https://router.project-osrm.org/table/v1/driving/${pts.map(p => (+p.lng).toFixed(6) + ',' + (+p.lat).toFixed(6)).join(';')}?annotations=duration,distance`, { signal: ctl.signal });
+      clearTimeout(tm);
+      const j = await r.json();
+      if (j.code === 'Ok' && j.durations && j.distances) {
+        const ok = j.durations.every(row => row.every(v => v != null));
+        if (ok) return { dur: j.durations, dist: j.distances, road: true };
+      }
+    } catch (e) {}
+  }
+  const dist = pts.map(a => pts.map(b => distM(a, b) * 1.3));
+  return { dist, dur: dist.map(row => row.map(m => m / 1000 / 25 * 3600)), road: false };   // shaharda ~25 km/soat
+}
+// Ochiq yo'l (qaytmasdan): 0-nuqtadan boshlab hammasini aylanib chiqish. 8 tagacha — aniq eng qisqa; ko'p bo'lsa — yaqin qo'shni + 2-opt + or-opt
+function solveRoute(M, fixedStart) {
+  const n = M.length, cost = path => path.reduce((s, v, i) => i ? s + M[path[i - 1]][v] : s, 0);
+  const nodes = [...Array(n).keys()].slice(fixedStart ? 1 : 0);
+  if (!nodes.length) return [];
+  let best = null, bestC = Infinity;
+  if (nodes.length <= 8) {
+    const perm = (arr, pre) => {
+      if (!arr.length) { const path = fixedStart ? [0, ...pre] : pre; const c = cost(path); if (c < bestC) { bestC = c; best = path; } return; }
+      for (let i = 0; i < arr.length; i++) perm([...arr.slice(0, i), ...arr.slice(i + 1)], [...pre, arr[i]]);
+    };
+    perm(nodes, []);
+    return fixedStart ? best.slice(1) : best;
+  }
+  const starts = fixedStart ? [0] : nodes;
+  for (const s0 of starts) {
+    let path = [s0], left = new Set(nodes.filter(x => x !== s0));
+    while (left.size) { const last = path.at(-1); let nx = null, nd = Infinity; for (const v of left) if (M[last][v] < nd) { nd = M[last][v]; nx = v; } path.push(nx); left.delete(nx); }
+    let improved = true, guard = 0;
+    while (improved && guard++ < 200) {
+      improved = false;
+      for (let i = 1; i < path.length - 1; i++) for (let k = i + 1; k < path.length; k++) {           // 2-opt (oxiri ochiq)
+        const cand = [...path.slice(0, i), ...path.slice(i, k + 1).reverse(), ...path.slice(k + 1)];
+        if (cost(cand) + 1e-6 < cost(path)) { path = cand; improved = true; }
+      }
+      for (let i = 1; i < path.length; i++) for (let j = 1; j <= path.length; j++) {                // or-opt: bitta nuqtani boshqa joyga
+        if (j === i || j === i + 1) continue;
+        const v = path[i], rest = [...path.slice(0, i), ...path.slice(i + 1)], at = j > i ? j - 1 : j;
+        const cand = [...rest.slice(0, at), v, ...rest.slice(at)];
+        if (cost(cand) + 1e-6 < cost(path)) { path = cand; improved = true; }
+      }
+    }
+    const c = cost(path); if (c < bestC) { bestC = c; best = path; }
+  }
+  return fixedStart ? best.slice(1) : best;
+}
+const fmtKm = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km';
+const fmtMinR = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' daq' : Math.floor(m / 60) + ' soat ' + (m % 60) + ' daq'; };
+async function buildRoute(ids, start) {
+  openSheet(`<h2>🧭 Marshrut tuzilmoqda…</h2><div class="gps-box"><span class="big">⏳</span><div>${ids.length} ta do‘kon uchun eng qulay ketma-ketlik hisoblanmoqda<div class="small muted">Yo‘llar bo‘yicha masofa va vaqt olinmoqda</div></div></div>`);
+  const shops = ids.map(client).filter(hasLoc);
+  const pts = start ? [start, ...shops] : shops;
+  const mx = await routeMatrix(pts);
+  const order = solveRoute(mx.dur, !!start).map(i => shops[start ? i - 1 : i]);
+  const idx = c => pts.indexOf(c);
+  let prev = start ? 0 : idx(order[0]), totD = 0, totT = 0;
+  const legs = order.map((c, i) => { const j = idx(c); const d = start || i ? mx.dist[prev][j] : 0, t = start || i ? mx.dur[prev][j] : 0; prev = j; totD += d; totT += t; return { c, d, t }; });
+  const stay = 15 * 60 * order.length;
+  const gUrl = part => { const o = part[0], wp = part.slice(1, -1), d = part.at(-1);
+    return `https://www.google.com/maps/dir/?api=1&travelmode=driving${o ? `&origin=${o.lat},${o.lng}` : ''}&destination=${d.lat},${d.lng}${wp.length ? '&waypoints=' + wp.map(p => p.lat + ',' + p.lng).join('%7C') : ''}`; };
+  const all = [start, ...order].filter(Boolean), parts = [];
+  for (let i = 0; i < all.length - 1; i += 9) parts.push(all.slice(i, i + 10));
+  openSheet(`<h2>🧭 Tayyor marshrut</h2>
+    <div class="rp-sum"><div><b>${order.length}</b><span>do‘kon</span></div><div><b>${fmtKm(totD)}</b><span>${mx.road ? 'yo‘l bo‘yicha' : 'taxminan'}</span></div><div><b>${fmtMinR(totT)}</b><span>yo‘lda</span></div><div><b>${fmtMinR(totT + stay)}</b><span>tashriflar bilan*</span></div></div>
+    <ol class="rp-route">
+      ${start ? '<li class="st"><span class="n">📍</span><div class="grow"><b>Siz turgan joy</b><div class="small muted">Boshlanish nuqtasi</div></div></li>' : ''}
+      ${legs.map(({ c, d, t }, i) => `<li><span class="n">${i + 1}</span><div class="grow" style="min-width:0"><b>${esc(c.name)}</b><div class="small muted">${esc(c.address || '')}</div></div>
+        <div class="rp-leg">${start || i ? `<b>${fmtKm(d)}</b><span>${fmtMinR(t)}</span>` : '<span>boshlanish</span>'}</div>
+        <a class="icon-btn" target="_blank" rel="noopener" title="Yo‘l" href="https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}&travelmode=driving">🧭</a></li>`).join('')}
+    </ol>
+    <p class="small muted" style="margin:6px 0 10px">${mx.road ? 'Masofa va vaqt haqiqiy yo‘llar bo‘yicha hisoblandi.' : 'Internet/yo‘l xizmati javob bermadi — masofa to‘g‘ri chiziq bo‘yicha taxminiy.'} *Har bir do‘konda ~15 daqiqa hisobida.</p>
+    <button class="btn btn-primary btn-block" id="rpSave">✅ Bugungi marshrut sifatida saqlash</button>
+    <div class="row" style="margin-top:8px">${parts.map((pt, i) => `<a class="btn btn-navy grow" target="_blank" rel="noopener" href="${gUrl(pt)}">🗺️ Google Maps${parts.length > 1 ? ' · ' + (i + 1) + '-qism' : ''}</a>`).join('')}</div>
+    <div class="row" style="margin-top:8px"><button class="btn btn-ghost grow" id="rpEdit">✏️ Do‘konlarni o‘zgartirish</button><button class="btn btn-ghost grow" data-close>Yopish</button></div>`);
+  $('#rpSave').onclick = () => {
+    const done = routeIds().filter(visitedToday);
+    setRoute([...done, ...order.map(c => c.id).filter(id => !done.includes(id))]);
+    bump(); closeSheet(); toast(`Marshrut saqlandi: ${order.length} ta do‘kon`);
+    location.hash = '#map'; route(true);
+  };
+  $('#rpEdit').onclick = () => openRoutePlanner();
+}
 function renderRouteSide() {
   const rids = routeIds();
   $('#routeList').innerHTML = rids.map((id, i) => { const c = client(id); if (!c) return ''; const d = visitedToday(id);
@@ -885,7 +1021,13 @@ function renderNear() {
   if (nl) el.insertAdjacentHTML('beforeend', `<li class="noloc-li" id="nolocLink"><span>📍 ${nl} ta do‘konning joylashuvi yo‘q</span><b>Qo‘shish ›</b></li>`);
   const lk = $('#nolocLink'); if (lk) lk.onclick = () => { clientF = 'noloc'; const cv = $('#view-clients'); if (cv) delete cv.dataset.init; location.hash = '#clients'; };
 }
-function optimizeRoute() {
+async function optimizeRoute() {
+  const left = routeIds().filter(id => !visitedToday(id) && hasLoc(client(id)));
+  if (!left.length) return toast('Marshrutda borilmagan do‘kon yo‘q');
+  const p = pos && pos.real ? pos : await getFreshPos();
+  return buildRoute(left, p && p.real ? p : null);
+}
+function optimizeRouteOld() {
   if (!pos) return toast('GPS kerak');
   let cur = pos; const rids = routeIds(); const left = rids.filter(id => !visitedToday(id)).map(client).filter(Boolean); const out = [];
   while (left.length) { left.sort((a, b) => distM(cur, a) - distM(cur, b)); cur = left.shift(); out.push(cur.id); }
@@ -1723,11 +1865,12 @@ function tick() {
 }
 
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-close],.js-checkin,.js-visit-this,.js-unloc,.js-attach,.js-route-toggle,[data-fly],[data-up],[data-rm],#logoutBtn');
+  const t = e.target.closest('[data-close],.js-plan-route,.js-checkin,.js-visit-this,.js-unloc,.js-attach,.js-route-toggle,[data-fly],[data-up],[data-rm],#logoutBtn');
   if (!t) return;
   if (t.matches('#logoutBtn')) return logout();
   if (t.matches('[data-close]')) return closeSheet();
   if (t.matches('.js-checkin')) return openCheckin();
+  if (t.matches('.js-plan-route')) return openRoutePlanner();
   if (t.matches('.js-unloc')) { map?.closePopup(); return removeLocation(client(t.dataset.id)); }
   if (t.matches('.js-attach')) { map?.closePopup(); return attachLocation(client(t.dataset.id), { lat: +t.dataset.lat, lng: +t.dataset.lng, real: false, picked: true }); }
   if (t.matches('.js-visit-this')) { if (BOSS) return; if (L0.active) { location.hash = '#visit'; return toast('Avval joriy tashrifni yakunlang'); } return getFreshPos().then(p => { const c = client(t.dataset.id); if (c) selectShop(c.id, p, p ? distM(p, c) : null); }); }

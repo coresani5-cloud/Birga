@@ -218,6 +218,14 @@ async def speakers() -> dict:
                       "Hech bir kamera tashqaridan ovoz qabul qilmaydi (ONVIF ovoz kanali ham, XMeye porti ham yo'q)."}
 
 
+async def _audio_diag(ch: int, nom: str):
+    try:
+        r = await call("cctv_ovoz_tahlil", {"kanal": ch}, timeout=120)
+        log.info("CCTV ovoz tahlili (%s): %s", nom, json.dumps(r.get("data") if r.get("ok") else r.get("error"), ensure_ascii=False)[:1500])
+    except Exception as e:  # noqa
+        log.info("CCTV ovoz tahlili (%s): %s", nom, e)
+
+
 async def talk(kamera, matn: str) -> dict:
     """Matnni ovozga aylantirib, kamera dinamigidan aytadi (kamerada ikki tomonlama ovoz bo'lsa)."""
     ch, cams = resolve(kamera)
@@ -245,6 +253,8 @@ async def talk(kamera, matn: str) -> dict:
     nom = _nom(ch)
     if not r.get("ok"):
         log.warning("CCTV gapirish (%s): %s", nom, str(r.get("error"))[:300])
+        import asyncio as _a
+        _a.create_task(_audio_diag(ch, nom))             # fonda: kamera ovozni qaysi yo'l bilan olishi mumkinligini aniqlash
         return {"ok": False, "kamera": nom, "error": _old(r).get("error")}
     log.info("CCTV gapirish (%s): %s", nom, r.get("data"))
     db.audit("boshliq", "cctv_gapir", {"kanal": ch, "matn": matn[:120]})

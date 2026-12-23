@@ -31,7 +31,7 @@ log = logging.getLogger("mudir.cctv")
 os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|stimeout;5000000|timeout;5000000")
 
 ACTIONS = {"cctv_snapinfo", "cctv_scan", "cctv_test", "cctv_snapshot", "cctv_frames", "cctv_status", "cctv_live", "cctv_grid", "cctv_record",
-           "cctv_off", "tarmoq_qurilmalar", "tarmoq_sorov", "cctv_yozuvlar", "cctv_replay", "cctv_gapir", "cctv_dinamik", "cctv_dinamiklar"}
+           "cctv_off", "tarmoq_qurilmalar", "tarmoq_sorov", "cctv_yozuvlar", "cctv_replay", "cctv_gapir", "cctv_dinamik", "cctv_dinamiklar", "cctv_ovoz_tahlil"}
 _S = {"cfg": None, "save": None, "dir": None, "lock": threading.Lock(), "xato": {}}
 
 # Ma'lum RTSP yo'llari ({ch} — 1 dan; {ch0} — 0 dan; {u}/{p} — login/parol). Seetong/TOPSEE birinchi.
@@ -2200,6 +2200,25 @@ class _Dvrip:
             pass
 
 
+def _xm_info(ip: str, user: str, pws: list) -> dict | None:
+    """XMeye SystemInfo (msg 1020): TalkOutChannel > 0 — kamerada dinamik bor."""
+    for pw in dict.fromkeys(pws):
+        d = None
+        try:
+            d = _Dvrip(ip, timeout=4)
+            if not d.login(user, pw):
+                continue
+            d.js(1020, {"Name": "SystemInfo", "SessionID": "0x%08X" % d.session})
+            r = d.reply()
+            return r.get("SystemInfo") or r
+        except Exception:  # noqa
+            continue
+        finally:
+            if d:
+                d.close()
+    return None
+
+
 def _xm_talk(ip: str, alaw: bytes, user: str, pws: list) -> dict:
     """XMeye kamera dinamigiga A-law ovoz (8 kHz, 40 ms bo'laklar)."""
     last = "login rad etildi"
@@ -2325,8 +2344,59 @@ def talk_probe(ch: int) -> dict:
         pass
     bc = [m for m in _sdp(sdp, h.get("content-base") or "") if m["kind"] == "audio" and m["dir"] == "sendonly"] if code == 200 else []
     ip = (c.get("kamera_ip") or {}).get(str(int(ch))) or urlsplit(_uri(int(ch), c)).hostname
-    xm = bool(ip) and _port_open(ip, 34567, 1.5)
-    return {"kanal": int(ch), "dinamik": bool(bc) or xm, "onvif": [m["codec"] for m in bc], "xmeye": xm}
+    xm, talk_out = bool(ip) and _port_open(ip, 34567, 1.5), None
+    if xm:
+        info = _xm_info(ip, c.get("login") or "admin", [c.get("parol") or "", "", "123456", "admin", "12345"]) or {}
+        if "TalkOutChannel" in info:
+            talk_out = int(info.get("TalkOutChannel") or 0)
+    dinamik = bool(bc) or (xm and talk_out is not None and talk_out > 0)
+    return {"kanal": int(ch), "dinamik": dinamik, "onvif": [m["codec"] for m in bc], "xmeye": xm,
+            **({"xmeye_dinamik": talk_out} if talk_out is not None else {"xmeye_dinamik": "noma'lum"} if xm else {})}
+
+
+def audio_diag(ch: int) -> dict:
+    """Kamera ovozni qaysi yo'l bilan qabul qilishi mumkinligini aniqlash uchun tahlil."""
+    c = cfg()
+    ch = int(ch)
+    ip = (c.get("kamera_ip") or {}).get(str(ch)) or urlsplit(_uri(ch, c)).hostname
+    user, pw = c.get("login") or "admin", c.get("parol") or ""
+    out = {"kanal": ch, "ip": ip}
+    ports = []
+
+    def pr(p):
+        if _port_open(ip, p, 0.4):
+            ports.append(p)
+    with ThreadPoolExecutor(200) as ex:
+        list(ex.map(pr, list(range(1, 10001)) + [10080, 15000, 18000, 20000, 30000, 34567, 34568, 37777, 49152, 50000, 554, 8554]))
+    out["ochiq_portlar"] = sorted(set(ports))
+    try:
+        sv, port = _onvif_svc(ip, c)
+        out["onvif_xizmatlar"] = sorted(sv)
+        med = sv.get("media")
+        if med:
+            for op in ("GetAudioOutputs", "GetAudioOutputConfigurations", "GetAudioDecoderConfigurations"):
+                try:
+                    r = _onvif(med, f'<{op} xmlns="http://www.onvif.org/ver10/media/wsdl"/>', user, pw)
+                    out[op] = len([e for e in r.iter() if e.tag.endswith("}AudioOutputs") or e.tag.endswith("}Configurations")])
+                except Exception as e:  # noqa
+                    out[op] = f"xato: {type(e).__name__}"
+    except Exception as e:  # noqa
+        out["onvif"] = f"xato: {type(e).__name__}"
+    descr = []
+    for u in dict.fromkeys([_uri(ch, c)] + [_with_auth(x, {**c, "ip": ip}) for x in (_onvif_uris({**c, "ip": ip}) or {}).values()]):
+        for hdr in ({"Require": "www.onvif.org/ver20/backchannel"}, {}):
+            try:
+                r = _Rtsp(u, user, pw, timeout=6)
+                try:
+                    code, h, sdp = r.req("DESCRIBE", headers={**hdr, "Accept": "application/sdp"})
+                finally:
+                    r.close()
+                audio = [ln for ln in sdp.splitlines() if ln.startswith(("m=audio", "a=sendonly", "a=recvonly", "a=sendrecv", "a=rtpmap"))]
+                descr.append({"yol": _mask(u)[:80], "require": bool(hdr), "kod": code, "audio": audio[:8]})
+            except Exception as e:  # noqa
+                descr.append({"yol": _mask(u)[:80], "require": bool(hdr), "xato": type(e).__name__})
+    out["rtsp"] = descr
+    return out
 
 
 def speakers() -> dict:
@@ -2347,6 +2417,8 @@ def speakers() -> dict:
 
 
 def handle(action: str, p: dict):
+    if action == "cctv_ovoz_tahlil":
+        return audio_diag(p.get("kanal") or 1)
     if action == "cctv_dinamiklar":
         return speakers()
     if action == "cctv_yozuvlar":

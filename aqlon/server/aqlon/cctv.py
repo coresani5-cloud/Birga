@@ -529,24 +529,35 @@ async def grid(w: int = 480, q: int = 50) -> dict:
         log.info("CCTV jonli: %s", "; ".join(f"{k['kanal']}[{k.get('qurilma', '')}]:{'ok' if k.get('b64') else k.get('xato')}" for k in out))
         if (r.get("data") or {}).get("tarmoq"):
             log.info("CCTV tarmoq: %s", r["data"]["tarmoq"])
-    return {"ok": True, "kameralar": out}
+    res = {"ok": True, "kameralar": out}
+    if any(k.get("b64") and k.get("manba") != "internet" for k in out):
+        _LAST_GRID[0], _LAST_GRID[1] = _t.time(), res
+    return res
 
 
 _WATCH: dict = {}                       # kanal -> ketma-ket ishlamagan tekshiruvlar soni
+_WATCH_PAUSE = [0.0]
+_LAST_GRID: list = [0.0, None]          # oxirgi kompyuter grid natijasi (vaqt, javob)
 
 
 async def watch() -> list[str]:
     """Doimiy nazorat (har 15 daq): barcha kameralar tekshiriladi; kamera ~1 soat ishlamasa boshliqqa bir marta xabar,
     tiklansa — yana xabar. Agent o'zi ishlamagan kamerani qayta qidiradi (`_auto_find`)."""
+    import time as _t
     from . import alerts
-    if not cfg().get("ip") or not _agent_on():
+    if not cfg().get("ip") or not _agent_on() or _t.time() < _WATCH_PAUSE[0]:
         return []
-    try:
-        r = await grid(w=200, q=30)
-    except Exception as e:  # noqa
-        log.info("CCTV nazorat: %s", e)
-        return []
-    if not r.get("ok"):
+    if _LAST_GRID[1] and _t.time() - _LAST_GRID[0] < 600:
+        r = _LAST_GRID[1]                              # ilovada jonli panel ochiq — kompyuterni qayta yuklamaymiz
+    else:
+        try:
+            r = await grid(w=200, q=30)
+        except Exception as e:  # noqa
+            log.info("CCTV nazorat: %s", e)
+            return []
+    if not r.get("ok") or r.get("manba") == "internet" or not any(k.get("b64") for k in r.get("kameralar") or []):
+        _WATCH_PAUSE[0] = _t.time() + 3600             # kompyuter band/javob bermadi — 1 soat tinch qo'yamiz
+        log.info("CCTV nazorat: kompyuter javob bermadi — 1 soat to'xtatildi")
         return []
     out, bad = [], []
     for k in r.get("kameralar") or []:

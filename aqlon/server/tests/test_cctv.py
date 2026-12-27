@@ -226,6 +226,8 @@ def test_watch_alerts_after_hour_and_recovery(monkeypatch):
     monkeypatch.setattr(cctv, "grid", fake_grid)
     monkeypatch.setattr(alerts.messenger, "notify_boss", fake_notify)
     cctv._WATCH.clear()
+    cctv._WATCH_PAUSE[0] = 0
+    cctv._LAST_GRID[0], cctv._LAST_GRID[1] = 0, None
     db.ex("DELETE FROM alerts_log WHERE key LIKE 'cctv:%'")
     for _ in range(3):
         assert asyncio.run(cctv.watch()) == []
@@ -235,3 +237,20 @@ def test_watch_alerts_after_hour_and_recovery(monkeypatch):
     state["ok"] = True
     out = asyncio.run(cctv.watch())
     assert out and "yana ishlayapti" in out[0]
+
+
+def test_watch_pauses_when_agent_busy(monkeypatch):
+    import asyncio
+    from aqlon import cctv
+    calls = []
+    monkeypatch.setattr(cctv, "cfg", lambda: {"ip": "192.168.1.10"})
+    monkeypatch.setattr(cctv, "_agent_on", lambda: True)
+
+    async def fake_grid(w=480, q=50):
+        calls.append(1)
+        return {"ok": False, "error": "45 soniyada javob bermadi"}
+    monkeypatch.setattr(cctv, "grid", fake_grid)
+    cctv._WATCH_PAUSE[0] = 0
+    cctv._LAST_GRID[0], cctv._LAST_GRID[1] = 0, None
+    assert asyncio.run(cctv.watch()) == [] and asyncio.run(cctv.watch()) == []
+    assert len(calls) == 1                       # ikkinchi safar kompyuter so'ralmaydi

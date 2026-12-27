@@ -14,6 +14,10 @@ from aqlon.pc_hub import hub
 H = {"Authorization": "Bearer test-token"}
 
 
+
+import datetime as _dt
+_D = (_dt.date.today() - _dt.timedelta(days=1)).isoformat()   # 14 kunlik saqlash ichida
+
 def _jpeg() -> str:
     from PIL import Image
     b = io.BytesIO()
@@ -95,8 +99,8 @@ def test_oflayn_kuzatuv_yozuvlari_keladi():
         cfg = ws.receive_json()                                                  # sozlama darhol keladi
         assert cfg["type"] == "config" and cfg["kuzatuv"]["daqiqa"] == 5 and cfg["kuzatuv"]["kamera"]
         ws.send_text(json.dumps({"type": "kuzatuv", "items": [
-            {"ts": "2026-12-12 03:10:00", "oyna": "1C:Предприятие", "bosh_daq": 0.2, "ekran_b64": _jpeg()},
-            {"ts": "2026-12-12 03:15:00", "oyna": "YouTube - Chrome", "bosh_daq": 12, "ekran_b64": _jpeg(),
+            {"ts": f"{_D} 03:10:00", "oyna": "1C:Предприятие", "bosh_daq": 0.2, "ekran_b64": _jpeg()},
+            {"ts": f"{_D} 03:15:00", "oyna": "YouTube - Chrome", "bosh_daq": 12, "ekran_b64": _jpeg(),
              "kamera_b64": _jpeg()}]}))
         for _ in range(100):
             if db.q1("SELECT COUNT(*) n FROM qurilma_kuzatuv")["n"] == 2:
@@ -105,7 +109,7 @@ def test_oflayn_kuzatuv_yozuvlari_keladi():
     r = c.get("/api/kuzatuv?qurilma=ofis-pc", headers=H).json()
     assert [y["oyna"] for y in r["yozuvlar"]] == ["YouTube - Chrome", "1C:Предприятие"]
     assert r["yozuvlar"][0]["kamera_id"] and r["yozuvlar"][0]["kechikib"]        # oflayn paytda yozilgan
-    assert c.get("/api/kuzatuv?sana=2026-12-12", headers=H).json()["yozuvlar"]
+    assert c.get(f"/api/kuzatuv?sana={_D}", headers=H).json()["yozuvlar"]
     assert c.post("/api/kuzatuv/sozlama", headers=H, json={"daqiqa": 0}).json()["sozlama"]["daqiqa"] == 0
     hub.agents.clear()
 

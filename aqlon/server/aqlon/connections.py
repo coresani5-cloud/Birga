@@ -98,15 +98,21 @@ async def add(key: str) -> dict:
 async def _add_elchi(key: str) -> dict:
     from .integrations import elchi
     url = APPS["elchi"]["url"]
-    info = await elchi.call("info", url=url, key=key)
+    info = await elchi.info(url=url, key=key)
     if not info.get("ok"):
         return {"ok": False, "error": info.get("error") or "Elchi ga ulanib bo'lmadi"}
-    conn = {"app": "elchi", "nom": APPS["elchi"]["nom"], "ulangan": True, "key": key, "url": url, "cid": "elchi",
+    conn = {"app": "elchi", "nom": APPS["elchi"]["nom"], "ulangan": True, "key": key, "url": url, "cid": "elchi", "api": info.get("api") or "agent",
             "kompaniya": info.get("kompaniya") or "Elchi", "ilova": info.get("app"), "versiya": info.get("version"),
             "qoshilgan": db.now(), "tekshirilgan": db.now()}
     db.kv_set("conn:elchi", conn)
     db.audit("boshliq", "connection_add", {"app": "elchi", "hint": hint(key)})
     t = await elchi.analyze(7)
+    if conn["api"] == "v1":
+        x = info.get("xulosa") or {}
+        tahlil = {"qisqa": (f"Ulandi (Elchi API v1). {x.get('dokonlar', 0)} ta do'kon, bugun {x.get('tashriflar', 0)} tashrif, "
+                            f"{x.get('zakazlar', 0)} zakaz. Oxirgi 7 kun: {t.get('tashriflar_soni', 0)} tashrif, {t.get('zakazlar_soni', 0)} zakaz.")
+                  if t.get("ok") else t.get("error"), "agentlar": (t.get("agentlar_natijasi") or [])[:5]}
+        return {"ok": True, "ulanish": public(conn), "tahlil": tahlil}
     j = t.get("jami") or {}
     tahlil = {"qisqa": (f"{info.get('agentlar', 0)} ta agent, {info.get('mijozlar', 0)} ta do'kon. Oxirgi 7 kun: {j.get('tashriflar', 0)} tashrif, "
                         f"{j.get('zakazlar', 0)} zakaz, tashrifdan zakaz {j.get('tashrifdan_zakaz_foiz', 0)}%.") if t.get("ok") else t.get("error"),
@@ -122,7 +128,9 @@ async def check(app: str) -> dict:
     if not c:
         return {"ok": False, "error": "Ulanmagan"}
     from .integrations import elchi, hodim
-    info = await (elchi.call("info", url=c["url"], key=c["key"]) if app == "elchi" else hodim.call("info", url=c["url"], key=c["key"]))
+    info = await (elchi.info(url=c["url"], key=c["key"]) if app == "elchi" else hodim.call("info", url=c["url"], key=c["key"]))
+    if app == "elchi" and info.get("api"):
+        c["api"] = info["api"]
     c["tekshirilgan"] = db.now()
     c["holat"] = "ok" if info.get("ok") else info.get("error")
     db.kv_set("conn:" + app, c)

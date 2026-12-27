@@ -272,8 +272,16 @@ TOOLS = [
       "(har agent: tashrif, zakaz, summa, konversiya, o'rtacha vaqt, to'lov), zakazlar (ro'yxat, holati, kunlik dinamika, qabul "
       "qilinmaganlar), mahsulotlar (eng ko'p so'ralgan, brendlar ulushi), mijozlar (do'konlar, qarzdorlar, borilmay qolganlar), "
       "raqobat (raqobatchi sabablari, tashrif natijalari), shikoyatlar, joylashuv (agentlar hozir qayerda, oxirgi signal). "
-      "Savdo agenti, agent, tashrif, do'kon, zakaz (Elchi), raqobatchi haqidagi savollarda ishlat. Faqat o'qiydi.",
-      {"qism": {"type": "string", "enum": ["umumiy", "agentlar", "zakazlar", "mahsulotlar", "mijozlar", "raqobat", "shikoyatlar", "joylashuv"]},
+      "Savdo agenti, agent, tashrif, do'kon, zakaz (Elchi), raqobatchi haqidagi savollarda ishlat. "
+      "Aniq ma'lumot uchun amal (yangi Elchi API): xulosa (sana), zakazlar (holat, agent, dokon, from, to, limit), zakaz (id — to'liq), "
+      "dokonlar (q, qarzdorlar, joylashuvsiz), tashriflar (agent, dokon, from, to), agentlar (GPS, hozir qayerda), mahsulotlar (q, brend), "
+      "zakaz_holati (id + holat: accepted qabul|processing tayyorlanmoqda|shipping yo'lda|delivered yetkazildi|cancelled bekor — "
+      "Elchi'dagi zakazni O'ZGARTIRADI, faqat boshliq tasdig'i bilan: tasdiqlandi=true).",
+      {"amal": {"type": "string", "enum": ["xulosa", "zakazlar", "zakaz", "dokonlar", "tashriflar", "agentlar", "mahsulotlar", "zakaz_holati"]},
+       "id": {"type": "string"}, "holat": {"type": "string"}, "sana": {"type": "string", "description": "YYYY-MM-DD"},
+       "from": {"type": "string"}, "to": {"type": "string"}, "dokon": {"type": "string"}, "q": {"type": "string"},
+       "qarzdorlar": {"type": "boolean"}, "brend": {"type": "string"}, "limit": {"type": "integer"}, "tasdiqlandi": CONFIRM,
+       "qism": {"type": "string", "enum": ["umumiy", "agentlar", "zakazlar", "mahsulotlar", "mijozlar", "raqobat", "shikoyatlar", "joylashuv"]},
        "kunlar": {"type": "integer", "description": "necha kunlik (bugun=1, hafta=7, oy=30; standart 7)"},
        "agent": {"type": "string", "description": "bitta agent ismi (bo'sh — hammasi)"}}),
     T("cctv", "Kuzatuv kameralari (CCTV, Seetong DVR/NVR) — ofis kompyuteri orqali. amal: kameralar (ro'yxat va nomlari), "
@@ -587,6 +595,10 @@ async def run_tool(name: str, a: dict) -> dict:
         return r
     if name == "elchi":
         from ..integrations import elchi
+        if a.get("amal"):
+            if a["amal"] == "zakaz_holati" and not a.get("tasdiqlandi"):
+                return _confirm_needed({"elchi_zakaz": a.get("id"), "yangi_holat": a.get("holat")})
+            return await elchi.amal(a["amal"], a)
         return await elchi.analyze(int(a.get("kunlar") or 7), a.get("agent") or "", a.get("qism") or "umumiy")
     if name == "qurilmalar":
         return {"ulangan": [{"nomi": n, "turi": hub.kind(n), "info": hub.info.get(n, {})} for n in hub.online],

@@ -1,10 +1,11 @@
 """Elchi — savdo agentlari ilovasi (SFA) bilan ulanish.
 
-Boshliq Elchi boshliq panelida «🤖 MUDIR ga ulash» → kalit oladi (`elchi_` + 43 belgi) va MUDIR → Sozlamalar → «API kalitlar»
-ga qo'yadi. Elchi Agent API faqat o'qiydi: `GET /api/agent/info`, `GET /api/agent/data?days=N` (agentlar, joylashuv,
+Ikki xil Elchi: yangisi — API v1 (`elchi_` + 40 hex kalit, boshliq panelida «API kalitlar», o'qish yoki o'qish+yozish;
+`GET /api/v1/<amal>`, zakaz holatini o'zgartirish `POST`), eskisi — «🤖 MUDIR ga ulash» (`elchi_` + 43 belgi). Eski Agent API faqat o'qiydi: `GET /api/agent/info`, `GET /api/agent/data?days=N` (agentlar, joylashuv,
 do'konlar, tashriflar, zakazlar). MUDIR shu ma'lumotni tahlil qiladi: agentlar samaradorligi, zakazlar, mahsulotlar,
 raqobatchilar, shikoyatlar, qarzdorlar, e'tibordan chetda qolgan do'konlar.
 """
+import re
 import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
@@ -87,6 +88,8 @@ def _match(name: str, q: str) -> bool:
 
 
 async def analyze(days: int = 7, agent: str = "", qism: str = "umumiy") -> dict:
+    if _api() == "v1":
+        return await analyze_v1(days, agent, qism)
     """Elchi tahlili. qism: umumiy | agentlar | zakazlar | mahsulotlar | mijozlar | raqobat | shikoyatlar | joylashuv."""
     d = await data(max(int(days or 7), 1))
     if not d.get("ok"):
@@ -215,5 +218,122 @@ async def analyze(days: int = 7, agent: str = "", qism: str = "umumiy") -> dict:
     return out
 
 
+# ------------------------------------------------------------------ Elchi API v1 (yangi Elchi: `elchi_` + 40 hex kalit)
+V1_TOOLS = {"xulosa": "elchi_xulosa", "zakazlar": "zakazlar", "zakaz": "zakaz", "zakaz_holati": "zakaz_holatini_ozgartirish",
+            "dokonlar": "dokonlar", "tashriflar": "tashriflar", "agentlar": "agentlar", "mahsulotlar": "mahsulotlar"}
+HOLATLAR = ["accepted", "processing", "shipping", "delivered", "cancelled"]
+
+
+async def v1(tool: str, params: dict | None = None, write: bool = False, url: str | None = None, key: str | None = None) -> dict:
+    """Elchi API v1: GET /api/v1/<amal>?..., yozish amallari POST JSON."""
+    if url is None or key is None:
+        url, key = _creds()
+    if not url or not key:
+        return _err("Elchi ulanmagan: Elchi boshliq panelida API kalit yarating va MUDIR → Sozlamalar → «API kalitlar» ga qo'ying.")
+    u = url.rstrip("/") + "/api/v1/" + tool
+    p = {k: (str(v).lower() if isinstance(v, bool) else v) for k, v in (params or {}).items() if v not in (None, "")}
+    try:
+        async with httpx.AsyncClient(timeout=30, headers={"Authorization": f"Bearer {key}", "User-Agent": UA}) as c:
+            r = await (c.post(u, json=params or {}) if write else c.get(u, params=p))
+    except httpx.TimeoutException:
+        return _err("Elchi serveri 30 soniyada javob bermadi. Birozdan keyin qayta urining.")
+    except httpx.HTTPError as e:
+        return _err(f"Elchi serveriga ulanib bo'lmadi ({type(e).__name__}).")
+    try:
+        j = r.json()
+    except ValueError:
+        j = {}
+    if r.status_code == 401:
+        return _err("Elchi kaliti noto'g'ri yoki bekor qilingan — Elchi boshliq panelida yangi API kalit yarating.")
+    if r.status_code == 404:
+        return {"ok": False, "v1_yoq": True, "error": "Elchi'da bu amal yo'q"}
+    if r.status_code >= 400 or not isinstance(j, dict):
+        return _err("Elchi: " + str((j or {}).get("error") if isinstance(j, dict) else f"xato {r.status_code}"))
+    return {"ok": True, **j}
+
+
+def _api(url: str | None = None) -> str:
+    from .. import connections
+    return (connections.get("elchi") or {}).get("api") or "agent"
+
+
+async def info(url: str | None = None, key: str | None = None) -> dict:
+    """Ulanishni tekshirish. `elchi_` + 40 hex — yangi API v1 kaliti; boshqasi — eski Agent API kaliti."""
+    if key is None:
+        url, key = _creds()
+    if not re.fullmatch(r"elchi_[0-9a-f]{40}", key or ""):
+        old = await call("info", url=url, key=key)
+        return {**old, "api": "agent"} if old.get("ok") else old
+    r = await v1("elchi_xulosa", url=url, key=key)
+    if not r.get("ok"):
+        return r
+    return {"ok": True, "app": "Elchi", "version": 2, "api": "v1", "kompaniya": "Elchi",
+            "mijozlar": r.get("dokonlar", 0), "agentlar": len(r.get("agentlar") or {}), "xulosa": r}
+
+
+async def amal(nom: str, a: dict) -> dict:
+    """MUDIR asbobidan Elchi v1 amali (zakaz holatini o'zgartirish — tasdiq bilan, asbob qatlamida)."""
+    tool = V1_TOOLS.get(nom)
+    if not tool:
+        return _err("Noma'lum Elchi amali: " + str(nom))
+    params = {k: a.get(k) for k in ("sana", "holat", "agent", "dokon", "from", "to", "limit", "id", "q", "qarzdorlar",
+                                    "joylashuvsiz", "brend") if a.get(k) not in (None, "")}
+    if nom == "zakaz_holati":
+        if params.get("holat") not in HOLATLAR or not params.get("id"):
+            return _err("zakaz_holati uchun id va holat (accepted|processing|shipping|delivered|cancelled) kerak")
+        return await v1(tool, {"id": str(params["id"]), "holat": params["holat"]}, write=True)
+    return await v1(tool, params)
+
+
+async def analyze_v1(days: int = 7, agent: str = "", qism: str = "umumiy") -> dict:
+    days = max(1, min(int(days or 7), 365))
+    today = datetime.now(TZ).date()
+    f, t = (today - timedelta(days=days - 1)).isoformat(), (today + timedelta(days=1)).isoformat()
+    base = {"from": f, "to": t, **({"agent": agent} if agent else {})}
+    out: dict = {"ok": True, "manba": "Elchi API v1", "davr": f"{f} — {today.isoformat()}", "kunlar": days}
+    if qism in ("umumiy", "agentlar", "zakazlar", "mahsulotlar"):
+        z = await v1("zakazlar", {**base, "limit": 200})
+        if not z.get("ok"):
+            return z
+        L = z.get("zakazlar") or []
+        out["zakazlar_soni"] = z.get("jami", len(L))
+        hol = Counter(str(o.get("holat_nomi") or o.get("holat") or "?") for o in L)
+        out["zakaz_holatlari"] = dict(hol)
+        out["zakazlar"] = L[:30] if qism == "zakazlar" else L[:8]
+    if qism in ("umumiy", "agentlar", "raqobat", "shikoyatlar", "mijozlar"):
+        v = await v1("tashriflar", {**base, "limit": 200})
+        if v.get("ok"):
+            T = v.get("tashriflar") or []
+            out["tashriflar_soni"] = v.get("jami", len(T))
+            ag = defaultdict(lambda: {"tashrif": 0, "zakaz": 0, "tolov": 0})
+            for x in T:
+                n = x.get("agent") or "?"
+                ag[n]["tashrif"] += 1
+                ag[n]["zakaz"] += 1 if x.get("zakaz_id") else 0
+                ag[n]["tolov"] += x.get("olingan_tolov") or 0
+            out["agentlar_natijasi"] = sorted(({"agent": k, **v_, "konversiya_foiz": round(100 * v_["zakaz"] / v_["tashrif"]) if v_["tashrif"] else 0}
+                                               for k, v_ in ag.items()), key=lambda r: -r["tashrif"])
+            out["shikoyatlar"] = [{"dokon": x.get("dokon"), "shikoyat": x.get("shikoyat"), "vaqt": x.get("vaqt") or x.get("boshlandi")}
+                                  for x in T if x.get("shikoyat")][:30]
+            rq = Counter(r for x in T for r in (x.get("raqobatchilar") or []))
+            out["raqobatchilar"] = rq.most_common(15)
+            if qism in ("raqobat", "shikoyatlar"):
+                out["tashriflar"] = T[:30]
+    if qism in ("umumiy", "joylashuv", "agentlar"):
+        a_ = await v1("agentlar")
+        if a_.get("ok"):
+            out["agentlar_holati"] = a_.get("agentlar")
+    if qism in ("umumiy", "mijozlar"):
+        d = await v1("dokonlar", {"qarzdorlar": True, "limit": 30})
+        if d.get("ok"):
+            out["qarzdor_dokonlar"] = d.get("dokonlar")
+    if qism == "umumiy":
+        x = await v1("elchi_xulosa")
+        if x.get("ok"):
+            out["bugungi_xulosa"] = {k: x.get(k) for k in ("sana", "tashriflar", "zakazlar", "olingan_tolov_jami", "dokonlar",
+                                                          "joylashuvsiz_dokonlar", "umumiy_qarz", "barcha_zakazlar_holati")}
+    return out
+
+
 async def check() -> dict:
-    return await call("info")
+    return await info()

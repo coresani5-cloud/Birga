@@ -74,3 +74,42 @@ def test_detect_accepts_hex_key():
     assert connections.detect("elchi_" + "ab12" * 10) == ("elchi", "elchi")      # 40 belgili (hex) kalit ham
     assert connections.detect("elchi_" + "A" * 43) == ("elchi", "elchi")
     assert connections.detect("elchi_short") is None
+
+
+def test_v1_key_connects(monkeypatch):
+    import asyncio
+    from aqlon import connections, db
+    from aqlon.integrations import elchi
+
+    calls = []
+
+    async def fake_v1(tool, params=None, write=False, url=None, key=None):
+        calls.append((tool, write))
+        if tool == "elchi_xulosa":
+            return {"ok": True, "sana": "2026-12-27", "tashriflar": 3, "zakazlar": 2, "dokonlar": 40, "agentlar": {"Ali": {}}}
+        if tool == "zakazlar":
+            return {"ok": True, "jami": 1, "zakazlar": [{"id": "o1", "holat": "new"}]}
+        if tool == "tashriflar":
+            return {"ok": True, "jami": 2, "tashriflar": [{"agent": "Ali", "zakaz_id": "o1", "olingan_tolov": 5}, {"agent": "Ali"}]}
+        return {"ok": True}
+
+    async def fake_call(*a, **k):
+        raise AssertionError("eski API chaqirilmasligi kerak")
+
+    monkeypatch.setattr(elchi, "v1", fake_v1)
+    monkeypatch.setattr(elchi, "call", fake_call)
+    r = asyncio.run(connections.add("elchi_" + "ab12" * 10))
+    assert r["ok"], r
+    assert db.kv_get("conn:elchi")["api"] == "v1"
+    t = asyncio.run(elchi.analyze(7))
+    assert t["tashriflar_soni"] == 2 and t["agentlar_natijasi"][0]["konversiya_foiz"] == 50
+    asyncio.run(elchi.amal("zakaz_holati", {"id": "o1", "holat": "accepted"}))
+    assert ("zakaz_holatini_ozgartirish", True) in calls
+    db.kv_set("conn:elchi", None)
+
+
+def test_v1_status_change_needs_confirm():
+    import asyncio
+    from aqlon.agent.tools import run_tool
+    r = asyncio.run(run_tool("elchi", {"amal": "zakaz_holati", "id": "o1", "holat": "accepted"}))
+    assert r.get("tasdiq_kerak")

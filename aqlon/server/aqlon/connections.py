@@ -16,7 +16,7 @@ APPS = {
     },
     "elchi": {
         "nom": "Elchi savdo agentlari",
-        "re": re.compile(r"^elchi_[A-Za-z0-9_-]{43}$"),
+        "re": re.compile(r"^elchi_[A-Za-z0-9_-]{20,80}$"),
         "url": "https://elchi.coresani5.workers.dev",
     },
 }

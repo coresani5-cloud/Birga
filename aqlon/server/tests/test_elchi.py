@@ -67,3 +67,10 @@ def test_ulanmagan():
     db.kv_del("conn:elchi")
     r = asyncio.run(elchi.analyze(7))
     assert r["ok"] is False and "ulanmagan" in r["error"]
+
+
+def test_detect_accepts_hex_key():
+    from aqlon import connections
+    assert connections.detect("elchi_" + "ab12" * 10) == ("elchi", "elchi")      # 40 belgili (hex) kalit ham
+    assert connections.detect("elchi_" + "A" * 43) == ("elchi", "elchi")
+    assert connections.detect("elchi_short") is None

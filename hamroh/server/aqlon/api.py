@@ -47,7 +47,11 @@ async def no_stale_shell(request: Request, call_next):
     if p == "/" or p.endswith((".html", ".js", ".json", ".svg")) and not p.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-cache"
     return resp
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# Autentifikatsiya Bearer tokeni bilan (cookie emas), shuning uchun allow_origins="*" o'zi xavfli emas —
+# lekin mustahkamlik uchun ruxsatni aniq kerakli metod/sarlavhalarga va credentials=False ga torayt qilamiz.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False,
+                    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+                    allow_headers=["Authorization", "Content-Type"])
 
 
 _fails: dict[str, list[float]] = {}   # kalit -> noto'g'ri urinishlar vaqti
@@ -462,11 +466,13 @@ async def plagin_callback(state: str = "", code: str = "", error: str = ""):
         r = await plaginlar.oauth_finish(state, code)
     msg = (f"✅ {escape(str(r.get('nom') or 'Plagin'))} ulandi — {r.get('asboblar_soni', 0)} ta asbob. Bu oynani yopib, "
            "HAMROH ga qayting." if r.get("ok") else f"❌ {escape(str(r.get('error')))}")
+    own = escape(_site(request))
     return HTMLResponse(f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
                         f"<body style='font:18px system-ui;background:#0b0d12;color:#e8eaf0;display:grid;place-items:center;"
                         f"height:100vh;margin:0;text-align:center;padding:20px'><div>{msg}<br><br>"
                         f"<a href='/' style='color:#7aa2ff'>HAMROH ga qaytish</a></div>"
-                        f"<script>try{{opener&&opener.postMessage('plagin-ulandi','*')}}catch(e){{}}</script></body>")
+                        # Nishon kelib chiqishi aniq ko'rsatiladi ('*' emas) — faqat shu saytning o'z oynasi oladi.
+                        f"<script>try{{opener&&opener.postMessage('plagin-ulandi','{own}')}}catch(e){{}}</script></body>")
 
 
 def _site(request: Request) -> str:

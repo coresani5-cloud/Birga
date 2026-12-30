@@ -3,7 +3,7 @@
 HAMROH uch qatlamda ishlaydi: **asboblar** (haqiqiy amal bajaradi), **plaginlar** (Claude'dagi kabi MCP konnektorlar — Sozlamalar → Plaginlar) va **skillar** (mutaxassis bilimi — savolga mos skill avtomatik ulanadi).
 
 
-## 1. Asboblar — 56 ta
+## 1. Asboblar — 57 ta
 
 | # | Asbob | Nima qiladi |
 |---|---|---|
@@ -63,6 +63,7 @@ HAMROH uch qatlamda ishlaydi: **asboblar** (haqiqiy amal bajaradi), **plaginlar*
 | 54 | `avtomat_ozgartir` | Avtomatik vazifani to'xtatish (faol=false), qayta yoqish (faol=true) yoki o'chirish (ID bo'yicha). |
 | 55 | `email` | Egasining email pochtasi (Gmail): oqilmagan — o'qilmagan xatlar, oxirgi — oxirgi xatlar, qidir (q), yubor (kimga, mavzu, matn — AVVAL ko'rsatib tasdiq so'ra). Xatlarni o'qib qisqa xulosa ber: kimdan, nima kerak. |
 | 56 | `telegram_shaxsiy` | Egasining O'Z shaxsiy Telegram akkaunti (bot emas). Amallar: oqilmagan (o'qilmagan suhbatlar), dialoglar (oxirgi suhbatlar), xabarlar (chat — ism, @username yoki raqam; soni; oqildi=true bo'lsa o'qilgan deb belgilaydi), qidir (q —… |
+| 57 | `http_sinov` | XAVFSIZLIK SINOVI: egasining O'Z sayti/API'siga maxsus HTTP so'rov (metod/sarlavha/tana) — zaif tomon (auth, IDOR, in'ektsiya) qidirish. Faqat domen_mulkim=true (egasi aniq tasdiqlagandan keyin). SSRF himoyasi bor — ichki/shaxsiy tarmoqqa so'rov yubormaydi. |
 
 ## 2. Plaginlar katalogi — 16 ta (+ istalgan MCP manzil)
 

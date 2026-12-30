@@ -78,6 +78,7 @@ BOOST = {"logo": "logo-dizayn", "logotip": "logo-dizayn", "logoni": "logo-dizayn
          "serverimni": "loyiha-xavfsizlik-auditi", "serverimda": "loyiha-xavfsizlik-auditi",
          "auditi": "loyiha-xavfsizlik-auditi", "audit": "loyiha-xavfsizlik-auditi",
          "zaifliklarni": "loyiha-xavfsizlik-auditi", "zaiflik": "loyiha-xavfsizlik-auditi",
+         "kirishga": "veb-kirish-sinovi", "sinab": "veb-kirish-sinovi", "sinovdan": "veb-kirish-sinovi",
          "animatsion": "lemo-opuscar-film", "remotion": "video-montaj-setup",
          "github": "github-boshqaruv", "repo": "github-boshqaruv", "repolar": "github-boshqaruv",
          "uslubimda": "gemini-kombinatsiya", "gemini": "gemini-kombinatsiya", "youtube": "gemini-kombinatsiya",

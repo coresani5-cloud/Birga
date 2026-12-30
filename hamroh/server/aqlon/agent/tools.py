@@ -324,6 +324,16 @@ NEW_TOOLS = [
       "kurslar, sport natijalari, odamlar, kompaniyalar, qonunlar, texnik faktlar, 'bu rostmi?' tekshiruvi. Fakt so'ralsa va "
       "aniq bilmasang yoki ma'lumot eskirgan bo'lishi mumkin bo'lsa — taxmin qilma, shu asbobni chaqir. Javobda manbalarni ko'rsat.",
       {"q": {"type": "string", "description": "qidiruv so'rovi (aniq, kerak bo'lsa yil bilan)"}}, ["q"]),
+    T("http_sinov", "XAVFSIZLIK SINOVI: egasining O'Z sayti/API'siga maxsus HTTP so'rov yuborish (metod/sarlavha/tana "
+      "o'zgartirib) — zaif tomonlarni (auth, IDOR, in'ektsiya) qidirish uchun. FAQAT domen_mulkim=true bilan, va shu "
+      "faqat egasi suhbatda aniq 'ha, bu mening saytim/domenim' deganidan keyin. Avval `skill` bilan "
+      "'veb-kirish-sinovi' ni o'qi. Boshqa birovning saytiga ISHLATILMAYDI.",
+      {"url": {"type": "string", "description": "To'liq manzil: https://domen.uz/yol"},
+       "metod": {"type": "string", "description": "GET (standart) | POST | PUT | PATCH | DELETE | OPTIONS | HEAD"},
+       "sarlavhalar": {"type": "object", "description": "Qo'shimcha HTTP sarlavhalari, masalan {'Authorization': 'Bearer ...'}"},
+       "tana": {"type": "string", "description": "So'rov tanasi (JSON bo'lsa ham matn sifatida)"},
+       "domen_mulkim": {"type": "boolean", "description": "Egasi shu domenni o'ziniki deb aniq tasdiqlagandagina true"}},
+      ["url"]),
     T("video_yasash", "FAQAT egasi aniq 'video yasa / yarat / AI video' desa. 'Yumaloq video yubor' yoki 'video xabar yubor' "
       "uchun BU ASBOB EMAS — telegram_fayl_yubor (korinish=yumaloq) ishlat. AI video yasash (Kling / Hailuo / Veo darajasidagi modellar — Higgsfield'dagi kabi): matndan yoki rasmdan "
       "(manba_rasm = fayl ID) 5–10 soniyali video. Orqa fonda 1–5 daqiqa yasaladi va tayyor bo'lgach egasining Telegramiga "
@@ -995,6 +1005,12 @@ async def _personal_tool(name: str, a: dict):
     if name == "internet_qidir":
         from .. import qidiruv
         return await qidiruv.search(a.get("q", ""))
+    if name == "http_sinov":
+        from .. import http_sinov
+        db.audit("egasi", "http_sinov", {"url": a.get("url"), "metod": a.get("metod") or "GET",
+                                         "domen_mulkim": bool(a.get("domen_mulkim"))})
+        return await http_sinov.sorov(a.get("url") or "", a.get("metod") or "GET", a.get("sarlavhalar"),
+                                      a.get("tana"), bool(a.get("domen_mulkim")))
     if name == "video_yasash":
         ut = USER_TEXT.get().lower()
         if re.search(r"yumaloq|krujok|кружок|video ?xabar|video ?habar", ut) and not re.search(r"yasa|yarat|generat|ai video|sun'iy", ut):

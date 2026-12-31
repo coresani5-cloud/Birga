@@ -2094,12 +2094,26 @@ async function pQurilmalar() {
     if (d && 'image_b64' in d && !d.image_b64) o.innerHTML = `<div class="small down">⚠️ Rasm kelmadi: HAMROH ilovasiga kamera ruxsatini bering (Sozlamalar → Ilovalar → HAMROH → Ruxsatlar).</div>`;
     else if (d && d.image_b64) o.innerHTML = `<img class="pc-img" src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="Rasm">${d.galereya ? `<div class="small dim">Galereyaga saqlandi: ${esc(d.galereya)}</div>` : ''}`;
     else if (d && d.saqlandi && d.galereya) o.innerHTML = `<div class="small up">🎥 Video yozildi (${esc(d.soniya)} s, ${esc(d.kamera)} kamera) — galereyada: ${esc(d.galereya)}</div>`;
-    else if (d && Array.isArray(d.qurilmalar)) o.innerHTML = `<div class="small up">🌐 ${esc(d.tarmoq || '')} — ${d.soni} ta qurilma topildi (sizning IP: ${esc(d.mening_ip || '')})</div>${d.eslatma ? `<div class="small down">ℹ️ ${esc(d.eslatma)}</div>` : ''}
-      <div class="list" style="margin-top:8px">${d.qurilmalar.map(x => `<div class="li"><div class="t">
-        <b>${x.router ? '📶 ' : x.ozim ? '⭐ ' : '•'} ${esc(x.nomi || x.ip)}</b>${x.ishlab_chiqaruvchi ? ` <span class="badge">${esc(x.ishlab_chiqaruvchi)}</span>` : ''}${x.ozim ? ' <span class="badge b-ok">bu qurilma</span>' : x.router ? ' <span class="badge">router</span>' : ''}
-        <div class="dim">IP: ${esc(x.ip)}${x.mac ? ` · ID (MAC): ${esc(x.mac)}` : ''}${(x.xizmatlar && x.xizmatlar.length) ? ` · ${x.xizmatlar.map(esc).join(', ')}` : ''}</div></div>
-        <div class="row" style="gap:6px">${x.mac && !x.ozim ? `<button class="btn sm" data-wol="${esc(x.mac)}" data-wolip="${esc(x.ip)}">⚡ Uyg'otish</button>` : ''}${!x.ozim && !x.router ? `<button class="btn sm" data-shareinv="${esc(x.nomi || x.ip)}">📨 Havola yuborish</button>` : ''}</div></div>`).join('')}</div>
-      <div class="small dim" style="margin-top:6px">📨 «Havola yuborish» — o'sha qurilmaga ulanish havolasini (telefon/brauzer orqali) yuborasiz; egasi «Roziman» desa, qurilma HAMROH nazoratiga o'tadi.</div>`;
+    else if (d && Array.isArray(d.qurilmalar)) { const netIcon = x => x.router ? '📶' : x.ozim ? '⭐' :
+        (x.xizmatlar || []).some(s => s.includes('kamera')) ? '📷' : (x.xizmatlar || []).some(s => s === 'iPhone' || s === 'ADB') ? '📱' :
+        (x.xizmatlar || []).some(s => s.includes('Chromecast')) ? '📺' : (x.xizmatlar || []).some(s => s === 'Printer') ? '🖨️' : '💻';
+      o.innerHTML = `<div class="small up">🌐 ${esc(d.tarmoq || '')} — ${d.soni} ta qurilma topildi (sizning IP: ${esc(d.mening_ip || '')})</div>${d.eslatma ? `<div class="small down">ℹ️ ${esc(d.eslatma)}</div>` : ''}
+      <div class="list" style="margin-top:8px">${d.qurilmalar.map((x, ni) => `<div class="li" style="flex-wrap:wrap"><div class="t">
+        <b>${netIcon(x)} ${esc(x.nomi || x.ip)}</b>${x.ishlab_chiqaruvchi ? ` <span class="badge">${esc(x.ishlab_chiqaruvchi)}</span>` : ''}${x.ozim ? ' <span class="badge b-ok">bu qurilma</span>' : x.router ? ' <span class="badge">router</span>' : ''}
+        <div class="dim">IP: ${esc(x.ip)}${x.mac ? ` · ID (MAC): ${esc(x.mac)}` : ''}${(x.xizmatlar && x.xizmatlar.length) ? ` · ${x.xizmatlar.map(esc).join(', ')}` : ''}</div>
+        ${!x.ozim && !x.router ? `<form data-netpair="${ni}" class="row" style="margin-top:6px;gap:6px;display:none">
+          <input class="input" name="code" required maxlength="9" placeholder="Kod: K7Q-4XZ" autocomplete="off" style="width:160px;text-transform:uppercase;letter-spacing:1px">
+          <input class="input" name="name" value="${esc(x.nomi || x.ip)}" style="flex:1;min-width:120px">
+          <button class="btn sm primary">Ulash</button></form><div class="small" data-netpairout="${ni}"></div>` : ''}</div>
+        <div class="row" style="gap:6px">${x.mac && !x.ozim ? `<button class="btn sm" data-wol="${esc(x.mac)}" data-wolip="${esc(x.ip)}">⚡ Uyg'otish</button>` : ''}${!x.ozim && !x.router ? `<button class="btn sm" data-netcode="${ni}">🔑 Kod bilan ulash</button><button class="btn sm" data-shareinv="${esc(x.nomi || x.ip)}">📨 Havola yuborish</button>` : ''}</div></div>`).join('')}</div>
+      <div class="small dim" style="margin-top:6px">🔑 «Kod bilan ulash» — o'sha qurilmada HAMROH agenti allaqachon ishga tushgan va ekranida 6 belgili kod ko'rsatayotgan bo'lsa, shu yerga yozing. Hali o'rnatilmagan bo'lsa — 📨 «Havola yuborish» dan foydalaning.</div>`;
+      $$('[data-netcode]', o).forEach(b => b.onclick = () => { const f = $(`[data-netpair="${b.dataset.netcode}"]`, o);
+        if (f) f.style.display = f.style.display === 'none' ? 'flex' : 'none'; });
+      $$('[data-netpair]', o).forEach(f => f.onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target),
+        out = $(`[data-netpairout="${f.dataset.netpair}"]`, o); if (out) out.textContent = 'Ulanmoqda…';
+        try { const r = await api('/api/devices/pair', { body: { code: fd.get('code'), name: fd.get('name') } });
+          if (out) out.innerHTML = `✅ <b>${esc(r.name)}</b> ulandi — endi doimiy ulangan.`; setTimeout(pQurilmalar, 1500); }
+        catch (er) { if (out) out.textContent = '⚠️ ' + er.message; } }); }
     else if (d && d.yuborildi) o.innerHTML = `<div class="small up">⚡ Wake-on-LAN yuborildi (${esc(d.yuborildi)})</div>`;
     else if (d && d.navbatga_qoyildi) o.innerHTML = `<div class="small up">🕓 Buyruq navbatga qo'yildi — qurilma hozir ulanmagan, ulanishi bilan avtomatik bajariladi${d.amal ? ` (${esc(d.amal)})` : ''}.</div>`;
     else if (d && d.ok === false && d.xato) o.innerHTML = `<div class="small down">⚠️ ${esc(d.xato)}</div>`;
